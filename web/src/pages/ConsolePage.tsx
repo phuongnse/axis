@@ -1,5 +1,4 @@
 import { Flex, Result } from 'antd'
-import dayjs from 'dayjs'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useState } from 'react'
 import { AxisTable } from '../platform/AxisTable'
@@ -11,21 +10,11 @@ import { PageLayout } from '../platform/PageLayout'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import { studioApplicationAddress } from '../platform/studioAddress'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
-import { useTableView } from '../platform/useTableView'
 import { ConsoleDeadLetters } from './ConsoleDeadLetters'
 import { ConsoleFailedWork } from './ConsoleFailedWork'
 import { ConsoleSchedules } from './ConsoleSchedules'
 import { usePlatform } from './context'
-
-const noParameters: string[] = []
-
-const applicationFields = [
-  { name: 'application', type: 'text' },
-  { name: 'release', type: 'text' },
-  { name: 'activatedAt', type: 'date' },
-] as const
 
 /** The release an application shows, as "#3 Spring", or null when it has no release. */
 function releaseText(row: ConsoleApplication): string | null {
@@ -55,15 +44,6 @@ export function ConsolePage() {
   const [tenant, setTenant] = useState<ConsoleTenant>()
   const [forbidden, setForbidden] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
-  const applicationView = useTableView(
-    applicationFields,
-    recordPageSize,
-    noParameters,
-    false,
-    true,
-    false,
-    'applications.',
-  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -103,9 +83,9 @@ export function ConsolePage() {
                   {t(`shell.console.tenant.status.${tenant.status}`)}
                 </StatusTag>
               </Flex>
+              {/* Proposed: small table with no view controls, see #5698. */}
               <AxisTable<ConsoleApplication>
                 rowKey={(row) => row.id}
-                view={{ query: applicationView.view, onChange: applicationView.setView, paging: false }}
                 dataSource={tenant.applications}
                 emptyText={t('shell.console.tenant.empty')}
                 columns={[
@@ -115,21 +95,18 @@ export function ConsolePage() {
                     title: t('shell.console.tenant.application'),
                     dataIndex: 'name',
                     render: (_value, row) => row.name,
-                    filter: { kind: 'text', value: (row) => row.name },
                   },
                   {
                     key: 'release',
                     kind: 'freeText',
                     title: t('shell.console.tenant.release'),
                     render: (_value, row) => releaseText(row),
-                    filter: { kind: 'text', value: releaseText },
                   },
                   {
                     key: 'activatedAt',
                     kind: 'fixed',
                     title: t('shell.console.tenant.activatedAt'),
                     render: (_value, row) => new Date(row.activatedAt).toLocaleString(locale),
-                    filter: { kind: 'date', value: (row) => dayjs(row.activatedAt).format('YYYY-MM-DD') },
                   },
                 ]}
                 // A reader who may use Studio opens the application there, see

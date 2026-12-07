@@ -1,5 +1,4 @@
 import { Form, Input, Modal, Typography } from 'antd'
-import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
@@ -14,28 +13,14 @@ import { fillText } from '../platform/fillText'
 import { formatValue } from '../platform/formatValue'
 import { addOwnSecret, changeOwnSecret, fetchOwnSecrets, removeOwnSecret, type OwnSecret } from '../platform/ownSecrets'
 import { MessageBlock, SectionPart, SectionParts } from '../platform/SectionParts'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
-
-const noParameters: string[] = []
-
-const secretFields = [
-  { name: 'name', type: 'text' },
-  { name: 'lastUsedAt', type: 'date' },
-  { name: 'updatedAt', type: 'date' },
-] as const
 
 /** The open dialog: Add, or Change and Remove of the secret `name`. */
 type Dialog = { kind: 'add' } | { kind: 'change' | 'remove'; name: string }
 
 const namePattern = /^[A-Za-z][A-Za-z0-9_]*$/
-
-function dateOf(value: string | null): string | null {
-  return value ? dayjs(value).format('YYYY-MM-DD') : null
-}
 
 /**
  * The account page's Secrets tab: one table of the person's secrets with Name, Last used and Updated, and never any part
@@ -52,7 +37,6 @@ export function AccountSecrets() {
   const [secrets, setSecrets] = useState<OwnSecret[] | 'failed'>()
   const [reload, setReload] = useState(0)
   const [dialog, setDialog] = useState<Dialog>()
-  const view = useTableView(secretFields, recordPageSize, noParameters, false, true, false, 'secrets.')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -82,13 +66,18 @@ export function AccountSecrets() {
 
   return (
     <SectionParts>
+      {/* Proposed: small table has no view controls and puts its action on SectionPart's title row, see #5698. */}
       <SectionPart
         testName="secrets"
         heading={{ title: t('shell.account.secrets.title'), line: t('shell.account.secrets.line') }}
+        action={
+          <AxisButton role="main" data-testid="secrets-add" onClick={() => setDialog({ kind: 'add' })}>
+            {t('shell.account.secrets.add')}
+          </AxisButton>
+        }
       >
         <AxisTable<OwnSecret>
           rowKey={(secret) => secret.name}
-          view={{ query: view.view, onChange: view.setView, paging: false }}
           loading={secrets === undefined}
           dataSource={Array.isArray(secrets) ? secrets : []}
           failure={
@@ -97,27 +86,18 @@ export function AccountSecrets() {
             ) : undefined
           }
           emptyText={t('shell.account.secrets.empty')}
-          toolbar={{
-            main: (
-              <AxisButton role="main" data-testid="secrets-add" onClick={() => setDialog({ kind: 'add' })}>
-                {t('shell.account.secrets.add')}
-              </AxisButton>
-            ),
-          }}
           columns={[
             {
               key: 'name',
               kind: 'freeText',
               title: t('shell.account.secrets.name'),
               render: (_value, secret) => secret.name,
-              filter: { kind: 'text', value: (secret) => secret.name },
             },
             {
               key: 'lastUsedAt',
               kind: 'fixed',
               title: t('shell.account.secrets.lastUsed'),
               render: (_value, secret) => (secret.lastUsedAt ? <EventTime value={secret.lastUsedAt} /> : <EmptyDash />),
-              filter: { kind: 'date', value: (secret) => dateOf(secret.lastUsedAt) },
             },
             {
               key: 'updatedAt',
@@ -125,7 +105,6 @@ export function AccountSecrets() {
               title: t('shell.account.secrets.updated'),
               render: (_value, secret) =>
                 formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
-              filter: { kind: 'date', value: (secret) => dateOf(secret.updatedAt) },
             },
           ]}
           rowActions={{

@@ -1,5 +1,4 @@
 import { Flex, Modal, Select, Typography } from 'antd'
-import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
@@ -9,7 +8,6 @@ import { AxisField } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisTable } from '../platform/AxisTable'
 import { FilledText } from '../platform/FilledText'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import {
   fetchConnectedApps,
@@ -20,7 +18,6 @@ import {
   type TenantOutsideClients,
 } from '../platform/tenantOutsideClients'
 import { useDesignTokens } from '../platform/themeMode'
-import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
 
 type Notice = 'saved' | 'saveFailed' | 'notApplied'
@@ -28,25 +25,6 @@ type Notice = 'saved' | 'saveFailed' | 'notApplied'
 type RevokeNotice = 'revokeNotFinished' | 'revokeFailed'
 
 const modes: TenantOutsideClients['outsideClients'][] = ['all', 'allowList', 'none']
-
-const noParameters: string[] = []
-
-const appFields = [
-  { name: 'name', type: 'text' },
-  { name: 'clientId', type: 'text' },
-  { name: 'people', type: 'text' },
-  { name: 'lastUsedAt', type: 'date' },
-] as const
-
-/** The names and email addresses of the people who consented, joined, or null when no person has either. */
-function peopleText(app: TenantConnectedApp): string | null {
-  return (
-    app.people
-      .flatMap((person) => [person.displayName, person.email])
-      .filter(Boolean)
-      .join(', ') || null
-  )
-}
 
 /**
  * The input of a free list of values that a person types and confirms with Enter, with blank entries dropped. It is a function
@@ -97,7 +75,6 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
   const [pending, setPending] = useState<TenantConnectedApp | null>(null)
   const [revoking, setRevoking] = useState(false)
   const [revokeNotice, setRevokeNotice] = useState<RevokeNotice>()
-  const appsView = useTableView(appFields, recordPageSize, noParameters, false, true, false, 'connectedApps.')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -214,10 +191,10 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
         </div>
       </AxisForm>
       <Typography.Title level={3}>{t('shell.users.connectedApps.apps')}</Typography.Title>
+      {/* Proposed: small table with no view controls, see #5698. */}
       <AxisTable<TenantConnectedApp>
         testId="connected-apps-list"
         rowKey={(app) => app.clientId}
-        view={{ query: appsView.view, onChange: appsView.setView, paging: false }}
         loading={apps === undefined && !appsFailed}
         dataSource={apps ?? []}
         emptyText={t('shell.users.connectedApps.empty')}
@@ -259,14 +236,12 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             kind: 'freeText',
             title: t('shell.users.connectedApps.name'),
             render: (_value, app) => app.name,
-            filter: { kind: 'text', value: (app) => app.name },
           },
           {
             key: 'clientId',
             kind: 'freeText',
             title: t('shell.users.connectedApps.clientId'),
             render: (_value, app) => app.clientId,
-            filter: { kind: 'text', value: (app) => app.clientId },
           },
           {
             key: 'people',
@@ -282,17 +257,12 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
                 ))}
               </Flex>
             ),
-            filter: { kind: 'text', value: peopleText },
           },
           {
             key: 'lastUsedAt',
             kind: 'fixed',
             title: t('shell.users.connectedApps.lastUsedAt'),
             render: (_value, app) => (app.lastUsedAt ? new Date(app.lastUsedAt).toLocaleString(locale) : null),
-            filter: {
-              kind: 'date',
-              value: (app) => (app.lastUsedAt ? dayjs(app.lastUsedAt).format('YYYY-MM-DD') : null),
-            },
           },
         ]}
       />

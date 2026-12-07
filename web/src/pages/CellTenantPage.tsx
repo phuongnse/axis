@@ -28,14 +28,12 @@ import { HostRequestTable } from '../platform/HostRequestTable'
 import { actionText, type AxisAction } from '../platform/menuActions'
 import { PageActions, PageLayout } from '../platform/PageLayout'
 import { newIdempotencyKey } from '../platform/processes'
-import { recordPageSize } from '../platform/tableQuery'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowCellJob } from '../platform/useFollowCellJob'
-import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
 import { useCellConsole } from './cellConsoleContext'
 import { CellTenantQuotasDialog } from './CellTenantQuotasDialog'
@@ -45,21 +43,6 @@ import { NotFoundPage } from './NotFoundPage'
 interface QuotaRow extends CellQuota {
   key: string
 }
-
-/** The columns the Host verification view's filter can name, see docs/reference/cell-console.md#views. */
-const hostRequestFields = [
-  { name: 'host', type: 'text' },
-  { name: 'state', type: 'enum' },
-  { name: 'expiresAt', type: 'date' },
-] as const
-/** The columns the Quotas view's filter can name, see docs/reference/cell-console.md#views. */
-const quotaFields = [
-  { name: 'key', type: 'enum' },
-  { name: 'value', type: 'integer' },
-  { name: 'source', type: 'enum' },
-] as const
-// The two tables have no parameters of their own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /** The texts of each action, by their full keys. */
 const actionTexts = {
@@ -143,17 +126,6 @@ export function CellTenantPage() {
   // The Idempotency-Key of each action's request that got no final answer, by tenant and action, so a retry cannot
   // queue a second job.
   const actionKeys = useRef(new Map<string, string>())
-  // The two tables keep their filters under prefixes of their own, so each link opens the same rows.
-  const hostRequestView = useTableView(
-    hostRequestFields,
-    recordPageSize,
-    noParameters,
-    false,
-    true,
-    false,
-    'hostRequests.',
-  )
-  const quotaView = useTableView(quotaFields, recordPageSize, noParameters, false, true, false, 'quotas.')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -353,18 +325,13 @@ export function CellTenantPage() {
 
   const when = (time: string) => new Date(time).toLocaleString(locale)
   const quotas: QuotaRow[] = tenant ? Object.entries(tenant.quotas).map(([key, quota]) => ({ key, ...quota })) : []
-  // A quota with no limit is empty for the number filter, as the table shows no number for it.
+  // Proposed: Quotas is a small table with no view controls, see #5698.
   const quotaColumns: AxisColumn<QuotaRow>[] = [
     {
       key: 'key',
       kind: 'fixed',
       title: t('shell.cell.tenant.quota.key'),
       render: (_value, row) => t(`shell.cell.tenant.quota.${row.key}`),
-      filter: {
-        kind: 'enum',
-        value: (row) => row.key,
-        options: quotas.map((row) => ({ value: row.key, label: t(`shell.cell.tenant.quota.${row.key}`) })),
-      },
     },
     {
       key: 'value',
@@ -372,7 +339,6 @@ export function CellTenantPage() {
       title: t('shell.cell.tenant.quota.value'),
       render: (_value, row) =>
         row.value === null ? t('shell.cell.tenant.quota.noLimit') : row.value.toLocaleString(locale),
-      filter: { kind: 'number', value: (row) => row.value },
     },
     {
       key: 'source',
@@ -380,14 +346,6 @@ export function CellTenantPage() {
       title: t('shell.cell.tenant.quota.source'),
       render: (_value, row) =>
         t(row.overridden ? 'shell.cell.tenant.quota.overridden' : 'shell.cell.tenant.quota.default'),
-      filter: {
-        kind: 'enum',
-        value: (row) => (row.overridden ? 'overridden' : 'default'),
-        options: [
-          { value: 'overridden', label: t('shell.cell.tenant.quota.overridden') },
-          { value: 'default', label: t('shell.cell.tenant.quota.default') },
-        ],
-      },
     },
   ]
 
@@ -467,7 +425,6 @@ export function CellTenantPage() {
               texts="shell.cell.tenant"
               locale={locale}
               testId="cell-tenant-host-requests"
-              view={{ query: hostRequestView.view, onChange: hostRequestView.setView }}
             />
           </SectionPart>
         )}
@@ -478,7 +435,6 @@ export function CellTenantPage() {
               rowKey={(row) => row.key}
               dataSource={quotas}
               columns={quotaColumns}
-              view={{ query: quotaView.view, onChange: quotaView.setView }}
               emptyText={t('shell.cell.tenant.noQuotas')}
             />
           </SectionPart>

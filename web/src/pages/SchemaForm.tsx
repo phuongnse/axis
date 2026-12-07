@@ -131,9 +131,9 @@ function Sections({
         const itemSchema = singleSchema?.type === 'array' ? singleSchema.items : undefined
         const items = single === undefined ? undefined : (value[single] as unknown)
         const itemResolved = itemSchema === undefined ? undefined : resolveSchema(itemSchema, schema)
-        // A list of objects is a table with its own Add… on its toolbar, so its heading has none, see ObjectList.
+        // Proposed: a small object-list table inside a SectionPart puts Add… into the heading's action slot, see #5698.
         const objectList = itemResolved !== undefined && isObjectList(itemResolved)
-        const fieldsIn = () => (
+        const fieldsIn = (actionSlot?: HTMLElement | null) => (
           <Flex vertical gap="small">
             {group.properties.map((name) =>
               renderProperty({
@@ -150,6 +150,7 @@ function Sections({
                 t,
                 kind,
                 named: name === single,
+                actionSlot: name === single && objectList ? actionSlot : undefined,
               }),
             )}
           </Flex>
@@ -162,13 +163,24 @@ function Sections({
           )
         }
         const prefix = `shell.studio.section.${String(kind)}.${group.name}`
+        if (objectList) {
+          return (
+            <SectionPart
+              key={group.name}
+              testName={group.name}
+              heading={{ title: t(prefix), line: t(`${prefix}.line`) }}
+            >
+              {(actionSlot) => fieldsIn(actionSlot)}
+            </SectionPart>
+          )
+        }
         return (
           <SectionPart
             key={group.name}
             testName={group.name}
             heading={{ title: t(prefix), line: t(`${prefix}.line`) }}
             action={
-              single !== undefined && itemSchema !== undefined && !objectList ? (
+              single !== undefined && itemSchema !== undefined ? (
                 <AxisButton
                   role="secondary"
                   onClick={() =>
@@ -199,6 +211,8 @@ interface PropertyContext extends NodeProps {
   kind: unknown
   /** Whether the heading of a section names this property, see {@link SchemaNode}. */
   named?: boolean
+  /** The heading action slot of the SectionPart holding a single object-list property, see #5698. */
+  actionSlot?: HTMLElement | null
 }
 
 /** The node of one property of an object, with its label and help from the kind's field texts. */
@@ -216,6 +230,7 @@ function renderProperty({
   t,
   kind,
   named,
+  actionSlot,
 }: PropertyContext): ReactNode {
   const childPath = path === '' ? name : `${path}.${name}`
   const { label, help } = fieldTexts(t, kind, childPath, name)
@@ -233,6 +248,7 @@ function renderProperty({
       required={new Set(node.required).has(name)}
       readOnly={readOnlyNames?.has(name) ?? false}
       named={named}
+      actionSlot={actionSlot}
       onChange={onChange}
     />
   )
@@ -281,6 +297,7 @@ function SchemaNode({
   readOnly = false,
   item = false,
   named = false,
+  actionSlot,
   onChange,
 }: NodeProps & {
   name: string
@@ -290,6 +307,7 @@ function SchemaNode({
   item?: boolean
   /** Whether the heading of a section names this field, so it shows no label, help or group of its own. */
   named?: boolean
+  actionSlot?: HTMLElement | null
 }) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
@@ -481,6 +499,7 @@ function SchemaNode({
         pointer={pointer}
         path={path}
         value={value}
+        actionSlot={actionSlot}
         onChange={onChange}
       />
     )
@@ -818,6 +837,7 @@ function ObjectList({
   pointer,
   path,
   value,
+  actionSlot,
   onChange,
 }: {
   itemSchema: JsonSchema
@@ -826,6 +846,7 @@ function ObjectList({
   pointer: string
   path: string
   value: unknown
+  actionSlot?: HTMLElement | null
   onChange: ChangeHandler
 }) {
   const t = useText()
@@ -924,6 +945,7 @@ function ObjectList({
         onChange={onChange}
         onDone={heldTexts.put}
         onCancel={heldTexts.drop}
+        actionSlot={actionSlot}
         firstCellMark={(index) => {
           const key = keyProperty === undefined ? undefined : items[index][keyProperty]
           return layer !== undefined && typeof key === 'string' && markOf(layer.designer.elements, pointer, key) ? (

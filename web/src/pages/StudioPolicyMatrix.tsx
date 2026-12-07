@@ -29,9 +29,7 @@ import {
   type StudioResourceItem,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
-import { useTableView } from '../platform/useTableView'
 import { ExpressionField } from './ExpressionField'
 import { useFieldTexts } from './fieldTexts'
 import { newGrant, newPolicy, ownGrantIndexes, targetActions } from './policyMatrixDraft'
@@ -50,9 +48,6 @@ function matrixId(matrix: object): number {
   }
   return id
 }
-
-/** The matrix keeps no data source parameter in the address, only its view. */
-const noParameters: string[] = []
 
 /** The cell a person selected: the role's row and the target's column, by index. */
 interface Selection {
@@ -91,15 +86,7 @@ export function StudioPolicyMatrixTable({
   const target = selection === undefined ? undefined : matrix.targets[selection.index]
   const cell = selection === undefined ? undefined : role?.cells[selection.index]
 
-  const fields = useMemo(
-    () => [
-      { name: 'role', type: 'text' as const },
-      ...matrix.targets.map((item) => ({ name: `${item.kind}-${item.name}`, type: 'text' as const })),
-    ],
-    [matrix.targets],
-  )
-  const { view, setView } = useTableView(fields, recordPageSize, noParameters, false, true, false, 'matrix.')
-
+  // Proposed: Policy matrix is a small table with no view controls, see #5698.
   const columns: AxisColumn<StudioMatrixRole>[] = [
     {
       key: 'role',
@@ -107,7 +94,6 @@ export function StudioPolicyMatrixTable({
       title: t('shell.studio.matrix.role'),
       fixed: 'left',
       render: (_, row) => <RoleHeader role={row} />,
-      filter: { kind: 'text', value: (row) => row.name },
     },
     ...matrix.targets.map((item, index) => {
       const kind = kindSingular(item.kind, t)
@@ -122,15 +108,6 @@ export function StudioPolicyMatrixTable({
             </Typography.Text>
           </Flex>
         ),
-        filter: {
-          kind: 'text' as const,
-          title: fillText(t(item.module ? 'shell.studio.matrix.grantTargetFrom' : 'shell.studio.matrix.grantTarget'), {
-            kind,
-            name: item.name,
-            module: item.module ?? '',
-          }),
-          value: (row: StudioMatrixRole) => row.cells[index]?.actions.join(', ') || null,
-        },
         render: (_: unknown, row: StudioMatrixRole) => (
           <MatrixCell
             role={row}
@@ -152,7 +129,6 @@ export function StudioPolicyMatrixTable({
         rowKey={(row) => row.id}
         dataSource={matrix.roles}
         columns={columns}
-        view={{ query: view, onChange: setView, paging: false }}
         emptyText={t('shell.table.empty')}
       />
       {role && target && cell && (

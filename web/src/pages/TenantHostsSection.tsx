@@ -1,4 +1,3 @@
-import { Flex } from 'antd'
 import { useEffect, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import type { CellHostRequestState } from '../platform/cell'
@@ -49,13 +48,17 @@ export function TenantHostsSection() {
   }
 
   return (
-    <SectionPart testName="tenant-hosts" heading={{ title: t('shell.users.hosts.title') }}>
-      <Flex vertical gap="middle" align="flex-start">
+    // Proposed: small table has no view controls and puts its action on SectionPart's title row, see #5698.
+    <SectionPart
+      testName="tenant-hosts"
+      heading={{ title: t('shell.users.hosts.title') }}
+      action={
         <AxisButton role="main" onClick={() => setAdding(true)}>
           {t('shell.users.hosts.addHost')}
         </AxisButton>
-        <HostRequestTable requests={hosts} texts="shell.users.hosts" locale={locale} testId="tenant-hosts" />
-      </Flex>
+      }
+    >
+      <HostRequestTable requests={hosts} texts="shell.users.hosts" locale={locale} testId="tenant-hosts" />
       {adding && (
         <HostRequestDialog
           texts="shell.users.hosts"

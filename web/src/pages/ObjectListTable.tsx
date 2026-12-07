@@ -1,6 +1,7 @@
 import { Flex, Modal } from 'antd'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { AxisButton } from '../platform/AxisButton'
+import { createPortal } from 'react-dom'
+import { AxisButton, TitleRowActions } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
 import { useFocusFirstError } from '../platform/focusFirstError'
 import { PartBoundary } from '../platform/SectionParts'
@@ -67,6 +68,7 @@ export function ObjectListTable({
   onDone,
   onCancel,
   firstCellMark,
+  actionSlot,
   testId,
 }: {
   /** The JSON Pointer of the list. */
@@ -93,6 +95,11 @@ export function ObjectListTable({
   onCancel?: () => void
   /** What the first cell of row `index` shows after its link, such as a layer's tag. */
   firstCellMark?: (index: number) => ReactNode
+  /**
+   * Proposed: when the list sits inside a `SectionPart` heading, its Add… button renders into the heading's action slot
+   * instead of an empty-left table toolbar, see #5698.
+   */
+  actionSlot?: HTMLElement | null
   testId?: string
 }) {
   const t = useText()
@@ -159,13 +166,14 @@ export function ObjectListTable({
 
   return (
     <>
+      {actionSlot && createPortal(<TitleRowActions>{addButton}</TitleRowActions>, actionSlot)}
       <AxisTable<Row>
         testId={testId}
         rowKey={(row) => row.key}
         columns={tableColumns}
         dataSource={rows}
         emptyText={t('shell.table.empty')}
-        toolbar={{ main: addButton }}
+        toolbar={actionSlot === undefined ? { main: addButton } : undefined}
         rowActions={{
           configured: 1,
           actions: (row) => [

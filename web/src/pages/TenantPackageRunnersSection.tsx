@@ -102,22 +102,21 @@ export function TenantPackageRunnersSection() {
   ]
 
   return (
+    // Proposed: small table has no view controls and puts its action on SectionPart's title row, see #5698.
     <SectionPart
       testName="tenant-package-runners"
       heading={{ title: t('shell.users.packageRunners.title'), line: t('shell.users.packageRunners.line') }}
+      action={
+        <AxisButton role="main" data-testid="tenant-package-runners-add" onClick={() => setAdding(true)}>
+          {t('shell.users.packageRunners.add')}
+        </AxisButton>
+      }
     >
       <AxisTable<PackageRunner>
         rowKey={(runner) => runner.id}
         dataSource={runners}
         columns={columns}
         emptyText={t('shell.users.packageRunners.empty')}
-        toolbar={{
-          main: (
-            <AxisButton role="main" data-testid="tenant-package-runners-add" onClick={() => setAdding(true)}>
-              {t('shell.users.packageRunners.add')}
-            </AxisButton>
-          ),
-        }}
         rowActions={{
           configured: 1,
           actions: (runner) => [

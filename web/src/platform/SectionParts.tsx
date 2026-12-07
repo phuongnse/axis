@@ -105,6 +105,8 @@ export function SectionPart({
   /**
    * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. A function child draws the slot in
    * its place, and draws its own action through `TitleRowActions`.
+   * Proposed: a small table with no view controls inside a `SectionPart` also places its actions here instead of on an
+   * empty-left table toolbar, see #5698.
    */
   action?: ReactNode
   /** Sets `aria-busy` on the part while its body loads. */
@@ -177,9 +179,14 @@ export function SectionPart({
             headingBlock
           )}
           {typeof children === 'function' ? (
-            <div ref={setSlot} />
+            <div ref={setSlot} style={{ flexShrink: 0 }} />
           ) : (
-            action !== null && action !== undefined && <TitleRowActions>{action}</TitleRowActions>
+            action !== null &&
+            action !== undefined && (
+              <div style={{ flexShrink: 0 }}>
+                <TitleRowActions>{action}</TitleRowActions>
+              </div>
+            )
           )}
         </Flex>
         {body}

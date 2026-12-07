@@ -2064,7 +2064,18 @@ const Indexes = memo(function Indexes({
   const nameOfRow = ({ item }: IndexRow) => text(item.name) || unnamed
 
   return (
-    <SectionPart testName="indexes" heading={sectionHeading(t, 'indexes')}>
+    // Proposed: small table has no view controls and puts its action on SectionPart's title row, see #5698.
+    <SectionPart
+      testName="indexes"
+      heading={sectionHeading(t, 'indexes')}
+      action={
+        readOnly ? undefined : (
+          <AxisButton role="main" onClick={add}>
+            {t('shell.studio.entity.addIndex')}
+          </AxisButton>
+        )
+      }
+    >
       <div data-testid="studio-field-/indexes">
         <Flex vertical gap="small">
           <AxisTable<IndexRow>
@@ -2114,17 +2125,6 @@ const Indexes = memo(function Indexes({
                         onClick: () => remove(index),
                       },
                     ],
-                  }
-            }
-            toolbar={
-              readOnly
-                ? undefined
-                : {
-                    main: (
-                      <AxisButton role="main" onClick={add}>
-                        {t('shell.studio.entity.addIndex')}
-                      </AxisButton>
-                    ),
                   }
             }
             columns={columns}
@@ -2465,7 +2465,18 @@ const Validations = memo(function Validations({
     (isContent(validation) ? text(validation.name) : '') || t('shell.studio.entity.unnamedValidation')
 
   return (
-    <SectionPart testName="validations" heading={sectionHeading(t, 'validations')}>
+    // Proposed: small table has no view controls and puts its action on SectionPart's title row, see #5698.
+    <SectionPart
+      testName="validations"
+      heading={sectionHeading(t, 'validations')}
+      action={
+        readOnly ? undefined : (
+          <AxisButton role="main" onClick={add}>
+            {t('shell.studio.entity.addValidation')}
+          </AxisButton>
+        )
+      }
+    >
       <div data-testid="studio-field-/validations">
         <Flex vertical gap="small">
           <AxisTable<ValidationRow>
@@ -2529,17 +2540,6 @@ const Validations = memo(function Validations({
                         },
                       },
                     ],
-                  }
-            }
-            toolbar={
-              readOnly
-                ? undefined
-                : {
-                    main: (
-                      <AxisButton role="main" onClick={add}>
-                        {t('shell.studio.entity.addValidation')}
-                      </AxisButton>
-                    ),
                   }
             }
             columns={columns}

@@ -24,11 +24,8 @@ import {
   type StudioResourceItem,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
-import { localDay } from '../platform/tableFilterModel'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
 import { relaxedPointLabel } from './relaxEntries'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
@@ -45,10 +42,6 @@ interface ActivationRow {
   actorName: string | null
   replaced: number | null
   until: string | null
-  /** The local calendar day of `when`, `YYYY-MM-DD`, which the When filter compares. */
-  whenDay: string
-  /** The local calendar day of `until`, which the Until filter compares. Null for the live release and the last activation. */
-  untilDay: string | null
 }
 
 /** One row of the modules and packages table. */
@@ -58,21 +51,6 @@ interface PartRow {
   type: 'module' | 'package'
   version: string
 }
-
-// The two tables filter the columns that they show. Stable arrays keep useTableView from recomputing on each render.
-const partFields = [
-  { name: 'name', type: 'text' },
-  { name: 'type', type: 'enum' },
-  { name: 'version', type: 'text' },
-] as const
-const activationFields = [
-  { name: 'when', type: 'date' },
-  { name: 'by', type: 'text' },
-  { name: 'replaced', type: 'integer' },
-  { name: 'until', type: 'date' },
-] as const
-// The tables have no parameters of their own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The page of one release, at `&view=release&release=N`: the heading "Release N" with the Live and Off-standard tags,
@@ -208,16 +186,6 @@ function ReleaseContent({
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' })
   const format = (value: string) => time.format(new Date(value))
-  const partView = useTableView(partFields, recordPageSize, noParameters, false, true)
-  const activationView = useTableView(
-    activationFields,
-    recordPageSize,
-    noParameters,
-    false,
-    true,
-    false,
-    'activations.',
-  )
 
   const sorted = [...history.items].sort((left, right) => Date.parse(left.activatedAt) - Date.parse(right.activatedAt))
   const ownIndexes = sorted.flatMap((item, index) => (item.number === release.number ? [index] : []))
@@ -242,38 +210,33 @@ function ReleaseContent({
       actorName: item.actorName,
       replaced: sorted[index - 1]?.number ?? null,
       until: next !== undefined ? format(next.activatedAt) : release.live ? t('shell.studio.release.now') : null,
-      whenDay: localDay(item.activatedAt)!,
-      untilDay: next !== undefined ? localDay(next.activatedAt) : null,
     }
   })
+  // Proposed: Activations and Parts are small tables with no view controls, see #5698.
   const activationColumns: AxisColumn<ActivationRow>[] = [
     {
       key: 'when',
       kind: 'fixed',
       title: t('shell.studio.release.when'),
       render: (_, row) => row.when,
-      filter: { kind: 'date', value: (row) => row.whenDay },
     },
     {
       key: 'by',
       kind: 'freeText',
       title: t('shell.studio.release.by'),
       render: (_, row) => <ReleasePublisher row={row} />,
-      filter: { kind: 'text', value: (row) => row.by },
     },
     {
       key: 'replaced',
       kind: 'fixed',
       title: t('shell.studio.release.replaced'),
       render: (_, row) => row.replaced,
-      filter: { kind: 'number', value: (row) => row.replaced },
     },
     {
       key: 'until',
       kind: 'fixed',
       title: t('shell.studio.release.until'),
       render: (_, row) => row.until,
-      filter: { kind: 'date', value: (row) => row.untilDay },
     },
   ]
 
@@ -292,28 +255,18 @@ function ReleaseContent({
       kind: 'freeText',
       title: t('shell.studio.release.name'),
       render: (_, row) => row.name,
-      filter: { kind: 'text', value: (row) => row.name },
     },
     {
       key: 'type',
       kind: 'fixed',
       title: t('shell.studio.release.type'),
       render: (_, row) => t(`shell.studio.release.type.${row.type}`),
-      filter: {
-        kind: 'enum',
-        value: (row) => row.type,
-        options: (['module', 'package'] as const).map((type) => ({
-          value: type,
-          label: t(`shell.studio.release.type.${type}`),
-        })),
-      },
     },
     {
       key: 'version',
       kind: 'fixed',
       title: t('shell.studio.release.version'),
       render: (_, row) => row.version,
-      filter: { kind: 'text', value: (row) => row.version },
     },
   ]
 
@@ -395,8 +348,6 @@ function ReleaseContent({
               dataSource={parts}
               loading={false}
               emptyText={t('shell.studio.release.parts.none')}
-              view={{ query: partView.view, onChange: partView.setView }}
-              toolbar={{}}
             />
           </SectionPart>
           <SectionPart testName="activations" heading={{ title: t('shell.studio.release.activations') }}>
@@ -406,8 +357,6 @@ function ReleaseContent({
               dataSource={activations}
               loading={false}
               emptyText={t('shell.studio.releases.empty')}
-              view={{ query: activationView.view, onChange: activationView.setView }}
-              toolbar={{}}
               rowAttributes={() => ({ 'data-testid': 'studio-release-activation' }) as HTMLAttributes<HTMLElement>}
             />
           </SectionPart>
