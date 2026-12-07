@@ -2636,7 +2636,6 @@
   "shell.studio.matrix.role": "Vai trò",
   "shell.studio.matrix.targetFrom": "{kind}, từ {module}",
   "shell.studio.matrix.grantTarget": "{kind} {name}",
-  "shell.studio.matrix.grantTargetFrom": "{kind} {name}, từ {module}",
   "shell.studio.matrix.missingEntityRead": "Cần quyền read trên {entity}",
   "shell.studio.matrix.readOnly": "Chỉ đọc",
   "shell.studio.matrix.reason.accessPolicyShared": "Chính sách truy cập {policy} của vai trò này còn có vai trò khác, nên hãy sửa quyền trong chính sách đó.",

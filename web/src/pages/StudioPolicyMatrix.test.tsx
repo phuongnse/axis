@@ -8,8 +8,7 @@ import { TextProvider } from '../platform/TextProvider'
 import type { StudioMatrixCell, StudioMatrixRole, StudioNames, StudioPolicyMatrix } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { ThemeModeProvider } from '../platform/theme'
-import { buttonVariant, chooseOption, emptyDescription, optionTexts, removeTag } from '../test/antd'
-import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { buttonVariant, emptyDescription, pager, removeTag } from '../test/antd'
 import { text } from '../test/texts'
 import { StudioPolicyMatrixTable } from './StudioPolicyMatrix'
 
@@ -177,41 +176,27 @@ describe.each([
   {
     locale: 'English',
     texts: platformEnglish,
-    filter: 'Filter',
-    column: 'Column',
     plain: 'Entity',
     moduleHeader: 'Entity, from approvals',
-    option: 'Entity PurchaseRequest',
-    moduleOption: 'Entity PurchaseRequest, from approvals',
   },
   {
     locale: 'Vietnamese',
     texts: platformVietnamese,
-    filter: 'Lọc',
-    column: 'Cột',
     plain: 'Đối tượng',
     moduleHeader: 'Đối tượng, từ approvals',
-    option: 'Đối tượng PurchaseRequest',
-    moduleOption: 'Đối tượng PurchaseRequest, từ approvals',
   },
 ])('StudioPolicyMatrixTable names a target by its kind in $locale', (labels) => {
-  it('names a plain target by its kind alone, and its filter option by kind and name', async () => {
+  it('names a plain target by its kind alone', () => {
     renderMatrix({}, labels.texts)
 
     // The table draws a column's header more than once, so take the first match.
     expect(screen.getAllByText(labels.plain)[0]).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: labels.filter }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: labels.column }))
-    expect(optionTexts()).toContain(labels.option)
   })
 
-  it('names a module target by its kind and module, in its header and its filter option', async () => {
+  it('names a module target by its kind and module, in its header', () => {
     renderMatrix({ targets: [{ ...matrix.targets[0], module: 'approvals' }] }, labels.texts)
 
     expect(screen.getAllByText(labels.moduleHeader)[0]).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: labels.filter }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: labels.column }))
-    expect(optionTexts()).toContain(labels.moduleOption)
   })
 })
 
@@ -226,21 +211,23 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     expect(actions.getByText('update')).toBeInTheDocument()
   })
 
-  it('offers the Role and each target by its name and kind, and filters the roles', async () => {
+  it('is a small table: every role shows, with no view controls, no header sort and no pager', () => {
     renderMatrix()
-    expect(screen.getByTestId('studio-matrix-cell-manager-entity-PurchaseRequest')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
-    expect(optionTexts()).toContain('Role')
-    expect(optionTexts()).toContain('Entity PurchaseRequest')
-    await chooseOption('Role')
-    await pick('Operator', 0, 'is')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'employee')
-    await clickInDialog('Apply')
-
+    const table = screen.getByTestId('studio-matrix')
     expect(screen.getByTestId('studio-matrix-cell-employee-entity-PurchaseRequest')).toBeInTheDocument()
-    expect(screen.queryByTestId('studio-matrix-cell-manager-entity-PurchaseRequest')).not.toBeInTheDocument()
+    expect(screen.getByTestId('studio-matrix-cell-manager-entity-PurchaseRequest')).toBeInTheDocument()
+    for (const name of [
+      'shell.table.filter',
+      'shell.table.columns',
+      'shell.table.views',
+      'shell.table.refresh',
+    ] as const) {
+      expect(within(table).queryByRole('button', { name: text(name) })).not.toBeInTheDocument()
+    }
+    expect(within(table).queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(table.querySelector('[aria-sort]')).toBeNull()
+    expect(pager(table)).toBeNull()
   })
 
   it('marks a shared grant and links its Open policy to the policy', async () => {
@@ -372,6 +359,14 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     expect(buttonVariant(addGrant)).toBe('outlined')
     expect(buttonVariant(addGrant)).not.toBe('text')
+    // On the heading row, the first child of the region, and not in the grants' body.
+    expect(panel.firstElementChild).toContainElement(addGrant)
+    expect(panel.firstElementChild).toContainElement(within(panel).getByRole('heading', { level: 2 }))
+    expect(
+      within(screen.getByTestId('studio-matrix-own-grants')).queryByRole('button', {
+        name: text('shell.studio.matrix.addGrant'),
+      }),
+    ).toBeNull()
   })
 
   it('says a cell has no grant', async () => {

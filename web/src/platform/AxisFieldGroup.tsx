@@ -1,7 +1,8 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { TitleRowActions } from './AxisButton'
 import { FieldHelp } from './AxisField'
 import { FoldButton } from './FoldButton'
+import { HeadingActionSlot } from './headingActionSlot'
 import { requiredMark } from './requiredMark'
 import { useDesignTokens } from './themeMode'
 import { visuallyHidden } from './visuallyHidden'
@@ -11,7 +12,8 @@ import { visuallyHidden } from './visuallyHidden'
  * and described by its help, see docs/reference/actions-and-controls.md#fields. It holds fields that have no one input to
  * label, such as an object's fields, rows or a table. An empty help draws no help line. The title lines up with the
  * labels of its fields, its help sits under the title, and an `action` sits on the right of the title and help together,
- * drawn through `TitleRowActions` in its own role. The group is still named by its title alone.
+ * drawn through `TitleRowActions` in its own role. Without an `action`, a `HeadingAction` inside the group draws there instead.
+ * The group is still named by its title alone.
  *
  * - `required` draws the shared required mark after the title, for a group that needs a value.
  * - `fold` folds the group as `SectionPart` does: the caller holds whether it is `open`, a fold button sits before the
@@ -50,6 +52,7 @@ export function AxisFieldGroup({
   const errorId = `${useId()}-error`
   const titleId = useId()
   const bodyId = useId()
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const hasAction = action !== null && action !== undefined
   const legendStyle = { fontWeight: 500, color: colour.textMuted, padding: 0 }
   const described = [error === undefined ? undefined : errorId, help === '' ? undefined : helpId].filter(
@@ -103,14 +106,16 @@ export function AxisFieldGroup({
             </FieldHelp>
           )}
         </span>
-        {hasAction && <TitleRowActions>{action}</TitleRowActions>}
+        {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <span ref={setSlot} />}
       </legend>
-      {fold === undefined ? (
-        children
-      ) : (
-        // A closed group draws none of its fields, so they are not in the document until it opens.
-        <div id={bodyId}>{fold.open && children}</div>
-      )}
+      <HeadingActionSlot.Provider value={hasAction ? null : slot}>
+        {fold === undefined ? (
+          children
+        ) : (
+          // A closed group draws none of its fields, so they are not in the document until it opens.
+          <div id={bodyId}>{fold.open && children}</div>
+        )}
+      </HeadingActionSlot.Provider>
       {error !== undefined && (
         <div id={errorId} style={{ color: colour.dangerText }}>
           {error}

@@ -688,6 +688,17 @@ describe("a heading's actions", () => {
     expect(onBeta).toHaveBeenCalledTimes(1)
   })
 
+  it('does not shrink its row beside a long heading', () => {
+    renderIn(
+      'light',
+      <TitleRowActions>
+        <AxisButton role="main">Alpha</AxisButton>
+      </TitleRowActions>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Alpha' }).parentElement).toHaveStyle({ flexShrink: '0' })
+  })
+
   it('keeps one child and one fold action as two buttons, with no More actions menu', () => {
     renderIn(
       'light',

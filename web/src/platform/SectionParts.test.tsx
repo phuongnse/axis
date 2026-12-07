@@ -2,12 +2,12 @@ import { ConfigProvider } from 'antd'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { describe, expect, it } from 'vitest'
 import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
-import { SectionPart, SectionParts } from './SectionParts'
+import { HeadingAction } from './HeadingAction'
+import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
 import { TextProvider } from './TextProvider'
 import { platformCatalog, text } from '../test/texts'
 import { ThemeModeProvider } from './theme'
@@ -206,7 +206,10 @@ describe('SectionPart', () => {
     )
 
     const heading = screen.getByRole('heading', { name: 'Plain' })
-    expect(heading.parentElement!.parentElement!.children).toHaveLength(1)
+    // Only the heading's own block and the empty slot that a HeadingAction would draw into.
+    const row = heading.parentElement!.parentElement!
+    expect(row.querySelectorAll('button')).toHaveLength(0)
+    expect(row.lastElementChild).toBeEmptyDOMElement()
   })
 
   it('folds when given a fold: a button before the heading opens a body that is drawn only while open', async () => {
@@ -245,21 +248,74 @@ describe('SectionPart', () => {
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
   })
 
-  it('gives a function child a slot in the heading to draw into', () => {
-    renderSections(
-      <SectionPart testName="items" heading={{ title: 'Items', line: 'The list.' }}>
-        {(slot) => (
-          <>
-            <span>Contents</span>
-            {slot !== null && createPortal(<button type="button">Add item</button>, slot)}
-          </>
-        )}
-      </SectionPart>,
-    )
+  describe('HeadingAction', () => {
+    it("draws a nested widget's button in the heading row and not in the body", async () => {
+      renderSections(
+        <SectionPart testName="items" heading={{ title: 'Items', line: 'The list.' }}>
+          <span>Contents</span>
+          <HeadingAction>
+            <AxisButton role="secondary">Add item</AxisButton>
+          </HeadingAction>
+        </SectionPart>,
+      )
 
-    const section = screen.getByRole('region', { name: 'Items' })
-    expect(within(section).getByRole('button', { name: 'Add item' })).toBeVisible()
-    expect(within(section).getByText('Contents')).toBeVisible()
+      const section = screen.getByRole('region', { name: 'Items' })
+      const add = await within(section).findByRole('button', { name: 'Add item' })
+      const row = section.firstElementChild as HTMLElement
+      expect(row).toContainElement(add)
+      expect(row).toContainElement(within(section).getByRole('heading', { name: 'Items' }))
+      expect(within(section).getByText('Contents')).toBeVisible()
+    })
+
+    it('draws nothing inside a PartBoundary within the part', async () => {
+      renderSections(
+        <SectionPart testName="items" heading={{ title: 'Items' }}>
+          <PartBoundary>
+            <HeadingAction>
+              <AxisButton role="secondary">Add item</AxisButton>
+            </HeadingAction>
+          </PartBoundary>
+          <HeadingAction>
+            <AxisButton role="secondary">Add other</AxisButton>
+          </HeadingAction>
+        </SectionPart>,
+      )
+
+      const section = screen.getByRole('region', { name: 'Items' })
+      // The second button shows once the slot is set, so the first has had its chance to draw.
+      await within(section).findByRole('button', { name: 'Add other' })
+      expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
+    })
+
+    it("keeps the part's own action and draws nothing for a nested widget", async () => {
+      renderSections(
+        <SectionPart
+          testName="items"
+          heading={{ title: 'Items' }}
+          action={<AxisButton role="secondary">Own action</AxisButton>}
+        >
+          <HeadingAction>
+            <AxisButton role="secondary">Add item</AxisButton>
+          </HeadingAction>
+        </SectionPart>,
+      )
+
+      const section = screen.getByRole('region', { name: 'Items' })
+      expect(await within(section).findByRole('button', { name: 'Own action' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
+    })
+
+    it('draws nothing in a part with no heading', () => {
+      renderSections(
+        <SectionPart testName="rest">
+          <HeadingAction>
+            <AxisButton role="secondary">Add item</AxisButton>
+          </HeadingAction>
+        </SectionPart>,
+      )
+
+      expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
+    })
   })
 
   it('puts a borderSubtle rule before every part but the first', () => {
