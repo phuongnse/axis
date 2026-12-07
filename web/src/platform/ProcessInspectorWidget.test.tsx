@@ -312,7 +312,9 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'carpet{Enter}')
+    // The dead letters list below has a Search box and Refresh of its own, so the query is scoped to the instances.
+    const instances = within(screen.getByTestId('inspector-instances'))
+    await user.type(instances.getByRole('searchbox', { name: text('shell.table.search') }), 'carpet{Enter}')
     await user.click(screen.getAllByRole('button', { name: text('shell.table.filter') })[0])
     await pick(text('shell.table.filterColumn'), 0, text('shell.inspector.step'))
     await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
@@ -362,7 +364,9 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
+    await user.click(
+      within(screen.getByTestId('inspector-instances')).getByRole('button', { name: text('shell.table.refresh') }),
+    )
 
     await waitFor(() => expect(requests()).toEqual([instancesPath, instancesPath]))
     expect(await screen.findByRole('row', { name: /managerApproval/ })).toBeInTheDocument()
@@ -549,6 +553,76 @@ describe('ProcessInspectorWidget', () => {
     expect(params.get('page')).toBeNull()
     const instanceParams = new URL(requests()[0], 'http://localhost').searchParams
     expect(JSON.parse(instanceParams.get('filter')!)).toEqual({ all: [{ field: 'step', op: 'eq', value: 'x' }] })
+  })
+
+  it('sends the dead letters search, filter, sort and page from the address, with state=open', async () => {
+    const requests = stubInstances()
+    const filter = JSON.stringify({ all: [{ field: 'attempts', op: 'gt', value: 1 }] })
+
+    renderWidget(
+      `?deadLetters.search=Npgsql&deadLetters.filter=${encodeURIComponent(filter)}&deadLetters.sort=-attempts&deadLetters.page=2&deadLetters.pageSize=50`,
+    )
+
+    await screen.findByRole('row', { name: /event\.deliver/ })
+    // The first request is checked alone, because the page past the end may be settled after it.
+    const params = new URL(requests.deadLetterRequests()[0].url, 'http://localhost').searchParams
+    expect(params.get('state')).toBe('open')
+    expect(params.get('search')).toBe('Npgsql')
+    expect(params.get('filter')).toBe(filter)
+    expect(params.get('sort')).toBe('-attempts')
+    expect(params.get('page')).toBe('2')
+    expect(params.get('pageSize')).toBe('50')
+  })
+
+  it('keeps the toolbar and Refresh when the dead letters fail to load, and loads them again on Refresh', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let failing = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (!input.startsWith(deadLettersPath)) {
+          return new Response(instancePage)
+        }
+        return failing ? new Response('', { status: 500 }) : new Response(deadLetterPage)
+      }),
+    )
+    const user = userEvent.setup()
+
+    renderWidget()
+
+    const part = await screen.findByRole('region', { name: text('shell.inspector.deadLetters.title') })
+    expect(await within(part).findByTestId('inspector-dead-letters-error')).toHaveTextContent(
+      text('shell.inspector.deadLetters.loadFailed'),
+    )
+    expect(within(part).queryByRole('row')).not.toBeInTheDocument()
+    failing = false
+
+    await user.click(within(part).getByRole('button', { name: text('shell.table.refresh') }))
+
+    expect(await within(part).findByRole('row', { name: /event\.deliver/ })).toBeInTheDocument()
+    expect(within(part).queryByTestId('inspector-dead-letters-error')).not.toBeInTheDocument()
+  })
+
+  it('draws Search and a pager on the dead letters, and sorts them by Kind from the header', async () => {
+    const requests = stubInstances()
+    const user = userEvent.setup()
+
+    renderWidget()
+
+    const part = await screen.findByRole('region', { name: text('shell.inspector.deadLetters.title') })
+    await within(part).findByRole('row', { name: /event\.deliver/ })
+    expect(within(part).getByRole('searchbox', { name: text('shell.table.search') })).toBeInTheDocument()
+
+    await user.click(within(part).getByRole('columnheader', { name: text('shell.inspector.deadLetters.kind') }))
+
+    await waitFor(() =>
+      expect(new URLSearchParams(screen.getByTestId('search').textContent ?? '').get('deadLetters.sort')).toBe('kind'),
+    )
+    await waitFor(() =>
+      expect(
+        requests.deadLetterRequests().map(({ url }) => new URL(url, 'http://localhost').searchParams.get('sort')),
+      ).toContain('kind'),
+    )
   })
 
   it('goes back to the last page with rows when settling empties the current page', async () => {

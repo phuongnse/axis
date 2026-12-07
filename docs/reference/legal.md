@@ -70,9 +70,10 @@ Axis lists the licence of everything it ships on a page that anyone can open.
 - **The version Axis runs**. A signed-in person also sees the server's version on this page, from
   [`GET /api/about`](shell.md#endpoints), beside Axis's licence and source, as the shell shows no version. An
   anonymous visitor does not see it, because a version tells an attacker which known weaknesses to try.
-- **Controls of each list.** _(planned, #5986)_ Each list has its own Search, Filter on Package, Licence and, for a
-  signed-in person, Version, Columns, a sort and a pager. Its view lives in the address under `npm.` and `nuget.`, as
-  `npm.filter` and `nuget.filter` are, so a view narrows only its own list.
+- **Controls of each list.** Each list has its own Search, Filter on Package, Licence and, for a
+  signed-in person, Version, Columns, a sort and a pager. Search looks in the package name and the licence, never in
+  the version. The sort is on Package and Licence. The pager offers a page size. The view lives in the address under
+  `npm.` and `nuget.`, so a view narrows and searches only its own list.
 - **Built from what ships.** The build writes the list from the packages that ship, so it never falls behind them,
   and the SPA serves it. No list is kept by hand. `scripts/build.sh` runs `scripts/write-licences.mjs`, which writes
   the public `/licences.json`, with names and licences and no versions, and a server-side `licences.json` that also

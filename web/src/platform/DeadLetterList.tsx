@@ -14,7 +14,7 @@ import {
 } from './inspection'
 import { ReasonDialog } from './ReasonDialog'
 import { SectionPart } from './SectionParts'
-import { recordQuery } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useTableView } from './useTableView'
 
@@ -50,17 +50,18 @@ const deadLetterFields = [
 ] as const
 
 /**
- * Lists the open dead letters of a process, newest first, under the instance list. The table has Filter on Kind,
- * Attempts, Last error and Created, Columns and a pager, and the server applies the filter. The view lives in the address
- * under the `deadLetters.` prefix, because the instance list keeps the plain names, see
- * docs/reference/process-inspector-widget.md#dead-letters and docs/reference/tables.md#tables. A row has a
- * button for each command the server lists in the item's `commands`, and the widget never decides who may take one.
- * A button opens the reason dialog, and a success reads the list again. A failure, a 403 included, shows an error in
- * this section only.
+ * Lists the open dead letters of a process, newest first, under the instance list. The table has Search over the kind and
+ * the last error, Filter on Kind, Attempts, Last error and Created, Columns, a sort on all four, a pager with a page size
+ * and Refresh. The server applies the search, filter, sort and page. The view lives in the address under the
+ * `deadLetters.` prefix, because the instance list keeps the plain names, see
+ * docs/reference/process-inspector-widget.md#dead-letters and docs/reference/tables.md#tables. The table keeps no saved
+ * views, as it has no table key. A row has a button for each command the server lists in the item's `commands`, and the
+ * widget never decides who may take one. A button opens the reason dialog, and a success reads the list again. A failure,
+ * a 403 included, shows an error in place of the rows, and the toolbar and Refresh stay so the list can be loaded again.
  */
 export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps) {
   const t = useText()
-  const { view, setView } = useTableView(deadLetterFields, { search: false, prefix: 'deadLetters.' })
+  const { view, setView } = useTableView(deadLetterFields, { prefix: 'deadLetters.' })
   const [reload, setReload] = useState(0)
   const [open, setOpen] = useState<OpenCommand>()
   const [load, setLoad] = useState<LoadState>({ failed: false })
@@ -109,6 +110,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.kind'),
         filter: { kind: 'text' },
+        sorter: true,
         render: (_value, item) => item.kind,
       },
       {
@@ -116,6 +118,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.attempts'),
         filter: { kind: 'number' },
+        sorter: true,
         render: (_value, item) => item.attempts,
       },
       {
@@ -123,6 +126,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         kind: 'freeText',
         title: t('shell.inspector.deadLetters.lastError'),
         filter: { kind: 'text' },
+        sorter: true,
         render: (_value, item) => item.lastError,
       },
       {
@@ -130,6 +134,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.createdAt'),
         filter: { kind: 'date' },
+        sorter: true,
         render: (_value, item) => formatValue(createdAtField, item.createdAt, {}, { locale, text: t }),
       },
     ],
@@ -139,26 +144,34 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
   return (
     <>
       <SectionPart testId="inspector-dead-letters" heading={{ title: t('shell.inspector.deadLetters.title') }}>
-        {load.failed && !loading ? (
-          <AxisAlert
-            data-testid="inspector-dead-letters-error"
-            kind="error"
-            message={t('shell.inspector.deadLetters.loadFailed')}
-          />
-        ) : (
-          <AxisTable<DeadLetterItem>
-            rowKey={(item) => item.id}
-            columns={columns}
-            dataSource={load.page?.items}
-            loading={loading}
-            emptyText={t('shell.inspector.deadLetters.empty')}
-            view={{ query: view, onChange: setView, total: load.page?.totalCount ?? 0 }}
-            rowActions={{
-              configured: deadLetterCommands.length,
-              actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),
-            }}
-          />
-        )}
+        <AxisTable<DeadLetterItem>
+          rowKey={(item) => item.id}
+          columns={columns}
+          dataSource={load.page?.items}
+          loading={loading}
+          emptyText={t('shell.inspector.deadLetters.empty')}
+          view={{
+            query: view,
+            onChange: setView,
+            total: load.page?.totalCount ?? 0,
+            pageSizes: tablePageSizes(),
+            search: true,
+          }}
+          toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
+          failure={
+            load.failed && !loading ? (
+              <AxisAlert
+                data-testid="inspector-dead-letters-error"
+                kind="error"
+                message={t('shell.inspector.deadLetters.loadFailed')}
+              />
+            ) : undefined
+          }
+          rowActions={{
+            configured: deadLetterCommands.length,
+            actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),
+          }}
+        />
       </SectionPart>
       {open && (
         <ReasonDialog

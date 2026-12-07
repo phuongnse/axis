@@ -299,15 +299,15 @@ Under the instance list, a Dead letters part lists the process's open dead lette
 `{deadLettersPath}?state=open`, newest first, with the kind, the attempts, the last error and the time
 it was dead-lettered.
 
-- **Toolbar.** _(planned, #5986)_ The table has Search, Filter, Columns and Refresh, a sort on Kind, Attempts, Last error
-  and Created, and a pager with a page size, see [tables](tables.md#tables). Search looks in the kind and the last error.
-  Filter has every column: Kind and Last error as text, Attempts as a number, and Created as a date. When a load fails,
-  the toolbar and Refresh stay.
-- **Server.** _(planned, #5986)_ The widget sends `search`, `filter`, `sort`, `page` and `pageSize`, with `state=open`, to
+- **Toolbar.** The table has Search, Filter, Columns and Refresh, a sort on Kind, Attempts, Last error and Created, and
+  a pager with a page size, see [tables](tables.md#tables). Search looks in the kind and the last error. Filter has
+  every column: Kind and Last error as text, Attempts as a number, and Created as a date. When a load fails, the
+  toolbar and Refresh stay.
+- **Server.** The widget sends `search`, `filter`, `sort`, `page` and `pageSize`, with `state=open`, to
   the dead letters path, and the server applies them, see [process events](process-events.md#routes). The column keys are the route's field
   names: `kind`, `attempts`, `lastError` and `createdAt`. Created filters by its UTC day.
 - **Rows.** The kind shows as the API sends it. With none open, the section shows an empty text.
-- **The view's address.** _(planned, #5986)_ The view lives in the URL under the prefix `deadLetters.`, as `deadLetters.search`,
+- **The view's address.** The view lives in the URL under the prefix `deadLetters.`, as `deadLetters.search`,
   `deadLetters.filter`, `deadLetters.sort`, `deadLetters.page`, `deadLetters.pageSize` and `deadLetters.columns`,
   because the URL's plain names belong to the instance list. A new search, filter or sort goes back to page 1. The table
   keeps no saved views, because it has no key. A `state` in the address is not read.

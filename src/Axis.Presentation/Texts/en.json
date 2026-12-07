@@ -140,7 +140,6 @@
   "shell.licences.axis": "Axis is free software under the GNU Affero General Public License, version 3 only (AGPL-3.0-only).",
   "shell.licences.licenceText": "Read the licence text",
   "shell.licences.source": "Axis's source code",
-  "shell.licences.search": "Search by package name or licence",
   "shell.licences.npm": "npm packages",
   "shell.licences.nuget": "NuGet packages",
   "shell.licences.package": "Package",
