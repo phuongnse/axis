@@ -23,13 +23,7 @@ public sealed class ScenarioWorkKindsTests
     [Fact]
     public void Advance_time_runs_every_work_item_kind_named_in_the_code_except_the_excluded_ones()
     {
-        var kinds = new[] { typeof(ProcessStarts).Assembly, typeof(ComputedBackfill).Assembly }
-            .SelectMany(assembly => assembly.GetTypes())
-            .SelectMany(type => type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.FlattenHierarchy))
-            .Where(field => field is { IsLiteral: true, IsInitOnly: false } && field.FieldType == typeof(string) && field.Name.EndsWith("WorkItemKind", StringComparison.Ordinal))
-            .Select(field => (string)field.GetRawConstantValue()!)
-            .Distinct()
-            .ToList();
+        var kinds = WorkItemKinds.InCode();
         using var work = new ScenarioWork("Host=localhost;Database=unused", NullLoggerFactory.Instance, 10, PackageCatalog.Empty, new ScenarioStubs([]), new SensitiveValues(new TenantKeys(new ScenarioKeys())));
 
         // The search finds the kinds, so a rename of the constants cannot make the test pass with none.
