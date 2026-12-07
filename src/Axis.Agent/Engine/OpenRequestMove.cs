@@ -5,8 +5,9 @@ namespace Axis.Agent.Engine;
 /// <summary>
 /// Gives each open request of a tenant that has no engine state document one, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
 /// Each request moves in its own transaction. A request that already has a document, or has ended, is skipped, so a second run changes nothing. A request
-/// whose document cannot be built, such as one over the size limit, keeps none and stays as it was, and the others still move. Nothing in the agent host calls it yet:
-/// the switch of the host's turns to the engine runs it before its first turn, because a document that was built earlier goes stale while the old loop changes the row.
+/// whose document cannot be built, such as one over the size limit, keeps none and stays as it was, and the others still move. The <see cref="EngineTurn"/> runs it
+/// once per process before its first turn for a tenant, and again on the next turn when it throws. It must run before that turn, because a document that was built earlier goes stale
+/// while the old loop changes the row. A moved document is pending nothing, so the turn gives it the event that makes the engine ask for its next action, see <see cref="EngineTurn.AwaitsFirstEvent"/>.
 /// </summary>
 public sealed partial class OpenRequestMove(AuthoringRequestStore store, ILogger<OpenRequestMove> logger)
 {

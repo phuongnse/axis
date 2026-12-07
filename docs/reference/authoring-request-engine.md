@@ -94,20 +94,23 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `stopped`                                                | The agent host's turn that meets `keyRefused`, `noKey`, `tokenEnded` or `authorDisabled`                  |
 | `partEnded`, `blockerClosed`                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
+| `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
+| `requested` `review`                                     | The agent host's first turn on a moved request that is `ready` and asked for auto-accept                  |
 
 Axis sends none of these, each for one reason:
 
-- **`held`, `released`.** They put a whole request on hold and take it off, which Axis has no route for. A usage limit needs no hold:
-  the engine asks for a `wait` until the reset, see [what the engine adds](#what-the-engine-adds).
+- **`held`, `released`, as a hold.** They put a whole request on hold and take it off, which Axis has no route for. A usage limit needs no hold:
+  the engine asks for a `wait` until the reset, see [what the engine adds](#what-the-engine-adds). The pair in the table is no hold,
+  because the turn sends both in one commit, only to make the engine ask again.
 - **`textChanged`.** A request's words never change after the send, and the author asks for another plan with a comment.
 - **`changeApproved`.** The author's accept is the route that stores an `accept` publish request, which the
   publisher answers, so no separate approval of the change exists.
 - **`changeObserved`.** The draft is Axis's own, and no other change reaches it.
 - **`reopened`.** An `accepted`, `dropped` or `failed` request never reopens. The author sends it again.
 - **The other roles of `commented`.** Only the author decides, and Axis has no writer, reader or outside role.
-- **The other kinds of `requested`.** They are `planFromScratch`, `fix`, `review`, `trust` and `start`. The plan, the
-  fix and the review start from the state, the author's trust is the author role of the token, and a request starts
-  when it is stored.
+- **The other kinds of `requested`.** They are `planFromScratch`, `fix`, `trust` and `start`, and `review` except the turn that
+  carries on a moved request that is `ready`. The plan, the fix and the review start from the state, the author's trust is
+  the author role of the token, and a request starts when it is stored.
 
 ## Actions
 
@@ -198,3 +201,21 @@ document built from its row and its steps, in one transaction for each request. 
 draft, so no author loses a request or restarts it.
 A request that already has a document is skipped, so a second run changes nothing. A request whose document cannot be
 built, for example because it would pass the size limit, keeps none and stays as it was, and the other requests still move.
+
+The agent host's engine turn runs the move before its first turn for each tenant, once for each process. A move that
+throws, for example because the database refuses the read, makes that turn do nothing and is tried again on the next turn.
+A request sent after a tenant's first turn is not moved by a later turn.
+
+A moved document has nothing pending, so no turn would ever pick it up. The first turn that sees a document the engine has
+never answered, with nothing pending, no wait and no attention, sends it the event that makes the engine ask for the action
+of its state, and carries that action out:
+
+- **`planning`, `working`, `checking`, `reviewing` and `fixing`.** The turn sends `held` and `released` in one commit. The
+  engine then asks for that state's action: the plan session, the implement session, the checks, the review or the fix.
+- **`ready` with auto-accept.** No event makes the engine ask for the accept of a document that no review has passed, so the
+  turn sends `requested` `review`. The engine checks the draft and reviews it again, and then accepts it.
+- **`awaitingApproval`, and `ready` without auto-accept.** The document waits for the author, who approves or accepts as
+  before, and no turn sends it anything.
+
+A document that the engine answered is never sent that event again, so a request that the engine leaves idle on purpose,
+such as a split one, is not claimed on every turn.

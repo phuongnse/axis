@@ -106,6 +106,35 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task A_planning_request_without_a_document_is_moved_by_the_first_turn_which_runs_its_plan_session_to_awaitingApproval()
+    {
+        using var client = await _realm.SignInAsync();
+        var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
+            moveOpenRequests: true);
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        // A request that was sent before the switch to the engine has its refresh token and no document.
+        var id = await SendAsync(client);
+        await ScalarAsync($"UPDATE axis.authoring_requests SET engine_state = NULL, engine_revision = 0 WHERE id = '{id}' RETURNING 1");
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await store.ReadEngineStateAsync(Tenant, id, CancellationToken));
+        Assert.Equal("planning", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
+        Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("plan:-:120", await StepsAsync(id));
+        Assert.Single(script.Calls);
+        await AssertColumnsMatchDocumentAsync(store, id);
+    }
+
+    [Fact]
     public async Task A_plan_that_finds_no_change_waits_in_awaitingApproval_with_its_reason_its_refresh_token_and_no_claim()
     {
         using var http = new HttpClient();

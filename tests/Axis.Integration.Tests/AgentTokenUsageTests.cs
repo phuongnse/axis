@@ -116,7 +116,11 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database) : IClassFix
                 ["Ai:AllowTenantKeys"] = allowTenantKeys,
             },
             logs,
-            services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler()));
+            services =>
+            {
+                AgentTestHost.WithoutMove(services);
+                services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler());
+            });
     }
 
     // Answers like the Anthropic Messages API, with 3 input tokens and 4 output tokens.

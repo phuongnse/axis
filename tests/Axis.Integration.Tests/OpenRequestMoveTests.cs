@@ -27,7 +27,7 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
     [Fact]
     public async Task A_request_in_each_open_state_gets_a_document_that_the_engine_accepts_and_that_keeps_its_state_round_tokens_and_draft()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var requests = new List<(Guid Id, string State, Guid Draft)>();
         foreach (var state in EngineStateDocument.OpenStates)
         {
@@ -67,7 +67,7 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
     [Fact]
     public async Task Closed_requests_get_no_document_and_a_second_run_changes_nothing()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var closed = new List<Guid>();
         foreach (var state in new[] { "accepted", "dropped", "failed" })
         {
@@ -101,7 +101,7 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
     [Fact]
     public async Task A_request_whose_document_is_over_the_limit_keeps_none_and_stays_as_it_was_while_the_others_move()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         // A question of 49,000 characters is a valid plan, but the document keeps the questions, so it passes 48,000 bytes.
         var oversized = $$"""{"summary":"x","questions":[{"question":"{{new string('q', 49_000)}}","options":["a"],"recommended":0}],"changes":["y"],"checks":[]}""";
         var first = await InsertRequestAsync(host.ConnectionString, "working", Plan, Guid.NewGuid(), round: 1, tokens: 5);
@@ -119,6 +119,97 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
         Assert.Equal(new[] { failing }, await host.Store.ListUnmovedOpenRequestsAsync("a", CancellationToken));
     }
 
+    [Fact]
+    public async Task A_moved_working_request_with_a_draft_is_claimed_by_the_next_turn_which_carries_out_the_engine_s_next_action_and_keeps_its_round_tokens_and_draft()
+    {
+        await using var host = await BuildAsync();
+        var draft = Guid.NewGuid();
+        var id = await InsertRequestAsync(host.ConnectionString, "working", Plan, draft, round: 2, tokens: 12_345);
+        Assert.Equal((1, 0), await host.Move.MoveAsync("a", CancellationToken));
+        Assert.Equal(1, (await host.Store.ReadEngineStateAsync("a", id, CancellationToken))!.Revision);
+        var stepsBefore = await StepKindsAsync(host.ConnectionString, id);
+
+        var claimed = await host.Turn.RunTurnAsync("a", CancellationToken);
+
+        Assert.True(claimed);
+        var stored = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
+        Assert.True(stored!.Revision > 1);
+        var document = JsonNode.Parse(stored.Document!)!;
+        // The turn asked the engine for the state's action and carried it out: the work session wrote its step row, which a request with no draft tool server ends as unfinished.
+        Assert.Equal(stepsBefore + ",work:unfinished", await StepKindsAsync(host.ConnectionString, id));
+        Assert.Equal(draft.ToString("D"), document["change"]!["id"]!.GetValue<string>());
+        Assert.Equal(2, document["rounds"]!["counted"]!.GetValue<int>());
+        Assert.True(document["used"]!["tokens"]!["input"]!.GetValue<long>() >= 12_345);
+        var columns = (string)(await PostgreSqlServer.AdminScalarAsync(
+            host.ConnectionString,
+            $"SELECT round || '|' || (tokens >= 12345) || '|' || draft_id || '|' || (claimed_by IS NULL) FROM axis.authoring_requests WHERE id = '{id}'",
+            CancellationToken))!;
+        Assert.Equal($"2|true|{draft}|true", columns);
+    }
+
+    [Fact]
+    public async Task A_request_whose_document_cannot_be_built_keeps_none_in_the_first_turn_while_the_others_move_and_a_request_sent_later_is_not_moved_by_the_second_turn()
+    {
+        await using var host = await BuildAsync();
+        var oversized = $$"""{"summary":"x","questions":[{"question":"{{new string('q', 49_000)}}","options":["a"],"recommended":0}],"changes":["y"],"checks":[]}""";
+        // Neither of these carries on by itself, so no turn claims them, and the document stays at the revision of the move.
+        var waiting = await InsertRequestAsync(host.ConnectionString, "awaitingApproval", Plan, Guid.NewGuid(), round: 0, tokens: 1);
+        var failing = await InsertRequestAsync(host.ConnectionString, "awaitingApproval", oversized, Guid.NewGuid(), round: 3, tokens: 77);
+        var ready = await InsertRequestAsync(host.ConnectionString, "ready", Plan, Guid.NewGuid(), round: 1, tokens: 9);
+
+        Assert.False(await host.Turn.RunTurnAsync("a", CancellationToken));
+
+        Assert.Equal(1, (await host.Store.ReadEngineStateAsync("a", waiting, CancellationToken))!.Revision);
+        Assert.Equal(1, (await host.Store.ReadEngineStateAsync("a", ready, CancellationToken))!.Revision);
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", failing, CancellationToken));
+
+        var later = await InsertRequestAsync(host.ConnectionString, "awaitingApproval", Plan, Guid.NewGuid(), round: 0, tokens: 2);
+
+        Assert.False(await host.Turn.RunTurnAsync("a", CancellationToken));
+
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", later, CancellationToken));
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", failing, CancellationToken));
+        Assert.Equal(1, (await host.Store.ReadEngineStateAsync("a", waiting, CancellationToken))!.Revision);
+    }
+
+    [Fact]
+    public async Task A_move_that_throws_writes_no_document_and_the_next_turn_runs_the_move_again_and_moves_the_request()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, "awaitingApproval", Plan, Guid.NewGuid(), round: 0, tokens: 1);
+        // The runtime role cannot read the requests, so the list of requests to move fails.
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"REVOKE SELECT ON axis.authoring_requests FROM \"{PostgreSqlServer.RuntimeRole}\"", CancellationToken);
+
+        Assert.False(await host.Turn.RunTurnAsync("a", CancellationToken));
+        Assert.False(await host.Turn.RunTurnAsync("a", CancellationToken));
+
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await ReadAsAdminAsync(host, id));
+        // The same failure is logged once.
+        Assert.Single(host.Logs.Entries, entry => entry.Contains("Running the engine turn of tenant a failed", StringComparison.Ordinal));
+
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"GRANT SELECT ON axis.authoring_requests TO \"{PostgreSqlServer.RuntimeRole}\"", CancellationToken);
+
+        Assert.False(await host.Turn.RunTurnAsync("a", CancellationToken));
+        Assert.Equal(1, (await host.Store.ReadEngineStateAsync("a", id, CancellationToken))!.Revision);
+    }
+
+    // The runtime role may not read the requests in one test, so this reads as the superuser.
+    private static async Task<AuthoringRequestEngineState> ReadAsAdminAsync(TestHost host, Guid id)
+    {
+        var row = (string)(await PostgreSqlServer.AdminScalarAsync(
+            host.ConnectionString,
+            $"SELECT engine_revision || '|' || (engine_state IS NULL) FROM axis.authoring_requests WHERE id = '{id}'",
+            CancellationToken))!;
+        var parts = row.Split('|');
+        return new AuthoringRequestEngineState(parts[1] == "true" ? null : "document", long.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static async Task<string> StepKindsAsync(string connectionString, Guid id) =>
+        (string)(await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"SELECT coalesce(string_agg(kind || ':' || coalesce(outcome, '-'), ',' ORDER BY ordinal), '') FROM axis.authoring_request_steps WHERE request_id = '{id}'",
+            CancellationToken))!;
+
     private static string RowSql(Guid id) =>
         $"SELECT state || '|' || round || '|' || tokens || '|' || draft_id || '|' || md5(plan::text) FROM axis.authoring_requests WHERE id = '{id}'";
 
@@ -133,22 +224,24 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
         return states;
     }
 
-    private async Task<TestHost> StartAsync()
+    // The host is built and not started, so only the test's own moves and turns run: a started host would move the rows in the background.
+    private async Task<TestHost> BuildAsync()
     {
         var connectionString = await database.CreateDatabaseAsync("open_request_move", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+        var logs = new LogCollector();
         var app = AgentTestHost.Build(
             aiOn: true,
             new Dictionary<string, string?>
             {
                 ["Tenants:a:Hosts:0"] = "a.example.test",
                 ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
+                ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString(),
             },
-            new LogCollector(),
+            logs,
             // The built-in steps would claim the rows these tests insert, so they run with no step.
             services => services.RemoveAll<IAuthoringStep>());
-        await app.StartAsync(CancellationToken);
-        return new TestHost(app, connectionString);
+        return new TestHost(app, connectionString, logs);
     }
 
     // The row goes in as the superuser of the container, with one accept step that ended in a conflict.
@@ -172,9 +265,13 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
         return id;
     }
 
-    private sealed class TestHost(WebApplication app, string connectionString) : IAsyncDisposable
+    private sealed class TestHost(WebApplication app, string connectionString, LogCollector logs) : IAsyncDisposable
     {
         public string ConnectionString { get; } = connectionString;
+
+        public LogCollector Logs { get; } = logs;
+
+        public EngineTurn Turn { get; } = app.Services.GetRequiredService<EngineTurn>();
 
         public AuthoringRequestStore Store { get; } = app.Services.GetRequiredService<AuthoringRequestStore>();
 
