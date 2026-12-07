@@ -55,6 +55,12 @@ public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId
 public sealed record AuthoringRequestOnEngine(Guid Id, string Document, long Revision);
 
 /// <summary>
+/// An <c>accepted</c> request whose engine state document has not ended and that has no live claim, with its author: the publisher accepted it and the engine turn settles its
+/// document, see <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestToSettle(Guid Id, string Author);
+
+/// <summary>
 /// A request that has an engine state document, claimed by the engine turn: the request as the actions read it, its document and the revision it was read at, and
 /// the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-requests.md#accepting</c>.
 /// </summary>
@@ -204,6 +210,35 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         while (await reader.ReadAsync(cancellationToken))
         {
             requests.Add(new AuthoringRequestOnEngine(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return requests;
+    }
+
+    /// <summary>
+    /// Lists the tenant's <c>accepted</c> requests whose engine state document has not ended and that have no claim or a lapsed one, oldest accept first, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The publisher moves the row alone, so the document of such a request is still <c>ready</c> or <c>accepting</c>,
+    /// and the engine turn settles it, see <see cref="ListOnEngineAsync"/>, which never lists an ended request.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestToSettle>> ListAcceptedOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT a.id, a.author
+            FROM axis.authoring_requests a
+            WHERE a.state = 'accepted' AND a.engine_state IS NOT NULL AND a.engine_state->>'state' <> ALL(@ended)
+              AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+            ORDER BY a.finished_at, a.id
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", AuthoringRequest.States.Where(EngineRequestState.Ends).ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var requests = new List<AuthoringRequestToSettle>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            requests.Add(new AuthoringRequestToSettle(reader.GetGuid(0), reader.GetString(1)));
         }
 
         return requests;
@@ -589,7 +624,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// step rows in order. The <c>state</c> is the document's <c>state</c> as <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its
     /// <c>rounds.started</c> and the <c>tokens</c> the sum of its <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in
     /// <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision
-    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
+    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. A request that is <c>accepted</c> stays so, though its document changes, because no step moves an
+    /// <c>accepted</c> request, see <c>docs/reference/authoring-requests.md#accepting</c>. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
     /// there is no such request. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/> writes them in the same statement, and any other commit leaves
     /// the stored ones as they are.
     /// </summary>

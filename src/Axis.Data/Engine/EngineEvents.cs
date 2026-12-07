@@ -7,7 +7,7 @@ namespace Axis.Data.Engine;
 /// Builds the protocol 1.1 events that Studio's routes and the agent host's turns send to NexKit's engine, in one envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. A turn's events take their id from what they say, so an event that is sent twice is the same
 /// event: <c>tick</c> from its wait, <c>actionStarted</c>, <c>actionFinished</c> and <c>actionLost</c> from the action, see
-/// <c>docs/reference/authoring-request-engine.md#actions</c>, and <c>stopped</c> from its outcome.
+/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome and <c>changeApproved</c> from the request.
 /// </summary>
 public static class EngineEvents
 {
@@ -100,6 +100,39 @@ public static class EngineEvents
         @event["text"] = text;
         return @event;
     }
+
+    /// <summary>
+    /// A <c>changeApproved</c> by the request's author with the role <c>decides</c>, which the agent host's turn sends after the publisher accepted the author's accept, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine reads the approval only for the change the document holds, so <c>changeId</c> and
+    /// <c>changeVersion</c> are those of the document's <c>change</c>. The event names no action, so its id comes from the request: sent again after a crash, it is the same event.
+    /// </summary>
+    /// <param name="item">The request, which the engine calls the item.</param>
+    /// <param name="by">The id of the request's author.</param>
+    /// <param name="state">The request's state document, which holds the change.</param>
+    /// <param name="at">When the event happened.</param>
+    /// <exception cref="ArgumentException">The document holds no change.</exception>
+    public static JsonObject ChangeApproved(Guid item, string by, JsonObject state, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(by);
+        ArgumentNullException.ThrowIfNull(state);
+
+        var change = state["change"] as JsonObject;
+        var id = change is null ? null : TextOf(change, "id");
+        var version = change is null ? null : TextOf(change, "version");
+        if (id is null || version is null)
+        {
+            throw new ArgumentException("The state document holds no change to approve.", nameof(state));
+        }
+
+        var @event = Envelope("changeApproved", ChangeApprovedId(item), item, at);
+        @event["by"] = new JsonObject { ["id"] = by, ["role"] = "decides" };
+        @event["changeId"] = id;
+        @event["changeVersion"] = version;
+        return @event;
+    }
+
+    /// <summary>The id of the request's <c>changeApproved</c>, which its <c>recentEvents</c> holds once the engine took it.</summary>
+    public static string ChangeApprovedId(Guid item) => "approved-" + item.ToString("D");
 
     private static string? TextOf(JsonObject action, string name) => action[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

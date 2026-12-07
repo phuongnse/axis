@@ -508,7 +508,8 @@ only [publishing](authoring-publishing.md#publishing) does.
   interleave. When an accept succeeds, the publisher moves the `ready` request of that draft to
   `accepted`, sets its `finishedAt`, erases its refresh token and writes an `authoringRequest.accepted`
   audit record, in the transaction that ends the publish request. It keeps the claim of the agent host, so the
-  host's last step still commits, and no step moves an `accepted` request. A failed accept of the author, such as a
+  host's last step still commits, and no step moves an `accepted` request. The agent host's next turn then brings the
+  request's [engine document](authoring-request-engine.md#actions) to `accepted` too, without a second `accept_draft`. A failed accept of the author, such as a
   conflict, leaves the request `ready` with its token, and the author can accept again or drop the request. The
   agent's own failed accept ends as [accepting by the agent](#states) says.
 - **All or nothing.** The publisher checks that every resource and package file the draft read or changed still has the

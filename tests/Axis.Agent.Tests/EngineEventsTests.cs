@@ -1,9 +1,10 @@
+using System.Text.Json.Nodes;
 using Axis.Data.Engine;
 
 namespace Axis.Agent.Tests;
 
 /// <summary>
-/// The events that the agent host's turn sends when a lease lapses or the author's sign-in ends, in the shared envelope, see
+/// The events that the agent host's turn sends when a lease lapses, the author's sign-in ends or the publisher accepted the author's accept, in the shared envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. The fields are those of the pinned conformance suite.
 /// </summary>
 public sealed class EngineEventsTests
@@ -58,5 +59,34 @@ public sealed class EngineEventsTests
         Assert.Throws<ArgumentException>(() => EngineEvents.ActionLost(_item, "", _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.Stopped(_item, "", "Text.", _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.Stopped(_item, "tokenEnded", "", _at));
+    }
+
+    [Fact]
+    public void A_changeApproved_is_by_the_author_with_the_role_decides_for_the_documents_change_and_takes_its_id_from_the_request()
+    {
+        var state = new JsonObject { ["change"] = new JsonObject { ["id"] = "308", ["version"] = "v1" } };
+
+        var @event = EngineEvents.ChangeApproved(_item, "author-1", state, _at);
+
+        Assert.Equal("changeApproved", (string?)@event["kind"]);
+        Assert.Equal("approved-" + _item.ToString("D"), (string?)@event["id"]);
+        Assert.Equal(EngineEvents.ChangeApprovedId(_item), (string?)@event["id"]);
+        Assert.Equal("author-1", (string?)@event["by"]!["id"]);
+        Assert.Equal("decides", (string?)@event["by"]!["role"]);
+        Assert.Equal("308", (string?)@event["changeId"]);
+        Assert.Equal("v1", (string?)@event["changeVersion"]);
+        Assert.Equal(_item.ToString("D"), (string?)@event["item"]);
+        Assert.Equal("2026-12-06T08:30:15Z", (string?)@event["at"]);
+        Assert.Equal(1, (int?)@event["protocol"]);
+    }
+
+    [Fact]
+    public void A_changeApproved_without_an_author_or_a_change_in_the_document_is_refused()
+    {
+        var state = new JsonObject { ["change"] = new JsonObject { ["id"] = "308", ["version"] = "v1" } };
+
+        Assert.Throws<ArgumentException>(() => EngineEvents.ChangeApproved(_item, "", state, _at));
+        Assert.Throws<ArgumentException>(() => EngineEvents.ChangeApproved(_item, "author-1", new JsonObject { ["change"] = null }, _at));
+        Assert.Throws<ArgumentException>(() => EngineEvents.ChangeApproved(_item, "author-1", new JsonObject { ["change"] = new JsonObject { ["id"] = "308" } }, _at));
     }
 }
