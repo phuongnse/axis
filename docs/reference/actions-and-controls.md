@@ -42,10 +42,10 @@ widget names a role, never an Ant Design button type.
   A title row's tools stay subtle. `TitleRowActions` draws a title row's actions in their own roles.
 - **A section's title row holds the Add of a list that is not a table**, such as rows of inputs or a list of grants,
   as a secondary button.
-- **A table's actions sit on its heading row or its toolbar.** _(planned, #5985)_ A small table in a section's or a
-  field group's heading puts its actions, its Add included, on that heading row, drawn by `TitleRowActions` or, from a
-  nested widget, by `HeadingAction`. A growing table's Add sits on its toolbar, as does a small table's outside any
-  heading, see [tables](tables.md#tables).
+- **A table's actions sit on its heading row or its toolbar.** A small table in a section's or a field group's heading
+  puts its actions, its Add included, on that heading row, drawn by `TitleRowActions` or, from a nested widget, by
+  `HeadingAction`. A growing table's Add sits on its toolbar, as does a small table's outside any heading, see
+  [tables](tables.md#tables).
 - **One size to a group** _(planned, #5062)_. The usual size is the default, and the small size is for tables and dense rows.
   A group has one size.
 - **An inline link**. A link inside a value, such as a reference in a table cell, takes the height of a
