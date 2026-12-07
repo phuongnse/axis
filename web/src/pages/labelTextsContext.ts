@@ -25,12 +25,14 @@ export type LabelTextsValue = NonNullable<ContextType<typeof LabelTextsContext>>
  * Holds the label texts typed while an item is open, see docs/reference/studio.md#label-texts. `context` is the
  * resource's value with the held texts laid over `labels.texts` and an `onTextsChange` that holds instead of writing, for
  * the item's fields. `put` writes each held key to the draft once, then clears them, and `drop` clears them, so Cancel
- * leaves the texts as they were. `labels` is `null` outside Studio's editor, and so is `context`.
+ * leaves the texts as they were. `holding` tells whether any text is held, so a panel can ask before Cancel drops it,
+ * see docs/reference/shell.md#layout. `labels` is `null` outside Studio's editor, and so is `context`.
  */
 export function useHeldTexts(labels: LabelTextsValue | null): {
   context: LabelTextsValue | null
   put: () => void
   drop: () => void
+  holding: boolean
 } {
   const [held, setHeld] = useState<Record<string, { pointer: string; texts: Record<string, string> }>>({})
   // Mirrors the state, so a `put` called right after a hold in the same event sees the latest texts.
@@ -59,7 +61,7 @@ export function useHeldTexts(labels: LabelTextsValue | null): {
           },
     [labels, held, set],
   )
-  return { context, put, drop }
+  return { context, put, drop, holding: Object.keys(held).length > 0 }
 }
 
 /**

@@ -897,6 +897,7 @@ const Fields = memo(function Fields({
           <RemovedRows layer={layer} list="/fields" />
         </Flex>
       </div>
+      {/* The panel asks before Cancel or Close drops what it holds, see docs/reference/entity-designer.md#field-drawer. */}
       {drawerOpen && shown !== null && edit.editing !== null && (
         <FieldDrawer
           key={opening}
@@ -912,6 +913,7 @@ const Fields = memo(function Fields({
           validations={validations}
           layer={layer}
           heldTexts={heldTexts.context}
+          edited={edit.editing.changed || heldTexts.holding}
           onChange={heldChange}
           onCancel={cancelField}
           onDone={doneField}
@@ -1022,6 +1024,7 @@ const FieldDrawer = memo(function FieldDrawer({
   validations,
   layer,
   heldTexts,
+  edited,
   onChange,
   onCancel,
   onDone,
@@ -1040,6 +1043,8 @@ const FieldDrawer = memo(function FieldDrawer({
   layer: DesignerLayer | undefined
   /** The label texts typed in the panel, held until Done, or `null` outside Studio's editor. */
   heldTexts: ContextType<typeof LabelTextsContext>
+  /** Whether the panel holds typed changes, so Cancel and Close ask before they drop them. */
+  edited: boolean
   onChange: ChangeHandler
   onCancel: () => void
   onDone: () => boolean
@@ -1143,7 +1148,14 @@ const FieldDrawer = memo(function FieldDrawer({
       {body}
     </SidePanel>
   ) : (
-    <ItemPanel id="studio-field-panel" testId="studio-field-panel" title={title} onCancel={onCancel} onDone={onDone}>
+    <ItemPanel
+      id="studio-field-panel"
+      testId="studio-field-panel"
+      title={title}
+      edited={edited}
+      onCancel={onCancel}
+      onDone={onDone}
+    >
       {body}
     </ItemPanel>
   )

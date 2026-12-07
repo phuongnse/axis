@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ItemPanel } from './ItemPanel'
-import { ShellAsideContext } from './shellAsideContext'
+import { ShellAsideContext, type ShellAsideState } from './shellAsideContext'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { platformCatalog, text } from '../test/texts'
@@ -23,6 +23,7 @@ function Panel({
   invalid = false,
   readOnlyFirst = false,
   readOnly = false,
+  edited = false,
 }: {
   onDone: () => boolean
   onCancel?: () => void
@@ -30,6 +31,7 @@ function Panel({
   invalid?: boolean
   readOnlyFirst?: boolean
   readOnly?: boolean
+  edited?: boolean
 }) {
   const [shown, setShown] = useState(true)
   return shown ? (
@@ -39,6 +41,7 @@ function Panel({
       testId="item-panel"
       mainText={mainText}
       readOnly={readOnly}
+      edited={edited}
       onCancel={() => {
         onCancel()
         setShown(false)
@@ -51,13 +54,13 @@ function Panel({
   ) : null
 }
 
-function renderPanel(props: Parameters<typeof Panel>[0]) {
+function renderPanel(props: Parameters<typeof Panel>[0], claim: ShellAsideState['claim'] = () => () => {}) {
   aside = document.createElement('div')
   document.body.append(aside)
   return render(
     <ThemeModeProvider>
       <TextProvider catalogs={[platformCatalog]} development={false}>
-        <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
+        <ShellAsideContext.Provider value={{ target: aside, claim }}>
           <Panel {...props} />
         </ShellAsideContext.Provider>
       </TextProvider>
@@ -140,5 +143,87 @@ describe('ItemPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.close') }))
 
     expect(onCancel).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks in a dialog before Cancel drops typed changes, and Discard drops them and closes the panel', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, edited: true })
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+    expect(onCancel).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.discard') }))
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('item-panel')).toBeNull()
+  })
+
+  it('asks before the close button drops typed changes, without calling onCancel', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, edited: true })
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.close') }))
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('keeps the panel and its edits when Keep editing is pressed', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, edited: true })
+    const caption = screen.getByRole('textbox', { name: 'Caption' })
+    await userEvent.type(caption, 'kept')
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.keepEditing') }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('item-panel')).toBeInTheDocument()
+    expect(caption).toHaveValue('kept')
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('keeps the panel and its edits when Escape closes the dialog', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, edited: true })
+    const caption = screen.getByRole('textbox', { name: 'Caption' })
+    await userEvent.type(caption, 'kept')
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByTestId('item-panel')).toBeInTheDocument()
+    expect(caption).toHaveValue('kept')
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('drops the edits without a dialog when another side panel ends it', () => {
+    const onCancel = vi.fn()
+    // The panel's claim on the column, which another side panel calls to end it.
+    const claimed: { end?: () => void } = {}
+    renderPanel({ onDone: () => true, onCancel, edited: true }, (_id, _closable, end) => {
+      claimed.end = end
+      return () => {}
+    })
+
+    act(() => claimed.end?.())
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('calls onCancel from Cancel with no dialog when nothing is edited', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel })
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

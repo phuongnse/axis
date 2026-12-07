@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { stubWindowWidth } from '../test/windowWidth'
 import { breakpointTokens, designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { SidePanel } from './SidePanel'
-import { ShellAsideContext } from './shellAsideContext'
+import { ShellAsideContext, type ShellAsideState } from './shellAsideContext'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { text } from '../test/texts'
@@ -17,17 +17,27 @@ let aside: HTMLDivElement | undefined
 /** Renders a panel in the shell's right column, which is `aside`. */
 function renderPanel({
   onClose,
+  onEnded,
+  claim = () => () => {},
   status,
   line,
   actions,
   disabled = false,
-}: { onClose?: () => void; status?: string; line?: string; actions?: ReactNode; disabled?: boolean } = {}) {
+}: {
+  onClose?: () => void
+  onEnded?: () => void
+  claim?: ShellAsideState['claim']
+  status?: string
+  line?: string
+  actions?: ReactNode
+  disabled?: boolean
+} = {}) {
   aside = document.createElement('div')
   document.body.append(aside)
   return render(
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
+        <ShellAsideContext.Provider value={{ target: aside, claim }}>
           <ConfigProvider componentDisabled={disabled}>
             {onClose ? (
               <SidePanel
@@ -37,6 +47,7 @@ function renderPanel({
                 line={line}
                 closeNameKey="shell.studio.problems.close"
                 onClose={onClose}
+                onEnded={onEnded}
                 testId="panel-test"
                 actions={actions}
                 closeTestId="panel-close"
@@ -183,6 +194,43 @@ describe('SidePanel actions', () => {
     renderPanel({ onClose: vi.fn(), actions })
 
     expect(screen.getByTestId('panel-test-actions').parentElement).not.toHaveStyle({ position: 'sticky' })
+  })
+})
+
+describe('SidePanel ended by another panel', () => {
+  it('runs onClose when another side panel takes the column, as onEnded defaults to it', () => {
+    const onClose = vi.fn()
+    const claimed: { end?: () => void } = {}
+    renderPanel({
+      onClose,
+      claim: (_id, _closable, end) => {
+        claimed.end = end
+        return () => {}
+      },
+    })
+
+    act(() => claimed.end?.())
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs onEnded instead of onClose when another side panel takes the column', () => {
+    const onClose = vi.fn()
+    const onEnded = vi.fn()
+    const claimed: { end?: () => void } = {}
+    renderPanel({
+      onClose,
+      onEnded,
+      claim: (_id, _closable, end) => {
+        claimed.end = end
+        return () => {}
+      },
+    })
+
+    act(() => claimed.end?.())
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
