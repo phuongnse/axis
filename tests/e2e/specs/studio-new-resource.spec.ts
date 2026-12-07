@@ -11,7 +11,7 @@ import {
   addEntityField,
   addEntityIndex,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   createResource,
   deleteResource,
   entityIndexAction,
@@ -59,7 +59,7 @@ test.describe('Studio creates a resource from a starter', () => {
   }
 
   async function save(page: Page) {
-    await closeEntityField(page)
+    await doneEntityField(page)
     const answer = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' && response.url().includes('/api/studio/apps/PurchaseRequests/resources/'),

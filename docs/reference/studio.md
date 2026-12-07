@@ -31,7 +31,8 @@ opens the same view.
   `&view=publish` the [publish page](#publishing) and `&view=requests&request=<id>` one [AI request's page](ai-authoring-in-studio.md#a-requests-page).
 - **The AI requests table**. `&view=requests` shows the [AI requests](ai-authoring-in-studio.md#the-request-panel) table.
 - **A field.** `&field=<name>` opens a field's [side panel](entity-designer.md#field-drawer) on an entity's page. Opening and
-  closing add a history entry, a rename replaces the name, and a name no field has opens nothing and is dropped.
+  closing add a history entry, a rename held in the panel replaces the name once Done puts it, and a name no field has opens
+  nothing and is dropped.
 - **A validation.** `&validation=<name>` opens a validation's side panel on an entity's page, and follows the rules of
   `&field`. The address names at most one open `field`, `validation` or `index`, so opening one closes another's panel.
 - **An index.** `&index=<name>` opens an index's [side panel](entity-designer.md#indexes) on an entity's page, and follows the

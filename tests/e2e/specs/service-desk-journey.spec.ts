@@ -18,7 +18,7 @@ import {
   addListRow,
   addMapping,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   confirmPublish,
   createResource,
   deleteResource,
@@ -256,7 +256,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('100')
     await pick(page, 'studio-field-/fields/1/label', 'category.defaultAgent', 'category.defaultAgent')
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
       ['name', 'shell.studio.entity.migration.skip'],
@@ -357,7 +357,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await addField(8, 'resolution')
     await page.getByTestId('studio-field-/fields/8/maxLength').getByRole('spinbutton').fill('4000')
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'title')
     // Drop the starter data on the rename. Leave title null in existing rows, since it is new and required.
     await save(page, [
@@ -392,7 +392,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await expect(page.getByRole('button', { name: text('shell.studio.undoRemoval'), exact: true })).toBeHidden({
       timeout: 15_000,
     })
-    await closeEntityField(page)
+    await doneEntityField(page)
     // Studio names the migration after the UTC time of the save, so a fixed clock gives the committed file name.
     await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
     await save(page, [['status', 'shell.studio.entity.migration.addConvert', "'draft'"]])
