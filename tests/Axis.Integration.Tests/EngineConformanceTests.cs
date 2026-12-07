@@ -8,14 +8,14 @@ using Axis.Data.Engine;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// NexKit's protocol 1.1 conformance suite and Axis's policies against the real, pinned engine, see
+/// NexKit's protocol 1.3 conformance suite and Axis's policies against the real, pinned engine, see
 /// <c>docs/reference/authoring-request-engine.md#axiss-policies</c> and <c>docs/reference/authoring-request-engine.md#the-calls</c>. The pinned image holds only a
 /// sample of the suite, so the tests keep the release's own file, see <c>Fixtures/NexKitConformance/README.md</c>. Each case is requests in
 /// order, each whole and with the exact text of the engine's answer, a refusal's included.
 /// </summary>
 public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDisposable
 {
-    private const string SuiteVersion = "7.1.1";
+    private const string SuiteVersion = "7.2.0";
     private readonly HttpClient _http = new();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -56,7 +56,7 @@ public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDispos
         Assert.Equal(SuiteVersion, suite["nexkit"]!.GetValue<string>());
         Assert.EndsWith($":{SuiteVersion}", NexKitEngineFixture.Image, StringComparison.Ordinal);
         Assert.Equal(1, suite["protocol"]!["major"]!.GetValue<int>());
-        Assert.Equal(1, suite["protocol"]!["minor"]!.GetValue<int>());
+        Assert.Equal(3, suite["protocol"]!["minor"]!.GetValue<int>());
     }
 
     public static TheoryData<bool, bool> Combinations => new() { { true, true }, { true, false }, { false, true }, { false, false } };

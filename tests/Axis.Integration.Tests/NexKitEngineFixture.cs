@@ -13,7 +13,7 @@ namespace Axis.Integration.Tests;
 public sealed class NexKitEngineFixture : IAsyncDisposable
 {
     /// <summary>The pinned image. Keep it equal to the entry of <c>scripts/docker-images.json</c>, which a test of the scripts checks.</summary>
-    public const string Image = "ghcr.io/phuongnse/nexkit-engine:7.1.1";
+    public const string Image = "ghcr.io/phuongnse/nexkit-engine:7.2.0";
 
     /// <summary>The port the engine listens on in its container.</summary>
     private const int ContainerPort = 8080;
