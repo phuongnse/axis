@@ -36,17 +36,28 @@ export async function openEntityField(index: number): Promise<HTMLElement> {
   return (await screen.findByTestId('studio-field-drawer')).closest('aside') as HTMLElement
 }
 
-/** Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. */
+/**
+ * Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. Cancel asks first when the
+ * panel holds typed changes, so when its confirm dialog shows, this clicks Discard in it.
+ */
 async function finishEntityField(action: 'shell.sidePanel.done' | 'shell.sidePanel.cancel'): Promise<void> {
   const panel = (await screen.findByTestId('studio-field-drawer')).closest('aside') as HTMLElement
   await userEvent.click(within(panel).getByRole('button', { name: text(action) }))
+  const dialog = screen.queryByRole('dialog')
+  if (dialog !== null) {
+    expect(dialog).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.discard') }))
+  }
   await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
 }
 
 /** Clicks Done in the open field panel, which puts the held edits into the draft, and waits until the panel closes. */
 export const doneEntityField = () => finishEntityField('shell.sidePanel.done')
 
-/** Clicks Cancel in the open field panel, which drops the held edits, and waits until the panel closes. */
+/**
+ * Clicks Cancel in the open field panel, and waits until the panel closes. With held edits, the confirm dialog asks first,
+ * and this answers Discard, which drops them.
+ */
 export const cancelEntityField = () => finishEntityField('shell.sidePanel.cancel')
 
 /** The name of each field in the Fields table, in order, read from the link in each row's name cell. */

@@ -1279,6 +1279,60 @@ describe('EntityDesigner', () => {
       )
     })
 
+    it('asks before Cancel drops a held change, and Discard drops it and returns the focus to the name of the field', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+      const maxLength = within(within(drawer).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
+      await userEvent.clear(maxLength)
+      await userEvent.type(maxLength, '5')
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+      const dialog = await screen.findByRole('dialog')
+      expect(dialog).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+      expect(screen.getByTestId('studio-field-drawer')).toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.discard') }))
+
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(content()).toEqual(before)
+      expect(router.state.location.search).toBe('?app=Shop')
+      expect(document.activeElement).toBe(
+        screen.getByTestId('studio-field-/fields/1').querySelector('[data-field-name] a'),
+      )
+    })
+
+    it('keeps the panel and the held change when Keep editing is pressed, and reaches nothing in the draft', async () => {
+      const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+      const maxLength = within(within(drawer).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
+      await userEvent.clear(maxLength)
+      await userEvent.type(maxLength, '5')
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.sidePanel.keepEditing') }),
+      )
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByTestId('studio-field-drawer')).toBeInTheDocument()
+      expect(maxLength).toHaveValue('5')
+      expect(content()).toEqual(before)
+    })
+
+    it('closes the panel with no dialog on Cancel when the field has no edit', async () => {
+      const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(content()).toEqual(before)
+    })
+
     it('drops a held change when another field opens, and the new panel shows that field as the draft has it', async () => {
       const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
       const before = content()
@@ -1709,6 +1763,24 @@ describe('EntityDesigner', () => {
       await waitFor(() => expect(screen.getByRole('complementary', { name: 'note' })).toBeInTheDocument())
       await cancelEntityField()
 
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+    })
+
+    it('asks before Close drops a label typed in words, which counts as an edit', async () => {
+      const { onTextsChange } = renderHeld(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.type(labelBox(panel), 'Code')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.close') }))
+
+      expect(await screen.findByRole('dialog')).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+      expect(onTextsChange).not.toHaveBeenCalled()
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.sidePanel.discard') }),
+      )
+
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
       expect(onTextsChange).not.toHaveBeenCalled()
       expect(labelBox(await openEntityField(1))).toHaveValue('')
     })

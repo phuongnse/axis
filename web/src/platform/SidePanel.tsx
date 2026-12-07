@@ -39,6 +39,10 @@ type Closing =
  * scroll, so it stays in place while the body scrolls and stops before the scrollbar, as the head does, and its
  * actions end where the body's content ends. At narrow width the panel has no scroll of its own, so the bar sits at
  * the panel's end.
+ *
+ * `onEnded` is called when another panel that a person opened takes the column, so this panel is closed. It defaults to
+ * `onClose`. A caller passes its own when closing by its close button needs to ask first, so that another panel ends this
+ * one without asking, see docs/reference/shell.md#layout.
  */
 export function SidePanel({
   id,
@@ -48,6 +52,7 @@ export function SidePanel({
   testId,
   actions,
   onClose,
+  onEnded,
   closeNameKey,
   closeTestId,
   children,
@@ -59,6 +64,8 @@ export function SidePanel({
   testId: string
   /** Actions drawn in a bar at the panel's foot, the main action last. */
   actions?: ReactNode
+  /** Called when another panel takes the column, instead of `onClose`. Only with `onClose`. */
+  onEnded?: () => void
   children: ReactNode
 } & Closing) {
   const { colour, spacing } = useDesignTokens()
@@ -67,7 +74,7 @@ export function SidePanel({
   const panel = useRef<HTMLElement>(null)
 
   return (
-    <ShellAside closable={onClose !== undefined} onEnded={onClose}>
+    <ShellAside closable={onClose !== undefined} onEnded={onEnded ?? onClose}>
       <div style={{ position: 'relative', ...(narrow ? {} : { flex: 1, minHeight: 0 }) }}>
         {!narrow && (
           <ResizeHandle
