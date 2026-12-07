@@ -14,12 +14,16 @@ import { useText } from './texts'
  * When the panel opens, the focus goes to its first box. When `onDone` returns false, the focus goes to the first
  * box in error, see docs/reference/actions-and-controls.md#fields, so the caller marks the box with `aria-invalid`
  * before it returns.
+ *
+ * With `readOnly`, as for a part of what a person may only read, the panel draws no bar: there is nothing to put. Its close
+ * button stays on and calls `onCancel`, so the person can always close the panel.
  */
 export function ItemPanel({
   id,
   title,
   testId,
   mainText,
+  readOnly = false,
   onCancel,
   onDone,
   children,
@@ -29,6 +33,8 @@ export function ItemPanel({
   testId: string
   /** The words of the main action, in place of Done. */
   mainText?: string
+  /** Whether the item may only be read: the panel has no Cancel and Done. */
+  readOnly?: boolean
   onCancel: () => void
   /** Puts the edits into the page. Returns false when it refuses them, and the panel stays open. */
   onDone: () => boolean
@@ -57,19 +63,21 @@ export function ItemPanel({
       closeNameKey="shell.sidePanel.close"
       onClose={onCancel}
       actions={
-        <>
-          <AxisButton role="secondary" onClick={onCancel}>
-            {t('shell.sidePanel.cancel')}
-          </AxisButton>
-          <AxisButton
-            role="main"
-            onClick={() => {
-              if (!onDone()) focusError()
-            }}
-          >
-            {mainText ?? t('shell.sidePanel.done')}
-          </AxisButton>
-        </>
+        readOnly ? undefined : (
+          <>
+            <AxisButton role="secondary" onClick={onCancel}>
+              {t('shell.sidePanel.cancel')}
+            </AxisButton>
+            <AxisButton
+              role="main"
+              onClick={() => {
+                if (!onDone()) focusError()
+              }}
+            >
+              {mainText ?? t('shell.sidePanel.done')}
+            </AxisButton>
+          </>
+        )
       }
     >
       <div ref={attach}>{children}</div>

@@ -78,7 +78,10 @@ export interface CodeEditorProps {
 
 /** What the owner of a code editor can ask it to do. */
 export interface CodeEditorHandle {
-  /** Puts the cursor at the start of a line, counted from 1 and held within the text, and focuses the editor. */
+  /**
+   * Puts the cursor at the start of a line, counted from 1 and held within the text, and focuses the editor. Asked before
+   * the editor has built its view, it goes there once the view is built.
+   */
   goTo(line: number): void
   /** Selects the next problem, and the first one after the last. */
   nextProblem: () => void
@@ -86,6 +89,13 @@ export interface CodeEditorHandle {
   openFind(): void
   /** Replaces the whole text as an author's edit, so `onChange` reports it. */
   replace(text: string): void
+}
+
+/** Puts the cursor at the start of `line`, counted from 1 and held within the text, scrolls to it and focuses the view. */
+function goToLine(view: EditorView, line: number) {
+  const target = view.state.doc.line(Math.min(Math.max(Math.trunc(line), 1), view.state.doc.lines))
+  view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
+  view.focus()
 }
 
 /** How long the checks wait after the last keystroke. */
@@ -117,6 +127,8 @@ export default function CodeEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const foldIcons = useRef<HTMLSpanElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  // The line a `goTo` asked for before the view was built.
+  const waitingLine = useRef<number | null>(null)
   const [compartments] = useState(() => ({
     theme: new Compartment(),
     language: new Compartment(),
@@ -233,6 +245,11 @@ export default function CodeEditor({
     })
     viewRef.current = view
     initial.onCursor?.(cursorOf(view.state))
+    // A `goTo` that came before the view was built goes there now.
+    if (waitingLine.current !== null) {
+      goToLine(view, waitingLine.current)
+      waitingLine.current = null
+    }
     return () => {
       view.destroy()
       viewRef.current = null
@@ -308,9 +325,9 @@ export default function CodeEditor({
     goTo(line) {
       const view = viewRef.current
       if (view) {
-        const target = view.state.doc.line(Math.min(Math.max(Math.trunc(line), 1), view.state.doc.lines))
-        view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
-        view.focus()
+        goToLine(view, line)
+      } else {
+        waitingLine.current = line
       }
     },
     nextProblem() {

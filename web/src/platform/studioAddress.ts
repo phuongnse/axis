@@ -86,16 +86,25 @@ export function studioHistoryAddress(application: string, revision?: string): st
   return `/studio?${new URLSearchParams({ app: application, view: 'history', ...(revision ? { revision } : {}) })}`
 }
 
+/** The parts of an entity's page that open in a side panel, each named in the address by one parameter. */
+export type StudioItemPart = 'field' | 'validation' | 'index'
+
 /**
- * The address's parameters with the drawer of field `name` open, `&field=<name>`, or with it closed for `null`. Every
- * other parameter stays as it is, so a link and a click on the drawer's field go to the same address.
+ * The address's parameters with the side panel of one part of the page open, `&field=<name>`, `&validation=<name>` or
+ * `&index=<name>`, or with every such panel closed for `null`, see docs/reference/studio.md#route-and-address. The address
+ * names at most one open item, so opening one drops the others. A part opened with a `null` name, a new item, is in the
+ * address by no name. Every other parameter stays as it is, so a link and a click on the item's name go to the same address.
  */
-export function withStudioField(params: URLSearchParams, name: string | null): URLSearchParams {
+export function withStudioItem(
+  params: URLSearchParams,
+  open: { part: StudioItemPart; name: string | null } | null,
+): URLSearchParams {
   const next = new URLSearchParams(params)
-  if (name === null) {
-    next.delete('field')
-  } else {
-    next.set('field', name)
+  for (const part of ['field', 'validation', 'index'] as const) {
+    next.delete(part)
+  }
+  if (open !== null && open.name !== null) {
+    next.set(open.part, open.name)
   }
   return next
 }

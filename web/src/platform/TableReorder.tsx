@@ -102,6 +102,9 @@ export default function TableReorder({ all, page, nameOf, onReorder, disabled, c
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
+      // The default scrolls the page smoothly to the next row and drops there when the key is pressed again before the
+      // scroll ends, so the row would not move. The jump is at once, and the next key press finds the row in place.
+      scrollBehavior: 'auto',
     }),
   )
   const draggable = useMemo(() => ({ keys: new Set(page), disabled }), [page, disabled])

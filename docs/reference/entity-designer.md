@@ -220,10 +220,11 @@ an index's fields, and a validation's expression and message. So do the target o
 field of a money field, the chosen way's expression and sequence, and a matched reference's Find by and From,
 which cannot be emptied.
 
-- **Names and labels** _(planned, #5049)_. The name of an index or a validation is typed in its panel and shows the
-  required mark, as do a field's label, a validation's message and an index's fields. A validation's `field` is
-  optional, so it shows no mark. A field's name and type, which the schema requires, show it in the
-  [field panel](#field-drawer).
+- **A validation's names and texts.** The name of a validation is typed in its panel and shows the required mark, as
+  do its expression and its message. A validation's `field` is optional, so it shows no mark.
+- **Names and labels of fields and indexes** _(planned, #5049)_. The name of an index is typed in its panel and shows
+  the required mark, as do a field's label and an index's fields. A field's name and type, which the schema requires,
+  show it in the [field panel](#field-drawer).
 
 ## Indexes
 
@@ -245,25 +246,34 @@ the whole `indexes` array, and deleting the last index removes the key.
 
 ## Validations
 
-_(planned, #5049)_
-
 The Validations section is a table of the entity's validations, after Fields. Its columns are Name, Message, in the
 author's language, else in English, and Field, by its label. A validation of the whole record has no field, so its
 Field cell shows the dash. Rows are ordered by dragging, and each row has Move up, Move down and Delete as three icon buttons.
-Empty, it shows the one empty state, "No validations yet.". A name opens the validation's panel at
-`&validation=<name>`.
+Add validation is on the table's toolbar. Empty, it shows the one empty state, "No validations yet.". A name is a
+real link that opens the validation's panel at `&validation=<name>`, in the shell's right column.
 
-The validation's panel holds Name, Validation expression, Message and Field. The expression is in the
-[expression editor](studio.md#expression-editor). The message is typed as label texts, with its Translations button
-inside the box. Field is picked by its label, and its help says "Leave it empty to show the message at the top of the
-form". Add validation opens a new validation in the panel and adds it only by its own Add validation, which needs a
-name and a message. Cancel and Close add nothing.
+The validation's panel holds Name, Validation expression, Message and Field. Its title is the validation's name, or
+"New validation". The expression is in the [expression editor](studio.md#expression-editor). The message is typed as
+label texts, with its Translations button inside the box. Field is picked by its label, and its help says "Leave it
+empty to show the message at the top of the form". The panel holds what is typed until Done, as [the field's panel
+does](#field-drawer), and Done puts it into the draft. Add validation opens a new validation in the panel and adds it
+only by its own Add validation, which needs a name and a message. Cancel and Close add nothing and drop what was
+typed, label texts included. A validation saved with an empty Field has no `field` key.
 
 - **The author names a validation.** A name starts with a letter, has only letters and digits, and is not used by
-  another validation of the entity, ignoring letter case. The errors read "Enter a name.", "A name starts with a letter
-  and has only letters and digits." and "Another validation has this name.". Studio does not make a name for it.
+  another validation of the entity, ignoring letter case. The pattern is the one `entity.schema.json` gives a name. The
+  errors read "Enter a name.", "A name starts with a letter and has only letters and digits." and "Another validation
+  has this name.", and each shows under Name with the focus on it. Studio does not make a name for it.
+- **A validation needs a message.** A message with no words in the author's language, else in English, shows "Enter a
+  message." under Message, and the focus goes to its box.
 - **A validation of the whole record names no field.** Its message shows at the top of the form, and its failure is
   reported at `/values`, see [child rows and validations](record-child-rows-and-validations.md#child-rows-computed-fields-and-validations).
+- **One panel at a time.** Opening a validation's panel closes a field's drawer, and opening a field closes the
+  validation's panel, because the address names at most one open item. Back, Forward and a shared link open and close
+  the panel as they do a field's.
+- **Read-only.** A read-only designer, as for an entity of a module, shows the table with no Add validation, no drag
+  handle and no row buttons. A name still opens the panel, with its inputs off and no Cancel and Done, and its close
+  button closes it.
 
 ## Diagnostics
 
@@ -273,8 +283,12 @@ opens at its input, or at the row when the row does not show the setting.
 - **In a field.** A diagnostic at a setting inside a field, such as `/fields/2/maxLength`, opens that field's
   [drawer](#field-drawer) with focus at the setting. When the drawer does not show the setting, focus goes to the drawer.
 - **In Search and privacy** _(planned, #5049)_. A focus path inside the folded Search and privacy opens that group first.
-- **In a validation or an index** _(planned, #5049)_. A diagnostic inside `/validations/{i}` or `/indexes/{i}` opens that
-  item's panel at the setting, as a field's diagnostic opens its panel.
+- **In a validation.** A diagnostic inside `/validations/{i}`, such as `/validations/1/expression`, opens that
+  validation's [panel](#validations) at the setting with the focus there, as a field's diagnostic opens its drawer. The
+  address of a panel is the validation's name, which cannot tell two validations of one name apart, so `AXC0343` at the
+  name of a validation that an earlier validation has too opens the JSON view at that line instead.
+- **In an index** _(planned, #5049)_. A diagnostic inside `/indexes/{i}` opens that index's panel at the setting, as a
+  field's diagnostic opens its panel.
 
 ## Migrations
 
