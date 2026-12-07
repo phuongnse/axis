@@ -27,7 +27,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **The table.** The fields are the [standard table](tables.md#tables), one row per field,
   in the file's order. An entity's field order is its order everywhere else: the file, the default form
   and the lists that name fields in the entity's field order.
-- **Reordering** _(planned, #5049)_. Each row starts with a handle named Drag to reorder. Dragging it moves the
+- **Reordering**. Each row starts with a handle named Drag to reorder. Dragging it moves the
   row to its place, and the rows between make room. The keyboard uses the same handle: Space picks the row
   up, the arrow keys move it, Space drops it and Escape cancels, as [tables](tables.md#tables)
   say. While a search or a filter hides rows, the handles are off, and their tooltip says "Clear the search
@@ -38,13 +38,13 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **Name.** The Name cell is a real link to the field's drawer, at `&field=<name>`, with the field's layer mark
   beside it. A plain click opens the drawer in place. Ctrl+click opens a new tab, and the address can be copied.
   A field with no name has no address, so its name reads "Unnamed field" as a subtle button that opens the drawer.
-- **Label** _(planned, #5049)_. The Label cell is the label in the author's language, else in English, read from the
+- **Label**. The Label cell is the label in the author's language, else in English, read from the
   draft's texts, so a label put in by Done shows before Save writes it. The dash shows where the field has no
   label. The table has no input.
-- **Columns** _(planned, #5049)_. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
-  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field in the side panel, as
+- **Columns**. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
+  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field, as
   [the field panel](#field-drawer) says.
-- **Source** _(planned, #5049)_. The Source column shows where a field's value comes from, in the panel's words: Input,
+- **Source**. The Source column shows where a field's value comes from, in the panel's words: Input,
   Computed, Sequence, Creator or Matched. Every field shows one, so a value people enter reads Input and not
   the dash. The column is filtered by the same ways.
 - **Filter.** The table has a Filter on Name, Label, Type, Required and Unique. Name and Label filter as text.
@@ -52,7 +52,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   type does not take the setting counts as empty. The filter lives in the address as `fields.filter`. It only hides
   rows: every row shows on one page with no pager, and an edit to a hidden row stays in the draft. A field whose
   origin is new, one added since the last save, stays shown. The table has no sort or Columns.
-- **Source and Label filters** _(planned, #5049)_. The Filter also has Source, as a choice of its ways, and Label
+- **Source and Label filters**. The Filter also has Source, as a choice of its ways, and Label
   filters as its cell shows it.
 - **Search**. The search box looks in the name and in the label as the Label cell shows it. It lives in
   the address as `fields.search`. It hides rows as the filter does, except that a field added since the last save
@@ -61,7 +61,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   it points to, by its label, as "Reference to Department" or "Child collection of Line item". The name shows only
   where that entity has no label. Enum and every other type read as their name alone, with no count. A reference with
   no target yet reads "Reference to" and the dash in place of the target.
-- **Person** _(planned, #5049)_. A `text` field with `userId` reads Person, in the Type cell and in the Type filter, as the
+- **Person**. A `text` field with `userId` reads Person, in the Type cell and in the Type filter, as the
   [Type list](#settings) says.
 - **The target is a link.** In the Type cell the target's label is a link that opens the entity, and a module's entity
   at its module view. The field's name stays the control that opens the panel.

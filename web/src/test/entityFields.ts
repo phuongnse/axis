@@ -1,18 +1,33 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { expect } from 'vitest'
 import { text } from './texts'
 
-/** Finds the row of field `index` in the Fields table, once it is drawn. */
-function entityFieldRow(index: number): Promise<HTMLElement> {
+/**
+ * Waits until the Fields table's drag code has loaded. The table draws its rows again when that code arrives, so a click
+ * on a row drawn before it would reach a row that is gone. Until then each handle is off, with the name Drag to reorder.
+ * A read-only table has no handles.
+ */
+export async function entityFieldsReady(): Promise<void> {
+  // A query by attribute, not by role: this runs for every row a test opens, and a role query is slow in jsdom.
+  const loading = `button[aria-label="${text('shell.table.dragToReorder')}"]:disabled`
+  await waitFor(() => expect(document.querySelector(loading)).toBeNull())
+}
+
+/** Finds the row of field `index` in the Fields table, once it is drawn and the table's drag code has loaded. */
+async function entityFieldRow(index: number): Promise<HTMLElement> {
+  await screen.findByTestId(`studio-field-/fields/${index}`)
+  await entityFieldsReady()
   return screen.findByTestId(`studio-field-/fields/${index}`)
 }
 
 /**
- * The name of a field's row, the first link or button of its first cell, which opens the field drawer. A field with no
- * name shows a button, and any other field shows a link to its drawer.
+ * The name of a field's row, the link or button in its name cell, which opens the field drawer. A field with no name
+ * shows a button, and any other field shows a link to its drawer. The row's first cell holds the drag handle, so the
+ * name is found by its mark.
  */
 function entityFieldLink(row: HTMLElement): HTMLElement {
-  return within(row).getAllByRole('cell')[0].querySelector<HTMLElement>('a, button')!
+  return row.querySelector<HTMLElement>('[data-field-name] :is(a, button)')!
 }
 
 /** Makes field `index` ready to edit: clicks its name in the Fields table and returns the field drawer's dialog. */
@@ -21,7 +36,7 @@ export async function openEntityField(index: number): Promise<HTMLElement> {
   return (await screen.findByTestId('studio-field-drawer')).closest('[role="dialog"]') as HTMLElement
 }
 
-/** The name of each field in the Fields table, in order, read from the link in each row's first cell. */
+/** The name of each field in the Fields table, in order, read from the link in each row's name cell. */
 export function entityFieldNames(): string[] {
   return screen.getAllByTestId(/^studio-field-\/fields\/\d+$/).map((row) => entityFieldLink(row).textContent ?? '')
 }
