@@ -23,7 +23,6 @@ function Panel({
   invalid = false,
   readOnlyFirst = false,
   readOnly = false,
-  initialFocus,
 }: {
   onDone: () => boolean
   onCancel?: () => void
@@ -31,7 +30,6 @@ function Panel({
   invalid?: boolean
   readOnlyFirst?: boolean
   readOnly?: boolean
-  initialFocus?: (body: HTMLElement) => boolean
 }) {
   const [shown, setShown] = useState(true)
   return shown ? (
@@ -41,7 +39,6 @@ function Panel({
       testId="item-panel"
       mainText={mainText}
       readOnly={readOnly}
-      initialFocus={initialFocus}
       onCancel={() => {
         onCancel()
         setShown(false)
@@ -91,6 +88,16 @@ describe('ItemPanel', () => {
     expect(cancel.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('draws no bar when it is read-only, and its close button still closes it', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, readOnly: true })
+
+    expect(screen.queryByTestId('item-panel-actions')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.close') }))
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the words of a new item in place of Done', () => {
     renderPanel({ onDone: () => true, mainText: 'Save item' })
 
@@ -133,27 +140,5 @@ describe('ItemPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.close') }))
 
     expect(onCancel).toHaveBeenCalledTimes(2)
-  })
-
-  it('draws no bar when it is read-only, and its close button stays', () => {
-    renderPanel({ onDone: () => true, readOnly: true })
-
-    expect(screen.queryByTestId('item-panel-actions')).toBeNull()
-    expect(screen.queryByRole('button', { name: text('shell.sidePanel.cancel') })).toBeNull()
-    expect(screen.queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
-    expect(screen.getByRole('button', { name: text('shell.sidePanel.close') })).toBeEnabled()
-  })
-
-  it('focuses the box that initialFocus picks in place of the first box, and the first box when it picks none', () => {
-    const second = (body: HTMLElement) => {
-      body.querySelector<HTMLElement>('[aria-label="Handle"]')?.focus()
-      return true
-    }
-    renderPanel({ onDone: () => true, initialFocus: second })
-    expect(screen.getByRole('textbox', { name: 'Handle' })).toHaveFocus()
-    aside?.remove()
-
-    renderPanel({ onDone: () => true, initialFocus: () => false })
-    expect(screen.getAllByRole('textbox', { name: 'Caption' }).at(-1)).toHaveFocus()
   })
 })

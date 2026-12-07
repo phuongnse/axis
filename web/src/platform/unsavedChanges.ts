@@ -20,18 +20,18 @@ export function leavesWithoutAsking(state: unknown): boolean {
   )
 }
 
+const itemParameters = ['field', 'validation', 'index']
 const viewParameters = ['search', 'filter', 'sort', 'page', 'pageSize']
-const partParameters = ['field', 'index', 'validation']
 
 /**
  * The address without an editor's view: a table's `search`, `filter`, `sort`, `page` and `pageSize`, also under the
- * table's prefix such as `fields.search`, see docs/reference/tables.md#tables, and the `field`, `index` or `validation` whose side
- * panel is open, see docs/reference/studio.md#editor. The columns a person keeps stay.
+ * table's prefix such as `fields.search`, see docs/reference/tables.md#tables, and the `field`, `validation` or
+ * `index` whose side panel is open, see docs/reference/studio.md#editor. The columns a person keeps stay.
  */
 export function withoutEditorView(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)
   for (const key of params.keys()) {
-    if (partParameters.includes(key) || viewParameters.some((name) => key === name || key.endsWith(`.${name}`))) {
+    if (itemParameters.includes(key) || viewParameters.some((name) => key === name || key.endsWith(`.${name}`))) {
       next.delete(key)
     }
   }

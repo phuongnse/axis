@@ -514,9 +514,9 @@ export function StudioModuleEditor({
           value={draft}
           onChange={change}
           application={application}
-          namePattern={schema?.$defs?.name?.pattern}
           origins={entityOrigins}
           layer={designerLayer()}
+          schema={schema}
         />
       )}
       {conflict && (

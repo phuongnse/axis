@@ -27,7 +27,7 @@ export function useItemEditing<Item extends Record<string, unknown>>({
 }: {
   items: readonly Item[]
   newItem: () => Item
-  /** The names of the problems of a copy, and the index of its item or null for a new item: empty when Done may put it. */
+  /** The names of the problems of a copy and the index of its item, null for a new one: empty when Done may put it. */
   problems: (copy: Item, index: number | null) => string[]
   /** Puts the copy into the draft: `index` null adds it. */
   put: (index: number | null, copy: Item) => void
@@ -54,9 +54,14 @@ export function useItemEditing<Item extends Record<string, unknown>>({
     failedDone,
     openAdd: () => open({ index: null, copy: newItem(), checked: false }),
     openEdit: (index: number) => open({ index, copy: structuredClone(items[index]), checked: false }),
-    /** Follows the open item to `index` when a move or a removal changes where it stands in the list. */
-    reindex: (index: number) =>
-      setEditing((current) => current && (current.index === null ? current : { ...current, index })),
+    /**
+     * Follows an open item that moved to `index` in the list, such as a row moved, dragged or shifted by a delete above it,
+     * so the panel stays on its item. An item being added has no row and stays as it is.
+     */
+    moveTo: (index: number) =>
+      setEditing((current) =>
+        current && current.index !== null && current.index !== index ? { ...current, index } : current,
+      ),
     /** Sets the value at a pointer relative to the item in the copy. */
     change: (relative: string, value: unknown) =>
       setEditing((current) => current && { ...current, copy: setAt(current.copy, relative, value) as Item }),

@@ -32,8 +32,8 @@ opens the same view.
 - **The AI requests table**. `&view=requests` shows the [AI requests](ai-authoring-in-studio.md#the-request-panel) table.
 - **A field.** `&field=<name>` opens a field's [side panel](entity-designer.md#field-drawer) on an entity's page. Opening and
   closing add a history entry, a rename replaces the name, and a name no field has opens nothing and is dropped.
-- **A validation** _(planned, #5049)_. `&validation=<name>` opens a validation's side panel on an entity's page, and follows
-  the rules of `&field`.
+- **A validation.** `&validation=<name>` opens a validation's side panel on an entity's page, and follows the rules of
+  `&field`. The address names at most one open `field`, `validation` or `index`, so opening one closes another's panel.
 - **An index.** `&index=<name>` opens an index's [side panel](entity-designer.md#indexes) on an entity's page, and follows the
   rules of `&field`.
 - **A list's item** _(planned, #5059)_. `&item=<pointer>`, such as `&item=/modules/0`, opens that item of a
@@ -184,7 +184,7 @@ so an author sees what a change or a delete touches. How it shows is in [Used by
 
 - **Opening an entry.** A Used by entry opens the other resource at the path of the reference: the path
   goes into the address, and the editor scrolls to the form field for that path, with nothing
-  highlighted. A path that the form cannot show, such as one inside a map, opens the JSON view. A path
+  highlighted. A path that the form cannot show, such as one inside a map, opens the JSON view at the path's line. A path
   inside an item of a [list of objects](studio-resource-form.md#lists-of-objects) lands on the list that
   holds the item, and the author opens the row to reach the field.
 - **Counts can be stale.** The Used by list loads when its tab opens, and the `usedBy` counts load with

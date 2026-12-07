@@ -8,7 +8,7 @@ import {
   studioRequestsAddress,
   studioResourceAddress,
   studioViewAddress,
-  withStudioPart,
+  withStudioItem,
 } from './studioAddress'
 
 describe('studioResourceAddress', () => {
@@ -146,9 +146,11 @@ describe('studioHistoryAddress', () => {
   })
 })
 
-describe('withStudioPart', () => {
+describe('withStudioItem', () => {
   it('adds the field to the address', () => {
-    expect(withStudioPart(new URLSearchParams({ app: 'Shop' }), 'field', 'code').toString()).toBe('app=Shop&field=code')
+    expect(withStudioItem(new URLSearchParams({ app: 'Shop' }), { part: 'field', name: 'code' }).toString()).toBe(
+      'app=Shop&field=code',
+    )
   })
 
   it('keeps the other parameters, such as the path and the search of the fields', () => {
@@ -159,34 +161,51 @@ describe('withStudioPart', () => {
       'fields.search': 'co',
       'fields.filter': 'entity',
     })
-    expect(withStudioPart(params, 'field', 'code').toString()).toBe(
+    expect(withStudioItem(params, { part: 'field', name: 'code' }).toString()).toBe(
       'app=Shop&resource=abc&path=%2Ffields%2F0%2Fname&fields.search=co&fields.filter=entity&field=code',
     )
   })
 
   it('replaces the field the address holds', () => {
-    expect(withStudioPart(new URLSearchParams({ app: 'Shop', field: 'old' }), 'field', 'code').toString()).toBe(
-      'app=Shop&field=code',
-    )
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', field: 'old' }), { part: 'field', name: 'code' }).toString(),
+    ).toBe('app=Shop&field=code')
   })
 
   it('removes the field for no name, and leaves the other parameters', () => {
-    expect(withStudioPart(new URLSearchParams({ app: 'Shop', field: 'code' }), 'field', null).toString()).toBe(
-      'app=Shop',
-    )
-  })
-
-  it('names an index or a validation by its own parameter, and leaves the field open', () => {
-    const params = new URLSearchParams({ app: 'Shop', field: 'code' })
-    expect(withStudioPart(params, 'index', 'byCode').toString()).toBe('app=Shop&field=code&index=byCode')
-    expect(withStudioPart(new URLSearchParams({ app: 'Shop', validation: 'a' }), 'validation', null).toString()).toBe(
-      'app=Shop',
-    )
+    expect(withStudioItem(new URLSearchParams({ app: 'Shop', field: 'code' }), null).toString()).toBe('app=Shop')
   })
 
   it('does not change the parameters it is given', () => {
     const params = new URLSearchParams({ app: 'Shop' })
-    withStudioPart(params, 'field', 'code')
+    withStudioItem(params, { part: 'field', name: 'code' })
     expect(params.toString()).toBe('app=Shop')
+  })
+
+  it('opens a validation and drops the field, so the address names one open item', () => {
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', field: 'code' }), {
+        part: 'validation',
+        name: 'positive',
+      }).toString(),
+    ).toBe('app=Shop&validation=positive')
+  })
+
+  it('opens a field and drops the validation and the index', () => {
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', validation: 'positive', index: 'byCode' }), {
+        part: 'field',
+        name: 'code',
+      }).toString(),
+    ).toBe('app=Shop&field=code')
+  })
+
+  it('opens a new item with no name by writing no parameter, and still drops the others', () => {
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', field: 'code' }), {
+        part: 'validation',
+        name: null,
+      }).toString(),
+    ).toBe('app=Shop')
   })
 })

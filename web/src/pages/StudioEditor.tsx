@@ -68,6 +68,7 @@ import { EndpointEvent } from './EndpointEvent'
 import { EndpointValues } from './EndpointValues'
 import { FormSteps } from './FormSteps'
 import { EntityDesigner } from './EntityDesigner'
+import { jsonLineOf, takenValidationName } from './entityDesignerPaths'
 import { IdentityProviderEditor } from './IdentityProviderEditor'
 import {
   emptyHistory,
@@ -320,6 +321,8 @@ export function StudioEditor({
   const pendingField = useRef<HTMLElement | null>(null)
   // What a click on Save found wrong, until its tab is drawn and the first problem is shown there.
   const pendingProblem = useRef<'json' | 'seed' | null>(null)
+  // The line of the JSON view that a path opened it at, until the view has gone there.
+  const pendingLine = useRef<number | null>(null)
 
   function adopt(resource: Loaded) {
     setLoaded({ content: resource.content, version: resource.version })
@@ -778,11 +781,16 @@ export function StudioEditor({
     }
     handledPath.current = path
     const field = fieldElement(rootRef.current, path)
-    if (field === undefined || isJsonOnlyField(field)) {
+    // A validation's name that an earlier validation has too cannot be told from it in the address, so the JSON view shows it,
+    // see docs/reference/entity-designer.md#diagnostics.
+    if (field === undefined || isJsonOnlyField(field) || (item.kind === 'entity' && takenValidationName(draft, path))) {
+      // The view goes to the path's line once it is drawn, as long as it shows the draft, whose lines the path counts.
+      pendingLine.current = jsonText === null ? (jsonLineOf(draft, path) ?? null) : null
       setTab('json')
       return
     }
     pendingField.current = field
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is handled once, as it arrives, with the draft it arrives at.
   }, [isLoaded, formReady, path, tab, formDrawn])
 
   useEffect(() => {
@@ -804,6 +812,19 @@ export function StudioEditor({
   }
 
   useEffect(showPendingProblem)
+
+  /**
+   * Sends the JSON view to the line of the path it was opened at, once the lazily loaded view has given its handle. The
+   * view holds a line that comes before it has built its editor, see `CodeEditorHandle.goTo`.
+   */
+  function goToPendingLine() {
+    if (pendingLine.current !== null && jsonViewRef.current !== null) {
+      jsonViewRef.current.goTo(pendingLine.current)
+      pendingLine.current = null
+    }
+  }
+
+  useEffect(goToPendingLine)
 
   if (loadFailed) {
     return (
@@ -1113,10 +1134,10 @@ export function StudioEditor({
       onChange={onChange}
       application={application}
       path={path}
-      namePattern={schema.$defs?.name?.pattern}
       origins={origins}
       warnings={entityWarnings}
       onOriginsChange={onOriginsChange}
+      schema={schema}
     />
   ) : item.kind === 'connector' && schema ? (
     <ConnectorEditor value={draft} onChange={onChange} />
@@ -1294,7 +1315,10 @@ export function StudioEditor({
                       children: (
                         <Suspense fallback={null}>
                           <LazyJsonView
-                            ref={jsonViewRef}
+                            ref={(handle) => {
+                              jsonViewRef.current = handle
+                              goToPendingLine()
+                            }}
                             label={t('shell.studio.json')}
                             value={shownJson}
                             onChange={changeJson}

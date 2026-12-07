@@ -18,23 +18,6 @@ export const fieldTypes = [
 
 export type FieldType = (typeof fieldTypes)[number]
 
-/**
- * What is wrong with the name of a field, an index or a validation: `required` for no name, `pattern` when it does not
- * fit the schema's name `pattern`, `taken` when another's name is the same ignoring letter case, else `null`. The pattern
- * is the one in the schema that Studio loads, and no pattern skips that check, see
- * docs/reference/entity-designer.md#indexes.
- */
-export function nameProblem(
-  name: string,
-  others: readonly string[],
-  pattern: string | undefined,
-): 'required' | 'pattern' | 'taken' | null {
-  if (name === '') return 'required'
-  if (pattern !== undefined && !new RegExp(pattern).test(name)) return 'pattern'
-  const lower = name.toLowerCase()
-  return others.some((other) => other.toLowerCase() === lower) ? 'taken' : null
-}
-
 /** Every type-specific setting a field may hold. A type takes only some of them, and the others are refused. */
 export const fieldSettingNames = [
   'required',
