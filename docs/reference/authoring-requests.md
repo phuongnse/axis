@@ -126,8 +126,12 @@ an accept, which [accepting](#accepting) describes.
   they are not. Then it gets the agent host's [token](#acting-for-the-author): `409` for a `fapi2` tenant or a tenant that has no agent
   client, `401` for a grant the realm refuses or a session that keeps no platform token, `503` for a
   realm that does not answer, and `403` for an exchanged token without the author role. None of these
-  writes a row or an audit record, and a bad body never calls the realm. Just before the insert it
-  counts the quota again under a lock, so sends at the same time cannot pass it together. The other
+  writes a row or an audit record, and a bad body never calls the realm. Last, before the insert, the send steps
+  [the engine](authoring-request-engine.md#events) with `created` and then `requested` `start`, and it answers `503`
+  (`temporarily-unavailable`) and stores nothing when the engine cannot be reached, refuses an event or answers a document that
+  cannot be stored. Just before the insert it counts the quota again under a lock, so sends at the same time cannot pass it
+  together. The insert stores the request in `planning` with the engine's document at revision 1, and the request, the document, its refresh token
+  and its audit record commit together. The other
   routes check the session, the author role and the application, then answer `404` for an `id` that is
   not a UUID of this application. Approve, change plan, request changes, retry, drop and accept then answer `403` to anyone but
   the author of the request. Change plan and request changes then check their body: `415` for a content type other than JSON,

@@ -32,6 +32,55 @@ public static class EngineEvents
         };
     }
 
+    /// <summary>The most characters of a request's title, see <c>docs/reference/authoring-request-engine.md#events</c>.</summary>
+    public const int TitleLength = 80;
+
+    /// <summary>
+    /// The title of a request: the first line of its <paramref name="text"/>, cut to <see cref="TitleLength"/> characters. The <c>created</c> event and the engine's prompt
+    /// share it, so the two never differ.
+    /// </summary>
+    public static string Title(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var line = text.Split('\n', 2)[0].Trim();
+        return line.Length <= TitleLength ? line : line[..TitleLength].TrimEnd();
+    }
+
+    /// <summary>
+    /// The <c>created</c> event of the request <paramref name="item"/> that the send route steps first, see <c>docs/reference/authoring-request-engine.md#events</c>. The engine
+    /// itself acts as the plan, change and review actor, the item is a change, and its words are the request's text, which the event names and refers to by the request's id.
+    /// Its <c>title</c> is <see cref="Title"/> of the <paramref name="text"/>. A document that holds only this event stays in <c>new</c> with nothing pending.
+    /// </summary>
+    /// <param name="item">The request, which the engine calls the item.</param>
+    /// <param name="text">The request's text.</param>
+    /// <param name="at">When the request was sent.</param>
+    public static JsonObject Created(Guid item, string text, DateTimeOffset at)
+    {
+        var created = Envelope("created", "created-" + item.ToString("D"), item, at);
+        created["actors"] = new JsonObject { ["plan"] = "engine", ["change"] = "engine", ["review"] = "engine" };
+        created["change"] = null;
+        created["itemKind"] = "change";
+        created["plan"] = null;
+        created["text"] = new JsonObject { ["name"] = "body", ["ref"] = item.ToString("D") };
+        created["title"] = Title(text);
+        return created;
+    }
+
+    /// <summary>
+    /// The <c>requested</c> of the kind <c>start</c> that the send route steps after <see cref="Created"/>, with no person, as NexKit's sweep starts an item that waits to
+    /// start, see <c>docs/reference/authoring-request-engine.md#events</c>. The engine then asks for the plan session.
+    /// </summary>
+    public static JsonObject Start(Guid item, DateTimeOffset at)
+    {
+        var start = Envelope("requested", "start-" + item.ToString("D"), item, at);
+        start["what"] = "start";
+        start["by"] = null;
+        start["note"] = "";
+        start["plan"] = null;
+        return start;
+    }
+
     /// <summary>A <c>tick</c> that ends the wait with the id <paramref name="wait"/>, which holds a time that has come.</summary>
     public static JsonObject Tick(Guid item, string wait, DateTimeOffset at)
     {

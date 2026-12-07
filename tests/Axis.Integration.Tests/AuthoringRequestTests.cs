@@ -23,12 +23,13 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The authoring request routes store a request and its steps in the database of the host's tenant, count each send toward the
 /// <c>authoringRequests</c> quota, and let only the request's author approve, change, drop or accept it. Nothing here moves a
-/// request out of <c>planning</c> by itself, so the tests set the state in the database, as the agent host will. A send gets the agent
+/// request out of <c>planning</c> by itself, so the tests set the state in the database, as the agent host will, and clear the engine state document that the send stored, so the routes take the row path. The send steps the real
+/// engine of <see cref="NexKitEngineFixture"/>. A send gets the agent
 /// host's token from <see cref="IAuthorTokenExchange"/>. These tests replace it with a stub that gives a fixed token, which the send
 /// stores encrypted on the new row, and the realm's answers are tested with Keycloak in <see cref="AuthoringRequestExchangeTests"/>. A
 /// <c>fapi2</c> tenant has no exchange, so its send answers 409 and writes nothing.
 /// </summary>
-public sealed class AuthoringRequestTests : IAsyncLifetime
+public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLifetime
 {
     private const string Host = StudioPublishTests.HostA;
 
@@ -53,7 +54,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_send", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
 
         using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, """{ "text": "Add a cost centre.", "autoAccept": true }""");
@@ -97,7 +98,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_write_step", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
         using var sent = await StudioPublishTests.ReadAsync(accepted);
@@ -129,7 +130,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_quota", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
 
@@ -155,7 +156,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
 
         // Sends at the same time cannot pass the quota together.
         var lastDatabase = await _database.CreateDatabaseAsync("authoring_requests_race", CancellationToken);
-        await using var raceFactory = NewCellFactory(folder.Path, lastDatabase);
+        await using var raceFactory = NewCellFactory(folder.Path, lastDatabase, await engine.BaseAddressAsync());
         using var racer = raceFactory.CreateClient().SignedInAs("author");
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
         {
@@ -172,7 +173,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_roles", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
         using var requester = factory.CreateClient().SignedInAs("requester");
@@ -220,7 +221,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_accept", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
@@ -271,7 +272,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_changes", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
@@ -329,7 +330,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_retry", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
@@ -402,7 +403,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_audit", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
 
         var approved = await SendRequestAsync(author);
@@ -454,7 +455,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_list", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
 
         var first = await SendRequestAsync(author);
@@ -511,7 +512,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_query", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
 
         var ready = await SendRequestAsync(author);
@@ -579,7 +580,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_states", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
         using var author = factory.CreateClient().SignedInAs("author");
 
         var dropped = await SendRequestAsync(author);
@@ -619,7 +620,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_token", CancellationToken);
-        await using var factory = NewFactory(folder.Path, connectionString, key);
+        await using var factory = NewFactory(folder.Path, connectionString, await engine.BaseAddressAsync(), key);
         using var author = factory.CreateClient().SignedInAs("author");
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
@@ -714,7 +715,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_ai_off", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString)
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync())
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(
                 services => ChangedTenantCatalog.Change(services, entry => entry with { AiAuthoring = false })));
         using var author = factory.CreateClient().SignedInAs("author");
@@ -728,13 +729,14 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
     }
 
-    private static WebApplicationFactory<Program> NewCellFactory(string folder, string connectionString) =>
-        NewFactory(folder, connectionString).WithWebHostBuilder(builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
+    private static WebApplicationFactory<Program> NewCellFactory(string folder, string connectionString, Uri engineUrl) =>
+        NewFactory(folder, connectionString, engineUrl).WithWebHostBuilder(builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
 
-    // A server whose exchange is the stub, and whose tenant has a data key so the stored token can be encrypted.
-    internal static WebApplicationFactory<Program> NewFactory(string folder, string connectionString, string? dataKey = null) =>
+    // A server whose exchange is the stub, whose tenant has a data key so the stored token can be encrypted, and whose engine is at the given address, which a send steps.
+    internal static WebApplicationFactory<Program> NewFactory(string folder, string connectionString, Uri engineUrl, string? dataKey = null) =>
         StudioPublishTests.NewFactory(folder, [("a", Host, connectionString)]).WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("Ai:EngineUrl", engineUrl.ToString());
             builder.UseSetting("Tenants:a:DataKeys:1", dataKey ?? _dataKey);
             builder.ConfigureTestServices(services => services.AddSingleton<IAuthorTokenExchange>(new StubExchange()));
         });
@@ -757,9 +759,12 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         Assert.Equal(used, problem.RootElement.GetProperty("used").GetInt64());
     }
 
-    // Plays the agent host, which nothing else moves out of planning yet.
-    private static async Task SetStateAsync(string connectionString, string id, string state) =>
+    // Plays the agent host, which nothing else moves out of planning yet. The request loses the document that its send stored, so it has the row path.
+    private static async Task SetStateAsync(string connectionString, string id, string state)
+    {
         await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET state = '{state}' WHERE id = '{id}'", CancellationToken);
+        await AuthoringRealm.ClearEngineStateAsync(connectionString, id);
+    }
 
     private static async Task<string?> StateAsync(string connectionString, string id) =>
         (string?)await PostgreSqlServer.AdminScalarAsync(connectionString, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'", CancellationToken);

@@ -20,7 +20,7 @@ namespace Axis.Integration.Tests;
 /// request answers them, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>. A request that passes its checks goes on to the review step.
 /// The model is the scripted adapter and the publisher runs beside the host as it does in production.
 /// </summary>
-public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan _runs = TimeSpan.FromMinutes(5);
 
@@ -33,7 +33,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task An_approved_request_that_passes_every_check_records_them_is_reviewed_and_a_review_that_passes_makes_it_ready_and_the_read_route_answers_both()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
         [
             Plan("Add a finance review step through the layer and a scenario for it."),
@@ -91,7 +91,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_layer_that_breaks_a_module_scenario_records_it_as_failed_with_its_step_and_moves_the_request_to_fixing()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter(
         [
@@ -119,7 +119,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.

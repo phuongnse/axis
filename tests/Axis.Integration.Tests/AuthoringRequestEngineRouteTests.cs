@@ -19,7 +19,8 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// Studio's approve, change-plan, request-changes, retry and drop routes send NexKit's engine events for a request that has a state document, and commit the
 /// engine's next document, the derived columns, the step row and the audit record in one transaction, on the pinned engine and real PostgreSQL, see
-/// <c>docs/reference/authoring-requests.md#routes</c>. A request without a document moves as before.
+/// <c>docs/reference/authoring-requests.md#routes</c>. A request without a document moves as before. The send itself steps the engine and stores a started document, or
+/// answers 503 and stores nothing.
 /// </summary>
 public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>
 {
@@ -170,19 +171,23 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         var address = await engine.BaseAddressAsync();
         var moved = EngineStateDocument.FromRequest(
             new AuthoringRequestToMove(Guid.NewGuid(), "working", null, Plan, 0, 0, false, 0)).ToJsonString();
+        var transport = new MovingTransport(
+            new EngineHttpTransport(new HttpClient(), address),
+            () => PostgreSqlServer.AdminScalarAsync(
+                connectionString,
+                $"UPDATE axis.authoring_requests SET engine_revision = 5, engine_state = '{moved}'::jsonb RETURNING 1",
+                CancellationToken));
         await using var factory = (await NewFactoryAsync(folder.Path, connectionString, address)).WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IEngineTransport>();
-                services.AddSingleton<IEngineTransport>(new MovingTransport(
-                    new EngineHttpTransport(new HttpClient(), address),
-                    () => PostgreSqlServer.AdminScalarAsync(
-                        connectionString,
-                        $"UPDATE axis.authoring_requests SET engine_revision = 5, engine_state = '{moved}'::jsonb RETURNING 1",
-                        CancellationToken)));
+                services.AddSingleton<IEngineTransport>(transport);
             }));
         using var author = factory.CreateClient().SignedInAs("author");
         var id = await StoreAsync(author, connectionString, "awaitingApproval");
+
+        // The send above stepped the engine too, so the transport moves the revision only for the first step after this.
+        transport.Arm();
 
         using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/change-plan", Host, Comment);
 
@@ -236,10 +241,18 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await database.CreateDatabaseAsync("engine_routes_unreachable", CancellationToken);
+        string id;
+        string? before;
+        await using (var sending = await NewFactoryAsync(folder.Path, connectionString))
+        {
+            using var sender = sending.CreateClient().SignedInAs("author");
+            id = await StoreAsync(sender, connectionString, "awaitingApproval");
+            before = await DocumentAsync(connectionString, id);
+        }
+
+        // The request is stored through the real engine. The routes are then called on a server whose engine cannot be reached.
         await using var factory = await NewFactoryAsync(folder.Path, connectionString, new Uri("http://127.0.0.1:1"));
         using var author = factory.CreateClient().SignedInAs("author");
-        var id = await StoreAsync(author, connectionString, "awaitingApproval");
-        var before = await DocumentAsync(connectionString, id);
 
         foreach (var route in new[] { "approve", "change-plan", "drop" })
         {
@@ -256,6 +269,49 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{id}' AND approved_at IS NULL AND finished_at IS NULL AND refresh_token IS NOT NULL"));
         Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved));
         Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped));
+    }
+
+    [Fact]
+    public async Task A_send_stores_a_started_document_in_planning_whose_pending_action_is_the_plan_session()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_send", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        using var sent = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, """{ "text": "Add a cost centre to every purchase request.\nIt is a text field." }""");
+
+        Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
+        using var body = await StudioPublishTests.ReadAsync(sent);
+        var id = body.RootElement.GetProperty("id").GetString()!;
+        using var document = JsonDocument.Parse((await DocumentAsync(connectionString, id))!);
+        Assert.Equal("planning", document.RootElement.GetProperty("state").GetString());
+        var pending = document.RootElement.GetProperty("pending").EnumerateArray().ToList();
+        var action = Assert.Single(pending);
+        Assert.Equal("runAgent", action.GetProperty("kind").GetString());
+        Assert.Equal("plan", action.GetProperty("stage").GetString());
+        Assert.Equal(
+            "planning|0|0|1|null",
+            await StringAsync(connectionString, $"SELECT state || '|' || round || '|' || tokens || '|' || engine_revision || '|' || coalesce(title, 'null') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("", await StepsAsync(connectionString, id));
+        Assert.Equal(1L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
+    }
+
+    [Fact]
+    public async Task A_send_whose_engine_cannot_be_reached_answers_503_and_stores_no_request_no_token_and_no_audit_record()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_send_unreachable", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString, new Uri("http://127.0.0.1:1"));
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, """{ "text": "Add a cost centre to every purchase request." }""");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.TemporarilyUnavailable, CancellationToken);
+        Assert.Equal(0L, await ScalarAsync(connectionString, "SELECT count(*) FROM axis.authoring_requests"));
+        Assert.Equal(0L, await ScalarAsync(connectionString, "SELECT count(*) FROM axis.authoring_requests WHERE refresh_token IS NOT NULL"));
+        Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
     }
 
     // The engine retries only an item that failed, and the document of a failed item holds the person's need, as its conformance cases show. The request's
@@ -279,12 +335,11 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     private async Task<WebApplicationFactory<Program>> NewFactoryAsync(string folder, string connectionString, Uri? engineUrl = null)
     {
         var address = engineUrl ?? await engine.BaseAddressAsync();
-        return AuthoringRequestTests.NewFactory(folder, connectionString)
-            .WithWebHostBuilder(builder => builder.UseSetting("Ai:EngineUrl", address.ToString()));
+        return AuthoringRequestTests.NewFactory(folder, connectionString, address);
     }
 
-    // Sends a request as the author, which stores it in planning, then plays the agent host: it sets the state and, with a document, the engine's document at
-    // revision 1, as the move of an open request writes it.
+    // Sends a request as the author, which stores it in planning with the send's started document, then plays the agent host: it sets the state and, with a document, the
+    // engine's document at revision 1, as the move of an open request writes it. Without a document, it takes the send's one away.
     private static async Task<string> StoreAsync(
         HttpClient author,
         string connectionString,
@@ -308,6 +363,11 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         }
 
         await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET {set} WHERE id = '{id}' RETURNING 1", CancellationToken);
+        if (!document)
+        {
+            await AuthoringRealm.ClearEngineStateAsync(connectionString, id);
+        }
+
         return id;
     }
 
@@ -347,10 +407,13 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     private static async Task<long> ScalarAsync(string connectionString, string sql) =>
         (long)(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken))!;
 
-    // Moves the request's revision once, while the engine answers its first step, as the agent host's write would.
+    // Moves the request's revision once, while the engine answers the first step after Arm, as the agent host's write would.
     private sealed class MovingTransport(IEngineTransport inner, Func<Task<object?>> move) : IEngineTransport
     {
-        private int _moved;
+        private int _moved = 1;
+
+        // The transport passes every call through until it is armed, because the send that stores the request steps the engine too.
+        public void Arm() => Interlocked.Exchange(ref _moved, 0);
 
         public async Task<string> SendAsync(string callName, string requestJson, CancellationToken cancellationToken)
         {

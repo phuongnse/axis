@@ -20,14 +20,14 @@ namespace Axis.Integration.Tests;
 /// and so does <c>propose_plan</c>, which the host answers itself. A valid call stores the plan as an object with its title and ends the step.
 /// A step that gets no valid call, within 25 model calls or before its turn ends, stops the request as <c>failed</c> with the outcome <c>noPlan</c>.
 /// </summary>
-public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly AuthoringLoopOptions _options = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
 
     /// <summary>A stored plan of the plan's shape with only a summary, for a test that puts a request in a state that has a plan.</summary>
     internal const string PlanJson = """{"summary":"A plan.","questions":[],"changes":[],"decisions":[],"risks":[],"checks":[],"checklist":[],"details":[]}""";
 
-    private readonly AuthoringRealm _realm = new(keycloak, database);
+    private readonly AuthoringRealm _realm = new(keycloak, database, engine);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -35,7 +35,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_sent_request_ends_awaitingApproval_with_the_plan_and_its_step_holds_the_tool_calls_and_the_tokens()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
         [
             ToolUse("call-1", "list_resources", """{"application":"PurchaseRequests"}""", 100, 20),
@@ -64,7 +64,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_valid_propose_plan_call_stores_the_plan_as_an_object_with_its_title_and_ends_the_step_with_no_further_model_call()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var input = PlanInput("Purchases get a cost centre.", "Add a cost centre");
         var plan = input["plan"]!.AsObject();
         plan["questions"] = new JsonArray(new JsonObject { ["question"] = "Which team owns it?", ["options"] = new JsonArray("Sales", "Finance"), ["recommended"] = 2 });
@@ -95,7 +95,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_missing_group_is_stored_as_an_empty_list_so_a_stored_plan_always_has_all_eight_keys()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter([Plan("A plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
@@ -111,7 +111,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_propose_plan_call_that_breaks_the_shape_gets_a_tool_error_and_a_turn_that_then_ends_is_noPlan_with_no_plan_and_no_title()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter([Plan("A plan.", 4, 1, new string('a', 81)), Answer("Here is the plan in words.", 3, 2)]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
@@ -132,7 +132,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_model_may_correct_an_invalid_propose_plan_call_and_its_next_valid_call_stores_the_plan()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter([Plan("A plan.", title: ""), Plan("The corrected plan.", title: "Add a cost centre")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
@@ -148,7 +148,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task The_read_route_answers_title_null_while_the_request_is_planning_and_the_stored_title_and_the_plan_object_after_the_plan()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         using (var planning = await StudioPublishTests.SendAsync(client, HttpMethod.Get, $"{Url}/{id}", Host))
         {
             Assert.Equal(HttpStatusCode.OK, planning.StatusCode);
@@ -183,7 +183,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task After_a_change_of_plan_the_next_step_sees_the_old_plan_and_the_comment_and_its_plan_replaces_the_old_one()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter([Plan("The first plan."), Plan("The second plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
@@ -210,7 +210,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_call_to_a_write_tool_and_a_call_naming_another_application_get_a_tool_error_and_never_reach_the_server()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
         [
             new ModelAnswer(
@@ -245,7 +245,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_script_that_never_ends_its_turn_within_25_model_calls_stops_the_request_failed_with_the_outcome_noPlan()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
             Enumerable.Range(0, 30).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1)));
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
@@ -265,7 +265,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task An_answer_cut_off_at_the_output_limit_or_with_empty_text_is_no_plan(ModelStopReason reason, string text)
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText(text)], reason, new ModelTokens(7, 3))]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
@@ -281,7 +281,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_request_whose_application_the_author_cannot_list_any_more_stops_failed_with_the_outcome_noPlan_and_no_model_call()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET application_id = '{Guid.NewGuid()}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter([Plan("A plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
@@ -365,6 +365,15 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var sent = await StudioPublishTests.ReadAsync(accepted);
         return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
+    }
+
+    // The send stores the request with the engine's document, which the engine turn runs. The tests of the old loop play the agent host through it, so the request loses
+    // the document, until the old loop goes.
+    internal static async Task<Guid> SendForOldLoopAsync(HttpClient client, AuthoringRealm realm)
+    {
+        var id = await SendAsync(client);
+        await ClearEngineStateAsync(realm.SchemaConnection, id);
+        return id;
     }
 
     // The client reaches the server of the factory through a handler that records the tools it calls. Without a script, the host calls the model of its binding, which a

@@ -19,7 +19,7 @@ namespace Axis.Integration.Tests;
 /// step, so these tests wait for the working step's row and compare only the tool calls the working step made. The first test also waits for the
 /// checking step to start, which shows that the request moved to <c>checking</c>.
 /// </summary>
-public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private const string NoDraft = "The application has no draft with this id.";
     private const string Module = "department-budgets";
@@ -34,7 +34,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_approved_request_gets_a_draft_that_the_model_writes_a_layer_and_a_scenario_in_and_moves_to_checking()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
         [
             Plan("Add a finance review step through the layer and a scenario for it."),
@@ -94,7 +94,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_call_to_a_tool_that_is_not_offered_or_to_another_draft_or_application_gets_a_tool_error_and_never_reaches_the_server()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await WorkingAsync(id);
         var script = new ScriptedModelAdapter(
         [
@@ -136,7 +136,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_step_that_runs_again_with_a_stored_draft_makes_no_draft_and_the_model_works_in_the_stored_one()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await WorkingAsync(id);
         var stored = Guid.NewGuid();
         await ScalarAsync($"UPDATE axis.authoring_requests SET draft_id = '{stored}' WHERE id = '{id}' RETURNING 1");
@@ -166,7 +166,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_request_that_the_author_sent_back_to_work_uses_its_draft_and_the_first_model_message_holds_the_comment()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         var stored = Guid.NewGuid();
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'ready', plan = '{PlanJson}', draft_id = '{stored}', round = 2 WHERE id = '{id}' RETURNING 1");
         using var requested = await StudioPublishTests.SendAsync(
@@ -191,7 +191,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_model_that_never_ends_its_turn_within_50_model_calls_stops_the_request_failed_with_the_outcome_unfinished()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await WorkingAsync(id);
         var script = new ScriptedModelAdapter(
             Enumerable.Range(0, 55).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1)));
@@ -209,7 +209,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_answer_cut_off_at_the_output_limit_stops_the_request_failed_with_the_outcome_unfinished()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await WorkingAsync(id);
         var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText("A change that stops")], ModelStopReason.MaxTokens, new ModelTokens(7, 3))]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
@@ -226,7 +226,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_request_whose_application_the_author_cannot_list_any_more_stops_failed_with_the_outcome_unfinished_and_no_model_call()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await WorkingAsync(id);
         await ScalarAsync($"UPDATE axis.authoring_requests SET application_id = '{Guid.NewGuid()}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter([Plan("Never used.")]);
@@ -244,7 +244,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
     }
 

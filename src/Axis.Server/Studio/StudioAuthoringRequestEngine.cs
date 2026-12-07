@@ -4,8 +4,9 @@ using Axis.Data.Engine;
 namespace Axis.Server.Studio;
 
 /// <summary>
-/// The events that Studio's authoring request routes send to NexKit's engine for a request that has a state document, see
-/// <c>docs/reference/authoring-request-engine.md#events</c>. A route sends them after its checks and commits the engine's answer itself. This type
+/// The events that Studio's authoring request routes send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
+/// a request that has a state document, and the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store. A route sends them after
+/// its checks and commits the engine's answer itself. This type
 /// carries out none of the engine's actions: the stored document keeps them for the agent host's turns.
 /// </summary>
 internal static class StudioAuthoringRequestEngine
@@ -49,13 +50,54 @@ internal static class StudioAuthoringRequestEngine
         var state = JsonNode.Parse(document) as JsonObject
             ?? throw new EngineCallException("step", "The engine state document is not a JSON object.");
         var by = new JsonObject { ["id"] = userId, ["role"] = "decides" };
-        foreach (var @event in Events(kind, requestId, by, state, time))
+        return await RunAsync(engine, settings, state, Events(kind, requestId, by, state, time), applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+    }
+
+    /// <summary>
+    /// Steps the engine for a request that was just sent: <c>created</c> from no document, then the engine's <c>start</c> with no person, as NexKit's sweep starts an item that
+    /// waits to start, see <c>docs/reference/authoring-request-engine.md#events</c>. Each step uses the policies of <see cref="EnginePolicies.Step"/>. The answer is the
+    /// document in <c>planning</c> whose pending action is the plan session. A document that holds only <c>created</c> stays in <c>new</c> with nothing pending, so no turn
+    /// would offer it.
+    /// </summary>
+    /// <returns>The state document of the last answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, or an answer holds no state.</exception>
+    public static async Task<string> SendAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid requestId,
+        string text,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(text);
+
+        var now = time.GetUtcNow();
+        return await RunAsync(
+            engine, settings, null, [EngineEvents.Created(requestId, text, now), EngineEvents.Start(requestId, now)], applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+    }
+
+    // The one loop of the server's calls: each event is stepped with the policies, and the state of each answer is the state of the next call.
+    private static async Task<string> RunAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        JsonObject? state,
+        IEnumerable<JsonObject> events,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        foreach (var @event in events)
         {
             var answer = await engine.StepAsync(
                 new JsonObject
                 {
                     // A node has one parent, so each call gets a copy of the state.
-                    ["state"] = state.DeepClone(),
+                    ["state"] = state?.DeepClone(),
                     ["event"] = @event,
                     ["policies"] = EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
                 },
@@ -64,7 +106,7 @@ internal static class StudioAuthoringRequestEngine
                 ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
         }
 
-        return state.ToJsonString();
+        return (state ?? throw new EngineCallException("step", "No event was sent.")).ToJsonString();
     }
 
     private static IEnumerable<JsonObject> Events(Event kind, Guid requestId, JsonObject by, JsonObject state, TimeProvider time)

@@ -181,7 +181,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.
@@ -222,6 +222,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(sent);
         var id = Guid.Parse(body.RootElement.GetProperty("id").GetString()!);
+        await ClearEngineStateAsync(_realm.SchemaConnection, id);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
 
         var request = await store.ClaimAsync(Tenant, ["working"], ClaimedBy, _lease, CancellationToken);

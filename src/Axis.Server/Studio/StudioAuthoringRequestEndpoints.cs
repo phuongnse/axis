@@ -24,7 +24,7 @@ namespace Axis.Server.Studio;
 
 /// <summary>
 /// The routes of an application's authoring requests, see <c>docs/reference/authoring-requests.md#routes</c>.
-/// <c>POST /api/studio/apps/{application}/authoring-requests</c> stores a request in the <c>planning</c> state in the database of
+/// <c>POST /api/studio/apps/{application}/authoring-requests</c> stores a request, already started on the engine, in the <c>planning</c> state in the database of
 /// the tenant of the host and answers 202 with the request and a <c>Location</c> for <c>GET .../authoring-requests/{id}</c>.
 /// The checks run in this order: session (401), author role (403), the tenant's AI authoring switch (403 <c>no-grant</c>, see
 /// <c>docs/reference/user-administration.md#ai-authoring</c>), in a cell the tenant's <c>authoringRequests</c> quota
@@ -33,8 +33,10 @@ namespace Axis.Server.Studio;
 /// the author, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, before the transaction and the quota lock, so a bad
 /// body never calls the realm: a <c>fapi2</c> tenant or one with no agent client answers 409, a refused grant or a session with no
 /// platform token 401, a realm that does not answer 503, and an exchanged token without the author role 403. None of them writes a
-/// row. Just before the insert the quota is counted again under a transaction lock, so two sends at once cannot both pass it. The
-/// request, its encrypted refresh token and its audit record commit together. <c>GET .../authoring-requests</c> lists the newest 100 requests of the application and <c>GET .../authoring-requests/{id}</c>
+/// row. Last of these checks, the send steps NexKit's engine with <c>created</c> and then <c>requested</c> <c>start</c>, see
+/// <c>docs/reference/authoring-request-engine.md#events</c>, so a send the engine cannot be reached for, refuses or answers with a document that cannot be stored answers 503
+/// (<c>temporarily-unavailable</c>) and writes nothing. Just before the insert the quota is counted again under a transaction lock, so two sends at once cannot both pass it. The
+/// request with the engine's document at revision 1, its encrypted refresh token and its audit record commit together. <c>GET .../authoring-requests</c> lists the newest 100 requests of the application and <c>GET .../authoring-requests/{id}</c>
 /// reads one with its steps. The session and role checks and the application come first, and then an <c>id</c> that is not a UUID of this
 /// application answers 404. <c>POST .../{id}/approve</c>, <c>.../change-plan</c>, <c>.../request-changes</c>, <c>.../retry</c> and <c>.../drop</c> run those checks, then answer 403
 /// to anyone but the request's author, for <c>change-plan</c> and <c>request-changes</c> check its body <c>{ comment }</c> of 1 to 2000 characters (415, 400), and
@@ -147,7 +149,10 @@ internal static class StudioAuthoringRequestEndpoints
         ITenantCatalog catalog,
         IAuthorTokenExchange exchange,
         SensitiveValues values,
-        ILoggerFactory loggers)
+        ILoggerFactory loggers,
+        EngineClient engine,
+        EngineSettings engineSettings,
+        TimeProvider time)
     {
         if (await StudioEndpoints.RefuseAsync(httpContext, options) is { } refusal)
         {
@@ -209,8 +214,21 @@ internal static class StudioAuthoringRequestEndpoints
             return TokenRefusal(token.Outcome);
         }
 
+        // The engine answers last of the checks, so every refusal above comes first. It starts the request, and its document is stored with the row below.
         var id = Guid.CreateVersion7();
         var connection = await database.GetConnectionAsync(cancellationToken);
+        var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, null, applicationId, cancellationToken);
+        string document;
+        try
+        {
+            document = await StudioAuthoringRequestEngine.SendAsync(
+                engine, engineSettings, time, id, text, applicationAllowsAutoAccept, autoAccept, cancellationToken);
+        }
+        catch (EngineCallException)
+        {
+            return SendUnavailable();
+        }
+
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         if (limit is { } limitNow)
         {
@@ -245,6 +263,23 @@ internal static class StudioAuthoringRequestEndpoints
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        // The document is the first one, so its revision is 1. The commit throws before it writes, so an answer that cannot be stored changes nothing.
+        bool stored;
+        try
+        {
+            stored = await AuthoringRequestEngineCommits.CommitAsync(connection, transaction, id, expectedRevision: 0, document, [], cancellationToken: cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            stored = false;
+        }
+
+        if (!stored)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return SendUnavailable();
+        }
+
         await AuthoringRequestTokens.StoreAsync(connection, transaction, values, tenantId!, id, token.RefreshToken!, cancellationToken);
         await AppendAuditAsync(transaction, user.Id, AuditActions.AuthoringRequestSent, applicationId, id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -252,6 +287,10 @@ internal static class StudioAuthoringRequestEndpoints
         var response = await ReadAsync(connection, id, applicationId, application, steps: false, user.DisplayName, cancellationToken);
         return Results.Accepted(Location(application, id), response);
     }
+
+    // The engine failed, refused the send or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
+    private static IResult SendUnavailable() =>
+        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be sent now. Try again in a moment.");
 
     private static IResult TokenRefusal(AuthorTokenOutcome outcome) => outcome switch
     {

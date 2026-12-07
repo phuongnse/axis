@@ -12,7 +12,6 @@ namespace Axis.Agent.Engine;
 /// </summary>
 public static class EnginePrompts
 {
-    private const int TitleLength = 80;
     private const int OutputLength = 12000;
 
     /// <summary>The checks of a draft, as the check step stores them and as the workspace names them.</summary>
@@ -45,7 +44,7 @@ public static class EnginePrompts
             ["item"] = new JsonObject
             {
                 ["id"] = request.Id.ToString("D"),
-                ["title"] = Title(request.Text),
+                ["title"] = EngineEvents.Title(request.Text),
                 ["body"] = request.Text,
                 ["change"] = request.DraftId?.ToString("D"),
                 ["person"] = false,
@@ -107,13 +106,6 @@ public static class EnginePrompts
             },
             ["words"] = Words(mark, request.DraftId is not null),
         };
-    }
-
-    // The first line of the request's text, cut to the length of a title.
-    private static string Title(string text)
-    {
-        var line = text.Split('\n', 2)[0].Trim();
-        return line.Length <= TitleLength ? line : line[..TitleLength].TrimEnd();
     }
 
     // One entry for each comment, oldest first. The role is the only author: no name of a person reaches the model. A comment has no time of its own, so every entry takes
