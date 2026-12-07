@@ -253,7 +253,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   who may use Studio opens the release's page in Studio from the row's Open in Studio, see [row actions](tables.md#tables). It marks
   an [off-standard release](module-contracts.md#off-standard-releases) with the Off-standard tag and
   the module, point and reason of each relaxed entry, as Studio does. The active release shows a
-  Live `StatusTag` in `neutral`. The releases are never paged.
+  Live `StatusTag` in `neutral`.
   The publish requests table is paged on the server and shows each request with its kind, target,
   status, label, who asked, when it was asked and when it finished. Its table has the toolbar of
   [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on
@@ -268,12 +268,13 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   `publishRequests.columns`. Picking another application starts again at page 1 and keeps the rest
   of the view. A failed load shows the error in each table in place of its rows, and the requests
   table keeps its toolbar. It offers no publish or activate button.
+- **The releases table.** _(planned, #5985)_ The releases table is a small table, with no view controls, no header
+  sort and no paging, so it shows every release.
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when
   `readOnly`, and each application's active release, as a table with the
   application, the release number and label, and the activation time. The application and the release are plain
-  text. A reader who may use Studio opens the application in Studio from the row's Open in Studio, see [row actions](tables.md#tables). The table
-  has Filter on Application, Release and Activated (the day), kept in the address as `applications.filter`. It
-  shows every row with no pager.
+  text. A reader who may use Studio opens the application in Studio from the row's Open in Studio, see [row actions](tables.md#tables).
+- **The applications table.** _(planned, #5985)_ The table has no view controls, no header sort and no paging, so it has no Filter. It shows every row.
 
 ## Commands
 

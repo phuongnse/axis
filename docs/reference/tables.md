@@ -9,29 +9,48 @@ names the table that draws them.
 Every table of the platform follows one set of rules, because tables that each go their own way cannot
 be kept right.
 
+- **Two kinds of table.** _(planned, #5986)_ Every table is either a growing table or a small table, and nothing
+  sits between them, so no table has a partial set of controls, such as a Filter with no Columns. A growing
+  table's rows grow as people use or author the application, or it is a long reference catalogue. A small
+  table's rows are bounded by nature or belong to one thing, such as a person's own items, a tenant's short
+  settings lists, the fixed parts of one resource or release, or the lines of a child collection on one object.
+- **A growing table has every view control.** _(planned, #5986)_ A growing table has Search, Filter, Columns, Views,
+  sort, paging and Refresh. It uses `useTableView(fields, options)`, where Filter is always on and Search and
+  Columns are on by default. Search is off only when the table has no searchable text column, as the cell
+  console's usage table has none. The `table` widget has no Columns until the column chooser for site tables
+  arrives, as [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md)
+  says. `AxisTable` shows Columns when a view is passed and the table has more than one column. A table that
+  edits a draft keeps paging off, and a table whose rows an author orders by hand has no header sort.
+- **A small table has no view controls.** _(planned, #5985)_ A small table has no `useTableView`, so it has no
+  Search, Filter, Columns, Views or Refresh. It has no header sort and no paging. Its rows keep their natural
+  order, as [list order](actions-and-controls.md#list-order) says.
+- **A small table's actions sit on its heading row.** _(planned, #5985)_ No table inside a heading draws a toolbar
+  that is empty on the left. A small table in a `SectionPart` or an `AxisFieldGroup` puts its actions on the right
+  of that heading row, drawn by `TitleRowActions`. The part's `action` prop gives them, or a nested widget gives them
+  through `HeadingAction`. `PartBoundary` stops a dialog's table from reaching a heading outside the dialog. A growing
+  table, and a standalone small table with a title on its toolbar, keeps its actions on that toolbar. A small table
+  outside any heading keeps its actions on its toolbar, as [lists of objects](studio-resource-form.md#lists-of-objects)
+  says.
 - **One table.** The `table` widget and the tables of Studio, the console and the
   users page are all drawn by one shared table, `AxisTable` in `web/src/platform/`, on Ant Design's
   table, and the shared-widgets check refuses an import of `Table` from `antd` anywhere but
   `AxisTable.tsx`, see [what the build checks](shared-widgets.md#what-the-build-checks).
-- **Toolbar**. One toolbar holds for every table. Its left holds what reads the table, in
+- **Toolbar**. A growing table's toolbar is the same for every growing table. Its left holds what reads the table, in
   this order: its title, Search, Filter, Columns and Views, and Refresh last, each when the table has it. Refresh
   only reads the rows again, so it ends the view controls. Its right holds only actions on the whole table: the
-  secondary ones, such as Import, Export or End all other sessions, in the destructive tone where one removes,
-  then the main one last, such as Add, Create or Invite, in the main role. A toolbar with no action draws nothing
-  on its right. Each table's actions sit on its toolbar, wherever the table sits, a section with a title row
-  included. No table action sits in a section's title row, above the table outside its toolbar, or under it.
-  `AxisTable` draws Refresh through `toolbar.onRefresh` and the actions through `toolbar.secondary` and
-  `toolbar.main`. Whether a table has each control depends on what it needs, so a short list has no search. An
-  action on the page as a whole, such as New entity… on a kind's list, sits on the
+  secondary ones, such as Import or Export, in the destructive tone where one removes, then the main one last, such
+  as Add, Create or Invite, in the main role. A toolbar with no action draws nothing on its right. `AxisTable` draws
+  Refresh through `toolbar.onRefresh` and the actions through `toolbar.secondary` and `toolbar.main`. An action on
+  the page as a whole, such as New entity… on a kind's list, sits on the
   [page heading](studio-workspace.md#page-heading), not the toolbar. A `table` widget keeps the toolbar
   actions its author configures.
 - **A title on the toolbar**. A table may have a `title` at the left end of its toolbar, before the view
   controls, such as an editable child collection's label, required mark and help.
-- **Every control in one table.** `AxisTable` has every control below, and each view
-  turns on what it needs. Search, filter, sort, page and columns live in the address, except in a dialog's
-  table, which keeps them in the dialog. A view is only a
-  filter kept there, so a link opens the same rows for anyone who follows it. A second table on a page puts a
-  prefix of its own before each address name, as the console's Dead letters view does with `deadLetters.filter`.
+- **Every control in one table.** _(planned, #5986)_ `AxisTable` has every control below. A growing table has all of
+  them, and a small table has none, as the bullets above say. Search, filter, sort, page and columns live in the
+  address, except in a dialog's table, which keeps them in the dialog. A view is only a filter kept there, so a link
+  opens the same rows for anyone who follows it. A second table on a page puts a prefix of its own before each address
+  name, as the console's Dead letters view does with `deadLetters.filter`.
 - **Sort.** A column sorts from its header when its values have an order a person uses: names, people,
   statuses, dates and numbers. Long text, files, lists and actions do not. A header only sorts, as there is
   one place to filter. A table that holds all its rows sorts them by the value its column gives through
@@ -56,21 +75,14 @@ be kept right.
   a table that holds all its rows reads `keep`, and only for the filter. A column whose header is not plain text
   names itself in the builder and its chips through `filter`'s `title`, and without one they show the header text.
 - **Filter on every table.** Each column that shows a row's value can be filtered on, in a table with a view and
-  in a data source table. Some columns and tables have no Filter, as the lines below name.
+  in a data source table. Some columns have no Filter, as the lines below name, and a small table has none, as the
+  bullets above say.
   - **Kinds in a `table` widget.** The widget leaves out boolean, reference, file and date-time columns, and a
     measure column of a grouped data source. [Its filter](table-widget.md#filter) gives the reasons.
   - **A list column.** A list column can have no filter, such as the Steps column of a cell job table.
   - **A column of a table with a view.** The Event column of the webhook deliveries and the Task column of the
     task inbox have no Filter. [The task inbox](task-inbox-widget.md) names the columns it filters on. The Request
     column of the [AI requests table](ai-authoring-in-studio.md#the-request-panel) has no Filter either.
-  - **A table with no Filter.** A child collection on a [form or detail](form-widget.md#child-collections) and a
-    list of objects in a [Studio form](studio-form-editors.md) have none. So do the publishing releases table of the
-    [operator console](operator-console.md#views), and the Hosts table and the Usage section's quota table of
-    the [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
-    A [reference lookup](form-widget.md#lookup) on a target with no display field has none. The cell console's job
-    table, on a tenant's view and in Create a tenant, has none, see [the cell console](cell-console.md).
-  - **The package runners table**. The [users page](platform-pages.md#package-runners)'s
-    Package runners table has none.
 - **A column of numbers.** `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
   right in digits of equal width. The `table` widget, a child collection's table, the users page's quota table and the
   cell console's usage days spread it.
@@ -148,12 +160,10 @@ be kept right.
   [account page](platform-pages.md#secrets) does.
 - **An empty table keeps its header**, with the
   [empty state](actions-and-controls.md#showing-what-is-empty) in its body.
-- **Paging.** A long table pages. A table that edits a draft, such as Studio's seed grid and the entity designer's
-  Fields, turns paging off with the view's `paging` option and shows every row with no pager, because a pager would
-  move the row an author is editing. Studio's policy matrix, the tables of a module contract, the operator console's Tenant
-  table, the two licences lists, the account page's Authenticators, Sessions and Secrets, the users page's Connected
-  apps, the tables of a process instance's page, apart from its History timeline, and the History of an AI request's
-  page also show every row with no pager. Only a table that holds all its rows reads it.
+- **Paging.** A growing table pages, and a small table does not, as the bullets above say. A table that edits a draft,
+  such as Studio's seed grid and the entity designer's Fields, turns paging off with the view's `paging` option and
+  shows every row with no pager, because a pager would move the row an author is editing. The History timeline of a
+  process instance is a growing table, so it pages. Only a table that holds all its rows reads it.
 - **How many.** A paged table says what it shows of how many, as "1–20 of 143", with the numbers in the
   language's format.
 - **Too little room.** A table measures its own width, as it changes. Its text columns
@@ -174,12 +184,6 @@ be kept right.
 - **Inline edit** _(planned for M42)_. An editable cell shows its input on click or Enter. It saves on Enter or when it
   loses focus, and it cancels on Escape. A refused save keeps the old value with the reason. A cell that cannot be
   edited shows its value as text, with no input.
-- **The growth test**. A table whose rows grow as people use the application, such as
-  records, requests or releases, has the full standard toolbar above. A table whose rows do not grow may
-  show fewer of its controls, as the toolbar bullet says.
-- **Named exceptions**. A table that is part of one thing is the exception to the growth
-  test. Its rows belong to that one thing, such as the lines of a child collection on a form, so a search or
-  a filter of its own would split them from it.
 - **No control of its own**. A table gets no control for one view. A view is a filter
   kept in the address, so the page offers it beside the table and a link opens the same rows.
 - **View controls on one line** _(planned for M35)_. The view controls sit on one line beside the search box,
@@ -202,7 +206,7 @@ be kept right.
   place, in the page's language.
 - **A child collection's rows reorder the same way** _(planned for M42)_. See [child collections](form-widget.md#child-collections).
 
-The reasons for the table standard are in [D151](../decisions/d151-tables-whose-rows-grow-have-the-full-toolbar-and-a-view-is-a-filter-kept-in-the-address.md),
+The reasons for the table standard are in [D178](../decisions/d178-every-table-either-grows-and-has-the-full-view-controls-or-is-small-and-has-none-and-a-view-is-a-filter-kept-in-the-address.md),
 and the reasons for each person's columns and saved views are in [D153](../decisions/d153-a-persons-table-views-and-columns-are-kept-on-the-server-and-the-address-still-wins.md),
 and the reasons for bulk actions, inline edit and the column chooser of an application's table are in [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md).
 

@@ -41,8 +41,8 @@ of a brokered provider, and the page shows the sessions only.
   with nothing changed.
 - **The last authenticator stays.** Remove is off on a person's only authenticator, because every
   account needs one, see [accounts](user-administration.md#accounts).
-- **Filter.** The Authenticators table has Filter on Name and Added (the day), kept in the address as
-  `authenticators.filter`. It narrows the rows the page already holds and sends no request.
+- **The table.** _(planned, #5985)_ The Authenticators table has no view controls, no header sort and no paging, so it
+  has no Filter. It keeps its rows in their natural order.
 
 ### Sessions
 
@@ -52,17 +52,16 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
 - **Rows.** A row shows Signed in and Last active, in the current locale. A This session `StatusTag` in `neutral` sits in
   the row's Signed in cell and marks the session in use now. The row has no End action, because the person ends it
   with Sign out, which also ends the identity provider's session.
-- **Filter.** The sessions table has Filter on Signed in and Last active, each by the day in the person's
-  own time zone. The filter is kept in the address as `sessions.filter` and narrows the rows the page
-  already holds, with no new request.
+- **The table.** _(planned, #5985)_ The sessions table has no view controls, no header sort and no paging, so it has
+  no Filter. Its rows keep the newest sign-in first.
 - **Ending sessions.** Every other row has End as a row action (`DELETE /api/me/sessions/{id}`). End all
   other sessions (`DELETE /api/me/sessions`) is disabled when no other session exists. After a `204` or
   a `403`, the page loads the list again, and any other answer shows an error message.
 - **End as an icon**. A session's End is an icon button in the destructive tone, see
   [row actions](tables.md#tables).
-- **The tables' actions**. Authenticators' Add is the main action on the Authenticators table's
-  toolbar. End all other sessions is a secondary action in the destructive tone on the sessions table's toolbar, see
-  [tables](tables.md#tables). Both tables fill the width of the tab.
+- **The tables' actions.** _(planned, #5985)_ Authenticators' Add is the main action, on the right of the Authenticators
+  heading row. End all other sessions is a secondary action in the destructive tone, on the right of the sessions
+  heading row, see [tables](tables.md#tables). Both tables fill the width of the tab.
 - **Sign in again.** When `endAllowed` is `false`, both kinds of button are disabled, and a message
   with a Sign in again button shows. The button goes to
   `/api/auth/sign-in?returnUrl=%2Faccount&reauthenticate=true`, so the person signs in again and
@@ -126,12 +125,12 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
 [key policy](keys-and-data-protection.md#key-policy). The routes are in
 [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
 
-- **One table.** An `AxisTable` fills the width of the tab. The page passes `loading` and `failure` to it, so the
-  toolbar stays and every platform table loads and fails alike, and it does not unmount the table with
+- **One table.** An `AxisTable` fills the width of the tab. The page passes `loading` and `failure` to it, so every
+  platform table loads and fails alike, and it does not unmount the table with
   `SectionPart`'s `message`. Its `emptyText` is "No secrets yet." A failed load shows "Your secrets could not be
   loaded." in place of the rows.
-- **Toolbar.** "Add secret…" is the main action. Filter is kept through `useTableView` with the prefix `secrets.`
-  and no paging, see [tables](tables.md#tables).
+- **Heading.** _(planned, #5985)_ "Add secret…" is the main action, on the right of the Secrets heading row. The table
+  has no view controls, so it has no Filter and no paging, see [tables](tables.md#tables).
 - **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
   its value. Last used shows `EventTime` when the secret was used, so a person can spot unused or unexpected use, and
   `EmptyDash` when it never was. It does not say by which request. Updated is formatted through `formatValue` as
@@ -173,9 +172,9 @@ that talks to a person's AI, so there is one connection system. A connection nam
 - **One table.** An `AxisTable` fills the width of the tab. It takes `loading` and `failure` as the Secrets table
   does, and its `emptyText` is "No AI connections yet." A failed load shows "Your AI connections could not be loaded."
   in place of the rows.
-- **Toolbar.** "Add connection…" is the main action. Filter is kept through `useTableView` with the prefix `ai.` and
-  no paging.
-- **Columns.** Name is a real link to `/account?tab=ai&connection=<id>`, which keeps the active `ai.*` parameters. A
+- **Heading.** _(planned, #5985)_ "Add connection…" is the main action, on the right of the AI connections heading
+  row. The table has no view controls, so it has no Filter and no paging.
+- **Columns.** Name is a real link to `/account?tab=ai&connection=<id>`, which keeps the address's other parameters. A
   plain click opens Edit in place and Ctrl+click opens a new tab, see [tables](tables.md#tables) ("Opening a row").
   Provider shows "Anthropic" or "OpenAI-compatible". Endpoint shows the base URL, or `EmptyDash` when it is empty and the
   provider's own API is used. Secret shows the name of the secret, or `EmptyDash` when the endpoint needs no key. When
@@ -446,8 +445,8 @@ answer is `200`. So a user who is not an administrator, a preview tenant, or a t
 client does not see it. A `403` or `404` is not logged. Any other failure is logged as a warning. Its texts are
 `shell.users.packageRunners.*`.
 
-- **The list.** One `AxisTable` with no view controls, as the Hosts table has. "Add runner…" is the toolbar's main
-  action.
+- **The list.** _(planned, #5985)_ One `AxisTable` with no view controls, as the Hosts table has. "Add runner…" is the
+  section's main action, on its heading row.
 - **Columns.** Name shows as plain text, because a runner has no page of its own. Packages shows each package's `id`,
   with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
   cell and a `null` last call show `EmptyDash` (`—`).
@@ -488,9 +487,8 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
 `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
-- **Filter.** The table of apps with consent has Filter on Name, Client ID, People who consented and Last used
-  (the day). The filter is kept in the address as `connectedApps.filter` and narrows the rows the tab already
-  holds, with no new request.
+- **The table.** _(planned, #5985)_ The table of apps with consent has no view controls, no header sort and no paging,
+  so it has no Filter. The tab's form and its table sit in `SectionParts`, as the other tabbed platform pages do.
 - **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The tab keeps
   the list when another mode is chosen and sends it under every mode, because the server stores it under every mode.
 - **Trusted domains.** Under "All", an editable list of the domains from which the identity provider may read an MCP

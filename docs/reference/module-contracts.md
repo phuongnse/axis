@@ -510,13 +510,11 @@ transitions through a layer, and relaxes and restores points.
   tag of its module, as other kinds' lists do. A contract
   opens with a notice that only added states and transitions can be edited, and shows the lifecycle as
   a state diagram, then the core validations, the effects and the ceilings, each with its named point.
-- **Filter.** Each of these tables has a [Filter](tables.md#tables) on every column, the named point
-  included, and shows every row on one page with no pager. A filter is kept in the address under the table's own
-  prefix: `states.filter`, `transitions.filter`, `validations.filter`, `effects.filter` or `ceiling.filter`. A state or
-  transition that the saved contract does not have stays shown under any filter, so an author sees what they just
-  added. A change to a filter does not ask to leave without saving.
-- **Add state and Add transition on the toolbars**. Add state and Add transition sit on the States
-  and Transitions tables' toolbars in the main role, see [tables](tables.md#tables).
+- **The tables.** _(planned, #5985)_ Each of these tables is a small table, with no view controls, no header sort and
+  no paging, so it has no Filter. Every row shows, so an author sees each state, transition, validation, effect and
+  ceiling of the draft, see [tables](tables.md#tables).
+- **Add state and Add transition on the headings.** _(planned, #5985)_ Add state and Add transition sit on the right of the
+  States and Transitions headings, in the main role, see [tables](tables.md#tables).
 - **Added states and transitions.** **Add state** and **Add transition** each open a dialog. A contract with a lifecycle shows each table with its
   empty message when it has no rows, so its Add button stays reachable. A state takes a
   name, **Initial** and **Deletable**, which are yes-or-no fields with help, and a transition a name,

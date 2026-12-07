@@ -62,7 +62,7 @@ Axis lists the licence of everything it ships on a page that anyone can open.
 - **Versions only for a signed-in person.** A signed-in person also sees each package's version, and the source link
   points at the commit when the version the server runs names one (build metadata of 7 to 40 hex characters after
   `+`), else at the repository. An anonymous visitor sees neither, because a version tells an attacker which known
-  weaknesses to try. A search box filters both by name or licence. A licence that is one SPDX identifier links its
+  weaknesses to try. A licence that is one SPDX identifier links its
   text on spdx.org, and one that is an `https` address links that address. Any other licence, such as an expression,
   a file name or `UNKNOWN`, shows as plain text.
 - **On the cell console's host.** The page opens there with or without a session. A signed-in
@@ -70,9 +70,9 @@ Axis lists the licence of everything it ships on a page that anyone can open.
 - **The version Axis runs**. A signed-in person also sees the server's version on this page, from
   [`GET /api/about`](shell.md#endpoints), beside Axis's licence and source, as the shell shows no version. An
   anonymous visitor does not see it, because a version tells an attacker which known weaknesses to try.
-- **Filter on each list.** Each list has its own Filter on Package, Licence and, for a signed-in person, Version,
-  kept in the address as `npm.filter` and `nuget.filter`. A filter narrows only its own list, and the search box
-  still works alongside it.
+- **Controls of each list.** _(planned, #5986)_ Each list has its own Search, Filter on Package, Licence and, for a
+  signed-in person, Version, Columns, a sort and a pager. Its view lives in the address under `npm.` and `nuget.`, as
+  `npm.filter` and `nuget.filter` are, so a view narrows only its own list.
 - **Built from what ships.** The build writes the list from the packages that ship, so it never falls behind them,
   and the SPA serves it. No list is kept by hand. `scripts/build.sh` runs `scripts/write-licences.mjs`, which writes
   the public `/licences.json`, with names and licences and no versions, and a server-side `licences.json` that also
