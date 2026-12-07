@@ -86,16 +86,20 @@ export function studioHistoryAddress(application: string, revision?: string): st
   return `/studio?${new URLSearchParams({ app: application, view: 'history', ...(revision ? { revision } : {}) })}`
 }
 
+/** The parts of an entity that have a panel of their own, each with the address parameter that names it. */
+export type StudioPart = 'field' | 'index' | 'validation'
+
 /**
- * The address's parameters with the drawer of field `name` open, `&field=<name>`, or with it closed for `null`. Every
- * other parameter stays as it is, so a link and a click on the drawer's field go to the same address.
+ * The address's parameters with the side panel of the part `name` open, `&field=<name>`, `&index=<name>` or
+ * `&validation=<name>`, or with it closed for `null`. Every other parameter stays as it is, so a link and a click on the
+ * part's name go to the same address, see docs/reference/studio.md#route-and-address.
  */
-export function withStudioField(params: URLSearchParams, name: string | null): URLSearchParams {
+export function withStudioPart(params: URLSearchParams, part: StudioPart, name: string | null): URLSearchParams {
   const next = new URLSearchParams(params)
   if (name === null) {
-    next.delete('field')
+    next.delete(part)
   } else {
-    next.set('field', name)
+    next.set(part, name)
   }
   return next
 }

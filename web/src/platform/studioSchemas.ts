@@ -28,6 +28,8 @@ export interface JsonSchema {
   additionalProperties?: boolean | JsonSchema
   /** The schema of a map's keys. A mark on it makes the keys names of a part. */
   propertyNames?: JsonSchema
+  /** The pattern a string matches, such as the entity schema's name. */
+  pattern?: string
   minimum?: number
   maximum?: number
   /** Marks a string that holds an expression, which Studio shows in the expression editor. */

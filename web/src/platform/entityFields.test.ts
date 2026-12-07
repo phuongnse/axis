@@ -7,6 +7,7 @@ import {
   fieldSettingNames,
   fieldSettings,
   fieldTypes,
+  nameProblem,
   valueSourceOf,
   valueSourcesOf,
   withValueSource,
@@ -329,5 +330,30 @@ describe('changeFieldType', () => {
 
   it('sets the type of a field that has none', () => {
     expect(changeFieldType({ name: 'Code' }, 'text')).toEqual({ name: 'Code', type: 'text' })
+  })
+})
+
+describe('nameProblem', () => {
+  const pattern = entitySchema.$defs.name.pattern
+
+  it('asks for a name', () => {
+    expect(nameProblem('', ['a'], pattern)).toBe('required')
+  })
+
+  it("refuses a name that does not fit the schema's pattern", () => {
+    expect(nameProblem('1st', [], pattern)).toBe('pattern')
+    expect(nameProblem('by code', [], pattern)).toBe('pattern')
+  })
+
+  it("refuses another's name ignoring letter case", () => {
+    expect(nameProblem('ByCode', ['bycode'], pattern)).toBe('taken')
+  })
+
+  it('accepts a free name that fits the pattern', () => {
+    expect(nameProblem('byCode', ['byDate'], pattern)).toBeNull()
+  })
+
+  it('skips the pattern when none is given', () => {
+    expect(nameProblem('by code', [], undefined)).toBeNull()
   })
 })

@@ -449,6 +449,88 @@ export async function entityFieldAction(
     .press("Enter");
 }
 
+/** The keys of the row actions of an entity's indexes, as the entity editor draws them. */
+export type EntityIndexAction =
+  | "shell.studio.entity.moveUp"
+  | "shell.studio.entity.moveDown"
+  | "shell.studio.entity.removeIndex";
+
+/** The panel of an index of the open entity, see docs/reference/entity-designer.md#indexes. */
+export function entityIndexPanel(page: Page): Locator {
+  return page.getByTestId("studio-index-panel");
+}
+
+/**
+ * Clicks Add index on the Indexes table's toolbar, and returns the panel of the new index, which has the focus in its
+ * Name. It closes an open field first, because a drawer could cover the button.
+ */
+export async function openNewEntityIndex(page: Page): Promise<Locator> {
+  await closeEntityField(page);
+  await page
+    .getByTestId("studio-section-indexes")
+    .getByRole("button", { name: text("shell.studio.entity.addIndex"), exact: true })
+    .click();
+  const panel = entityIndexPanel(page);
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Types the name of the index that `panel` holds. */
+export async function nameEntityIndex(panel: Locator, name: string) {
+  await panel
+    .getByRole("textbox", { name: text("shell.studio.field.entity.indexes.name"), exact: true })
+    .fill(name);
+}
+
+/**
+ * Adds an index to the open entity through its panel: Add index on the toolbar, then the name, the fields in order, the
+ * Unique choice and the panel's own Add index, which closes the panel once the index is in the draft.
+ */
+export async function addEntityIndex(
+  page: Page,
+  name: string,
+  fields: string[],
+  unique = false,
+) {
+  const panel = await openNewEntityIndex(page);
+  await nameEntityIndex(panel, name);
+  await pickOptions(panel.getByRole("combobox", { name: text("shell.studio.field.entity.indexes.fields"), exact: true }), fields);
+  if (unique) {
+    await panel
+      .getByRole("checkbox", { name: text("shell.studio.field.entity.indexes.unique"), exact: true })
+      .check();
+  }
+  await panel
+    .getByRole("button", { name: text("shell.studio.entity.addIndex"), exact: true })
+    .click();
+  await expect(panel).toBeHidden();
+}
+
+/** Opens the panel of the index that `name` links to, in the Indexes table of the open entity. */
+export async function openEntityIndex(page: Page, name: string): Promise<Locator> {
+  await page
+    .getByTestId("studio-section-indexes")
+    .getByRole("link", { name, exact: true })
+    .click();
+  const panel = entityIndexPanel(page);
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Clicks the row action of the index named `name` of the open entity, such as Move up or Delete, as its icon button. */
+export async function entityIndexAction(
+  page: Page,
+  name: string,
+  action: EntityIndexAction,
+) {
+  await page
+    .getByTestId("studio-section-indexes")
+    .getByRole("row")
+    .filter({ has: page.getByRole("link", { name, exact: true }) })
+    .getByRole("button", { name: text(action), exact: true })
+    .click();
+}
+
 /**
  * Clicks the row action of the process step at `index` whose key is `action`, such as Move up or Delete, as the icon
  * buttons of that step, on the Form tab or in the Design tab's step panel. `timeout` limits each wait, for a caller that

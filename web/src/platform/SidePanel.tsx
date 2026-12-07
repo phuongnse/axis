@@ -114,6 +114,8 @@ export function SidePanel({
                 <AxisButton
                   role="subtle"
                   nameKey={closeNameKey}
+                  // A read-only page turns off every button of its ConfigProvider, and the close button stays on.
+                  disabled={false}
                   icon={<CloseOutlined />}
                   data-testid={closeTestId}
                   onClick={onClose}

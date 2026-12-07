@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -111,6 +112,30 @@ describe('SidePanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.problems.close') }))
 
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps its close button on inside a disabled page, as a read-only screen needs it to leave the panel', async () => {
+    const onClose = vi.fn()
+    aside = document.createElement('div')
+    document.body.append(aside)
+    render(
+      <ThemeModeProvider>
+        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
+            <ConfigProvider componentDisabled>
+              <SidePanel id="panel" title="Issues" closeNameKey="shell.sidePanel.close" onClose={onClose} testId="p">
+                <p>Body text</p>
+              </SidePanel>
+            </ConfigProvider>
+          </ShellAsideContext.Provider>
+        </TextProvider>
+      </ThemeModeProvider>,
+    )
+
+    const close = screen.getByRole('button', { name: text('shell.sidePanel.close') })
+    expect(close).toBeEnabled()
+    await userEvent.click(close)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

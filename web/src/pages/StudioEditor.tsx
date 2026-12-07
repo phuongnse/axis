@@ -1113,6 +1113,7 @@ export function StudioEditor({
       onChange={onChange}
       application={application}
       path={path}
+      namePattern={schema.$defs?.name?.pattern}
       origins={origins}
       warnings={entityWarnings}
       onOriginsChange={onOriginsChange}

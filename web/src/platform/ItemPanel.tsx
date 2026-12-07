@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AxisButton } from './AxisButton'
 import { focusFirstBox, useFocusFirstError } from './focusFirstError'
 import { SidePanel } from './SidePanel'
@@ -13,13 +13,19 @@ import { useText } from './texts'
  *
  * When the panel opens, the focus goes to its first box. When `onDone` returns false, the focus goes to the first
  * box in error, see docs/reference/actions-and-controls.md#fields, so the caller marks the box with `aria-invalid`
- * before it returns.
+ * before it returns. `initialFocus` runs in place of the first box when the panel opens, such as a path's own box, and
+ * falls back to the first box when it returns false.
+ *
+ * With `readOnly`, as for a person who may only read, the panel draws no bar, so there is no Cancel and no Done, and
+ * the close button stays on, see docs/reference/entity-designer.md#indexes.
  */
 export function ItemPanel({
   id,
   title,
   testId,
   mainText,
+  readOnly = false,
+  initialFocus,
   onCancel,
   onDone,
   children,
@@ -29,6 +35,10 @@ export function ItemPanel({
   testId: string
   /** The words of the main action, in place of Done. */
   mainText?: string
+  /** Draws no action bar. */
+  readOnly?: boolean
+  /** Focuses a box in the body when the panel opens, and returns whether it did. */
+  initialFocus?: (body: HTMLElement) => boolean
   onCancel: () => void
   /** Puts the edits into the page. Returns false when it refuses them, and the panel stays open. */
   onDone: () => boolean
@@ -45,8 +55,14 @@ export function ItemPanel({
     setElement(node)
   }, [])
 
+  // The newest `initialFocus`, read once when the panel opens, so a new function on each render takes no focus again.
+  const initial = useRef(initialFocus)
+  useLayoutEffect(() => {
+    initial.current = initialFocus
+  })
+
   useEffect(() => {
-    if (element !== null) focusFirstBox(element)
+    if (element !== null && !(initial.current?.(element) ?? false)) focusFirstBox(element)
   }, [element])
 
   return (
@@ -57,19 +73,21 @@ export function ItemPanel({
       closeNameKey="shell.sidePanel.close"
       onClose={onCancel}
       actions={
-        <>
-          <AxisButton role="secondary" onClick={onCancel}>
-            {t('shell.sidePanel.cancel')}
-          </AxisButton>
-          <AxisButton
-            role="main"
-            onClick={() => {
-              if (!onDone()) focusError()
-            }}
-          >
-            {mainText ?? t('shell.sidePanel.done')}
-          </AxisButton>
-        </>
+        readOnly ? undefined : (
+          <>
+            <AxisButton role="secondary" onClick={onCancel}>
+              {t('shell.sidePanel.cancel')}
+            </AxisButton>
+            <AxisButton
+              role="main"
+              onClick={() => {
+                if (!onDone()) focusError()
+              }}
+            >
+              {mainText ?? t('shell.sidePanel.done')}
+            </AxisButton>
+          </>
+        )
       }
     >
       <div ref={attach}>{children}</div>

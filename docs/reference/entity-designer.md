@@ -219,14 +219,13 @@ an index's fields, and a validation's expression and message. So do the target o
 field of a money field, the chosen way's expression and sequence, and a matched reference's Find by and From,
 which cannot be emptied.
 
-- **Names and labels** _(planned, #5049)_. The name of an index or a validation is typed in its panel and shows the
-  required mark, as do a field's label, a validation's message and an index's fields. A validation's `field` is
+- **Index names and fields.** The name of an index is typed in its panel and shows the required mark, as does an index's fields.
+- **Names and labels** _(planned, #5049)_. The name of a validation is typed in its panel and shows the
+  required mark, as do a field's label and a validation's message. A validation's `field` is
   optional, so it shows no mark. A field's name and type, which the schema requires, show it in the
   [field panel](#field-drawer).
 
 ## Indexes
-
-_(planned, #5049)_
 
 The Indexes section, after Validations, is a table of the entity's `indexes`. Its columns are Name, Fields, by their
 labels in the index's order, and Unique, Yes or No. Rows are ordered by dragging, as [the Fields table](#fields) is,
@@ -241,6 +240,11 @@ with a name that starts with a letter, has only letters and digits and is not us
 ignoring letter case. The errors read "Enter a name.", "A name starts with a letter and has only letters and digits."
 and "Another index has this name.". An index needs at least one field, "Pick at least one field.". Each change writes
 the whole `indexes` array, and deleting the last index removes the key.
+
+An index's panel holds its edits until Done, or Add index for a new index, as [the field panel](#field-drawer) does. Cancel and
+Close drop them, and the focus goes to the first box in error after a refused Done. A new index starts with no name and no
+field. A read-only designer shows no Add index, no handle and no row button in the Fields, Validations and Indexes
+tables. An index's name still opens its panel, with every input off and no Cancel or Done.
 
 ## Validations
 
@@ -272,8 +276,10 @@ opens at its input, or at the row when the row does not show the setting.
 - **In a field.** A diagnostic at a setting inside a field, such as `/fields/2/maxLength`, opens that field's
   [drawer](#field-drawer) with focus at the setting. When the drawer does not show the setting, focus goes to the drawer.
 - **In Search and privacy** _(planned, #5049)_. A focus path inside the folded Search and privacy opens that group first.
-- **In a validation or an index** _(planned, #5049)_. A diagnostic inside `/validations/{i}` or `/indexes/{i}` opens that
-  item's panel at the setting, as a field's diagnostic opens its panel.
+- **In an index.** A diagnostic inside `/indexes/{i}` opens that index's panel at the setting, as a field's diagnostic opens
+  its panel. `/indexes/1/fields` opens the second index with the focus on Index fields.
+- **In a validation** _(planned, #5049)_. A diagnostic inside `/validations/{i}` opens that validation's panel at the setting,
+  as a field's diagnostic opens its panel.
 
 ## Migrations
 

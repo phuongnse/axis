@@ -4,18 +4,23 @@ import path from 'node:path'
 import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import { startServer } from '../activate'
-import { pickOption, pickOptions } from '../select'
+import { pickOption } from '../select'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import {
   addEntityField,
+  addEntityIndex,
   chooseValueSource,
   closeEntityField,
   createResource,
   deleteResource,
+  entityIndexAction,
+  nameEntityIndex,
   openEntityField,
+  openEntityIndex,
   openFormTab,
   openKind,
+  openNewEntityIndex,
   openProblemsIfAny,
   writeLabel,
 } from '../studio-resources'
@@ -275,10 +280,7 @@ test.describe('Studio creates a resource from a starter', () => {
     await addField(page, 3, 'code', 'text')
     await page.getByTestId('studio-field-/fields/3/searchable').getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable'), exact: true }).click()
 
-    await closeEntityField(page)
-    await page.getByRole('button', { name: text('shell.studio.entity.addIndex'), exact: true }).click()
-    await pickOptions(page.getByTestId('studio-field-/indexes/0/fields').getByRole('combobox'), ['stage', 'count'])
-    await page.getByTestId('studio-field-/indexes/0/unique').getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique'), exact: true }).check()
+    await addEntityIndex(page, 'index1', ['stage', 'count'], true)
 
     const diagnostics = await save(page)
     expect(diagnostics.filter((diagnostic) => diagnostic.file === 'entities/backlog.json')).toEqual([])
@@ -293,6 +295,56 @@ test.describe('Studio creates a resource from a starter', () => {
       { name: 'code', type: 'text', searchable: true },
     ])
     expect(backlog.indexes).toEqual([{ name: 'index1', fields: ['stage', 'count'], unique: true }])
+  })
+
+  test('an author adds, holds, drags and deletes indexes through their table and panel', async ({ page }) => {
+    await useSession(page, 'author')
+    await page.goto(`${server.url}/studio?app=PurchaseRequests`)
+
+    await createResource(page, 'entity', 'Catalogue')
+    await addField(page, 1, 'first', 'text')
+    await addField(page, 2, 'second', 'integer')
+    const rows = page.getByTestId('studio-section-indexes').getByRole('row')
+    const names = async () => (await page.getByTestId('studio-section-indexes').locator('[data-field-name]').allTextContents())
+
+    // Add index puts nothing in the table until the panel's own Add index.
+    const panel = await openNewEntityIndex(page)
+    await nameEntityIndex(panel, 'byFirst')
+    await expect(page.getByTestId('studio-section-indexes').getByText(text('shell.studio.entity.noIndexes'), { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: text('shell.sidePanel.cancel'), exact: true }).click()
+    await expect(panel).toBeHidden()
+    await expect(page.getByTestId('studio-section-indexes').getByText(text('shell.studio.entity.noIndexes'), { exact: true })).toBeVisible()
+
+    await addEntityIndex(page, 'byFirst', ['first'])
+    await addEntityIndex(page, 'bySecond', ['second', 'first'])
+    expect(await names()).toEqual(['byFirst', 'bySecond'])
+
+    // An open index holds its edits until Done.
+    const open = await openEntityIndex(page, 'byFirst')
+    await open.getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique'), exact: true }).check()
+    await expect(rows.filter({ hasText: 'byFirst' }).getByRole('cell').nth(3)).toHaveText(text('shell.table.no'))
+    await open.getByRole('button', { name: text('shell.sidePanel.done'), exact: true }).click()
+    await expect(open).toBeHidden()
+    await expect(rows.filter({ hasText: 'byFirst' }).getByRole('cell').nth(3)).toHaveText(text('shell.table.yes'))
+
+    // The keyboard drag puts bySecond first.
+    const handle = rows.filter({ hasText: 'bySecond' }).getByRole('button', { name: text('shell.table.dragToReorder'), exact: true })
+    await expect(handle).toBeEnabled()
+    await handle.focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Space')
+    await expect.poll(names).toEqual(['bySecond', 'byFirst'])
+
+    await entityIndexAction(page, 'bySecond', 'shell.studio.entity.removeIndex')
+    await expect.poll(names).toEqual(['byFirst'])
+
+    const diagnostics = await save(page)
+    expect(diagnostics.filter((diagnostic) => diagnostic.file === 'entities/catalogue.json')).toEqual([])
+    const catalogue = JSON.parse(await readFile(path.join(copy, 'entities', 'catalogue.json'), 'utf8')) as {
+      indexes: unknown[]
+    }
+    expect(catalogue.indexes).toEqual([{ name: 'byFirst', fields: ['first'], unique: true }])
   })
 
   test('an author creates a second oidc identity provider and lets the Purchasing site allow it', async ({ page }) => {

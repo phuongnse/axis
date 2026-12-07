@@ -175,4 +175,26 @@ describe('useLabelWords', () => {
   it('reads an empty text while the names load', () => {
     expect(wordsIn('en', {}, false)('shop.title')).toBe('')
   })
+
+  it('follows the open item to a new index, and keeps a new item new', () => {
+    const { result } = renderList(vi.fn<ChangeHandler>(), vi.fn<TextsChange>())
+
+    act(() => result.current.editing.openEdit(0))
+    act(() => result.current.editing.reindex(3))
+    expect(result.current.editing.editing?.index).toBe(3)
+
+    act(() => result.current.editing.openAdd())
+    act(() => result.current.editing.reindex(2))
+    expect(result.current.editing.editing?.index).toBeNull()
+  })
+
+  it('tells the problems check which item it checks', () => {
+    const problems = vi.fn(() => [] as string[])
+    const { result } = renderHook(() => useItemEditing<Item>({ items, newItem: () => ({}), problems, put: () => {} }))
+
+    act(() => result.current.openEdit(0))
+    act(() => void result.current.done())
+
+    expect(problems).toHaveBeenCalledWith(items[0], 0)
+  })
 })

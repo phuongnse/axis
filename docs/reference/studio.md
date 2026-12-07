@@ -34,8 +34,8 @@ opens the same view.
   closing add a history entry, a rename replaces the name, and a name no field has opens nothing and is dropped.
 - **A validation** _(planned, #5049)_. `&validation=<name>` opens a validation's side panel on an entity's page, and follows
   the rules of `&field`.
-- **An index** _(planned, #5049)_. `&index=<name>` opens an index's side panel on an entity's page, and follows the rules of
-  `&field`.
+- **An index.** `&index=<name>` opens an index's [side panel](entity-designer.md#indexes) on an entity's page, and follows the
+  rules of `&field`.
 - **A list's item** _(planned, #5059)_. `&item=<pointer>`, such as `&item=/modules/0`, opens that item of a
   [list of objects](studio-resource-form.md#lists-of-objects) in the side panel, and follows the rules of `&field`.
 - **A package file at its line.** `&view=packages&package=<id>&file=<path>&line=<n>` opens the file, with `<path>` its
