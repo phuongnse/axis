@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
@@ -19,32 +20,35 @@ function renderPanel({
   status,
   line,
   actions,
-}: { onClose?: () => void; status?: string; line?: string; actions?: ReactNode } = {}) {
+  disabled = false,
+}: { onClose?: () => void; status?: string; line?: string; actions?: ReactNode; disabled?: boolean } = {}) {
   aside = document.createElement('div')
   document.body.append(aside)
   return render(
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
-          {onClose ? (
-            <SidePanel
-              id="panel"
-              title="Issues"
-              status={status}
-              line={line}
-              closeNameKey="shell.studio.problems.close"
-              onClose={onClose}
-              testId="panel-test"
-              actions={actions}
-              closeTestId="panel-close"
-            >
-              <p>Body text</p>
-            </SidePanel>
-          ) : (
-            <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test" actions={actions}>
-              <p>Body text</p>
-            </SidePanel>
-          )}
+          <ConfigProvider componentDisabled={disabled}>
+            {onClose ? (
+              <SidePanel
+                id="panel"
+                title="Issues"
+                status={status}
+                line={line}
+                closeNameKey="shell.studio.problems.close"
+                onClose={onClose}
+                testId="panel-test"
+                actions={actions}
+                closeTestId="panel-close"
+              >
+                <p>Body text</p>
+              </SidePanel>
+            ) : (
+              <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test" actions={actions}>
+                <p>Body text</p>
+              </SidePanel>
+            )}
+          </ConfigProvider>
         </ShellAsideContext.Provider>
       </TextProvider>
     </ThemeModeProvider>,
@@ -110,6 +114,17 @@ describe('SidePanel', () => {
     renderPanel({ onClose })
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.problems.close') }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps its close button on inside a read-only page, whose buttons are all off', async () => {
+    const onClose = vi.fn()
+    renderPanel({ onClose, disabled: true })
+
+    const close = screen.getByRole('button', { name: text('shell.studio.problems.close') })
+    expect(close).toBeEnabled()
+    await userEvent.click(close)
 
     expect(onClose).toHaveBeenCalledTimes(1)
   })

@@ -5,7 +5,7 @@ import { waitForDialog } from './dialogs'
 import { pickerLabel } from './picker-labels'
 import { pickOption } from './select'
 import { serviceDesk } from './server-settings'
-import { closeEntityField } from './studio-resources'
+import { doneEntityField } from './studio-resources'
 import { text } from './texts'
 
 /** A button of the migration question that Studio asks on a save, by its key in `en.json`. */
@@ -25,7 +25,7 @@ export async function pickLabelled(scope: Page | Locator, testId: string, folder
 
 export async function save(page: Page, answers: [field: string, choice: MigrationChoice, expression?: string][] = []) {
   // The save is not made from inside an open field.
-  await closeEntityField(page)
+  await doneEntityField(page)
   // A save with a migration posts one changes call, and a save without one patches the resource.
   const answer = page.waitForResponse(
     (response) => {

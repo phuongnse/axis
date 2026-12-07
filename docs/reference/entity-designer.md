@@ -99,22 +99,23 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
   The label's words lose their marks, "đ" reads as "d", and the words are joined in camel case, so "Ngày giao hàng"
   becomes `ngayGiaoHang` and "Amount with tax" becomes `amountWithTax`. An existing field keeps its name when its
   label changes.
-- **Focus.** A focus path, such as a diagnostic's, goes to its own setting. Close returns the focus to the field's
-  name in the table, and a read-only drawer takes the focus itself.
+- **Focus.** A focus path, such as a diagnostic's, goes to its own setting. Done, Cancel and Close close the panel and
+  return the focus to the field's name in the table, and a read-only panel takes the focus itself.
 - **Focus on Label** _(planned, #5049)_. The panel opens with the focus on Label, its first box, whether a field opens
-  from the table, from another item in the open panel, or as a new field. Cancel returns the focus to the field's name
-  in the table, as Close does.
+  from the table, from another item in the open panel, or as a new field.
 - **One panel at a time** _(planned, #5049)_. Opening a field closes a validation's or an index's panel, and the other
   way round.
 - **Address.** The drawer has an address, `&field=<name>`, so Back closes it, Forward reopens it, and a link can open a
-  field. Opening and closing it each add a history entry. Renaming the field renames it in the address with a replace,
-  and a field with no name has no `field`. A name that no field has opens nothing and is dropped from the address with
+  field. Opening and closing it each add a history entry. A rename held in the panel reaches the address when Done puts
+  it: the open entry's `field` is replaced with the new name, and the panel then closes with an entry of its own, so Back
+  reopens the renamed field. A field with no name has no `field`. A name that no field has opens nothing and is dropped from the address with
   a replace, see [route and address](studio.md#route-and-address).
 - **Delete and move.** Delete closes the drawer when it deletes the drawer's own field. When it deletes another field,
   the drawer stays on its field, which moves up a row if it came after the deleted one. Move up and Move down keep the
-  open drawer on its field, at the field's new row. The drawer does not follow its field on Undo, Redo or an edit in
+  open drawer on its field, with its held edits, at the field's new row. The drawer does not follow its field on Undo, Redo or an edit in
   the JSON tab: it stays on its row, and shows as closed when that row is gone.
-- **Read-only.** A read-only designer opens the drawer from the name too, with every input in it off.
+- **Read-only.** A read-only designer opens the panel from the name too, with Close only, no Cancel or Done, and every
+  input in it off.
 
 ### The drawer and its groups
 

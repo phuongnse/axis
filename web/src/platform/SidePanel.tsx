@@ -30,7 +30,8 @@ type Closing =
  * shows under it in `textMuted`. `testId` marks the panel. With `onClose` the panel has a close button named by
  * `closeNameKey` and marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no
  * close button, and opening it closes the other panels that have one, through its `onClose`, see
- * docs/reference/shell.md#layout.
+ * docs/reference/shell.md#layout. The close button stays on inside a read-only page's `ConfigProvider componentDisabled`,
+ * so a person who may only read can always close the panel.
  *
  * `children` read `spacing-sm` as their content inset, so a section's rules run to the panel's edges, see
  * docs/reference/shell.md#layout, A side panel's parts. With `actions`, a bar of them is drawn after the body at the
@@ -111,12 +112,12 @@ export function SidePanel({
                 {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
               </Flex>
               {onClose !== undefined && (
-                // `disabled={false}` keeps it on in a read-only page, whose ConfigProvider turns off every other button.
                 <AxisButton
                   role="subtle"
-                  disabled={false}
                   nameKey={closeNameKey}
                   icon={<CloseOutlined />}
+                  // Closing a panel changes nothing, so a read-only page's `componentDisabled` never turns it off.
+                  disabled={false}
                   data-testid={closeTestId}
                   onClick={onClose}
                 />

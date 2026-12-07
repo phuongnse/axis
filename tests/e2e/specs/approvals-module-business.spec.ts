@@ -16,7 +16,7 @@ import { applicationText } from '../picker-labels'
 import { approvalsModule, journeyURL } from '../server-settings'
 import { pickOption } from '../select'
 import { useJourneySession } from '../sessions'
-import { addEntityField, closeEntityField, openKind, openModuleResource, openProblems } from '../studio-resources'
+import { addEntityField, doneEntityField, openKind, openModuleResource, openProblems } from '../studio-resources'
 import { text } from '../texts'
 
 // Publishing waits behind the other journeys on the shared publisher, so the two tests each get their own budget.
@@ -42,7 +42,7 @@ test.describe('the second business changes the module', () => {
 
     await addEntityField(page, 16)
     await page.getByTestId('studio-field-/fields/16/name').getByRole('textbox').fill('costCenter')
-    await closeEntityField(page)
+    await doneEntityField(page)
     await page.getByTestId('studio-save').click()
 
     await expect(page.getByTestId('studio-saved')).toBeVisible()

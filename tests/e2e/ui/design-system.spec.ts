@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { waitForDialog } from "../dialogs";
 import { cellValue, expectShown, fieldLabel, fieldValue } from "../fields";
-import { closeEntityField, openEntityField } from "../studio-resources";
+import { doneEntityField, openEntityField } from "../studio-resources";
 import { signInText, signUpPageText, text } from "../texts";
 import { cardGroups, cardName } from "../../../web/src/designSystem/cardOrder";
 import { siteTexts } from "../../../web/src/designSystem/siteTexts";
@@ -1452,7 +1452,7 @@ test("the studio preview's entity state loads each field's default editor with n
   await expect(
     page.getByTestId("studio-field-/fields/0/default").locator(".cm-editor"),
   ).toBeVisible();
-  await closeEntityField(page);
+  await doneEntityField(page);
   expect(recording.errors).toEqual([]);
 });
 
