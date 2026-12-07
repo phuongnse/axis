@@ -16,8 +16,8 @@ import { ThemeModeProvider } from '../platform/theme'
 import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
 import { cards, dialogBox, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
-import { clickInDialog, pick } from '../test/tableFilter'
 import { escapeRegExp } from '../test/textPattern'
+import { expectNoViewControls } from '../test/smallTable'
 import { text, textPattern, type TextKey } from '../test/texts'
 
 const platform: Platform = {
@@ -338,111 +338,49 @@ describe('CellTenantPage', () => {
     ])
   })
 
-  it('filters the host verification on its state, kept in its own address name', async () => {
+  it('shows host verification, quotas and jobs as small tables with no view controls', async () => {
+    stubRoutes(
+      ok({
+        ...acme,
+        hostRequests: [
+          { host: 'portal.acme.test', state: 'pending', expiresAt: '2026-11-12T10:00:00Z' },
+          { host: 'old.acme.test', state: 'expired', expiresAt: '2026-11-01T10:00:00Z' },
+        ],
+      }),
+    )
+    renderPage('/tenants/acme')
+
+    const hosts = await screen.findByTestId('cell-tenant-host-requests')
+    const quotas = await screen.findByTestId('cell-tenant-quotas')
+    const jobs = await screen.findByTestId('cell-jobs')
+    for (const table of [hosts, quotas, jobs]) {
+      expectNoViewControls(table)
+    }
+    expect(within(hosts).getAllByRole('row')).toHaveLength(3)
+    expect(within(quotas).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('shows every host and quota, and ignores a filter left in an old address', async () => {
     stubRoutes(
       ok({
         ...acme,
         hostRequests: [
           { host: 'old.acme.test', state: 'expired', expiresAt: '2026-11-01T10:00:00Z' },
           { host: 'portal.acme.test', state: 'pending', expiresAt: '2026-11-12T10:00:00Z' },
-          { host: 'shop.acme.test', state: 'verified', expiresAt: '2026-11-05T10:00:00Z' },
         ],
       }),
     )
-    renderPage('/tenants/acme')
+    const hostFilter = encodeURIComponent(JSON.stringify({ all: [{ field: 'state', op: 'eq', value: 'pending' }] }))
+    const quotaFilter = encodeURIComponent(JSON.stringify({ all: [{ field: 'source', op: 'eq', value: 'default' }] }))
+    renderPage(`/tenants/acme?hostRequests.filter=${hostFilter}&quotas.filter=${quotaFilter}`)
 
     const hosts = await screen.findByTestId('cell-tenant-host-requests')
-    await userEvent.click(within(hosts).getByRole('button', { name: text('shell.table.filter') }))
-    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.hostRequest.state'))
-    await pick(text('shell.table.filterValue'), 0, text('shell.cell.tenant.hostRequest.state.pending'))
-    await clickInDialog(text('shell.table.filterApply'))
-
-    const filter = { all: [{ field: 'state', op: 'eq', value: 'pending' }] }
-    await waitFor(() =>
-      expect(within(hosts).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        [
-          'portal.acme.test',
-          text('shell.cell.tenant.hostRequest.state.pending'),
-          new Date('2026-11-12T10:00:00Z').toLocaleString('en'),
-        ],
-      ]),
-    )
+    expect(within(hosts).getAllByRole('row').slice(1).map(cellTexts)).toHaveLength(2)
     expect(
-      JSON.parse(new URLSearchParams(screen.getByTestId('address').textContent!).get('hostRequests.filter')!),
-    ).toEqual(filter)
-  })
-
-  it('filters the quotas on their source, kept in its own address name and never sent to the tenant read', async () => {
-    const fetchMock = stubRoutes(ok(acme))
-    renderPage('/tenants/acme')
-
-    const quotas = await screen.findByTestId('cell-tenant-quotas')
-    await userEvent.click(within(quotas).getByRole('button', { name: text('shell.table.filter') }))
-    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.quota.source'))
-    await pick(text('shell.table.filterValue'), 0, text('shell.cell.tenant.quota.default'))
-    await clickInDialog(text('shell.table.filterApply'))
-
-    await waitFor(() =>
-      expect(within(quotas).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        [text('shell.cell.tenant.quota.applications'), '10', text('shell.cell.tenant.quota.default')],
-      ]),
-    )
-    const filter = { all: [{ field: 'source', op: 'eq', value: 'default' }] }
-    expect(JSON.parse(new URLSearchParams(screen.getByTestId('address').textContent!).get('quotas.filter')!)).toEqual(
-      filter,
-    )
-    const tenantUrls = fetchMock.mock.calls
-      .map(([input]) => String(input))
-      .filter((url) => url.startsWith('/api/cell/tenants/acme'))
-    expect(tenantUrls.length).toBeGreaterThan(0)
-    expect(tenantUrls.filter((url) => new URL(url, 'http://localhost').searchParams.has('filter'))).toEqual([])
-  })
-
-  it('filters the host verification on the day its request expires, and no other state has one', async () => {
-    stubRoutes(
-      ok({
-        ...acme,
-        hostRequests: [
-          { host: 'portal.acme.test', state: 'pending', expiresAt: '2026-11-12T10:00:00Z' },
-          { host: 'shop.acme.test', state: 'pending', expiresAt: '2026-11-20T10:00:00Z' },
-          { host: 'old.acme.test', state: 'verified', expiresAt: '2026-11-12T10:00:00Z' },
-        ],
-      }),
-    )
-    renderPage('/tenants/acme')
-
-    const hosts = await screen.findByTestId('cell-tenant-host-requests')
-    await userEvent.click(within(hosts).getByRole('button', { name: text('shell.table.filter') }))
-    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.hostRequest.expiresAt'))
-    await userEvent.type(
-      within(screen.getByRole('dialog')).getByRole('textbox', { name: text('shell.table.filterValue') }),
-      '2026-11-12{Enter}',
-    )
-    await clickInDialog(text('shell.table.filterApply'))
-
-    await waitFor(() => expect(within(hosts).getAllByRole('row').slice(1).map(cellTexts)).toHaveLength(1))
-    expect(within(hosts).getAllByRole('row')[1]).toHaveTextContent('portal.acme.test')
-  })
-
-  it('filters the quotas on their value, and a quota with no limit is empty', async () => {
-    stubRoutes(ok(acme))
-    renderPage('/tenants/acme')
-
-    const quotas = await screen.findByTestId('cell-tenant-quotas')
-    await userEvent.click(within(quotas).getByRole('button', { name: text('shell.table.filter') }))
-    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.quota.value'))
-    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.gt'))
-    await userEvent.type(
-      within(screen.getByRole('dialog')).getByRole('spinbutton', { name: text('shell.table.filterValue') }),
-      '50',
-    )
-    await clickInDialog(text('shell.table.filterApply'))
-
-    await waitFor(() =>
-      expect(within(quotas).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        [text('shell.cell.tenant.quota.users'), '100', text('shell.cell.tenant.quota.overridden')],
-      ]),
-    )
+      within(await screen.findByTestId('cell-tenant-quotas'))
+        .getAllByRole('row')
+        .slice(1),
+    ).toHaveLength(3)
   })
 
   it('says that no host has been requested', async () => {
