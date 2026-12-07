@@ -1884,8 +1884,8 @@ function indexableFields(fields: unknown[], labelWords: (key: string) => string)
  * The indexes of the entity as a table of Name, Fields and Unique, each opened in its own side panel, see
  * docs/reference/entity-designer.md#indexes. A name is a real link to `&index=<name>`. Fields are the index's fields by
  * their labels, else their names, in the index's order. Rows are ordered by dragging, and each has Move up, Move down and
- * Delete as icon buttons. Add index is on the table's toolbar. A read-only designer shows none of these, and a name still
- * opens the panel with its inputs off.
+ * Delete as icon buttons. Add index sits on the right of the section's heading row. A read-only designer shows none of
+ * these, and a name still opens the panel with its inputs off.
  *
  * The panel holds Name, Index fields and Unique index as a copy until Done, or Add index for a new index, which checks the
  * name and the fields and puts the copy into the draft, see `useItemEditing`. Cancel and Close drop it. Index fields
@@ -2064,7 +2064,17 @@ const Indexes = memo(function Indexes({
   const nameOfRow = ({ item }: IndexRow) => text(item.name) || unnamed
 
   return (
-    <SectionPart testName="indexes" heading={sectionHeading(t, 'indexes')}>
+    <SectionPart
+      testName="indexes"
+      heading={sectionHeading(t, 'indexes')}
+      action={
+        readOnly ? undefined : (
+          <AxisButton role="main" onClick={add}>
+            {t('shell.studio.entity.addIndex')}
+          </AxisButton>
+        )
+      }
+    >
       <div data-testid="studio-field-/indexes">
         <Flex vertical gap="small">
           <AxisTable<IndexRow>
@@ -2114,17 +2124,6 @@ const Indexes = memo(function Indexes({
                         onClick: () => remove(index),
                       },
                     ],
-                  }
-            }
-            toolbar={
-              readOnly
-                ? undefined
-                : {
-                    main: (
-                      <AxisButton role="main" onClick={add}>
-                        {t('shell.studio.entity.addIndex')}
-                      </AxisButton>
-                    ),
                   }
             }
             columns={columns}
@@ -2273,7 +2272,8 @@ const newValidation = (): Content => ({ name: '', expression: '', message: { tex
  * docs/reference/entity-designer.md#validations. A name is a real link to `&validation=<name>`. Message is read in the
  * author's language, else in English, and Field is the field's label, else its name, and the dash for a validation of the
  * whole record. Rows are ordered by dragging, and each has Move up, Move down and Delete as icon buttons. Add validation
- * is on the table's toolbar. A read-only designer shows none of these, and a name still opens the panel with its inputs off.
+ * sits on the right of the section's heading row. A read-only designer shows none of these, and a name still opens the
+ * panel with its inputs off.
  *
  * The panel holds a copy until Done, or Add validation for a new one, which checks the name and the message and puts the
  * copy into the draft, see `useItemEditing`. Cancel and Close drop it. A field that is left empty leaves no `field` key,
@@ -2465,7 +2465,17 @@ const Validations = memo(function Validations({
     (isContent(validation) ? text(validation.name) : '') || t('shell.studio.entity.unnamedValidation')
 
   return (
-    <SectionPart testName="validations" heading={sectionHeading(t, 'validations')}>
+    <SectionPart
+      testName="validations"
+      heading={sectionHeading(t, 'validations')}
+      action={
+        readOnly ? undefined : (
+          <AxisButton role="main" onClick={add}>
+            {t('shell.studio.entity.addValidation')}
+          </AxisButton>
+        )
+      }
+    >
       <div data-testid="studio-field-/validations">
         <Flex vertical gap="small">
           <AxisTable<ValidationRow>
@@ -2529,17 +2539,6 @@ const Validations = memo(function Validations({
                         },
                       },
                     ],
-                  }
-            }
-            toolbar={
-              readOnly
-                ? undefined
-                : {
-                    main: (
-                      <AxisButton role="main" onClick={add}>
-                        {t('shell.studio.entity.addValidation')}
-                      </AxisButton>
-                    ),
                   }
             }
             columns={columns}

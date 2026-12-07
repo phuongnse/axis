@@ -238,7 +238,7 @@ and each row has Move up, Move down and Delete as three icon buttons, with Move 
 last. Empty, it shows the one [empty state](actions-and-controls.md#showing-what-is-empty), "No indexes yet.". A name
 opens the index's panel at `&index=<name>`.
 
-- **Add index.** _(planned, #5985)_ The table has no view controls, no header sort and no paging. Add index sits on the
+- **Add index.** The table has no view controls, no header sort and no paging. Add index sits on the
   right of the section's heading row, in the main role, see [tables](tables.md#tables).
 
 The index's panel holds Name, Index fields and Unique index. Index fields is a multi-choice of the fields by their
@@ -262,7 +262,7 @@ Field cell shows the dash. Rows are ordered by dragging, and each row has Move u
 Empty, it shows the one empty state, "No validations yet.". A name is a
 real link that opens the validation's panel at `&validation=<name>`, in the shell's right column.
 
-- **Add validation.** _(planned, #5985)_ The table has no view controls, no header sort and no paging. Add validation sits
+- **Add validation.** The table has no view controls, no header sort and no paging. Add validation sits
   on the right of the section's heading row, in the main role, see [tables](tables.md#tables).
 
 The validation's panel holds Name, Validation expression, Message and Field. Its title is the validation's name, or

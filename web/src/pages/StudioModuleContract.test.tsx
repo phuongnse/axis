@@ -9,8 +9,8 @@ import { TextProvider } from '../platform/TextProvider'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, chooseOption, dialogBox, formItem } from '../test/antd'
-import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { expectNoViewControls } from '../test/smallTable'
 import { text } from '../test/texts'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
 import { PlatformContext, type Platform } from './context'
@@ -134,23 +134,30 @@ describe('StudioModuleContract', () => {
     expect(rowTexts(screen.getByTestId('studio-contract-ceiling'))[1]).toContain('read và update')
   })
 
-  it('draws Add state and Add transition on their tables toolbars in the main role, not in the title rows', async () => {
+  it('puts Add state and Add transition on their heading rows, in the main role, and the tables have no view controls', async () => {
     renderView(
       new Response(
         JSON.stringify({ id: 'contract-id', kind: 'contract', name: 'ChecklistContract', content: contract }),
       ),
     )
 
-    const states = await screen.findByRole('region', { name: text('shell.studio.contract.states') })
-    const transitions = screen.getByRole('region', { name: text('shell.studio.contract.transitions') })
-    for (const [table, name] of [
-      [states, 'Add state'],
-      [transitions, 'Add transition'],
+    for (const [title, name] of [
+      [text('shell.studio.contract.states'), 'Add state'],
+      [text('shell.studio.contract.transitions'), 'Add transition'],
     ] as const) {
-      const add = within(within(table).getByTestId('axis-table-actions')).getByRole('button', { name })
+      const region = await screen.findByRole('region', { name: title })
+      const heading = within(region).getByRole('heading', { name: title, level: 2 })
+      const add = within(region).getByRole('button', { name })
+      // The heading's block and the action sit side by side in the heading row, above the table.
+      const row = heading.parentElement!.parentElement!
+      expect(row).toContainElement(add)
       expect(buttonColor(add)).toBe('primary')
       expect(buttonVariant(add)).toBe('outlined')
-      expect(within(table).getAllByRole('button', { name })).toHaveLength(1)
+      expect(within(region).queryByTestId('axis-table-actions')).toBeNull()
+      expectNoViewControls(region)
+    }
+    for (const testId of ['studio-contract-validations', 'studio-contract-effects', 'studio-contract-ceiling']) {
+      expectNoViewControls(screen.getByTestId(testId))
     }
   })
 
@@ -246,26 +253,6 @@ describe('StudioModuleContract', () => {
       const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
       return { puts, onWritten, router }
     }
-
-    it('keeps a state added since the last save shown under a filter that hides the saved ones', async () => {
-      renderLayered()
-      const states = await screen.findByTestId('studio-contract-states')
-      expect(rowTexts(states)).toHaveLength(4)
-
-      await userEvent.click(within(states).getByRole('button', { name: text('shell.table.filter') }))
-      await pick('Column', 0, 'State')
-      await pick('Operator', 0, 'is')
-      await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'open')
-      await clickInDialog('Apply')
-      expect(rowTexts(states)).toHaveLength(1)
-
-      await userEvent.click(screen.getByTestId('studio-contract-add-state'))
-      await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.contract.name') }), 'review')
-      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.addItem') }))
-
-      expect(await screen.findByRole('note', { name: 'review, added by this application' })).toBeInTheDocument()
-      expect(rowTexts(states)).toHaveLength(2)
-    })
 
     it('marks an added state and transition Added with Delete, and the module rows have no Delete', async () => {
       renderLayered()

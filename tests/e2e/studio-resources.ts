@@ -486,7 +486,7 @@ export function entityIndexPanel(page: Page): Locator {
 }
 
 /**
- * Clicks Add index on the Indexes table's toolbar, and returns the panel of the new index, which has the focus in its
+ * Clicks Add index on the Indexes heading row, and returns the panel of the new index, which has the focus in its
  * Name. It finishes an open field first, because its panel could cover the button.
  */
 export async function openNewEntityIndex(page: Page): Promise<Locator> {
@@ -508,7 +508,7 @@ export async function nameEntityIndex(panel: Locator, name: string) {
 }
 
 /**
- * Adds an index to the open entity through its panel: Add index on the toolbar, then the name, the fields in order, the
+ * Adds an index to the open entity through its panel: Add index on the Indexes heading row, then the name, the fields in order, the
  * Unique choice and the panel's own Add index, which closes the panel once the index is in the draft.
  */
 export async function addEntityIndex(

@@ -17,7 +17,7 @@ package's workspace as `&view=packages&package=<id>`.
   `GET .../package-files` lists, so a folder with no file has no row. The label, language and version come
   from a read of the package's `axis-package.json`. A package whose manifest is missing or is not valid
   JSON still has its row, with its id as the label and empty language and version cells.
-- **Its controls.** _(planned, #5985)_ The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
+- **Its controls.** The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 - **New package.** The "New package…" action sits on the right of the page's heading and shows only when
   `GET /api/me` answers `studioDeveloper: true`. It asks for an id and a language, C#, TypeScript or
   Python, and writes the language's starter one file at a time with `PUT` and `If-None-Match: *`, the
