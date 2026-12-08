@@ -66,7 +66,8 @@ interface StepRunPanelProps {
 
 /**
  * The tabs of the panel for a run, in their order: Overview, Input for a run with a call or a decision's read values,
- * Output for a run that made something, Attempts for a run with a call, and Error for a failed run.
+ * Output for a run that made something, and Attempts for a run with a call. Proposed (#4408): a failed run's error is a
+ * fact of its Overview, not a tab of its own.
  */
 function runTabs(instance: InstanceDetail, runs: readonly StepRun[], run: StepRun): string[] {
   return [
@@ -74,7 +75,6 @@ function runTabs(instance: InstanceDetail, runs: readonly StepRun[], run: StepRu
     ...(runHasInput(instance, runs, run) ? ['input'] : []),
     ...(runHasOutput(instance, runs, run) ? ['output'] : []),
     ...(runParts(instance, runs, run).calls.length > 0 ? ['attempts'] : []),
-    ...(run.state === 'failed' ? ['error'] : []),
   ]
 }
 
@@ -178,7 +178,6 @@ export function StepRunPanel({
       input: <RunInput {...pane} />,
       output: <RunOutput {...pane} />,
       attempts: <RunAttempts {...pane} />,
-      error: <div>{runProblem(t, locale, instance, runs, run) ?? <NotSet />}</div>,
     }
     body =
       keys.length === 1 ? (
@@ -495,6 +494,16 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   }
   if (graphStep?.type === 'timer' && waiting && instance.timerDueAt !== null) {
     terms.push({ key: 'goesOnAt', term: t('shell.inspector.run.goesOnAt'), value: time(instance.timerDueAt) })
+  }
+
+  // Proposed (#4408): a failed run's error, worded as the Error part was, on a row of its own right above Came from, so
+  // the reason reads next to the error path it took.
+  if (run.state === 'failed') {
+    terms.push({
+      key: 'error',
+      term: t('shell.inspector.run.error'),
+      value: runProblem(t, locale, instance, runs, run) ?? <NotSet />,
+    })
   }
 
   // Came from and Went to follow the runs on the same path, via the shared path-adjacency helper.

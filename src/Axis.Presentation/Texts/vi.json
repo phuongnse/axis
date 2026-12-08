@@ -1029,7 +1029,7 @@
   "shell.inspector.run.tabs.input": "Đầu vào",
   "shell.inspector.run.tabs.output": "Đầu ra",
   "shell.inspector.run.tabs.attempts": "Các lần thử",
-  "shell.inspector.run.tabs.error": "Lỗi",
+  "shell.inspector.run.error": "Lỗi",
   "shell.inspector.run.close": "Đóng",
   "shell.inspector.run.choose": "Chọn lần chạy",
   "shell.inspector.run.option": "Lần chạy {number}",

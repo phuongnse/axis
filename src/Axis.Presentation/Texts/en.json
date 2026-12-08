@@ -1029,7 +1029,7 @@
   "shell.inspector.run.tabs.input": "Input",
   "shell.inspector.run.tabs.output": "Output",
   "shell.inspector.run.tabs.attempts": "Attempts",
-  "shell.inspector.run.tabs.error": "Error",
+  "shell.inspector.run.error": "Error",
   "shell.inspector.run.close": "Close",
   "shell.inspector.run.choose": "Choose a run",
   "shell.inspector.run.option": "Run {number}",
