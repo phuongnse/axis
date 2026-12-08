@@ -1030,11 +1030,34 @@ export async function fetchInstance(
   }
   // A call's input holds field values, so every number is source text. The counts are numbers again.
   const detail = parseRecordJson<InstanceDetail>(await response.text())
+  const optionalNumber = (value: number | null | undefined) => (value == null ? value : Number(value))
   return {
     ...detail,
     releaseNumber: detail.releaseNumber === null ? null : Number(detail.releaseNumber),
+    graph: {
+      ...detail.graph,
+      steps: detail.graph.steps.map((step) =>
+        step.completion?.count === undefined
+          ? step
+          : { ...step, completion: { ...step.completion, count: Number(step.completion.count) } },
+      ),
+    },
+    ...(detail.paths !== undefined && {
+      paths: detail.paths.map((path) => ({
+        ...path,
+        pass: optionalNumber(path.pass) ?? null,
+        revision: Number(path.revision),
+      })),
+    }),
+    path: detail.path.map((entry) =>
+      entry.pass === undefined ? entry : { ...entry, pass: optionalNumber(entry.pass) ?? null },
+    ),
+    tasks: detail.tasks.map((task) =>
+      task.pass === undefined ? task : { ...task, pass: optionalNumber(task.pass) ?? null },
+    ),
     calls: detail.calls.map((call) => ({
       ...call,
+      ...(call.pass !== undefined && { pass: optionalNumber(call.pass) ?? null }),
       attempts: call.attempts.map((attempt) => ({
         ...attempt,
         number: Number(attempt.number),

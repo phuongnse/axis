@@ -1885,7 +1885,7 @@ const repeatInstanceDetail: InstanceDetail = {
       startedAt: '2026-03-04T10:00:00.950000Z',
       finishedAt: '2026-03-04T10:00:01.000000Z',
       decision: null,
-      output: { state: 'waiting' },
+      output: { state: 'waiting', totalPasses: 5 },
       error: null,
       problem: null,
       traceId: null,

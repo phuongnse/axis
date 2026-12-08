@@ -97,19 +97,57 @@ function completionNote(
 }
 
 /**
- * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header (`{done} of {total} done`, plus
- * `{active} active` while passes are still running or waiting).
+ * Proposed (#4408, D155): expected pass count recorded at runtime on a `forEach` or `times` repeat block's latest
+ * history output (`output.totalPasses`), or `null` for `while` / `until` repeats whose pass count is not known upfront.
  */
-function repeatNote(paths: readonly InstancePath[], t: (key: string) => string): string | undefined {
-  const total = paths.length
-  if (total === 0) {
-    return undefined
+function repeatTotalPasses(runs: readonly StepRun[], blockName: string): number | null {
+  const lastRun = runs.findLast((run) => run.step === blockName)
+  const output = lastRun?.entries.at(-1)?.output
+  if (output !== null && typeof output === 'object' && 'totalPasses' in output) {
+    // `fetchInstance` parses numbers as source text via `parseRecordJson`, so accept both numbers and integer strings.
+    const raw = (output as { totalPasses?: unknown }).totalPasses
+    const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw !== '' ? Number(raw) : NaN
+    if (Number.isInteger(value) && value >= 0) {
+      return value
+    }
   }
+  return null
+}
+
+/**
+ * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header.
+ * Shows `{done} of {total} done` (with `, {active} active` when passes are open) for `forEach` / `times` when
+ * `totalPasses` is known, and falls back to open-ended counts (`{done} done, {active} active`, `{count} passes done`,
+ * or `0 passes`) for `while` / `until` so conditional repeats never imply a fixed total.
+ */
+function repeatNote(
+  paths: readonly InstancePath[],
+  totalPasses: number | null,
+  blockState: RunState | undefined,
+  t: (key: string) => string,
+): string | undefined {
   const done = paths.filter((path) => path.state === 'completed').length
   const active = paths.filter((path) => path.state === 'running' || path.state === 'waiting').length
-  return active > 0
-    ? fillText(t('shell.inspector.graph.repeatProgressActive'), { done, total, active })
-    : fillText(t('shell.inspector.graph.repeatProgress'), { done, total })
+  if (totalPasses !== null) {
+    if (totalPasses === 0 && paths.length === 0) {
+      return t('shell.inspector.graph.repeatZeroPasses')
+    }
+    return active > 0
+      ? fillText(t('shell.inspector.graph.repeatProgressActive'), { done, total: totalPasses, active })
+      : fillText(t('shell.inspector.graph.repeatProgress'), { done, total: totalPasses })
+  }
+  if (paths.length === 0) {
+    return blockState !== undefined ? t('shell.inspector.graph.repeatZeroPasses') : undefined
+  }
+  if (active > 0) {
+    return fillText(t('shell.inspector.graph.repeatOpenProgressActive'), { done, active })
+  }
+  if (blockState === 'waiting' || blockState === 'running') {
+    return fillText(t('shell.inspector.graph.repeatOpenProgress'), { done })
+  }
+  return done === 1
+    ? t('shell.inspector.graph.repeatOnePassDone')
+    : fillText(t('shell.inspector.graph.repeatPassesDone'), { count: done })
 }
 
 /**
@@ -272,10 +310,13 @@ export default function InstanceDiagram({
       } else if (step.type === 'repeat') {
         const repeatPaths = repeatPathsByBlock.get(step.name) ?? []
         const selected = activePassForRepeat(step.name) ?? 'all'
+        const totalPasses = repeatTotalPasses(runs, step.name)
         const headerControl =
           repeatPaths.length > 1 ? (
             <Select
               size="small"
+              showSearch
+              optionFilterProp="label"
               popupMatchSelectWidth={false}
               aria-label={t('shell.inspector.graph.choosePass')}
               value={selected}
@@ -301,7 +342,7 @@ export default function InstanceDiagram({
           label: stepLabel(step.name),
           kind: 'block',
           stepType: step.type,
-          note: repeatNote(repeatPaths, t),
+          note: repeatNote(repeatPaths, totalPasses, nextRunStates.get(step.name), t),
           headerControl,
           parent: parentFrame(step),
         })
