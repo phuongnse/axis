@@ -62,8 +62,8 @@ be kept right.
   key, and a new search starts at page 1. Search, filter, sort, page and page size live in the address. A table in a
   dialog, such as the [lookup](form-widget.md#lookup), keeps them in the dialog instead.
 - **Filter.** Filter is an icon button that carries the count of conditions in force, and
-  opens a builder of conditions in groups of All or Any, with no limit on depth. A column can be filtered
-  on when it gives its kind of value through `filter`, and conditions follow that kind, text, enum, number
+  opens a builder of conditions in groups, each of which matches all or any of its rows, with no limit on depth.
+  A column can be filtered on when it gives its kind of value through `filter`, and conditions follow that kind, text, enum, number
   or date, each with empty and not empty. Apply puts it in force, and a condition with no value is left
   out. A chip stands for each condition and group, with Clear all. A table that holds all its rows filters
   them itself. A table paged on the server sends its filter to the server as the record API's `filter`. The
@@ -75,27 +75,27 @@ be kept right.
   a table that holds all its rows reads `keep`, and only for the filter. A column whose header is not plain text
   names itself in the builder and its chips through `filter`'s `title`, and without one they show the header text.
   The filter dialog, `TableFilter` in `web/src/platform/TableFilter.tsx`, follows these rules:
-  - **A large dialog.** _(planned, #6024)_ The dialog opens at `size.dialog.large`, 880 px, with `DialogFooter`,
+  - **A large dialog.** The dialog opens at `size.dialog.large`, 880 px, with `DialogFooter`,
     which holds Cancel and Apply. Each condition and nested group stays on one row without wrapping.
-  - **One row per condition.** _(planned, #6024)_ A condition is one grid row, with `spacing-xs` gaps. The row holds
+  - **One row per condition.** A condition is one grid row, with `spacing-xs` gaps. The row holds
     a leading conjunction gutter of 84 px, the column `Select`, the operator `Select`, the value control and the
     remove button at the row's end. The value control is an `Input`, an `InputNumber`, a `DatePicker` with
     `datePickerChevrons`, or a `Select`, each full width in its track. An operator that takes no value, such as is
     empty or is not empty, leaves the value track as an empty spacer, so the remove buttons line up down the dialog.
-  - **Leading conjunctions govern each group.** _(planned, #6024)_ The dialog has no All or Any control of its own.
+  - **Leading conjunctions govern each group.** The dialog has no All or Any control of its own.
     The first condition of a group starts with Where, in `textMuted` (`shell.table.filterWhere`). The second starts
     with a `Select` named Match (`shell.table.filterJoin`). It chooses the word and (`shell.table.filterAnd`)
     or the word or (`shell.table.filterOr`) for the whole group. Later conditions repeat the chosen word as
     muted text, at the same inset as the `Select`.
-  - **Framed, inset nested groups.** _(planned, #6024)_ A nested group sits on one row of its parent, beside the
+  - **Framed, inset nested groups.** A nested group sits on one row of its parent, beside the
     parent's leading conjunction, and its remove button ends that row. The group is a box with a 1 px `borderSubtle`
     border, `radius.base` corners and `spacing-sm` padding. Its background alternates `fillSubtle` and `surface` by
     depth, so a group inside a group stays distinct in light and dark mode. Inside the box, the group holds its own
     conjunctions, rows and Add buttons.
-  - **Trash icon removal.** _(planned, #6024)_ Removing a condition or a nested group uses a subtle `AxisButton` with
+  - **Trash icon removal.** Removing a condition or a nested group uses a subtle `AxisButton` with
     `meaningLooks.remove`, the trash icon in `dangerText`. Its name and tooltip are Remove
     (`shell.table.filterRemove`) for a condition, and Remove group (`shell.table.filterRemoveGroup`) for a nested group.
-  - **Add actions under the list.** _(planned, #6024)_ Each group ends with Add condition and Add group, as
+  - **Add actions under the list.** Each group ends with Add condition and Add group, as
     secondary `AxisButton`s with `spacing-xs` between them. They sit flush with the start of the group's list.
 - **Filter on every table.** Each column that shows a row's value can be filtered on, in a table with a view and
   in a data source table. Some columns have no Filter, as the lines below name, and a small table has none, as the
@@ -146,9 +146,18 @@ be kept right.
   routes are in [table views and columns](frontend.md#table-views-and-columns).
 - **Columns.** A column whose values have a fixed form, such as a number, a date, a date and time, a
   status tag or the row's icon actions, is as wide as its content and never wraps. The columns of free
-  text share the width left in equal parts, and their text wraps. A table with no free text gives the
-  width left to its last column. Every cell keeps `spacing-lg` on each side. Numbers sit on the right
-  in tabular figures.
+  text share the width left in equal parts, and their text wraps. Every cell keeps `spacing-lg` on each side.
+  Numbers sit on the right in tabular figures.
+- **A table with no free text shares the width left** _(planned, #6035)_. When every data column that stays
+  in the row is fixed, the width left is shared so those columns are of equal width. A column whose content
+  needs more than the equal share keeps its own width. The other columns share what is left equally, and a
+  column that still needs more than that share keeps its own width too, until no column does. The checkbox
+  column, the drag handle column and the row's actions column keep their own width and take no share. A table
+  whose free-text columns have all moved under their row shares its width the same way.
+- **A measure fills the width left** _(planned, #6035)_. A column that shows a measure as a bar, such as a
+  quota's share of its limit, is of kind `fill`. It shares the width left in equal parts with the free-text
+  columns and the other `fill` columns, and it never wraps. It keeps at least 120 px before it moves under its
+  row, so the fixed columns beside it stay as wide as their content.
 - **A table fills its part**. A table fills the width of the part that holds it. Nothing around
   it shrinks it to its content.
 - **Rows.** Every row and the header are of the `tableRow` height, whatever they hold, icon buttons
@@ -196,6 +205,10 @@ be kept right.
   column that fits still shows its dash. Only when what stays does not fit does the table scroll sideways,
   with the first column fixed. So the data stays in sight, and every table gains with no setting, as SAP
   Fiori's pop-in has it.
+- **Columns keep their own width when room comes back** _(planned, #6035)_. While no column that shows is
+  free text or `fill`, the table measures each column at the width its content needs, with nothing stretched.
+  So a column that took a share of the width left never keeps that share as its own width when the table
+  widens again.
 - **Bulk actions**. Selecting rows is for bulk actions alone: a table shows checkboxes only when it has a
   bulk action. Selecting rows of the page shows an "N selected" bar above the rows that holds the bulk
   actions, and running one clears the selection. An action on one row stays on the row.

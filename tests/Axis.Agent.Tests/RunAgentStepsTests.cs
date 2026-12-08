@@ -122,6 +122,28 @@ public sealed class RunAgentStepsTests
         Assert.Equal(120, with.Tokens);
     }
 
+    [Theory]
+    [InlineData("plan")]
+    [InlineData("implement")]
+    [InlineData("review")]
+    [InlineData("fix")]
+    public void A_session_that_the_token_budget_stopped_is_overBudget_for_every_stage_and_a_plain_noResult_is_not(string stage)
+    {
+        var plain = RunAgentSteps.StepOf(stage, Answer(output: null));
+        var over = RunAgentSteps.StepOf(stage, Answer(output: null, overBudget: true));
+
+        Assert.Equal("overBudget", over.Outcome);
+        Assert.Equal(120, over.Tokens);
+        Assert.Equal(stage == "plan" ? "noPlan" : "unfinished", plain.Outcome);
+    }
+
+    [Fact]
+    public void A_session_that_hit_the_usage_limit_or_timed_out_is_that_and_not_overBudget()
+    {
+        Assert.Equal("limited", RunAgentSteps.StepOf("implement", Answer(output: null, overBudget: true, limit: new JsonObject { ["reset"] = "2026-11-24T04:40:00Z" })).Outcome);
+        Assert.Equal("timedOut", RunAgentSteps.StepOf("implement", Answer(output: null, overBudget: true, timedOut: true)).Outcome);
+    }
+
     [Fact]
     public void A_session_that_timed_out_and_hit_the_limit_is_limited()
     {
@@ -168,7 +190,8 @@ public sealed class RunAgentStepsTests
     private static JsonObject Review(string outcome) => new() { ["outcome"] = outcome, ["summary"] = "Reviewed.", ["open"] = new JsonArray() };
 
     private static EngineRunnerAnswer Answer(
-        JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null, string? messages = null) =>
+        JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null, string? messages = null,
+        bool overBudget = false) =>
         new(
             new JsonObject
             {
@@ -180,5 +203,6 @@ public sealed class RunAgentStepsTests
             plan,
             title,
             review,
-            messages);
+            messages,
+            overBudget);
 }

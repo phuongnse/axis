@@ -103,5 +103,8 @@ internal static class EngineResultShapes
 /// <paramref name="Title"/> of a plan session and <paramref name="Review"/> of a review session, as the request's <c>plan</c> column and <c>checks.review</c> hold them.
 /// They are <see langword="null"/> when the session gave no such output. <paramref name="Messages"/> is the session's model messages as JSON text, which the session's step
 /// row keeps, see <c>docs/reference/authoring-requests.md#durable-requests</c>. It is <see langword="null"/> when the session ended by an exception, such as a usage limit or a time-out.
+/// <paramref name="OverBudget"/> is <see langword="true"/> when the session made no further call because the request's token budget could not hold it, see
+/// <c>docs/reference/authoring-requests.md#budgets</c>. The protocol's <paramref name="Result"/> is <c>noResult</c> then, see <c>docs/reference/model-bindings.md#the-runner</c>, and the flag lets
+/// Axis write its own step row as <c>overBudget</c>.
 /// </summary>
-internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review, string? Messages = null);
+internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review, string? Messages = null, bool OverBudget = false);

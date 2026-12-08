@@ -3541,6 +3541,10 @@ describe('the groups of the field drawer', () => {
           (name) => `${text(`shell.studio.entity.type.${name}`)}${text(`shell.studio.entity.type.${name}.help`)}`,
         ),
       )
+      // Each option is named by its type alone, so a person who picks by name, and a test, find it by that name.
+      expect(options.map((option) => option.getAttribute('aria-label'))).toEqual(
+        choices.map((name) => text(`shell.studio.entity.type.${name}`)),
+      )
     })
 
     it('searches the Type list by name', async () => {

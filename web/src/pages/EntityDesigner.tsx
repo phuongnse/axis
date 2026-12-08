@@ -1306,6 +1306,10 @@ const FieldDrawer = memo(function FieldDrawer({
                       value: choice,
                       label: t(`shell.studio.entity.type.${choice}`),
                       help: t(`shell.studio.entity.type.${choice}.help`),
+                      // A list that is not virtual names an option by its whole content, the help included. The
+                      // option is named by the type alone, as a virtual list names it, and the help is read as its
+                      // description.
+                      'aria-label': t(`shell.studio.entity.type.${choice}`),
                     }))}
                     optionRender={(option) => (
                       <>

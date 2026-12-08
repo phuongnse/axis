@@ -1,10 +1,12 @@
-import { CloseOutlined, FilterOutlined } from '@ant-design/icons'
-import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Segmented, Select, Tag } from 'antd'
+import { FilterOutlined } from '@ant-design/icons'
+import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Select, Tag, theme as antTheme } from 'antd'
 import dayjs from 'dayjs'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { datePickerChevrons } from './datePickerChevrons'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
+import { fillText } from './fillText'
+import { meaningLooks } from './menuActions'
 import {
   countConditions,
   filterOps,
@@ -43,6 +45,11 @@ function blankCondition(column: FilterColumn): FilterCondition {
   return { field: column.key, op: filterOps[column.kind][0] }
 }
 
+/** The text key of the name of a row's remove button: a condition or a nested group. */
+function removeNameKey(node: FilterNode): string {
+  return isGroup(node) ? 'shell.table.filterRemoveGroup' : 'shell.table.filterRemove'
+}
+
 /**
  * The Filter button of a table and the builder it opens, see docs/reference/tables.md#tables. The button
  * carries the number of conditions in force, and Apply puts the builder's filter in force without the conditions that
@@ -66,6 +73,7 @@ export function TableFilterButton({
     <>
       <Badge count={count} size="small">
         <AxisButton
+          data-testid="axis-table-filter"
           role="subtle"
           nameKey="shell.table.filter"
           icon={<FilterOutlined />}
@@ -78,7 +86,7 @@ export function TableFilterButton({
       </Badge>
       <Modal
         open={open}
-        width={size.dialog.medium}
+        width={size.dialog.large}
         title={t('shell.table.filter')}
         footer={
           <DialogFooter
@@ -94,25 +102,29 @@ export function TableFilterButton({
         onCancel={() => setOpen(false)}
         destroyOnHidden
       >
-        <GroupEditor columns={columns} group={draft} onChange={setDraft} />
+        <GroupEditor columns={columns} group={draft} onChange={setDraft} depth={0} />
       </Modal>
     </>
   )
 }
 
-/** The builder of one group: its All or Any switch, its conditions and groups, and what adds more. */
+/**
+ * The builder of one group: its conjunctions, its rows of conditions and nested groups, and the buttons that add
+ * more, see docs/reference/tables.md#tables. The root group has no frame, and each nested group is drawn in one.
+ */
 function GroupEditor({
   columns,
   group,
   onChange,
-  onRemove,
+  depth,
 }: {
   columns: readonly FilterColumn[]
   group: FilterGroup
   onChange: (next: FilterGroup) => void
-  onRemove?: () => void
+  depth: number
 }) {
   const t = useText()
+  const { colour, radius, spacing } = useDesignTokens()
   const nodes = groupNodes(group)
   const mode = groupMode(group)
   const replace = (index: number, node: FilterNode) =>
@@ -130,55 +142,98 @@ function GroupEditor({
       ),
     )
   return (
-    <Flex vertical gap="small">
-      <Flex gap="small" align="center">
-        <Segmented<'all' | 'any'>
-          value={mode}
-          onChange={(next) => onChange(makeGroup(next, nodes))}
-          options={[
-            { value: 'all', label: t('shell.table.filterAll') },
-            { value: 'any', label: t('shell.table.filterAny') },
-          ]}
-        />
-        {onRemove && (
-          <AxisButton role="subtle" nameKey="shell.table.filterRemove" icon={<CloseOutlined />} onClick={onRemove} />
-        )}
-      </Flex>
-      <Flex vertical gap="small" style={{ paddingInlineStart: 16 }}>
-        {nodes.map((node, index) =>
-          isGroup(node) ? (
-            <GroupEditor
-              key={index}
-              columns={columns}
-              group={node}
-              onChange={(next) => replace(index, next)}
-              onRemove={() => remove(index)}
-            />
-          ) : (
-            <ConditionEditor
-              key={index}
-              columns={columns}
-              condition={node}
-              onChange={(next) => replace(index, next)}
-              onRemove={() => remove(index)}
-            />
-          ),
-        )}
-        <Flex gap="small">
-          <AxisButton
-            role="secondary"
-            onClick={() => onChange(makeGroup(mode, [...nodes, blankCondition(columns[0])]))}
+    <Flex vertical gap={spacing.xs}>
+      {nodes.map((node, index) => {
+        // A nested group's first row starts inside its frame's border and padding, so its side cells start there too.
+        const top = isGroup(node) ? 1 + spacing.sm : 0
+        return (
+          <div
+            key={index}
+            data-testid="table-filter-row"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '84px minmax(0,1fr) auto',
+              gap: spacing.xs,
+              alignItems: 'start',
+            }}
           >
-            {t('shell.table.filterAddCondition')}
-          </AxisButton>
-          <AxisButton
-            role="secondary"
-            onClick={() => onChange(makeGroup(mode, [...nodes, makeGroup('all', [blankCondition(columns[0])])]))}
-          >
-            {t('shell.table.filterAddGroup')}
-          </AxisButton>
-        </Flex>
+            <div style={{ paddingTop: top }}>
+              {index === 0 && <Lead>{t('shell.table.filterWhere')}</Lead>}
+              {index === 1 && (
+                <Select<'all' | 'any'>
+                  aria-label={t('shell.table.filterJoin')}
+                  value={mode}
+                  options={[
+                    { value: 'all', label: t('shell.table.filterAnd') },
+                    { value: 'any', label: t('shell.table.filterOr') },
+                  ]}
+                  onChange={(next) => onChange(makeGroup(next, nodes))}
+                  style={{ width: '100%' }}
+                />
+              )}
+              {index > 1 && <Lead>{t(mode === 'all' ? 'shell.table.filterAnd' : 'shell.table.filterOr')}</Lead>}
+            </div>
+            {isGroup(node) ? (
+              <div
+                data-testid="table-filter-group"
+                style={{
+                  border: `1px solid ${colour.borderSubtle}`,
+                  borderRadius: radius.base,
+                  padding: spacing.sm,
+                  background: (depth + 1) % 2 === 1 ? colour.fillSubtle : colour.surface,
+                }}
+              >
+                <GroupEditor
+                  columns={columns}
+                  group={node}
+                  onChange={(next) => replace(index, next)}
+                  depth={depth + 1}
+                />
+              </div>
+            ) : (
+              <ConditionEditor columns={columns} condition={node} onChange={(next) => replace(index, next)} />
+            )}
+            <div style={{ paddingTop: top }}>
+              <AxisButton
+                role="subtle"
+                nameKey={removeNameKey(node)}
+                icon={meaningLooks.remove.icon}
+                destructive={meaningLooks.remove.destructive}
+                onClick={() => remove(index)}
+              />
+            </div>
+          </div>
+        )
+      })}
+      <Flex gap={spacing.xs}>
+        <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankCondition(columns[0])]))}>
+          {t('shell.table.filterAddCondition')}
+        </AxisButton>
+        <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankFilter(columns)]))}>
+          {t('shell.table.filterAddGroup')}
+        </AxisButton>
       </Flex>
+    </Flex>
+  )
+}
+
+/**
+ * A word that leads a row, muted and set at the text inset of a Select and centred on its height, so it lines up
+ * with the Match picker or with the first control of the row.
+ */
+function Lead({ children }: { children: ReactNode }) {
+  const { colour } = useDesignTokens()
+  const { token } = antTheme.useToken()
+  return (
+    <Flex
+      align="center"
+      style={{
+        minHeight: token.controlHeight,
+        paddingInlineStart: token.controlPaddingHorizontal,
+        color: colour.textMuted,
+      }}
+    >
+      {children}
     </Flex>
   )
 }
@@ -188,20 +243,19 @@ function ConditionEditor({
   columns,
   condition,
   onChange,
-  onRemove,
 }: {
   columns: readonly FilterColumn[]
   condition: FilterCondition
   onChange: (next: FilterCondition) => void
-  onRemove: () => void
 }) {
   const t = useText()
+  const { spacing } = useDesignTokens()
   const column = columns.find((candidate) => candidate.key === condition.field) ?? columns[0]
   return (
-    <Flex gap="small" align="center" wrap>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: spacing.xs }}>
       <Select
         aria-label={t('shell.table.filterColumn')}
-        style={{ minWidth: 140 }}
+        style={{ width: '100%' }}
         value={column.key}
         options={columns.map((candidate) => ({ value: candidate.key, label: candidate.title }))}
         onChange={(key) => {
@@ -213,16 +267,17 @@ function ConditionEditor({
       />
       <Select
         aria-label={t('shell.table.filterOperator')}
-        style={{ minWidth: 140 }}
+        style={{ width: '100%' }}
         value={condition.op}
         options={filterOps[column.kind].map((op) => ({ value: op, label: t(`shell.table.filterOp.${op}`) }))}
         onChange={(op) => onChange(isUnary(op) ? { field: condition.field, op } : { ...condition, op })}
       />
-      {!isUnary(condition.op) && (
+      {isUnary(condition.op) ? (
+        <div aria-hidden />
+      ) : (
         <ValueInput column={column} value={condition.value} onChange={(value) => onChange({ ...condition, value })} />
       )}
-      <AxisButton role="subtle" nameKey="shell.table.filterRemove" icon={<CloseOutlined />} onClick={onRemove} />
-    </Flex>
+    </div>
   )
 }
 
@@ -242,6 +297,7 @@ function ValueInput({
       return (
         <InputNumber
           aria-label={label}
+          style={{ width: '100%' }}
           value={typeof value === 'number' ? value : null}
           onChange={(next) => onChange(next ?? undefined)}
         />
@@ -251,6 +307,7 @@ function ValueInput({
         <DatePicker
           {...datePickerChevrons}
           aria-label={label}
+          style={{ width: '100%' }}
           format={dateFormat}
           value={typeof value === 'string' && value ? dayjs(value) : null}
           onChange={(_date, text) => onChange(typeof text === 'string' && text ? text : undefined)}
@@ -260,7 +317,7 @@ function ValueInput({
       return (
         <Select
           aria-label={label}
-          style={{ minWidth: 140 }}
+          style={{ width: '100%' }}
           value={typeof value === 'string' ? value : undefined}
           options={column.options ?? []}
           onChange={onChange}
@@ -270,6 +327,7 @@ function ValueInput({
       return (
         <Input
           aria-label={label}
+          style={{ width: '100%' }}
           value={typeof value === 'string' ? value : ''}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -297,10 +355,9 @@ export function TableFilterChips({
   const number = new Intl.NumberFormat(locale)
   const text = (node: FilterNode): string => {
     if (isGroup(node)) {
-      return t(groupMode(node) === 'all' ? 'shell.table.filterGroupAll' : 'shell.table.filterGroupAny').replace(
-        '{count}',
-        String(countConditions(node)),
-      )
+      return fillText(t(groupMode(node) === 'all' ? 'shell.table.filterGroupAll' : 'shell.table.filterGroupAny'), {
+        count: countConditions(node),
+      })
     }
     const column = columns.find((candidate) => candidate.key === node.field)
     const operator = t(`shell.table.filterOp.${node.op}`)
@@ -318,7 +375,7 @@ export function TableFilterChips({
         // oxlint-disable-next-line axis/no-antd-tag -- A removable filter chip is a control, not a tag, see docs/reference/actions-and-controls.md#text.
         <Tag
           key={index}
-          closable={{ 'aria-label': t('shell.table.filterRemove') }}
+          closable={{ 'aria-label': t(removeNameKey(node)) }}
           onClose={(event) => {
             // The chip leaves with the filter, so Ant Design need not hide it.
             event.preventDefault()

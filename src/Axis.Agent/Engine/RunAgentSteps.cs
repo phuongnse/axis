@@ -7,7 +7,8 @@ namespace Axis.Agent.Engine;
 /// <summary>
 /// The step row and the plan that a finished <c>runAgent</c> action gives the request, see <c>docs/reference/authoring-requests.md#steps</c> and
 /// <c>docs/reference/authoring-request-engine.md#actions</c>. The row's kind is the stage's, its tokens are the answer's input, cached and output tokens, and its outcome
-/// is <c>limited</c> when the author's usage limit stopped the session, the review's, or <c>timedOut</c>, or <c>noPlan</c> for a plan and <c>unfinished</c> for another stage that
+/// is <c>limited</c> when the author's usage limit stopped the session, the review's, <c>timedOut</c>, or <c>overBudget</c> when the request's token budget stopped the session,
+/// see <c>docs/reference/authoring-requests.md#budgets</c>, or <c>noPlan</c> for a plan and <c>unfinished</c> for another stage that
 /// gave no output. The usage limit is checked first, because a limited session gives no output and still spent its tokens, see
 /// <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. A review's checks are its whole review under
 /// <c>review</c>. The row holds the session's model messages, as the answer gives them, see <c>docs/reference/authoring-requests.md#durable-requests</c>.
@@ -26,9 +27,11 @@ internal static class RunAgentSteps
             ? "limited"
             : answer.Result["timedOut"] is JsonValue { } timedOut && timedOut.TryGetValue<bool>(out var ended) && ended
                 ? "timedOut"
-                : answer.Result["output"] is null
-                    ? (stage == "plan" ? "noPlan" : "unfinished")
-                    : kind == "review" ? (string?)answer.Review?["outcome"] : null;
+                : answer.OverBudget
+                    ? "overBudget"
+                    : answer.Result["output"] is null
+                        ? (stage == "plan" ? "noPlan" : "unfinished")
+                        : kind == "review" ? (string?)answer.Review?["outcome"] : null;
         var checks = kind == "review" && answer.Review is { } review ? new JsonObject { ["review"] = review.DeepClone() }.ToJsonString() : null;
         return new EngineStepRow(kind, outcome, Tokens: used, Messages: answer.Messages, Checks: checks);
     }

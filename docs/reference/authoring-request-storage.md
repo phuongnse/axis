@@ -46,7 +46,7 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   `draft_id` once it makes the request's draft. A `fix` step works on that draft, see
   [fixing](authoring-requests.md#states). It has no `outcome` when it moves the request to `checking`, and
   the `outcome` `unfinished` otherwise, and it stores no `checks`. A step stopped by the token budget has the `outcome`
-  `overBudget`, and one stopped by the time limit has `timedOut`, see [budgets](authoring-requests.md#budgets). `messages` holds the step's model messages as a JSON
+  `overBudget`, and one still running at the time limit has `timedOut`, see [budgets](authoring-requests.md#budgets). `messages` holds the step's model messages as a JSON
   array of `{ role, content }`, where `content` is a list of `text`, `toolCall` and `toolResult` parts.
   A `check` step has the `outcome` `passed`, `failed` or `unfinished`, see
   [checking](authoring-requests.md#states) and [checking time](authoring-requests.md#budgets), and its `checks` holds

@@ -538,6 +538,10 @@ to the frame shows in every state. How previews work is in
   operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.
+- **Cell console tenant state** _(planned, #6035)_. The `shell` preview gains Cell console tenant, the cell
+  console's `/tenants/acme`, over fixtures of `GET /api/cell/tenants/{id}`, `GET /api/cell/tenants/{id}/usage-days`
+  and `GET /api/cell/jobs`, which follow the answers in `src/Axis.Server/Cell/CellEndpoints.cs`. It shows the
+  Tenant view's Quotas and daily usage tables, whose columns are all fixed.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
@@ -586,11 +590,11 @@ to the frame shows in every state. How previews work is in
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture
   site's Approvals page, on its Diagram. It uses fixtures of the instance detail and of the instance's release texts.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in twenty-two states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in twenty-three states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI, Publish page and
-  Problems panel with many problems. Clicks in the
+  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI, Publish page,
+  Problems panel with many problems and Filter dialog. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
@@ -604,7 +608,8 @@ to the frame shows in every state. How previews work is in
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
-  the page's frame both scroll.
+  the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
+  with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.
