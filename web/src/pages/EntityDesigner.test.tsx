@@ -289,6 +289,23 @@ const typed = fixture([])
 /** One field of each type without `expression`, `sequence`, `creator` or `match`, so each type shows all its other settings. */
 const plain = fixture(['expression', 'sequence', 'creator', 'match'])
 
+/**
+ * A label with words in English and Vietnamese, for a field that a test finishes with Done. Done refuses a field with no
+ * label words, so such a test's field needs one. `field.total` is in `names`, so the label has words in both languages.
+ */
+const aLabel = { textKey: 'field.total' }
+
+/**
+ * The default entity with a label on its field `index`, for a test that finishes that field with Done. `entity()` keeps
+ * `code` and `note` unlabelled, as the tests that check an unlabelled field need.
+ */
+function entityLabelled(index: number) {
+  const base = entity()
+  return entity({
+    fields: base.fields.map((field, position) => (position === index ? { ...field, label: aLabel } : field)),
+  })
+}
+
 function entity(extra: Record<string, unknown> = {}) {
   return {
     id: 'b5a5f1cb-4f0f-4f3d-9a54-9d6e3a1b7f10',
@@ -867,7 +884,9 @@ describe('EntityDesigner', () => {
   })
 
   it('describes each option of the currency source by its help', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'amount', type: 'money', currency: 'USD' }] }))
+    const fields = renderEditing(
+      entity({ fields: [{ name: 'amount', type: 'money', label: aLabel, currency: 'USD' }] }),
+    )
     const amount = within(await openEntityField(0))
 
     for (const [option, label] of [
@@ -886,7 +905,7 @@ describe('EntityDesigner', () => {
     await userEvent.click(amount.getByRole('radio', { name: /^From a field/ }))
     expect(amount.getByRole('radio', { name: /^From a field/ })).toBeChecked()
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'amount', type: 'money', currencyField: '' })
+    expect(fields()[0]).toEqual({ name: 'amount', type: 'money', label: aLabel, currencyField: '' })
   })
 
   it.each([
@@ -896,7 +915,7 @@ describe('EntityDesigner', () => {
   ] as const)(
     'draws %s as a field with its help and writes its pointer when it is toggled',
     async (setting, role, label, off) => {
-      const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text' }] }))
+      const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text', label: aLabel }] }))
       const code = within(await openEntityField(0))
 
       const input = code.getByRole(role, { name: label })
@@ -907,17 +926,24 @@ describe('EntityDesigner', () => {
       await userEvent.click(input)
       expect(code.getByRole(role, { name: label })).toBeChecked()
       const ticked = await reopened(0)
-      expect(fields()[0]).toEqual({ name: 'code', type: 'text', [setting]: true })
+      expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, [setting]: true })
 
       await userEvent.click(ticked.getByRole(role, { name: label }))
       await doneEntityField()
-      expect(fields()[0]).toEqual({ name: 'code', type: 'text', ...(off === undefined ? {} : { [setting]: off }) })
+      expect(fields()[0]).toEqual({
+        name: 'code',
+        type: 'text',
+        label: aLabel,
+        ...(off === undefined ? {} : { [setting]: off }),
+      })
     },
   )
 
   it('shows Exact lookup only on a sensitive field, and unticking Sensitive removes it in one change', async () => {
     const onChange = renderDesigner(
-      entity({ fields: [{ name: 'code', type: 'text', sensitive: true, exactLookup: true, searchable: true }] }),
+      entity({
+        fields: [{ name: 'code', type: 'text', label: aLabel, sensitive: true, exactLookup: true, searchable: true }],
+      }),
     )
     const code = within(await openEntityField(0))
 
@@ -931,12 +957,12 @@ describe('EntityDesigner', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     const [pointer, next] = onChange.mock.calls[0]
     expect(pointer).toBe('/fields/0')
-    expect(next).toEqual({ name: 'code', type: 'text', sensitive: false, searchable: true })
-    expect(Object.keys(next)).toEqual(['name', 'type', 'sensitive', 'searchable'])
+    expect(next).toEqual({ name: 'code', type: 'text', label: aLabel, sensitive: false, searchable: true })
+    expect(Object.keys(next)).toEqual(['name', 'type', 'label', 'sensitive', 'searchable'])
   })
 
   it('offers Exact lookup once Sensitive is ticked, and writes it as a toggle', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text' }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text', label: aLabel }] }))
     const code = within(await openEntityField(0))
 
     expect(code.queryByRole('checkbox', { name: labelOf('fields.exactLookup') })).toBeNull()
@@ -944,11 +970,11 @@ describe('EntityDesigner', () => {
     await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.sensitive') }))
     await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.exactLookup') }))
     const ticked = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', sensitive: true, exactLookup: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, sensitive: true, exactLookup: true })
 
     await userEvent.click(ticked.getByRole('checkbox', { name: labelOf('fields.exactLookup') }))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', sensitive: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, sensitive: true })
   })
 
   it('shows General, Fields, Validations and Indexes as sections in that order, each with its line and a rule before all but the first', () => {
@@ -1259,7 +1285,7 @@ describe('EntityDesigner', () => {
     })
 
     it('holds a rename in the panel, and Done puts it, closes the panel and lets Back reopen the renamed field', async () => {
-      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const { content, router } = renderAddressed(entityLabelled(1), ['/studio?app=Shop'])
       const drawer = await openEntityField(1)
       const name = within(drawer).getByRole('textbox', { name: text('shell.studio.field.entity.fields.name') })
 
@@ -1716,7 +1742,7 @@ describe('EntityDesigner', () => {
 
   it('types a field help in words and writes its key under textKey on Done', async () => {
     vi.mocked(labelContext.onTextsChange).mockClear()
-    const onChange = renderDesigner(entity())
+    const onChange = renderDesigner(entityLabelled(1))
 
     const help = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help')
     await userEvent.type(within(help).getByRole('textbox'), 'The code')
@@ -2024,7 +2050,7 @@ describe('EntityDesigner', () => {
   })
 
   it('keeps the help of a field when its type changes', async () => {
-    const onChange = renderDesigner(entity())
+    const onChange = renderDesigner(entityLabelled(2))
 
     await chooseOption('integer', within(await openEntityField(2)).getByTestId('studio-field-/fields/2/type'))
     await doneEntityField()
@@ -2032,34 +2058,37 @@ describe('EntityDesigner', () => {
     expect(onChange).toHaveBeenCalledWith('/fields/2', {
       name: 'note',
       type: 'integer',
+      label: aLabel,
       help: { textKey: 'field.total' },
     })
   })
 
   it('sends undefined for a cleared maxLength and the number for a typed one', async () => {
-    const onChange = renderDesigner(entity())
+    const onChange = renderDesigner(entityLabelled(1))
     const maxLength = async () =>
       within(within(await openEntityField(1)).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
 
     await userEvent.clear(await maxLength())
     await doneEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text' })
+    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text', label: aLabel })
 
     const typed = await maxLength()
     await userEvent.clear(typed)
     await userEvent.type(typed, '5')
     await doneEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text', maxLength: 5 })
+    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text', label: aLabel, maxLength: 5 })
   })
 
   it('sends undefined when every enum value is cleared', async () => {
-    const onChange = renderDesigner(entity({ fields: [{ name: 'state', type: 'enum', values: ['open'] }] }))
+    const onChange = renderDesigner(
+      entity({ fields: [{ name: 'state', type: 'enum', label: aLabel, values: ['open'] }] }),
+    )
     const values = within(await openEntityField(0)).getByTestId('studio-field-/fields/0/values')
 
     await removeTag(values)
     await doneEntityField()
 
-    expect(onChange).toHaveBeenCalledWith('/fields/0', { name: 'state', type: 'enum' })
+    expect(onChange).toHaveBeenCalledWith('/fields/0', { name: 'state', type: 'enum', label: aLabel })
   })
 
   it('switches a money field between a fixed code and a currency field', async () => {
@@ -2068,7 +2097,7 @@ describe('EntityDesigner', () => {
         fields: [
           { name: 'code', type: 'text' },
           { name: 'status', type: 'enum', values: ['open'] },
-          { name: 'amount', type: 'money', currency: 'USD' },
+          { name: 'amount', type: 'money', label: aLabel, currency: 'USD' },
         ],
       }),
     )
@@ -2076,7 +2105,7 @@ describe('EntityDesigner', () => {
 
     await userEvent.click(amount.getByRole('radio', { name: /^From a field/ }))
     amount = await reopened(2)
-    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currencyField: '' })
+    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', label: aLabel, currencyField: '' })
 
     await userEvent.click(
       amount.getByRole('combobox', { name: text('shell.studio.field.entity.fields.currencyField') }),
@@ -2084,24 +2113,24 @@ describe('EntityDesigner', () => {
     expect(optionTexts(await openDropdown())).toEqual(['code', 'status'])
     await chooseOption('code')
     amount = await reopened(2)
-    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currencyField: 'code' })
+    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', label: aLabel, currencyField: 'code' })
 
     await userEvent.click(amount.getByRole('radio', { name: /^Fixed code/ }))
     amount = await reopened(2)
-    expect(fields()[2]).toEqual({ name: 'amount', type: 'money' })
+    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', label: aLabel })
     await userEvent.type(
       amount.getByRole('textbox', { name: text('shell.studio.field.entity.fields.currency') }),
       'vnd',
     )
     amount = await reopened(2)
-    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currency: 'VND' })
+    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', label: aLabel, currency: 'VND' })
     await userEvent.clear(amount.getByRole('textbox', { name: text('shell.studio.field.entity.fields.currency') }))
     await doneEntityField()
-    expect(fields()[2]).toEqual({ name: 'amount', type: 'money' })
+    expect(fields()[2]).toEqual({ name: 'amount', type: 'money', label: aLabel })
   })
 
   it('sets and clears the max size and the accepted media types of a file field', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'receipt', type: 'file' }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'receipt', type: 'file', label: aLabel }] }))
     let receipt = within(await openEntityField(0))
 
     await userEvent.type(
@@ -2109,7 +2138,7 @@ describe('EntityDesigner', () => {
       '1048576',
     )
     receipt = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'receipt', type: 'file', maxSize: 1048576 })
+    expect(fields()[0]).toEqual({ name: 'receipt', type: 'file', label: aLabel, maxSize: 1048576 })
 
     const accept = receipt.getByRole('combobox', { name: text('shell.studio.field.entity.fields.accept') })
     await userEvent.type(accept, 'application/pdf')
@@ -2120,17 +2149,25 @@ describe('EntityDesigner', () => {
     expect(fields()[0]).toEqual({
       name: 'receipt',
       type: 'file',
+      label: aLabel,
       maxSize: 1048576,
       accept: ['application/pdf', 'image/*'],
     })
 
     await userEvent.clear(receipt.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxSize') }))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'receipt', type: 'file', accept: ['application/pdf', 'image/*'] })
+    expect(fields()[0]).toEqual({
+      name: 'receipt',
+      type: 'file',
+      label: aLabel,
+      accept: ['application/pdf', 'image/*'],
+    })
   })
 
   it('sets the label of each enum value and removes valueLabels with the last one', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'status', type: 'enum', values: ['open', 'closed'] }] }))
+    const fields = renderEditing(
+      entity({ fields: [{ name: 'status', type: 'enum', label: aLabel, values: ['open', 'closed'] }] }),
+    )
     let status = within(await openEntityField(0))
     const picker = (value: string) => status.getByTestId(`studio-field-/fields/0/valueLabels/${value}`)
 
@@ -2146,12 +2183,12 @@ describe('EntityDesigner', () => {
     await clearSelect(picker('open'))
     await clearSelect(picker('closed'))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'status', type: 'enum', values: ['open', 'closed'] })
+    expect(fields()[0]).toEqual({ name: 'status', type: 'enum', label: aLabel, values: ['open', 'closed'] })
     expect(Object.hasOwn(fields()[0], 'valueLabels')).toBe(false)
   })
 
   it('sets and clears the default of a field, with no key left after it is cleared', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'state', type: 'enum', values: ['open'] }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'state', type: 'enum', label: aLabel, values: ['open'] }] }))
     let state = within(await openEntityField(0))
 
     await userEvent.type(
@@ -2159,10 +2196,10 @@ describe('EntityDesigner', () => {
       "'open'",
     )
     state = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'state', type: 'enum', values: ['open'], default: "'open'" })
+    expect(fields()[0]).toEqual({ name: 'state', type: 'enum', label: aLabel, values: ['open'], default: "'open'" })
     await userEvent.clear(state.getByRole('textbox', { name: text('shell.studio.field.entity.fields.default') }))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'state', type: 'enum', values: ['open'] })
+    expect(fields()[0]).toEqual({ name: 'state', type: 'enum', label: aLabel, values: ['open'] })
     expect(Object.hasOwn(fields()[0], 'default')).toBe(false)
   })
 
@@ -2170,9 +2207,9 @@ describe('EntityDesigner', () => {
     const fields = renderEditing(
       entity({
         fields: [
-          { name: 'count', type: 'integer' },
-          { name: 'total', type: 'decimal' },
-          { name: 'price', type: 'money', currency: 'VND' },
+          { name: 'count', type: 'integer', label: aLabel },
+          { name: 'total', type: 'decimal', label: aLabel },
+          { name: 'price', type: 'money', label: aLabel, currency: 'VND' },
         ],
       }),
     )
@@ -2180,34 +2217,34 @@ describe('EntityDesigner', () => {
     await userEvent.type(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }), '0')
     await userEvent.type(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }), '10')
     count = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'count', type: 'integer', min: 0, max: 10 })
+    expect(fields()[0]).toEqual({ name: 'count', type: 'integer', label: aLabel, min: 0, max: 10 })
     await userEvent.clear(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }))
     count = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'count', type: 'integer', max: 10 })
+    expect(fields()[0]).toEqual({ name: 'count', type: 'integer', label: aLabel, max: 10 })
     await userEvent.clear(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'count', type: 'integer' })
+    expect(fields()[0]).toEqual({ name: 'count', type: 'integer', label: aLabel })
 
     const total = within(await openEntityField(1))
     await userEvent.type(total.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }), '-1.5')
     await doneEntityField()
-    expect(fields()[1]).toEqual({ name: 'total', type: 'decimal', min: -1.5 })
+    expect(fields()[1]).toEqual({ name: 'total', type: 'decimal', label: aLabel, min: -1.5 })
 
     let price = within(await openEntityField(2))
     await userEvent.type(price.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }), '99.25')
     price = await reopened(2)
-    expect(fields()[2]).toEqual({ name: 'price', type: 'money', currency: 'VND', max: 99.25 })
+    expect(fields()[2]).toEqual({ name: 'price', type: 'money', label: aLabel, currency: 'VND', max: 99.25 })
     await userEvent.clear(price.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }))
     await doneEntityField()
-    expect(fields()[2]).toEqual({ name: 'price', type: 'money', currency: 'VND' })
+    expect(fields()[2]).toEqual({ name: 'price', type: 'money', label: aLabel, currency: 'VND' })
   })
 
   it('sets and clears min of a date field as yyyy-MM-dd and of a date-time field as an RFC 3339 UTC string', async () => {
     const fields = renderEditing(
       entity({
         fields: [
-          { name: 'day', type: 'date' },
-          { name: 'at', type: 'date-time' },
+          { name: 'day', type: 'date', label: aLabel },
+          { name: 'at', type: 'date-time', label: aLabel },
         ],
       }),
     )
@@ -2216,10 +2253,10 @@ describe('EntityDesigner', () => {
     })
     await userEvent.type(day, '2026-01-05{Enter}')
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'day', type: 'date', min: '2026-01-05' })
+    expect(fields()[0]).toEqual({ name: 'day', type: 'date', label: aLabel, min: '2026-01-05' })
     await clearPicker(within(await openEntityField(0)).getByTestId('studio-field-/fields/0/min'))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'day', type: 'date' })
+    expect(fields()[0]).toEqual({ name: 'day', type: 'date', label: aLabel })
 
     const at = within(await openEntityField(1)).getByRole('textbox', {
       name: text('shell.studio.field.entity.fields.min'),
@@ -2259,7 +2296,7 @@ describe('EntityDesigner', () => {
   })
 
   it('sets and clears minLength and searchable of a text field, and removes the key for a switch turned off', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text' }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text', label: aLabel }] }))
     let code = within(await openEntityField(0))
 
     await userEvent.type(
@@ -2267,30 +2304,30 @@ describe('EntityDesigner', () => {
       '2',
     )
     code = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', minLength: 2 })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, minLength: 2 })
     await userEvent.click(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') }))
     expect(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') })).toBeChecked()
     code = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', minLength: 2, searchable: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, minLength: 2, searchable: true })
 
     await userEvent.clear(code.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.minLength') }))
     code = await reopened(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', searchable: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, searchable: true })
     await userEvent.click(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') }))
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text' })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel })
     expect(Object.hasOwn(fields()[0], 'searchable')).toBe(false)
   })
 
   it('reaches the switch and the limit inputs with the keyboard', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text' }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text', label: aLabel }] }))
 
     within(await openEntityField(0))
       .getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') })
       .focus()
     await userEvent.keyboard(' ')
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', searchable: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, searchable: true })
   })
 
   it('hides default, min, max and minLength next to an expression, and keeps a key that is already there', async () => {
@@ -2416,7 +2453,7 @@ describe('EntityDesigner', () => {
   })
 
   it('keeps the other keys of the entity when it sets a setting', async () => {
-    const content = renderContent(entity({ fields: [{ name: 'count', type: 'integer' }] }))
+    const content = renderContent(entity({ fields: [{ name: 'count', type: 'integer', label: aLabel }] }))
 
     await userEvent.type(
       within(await openEntityField(0)).getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }),
@@ -2424,7 +2461,7 @@ describe('EntityDesigner', () => {
     )
     await doneEntityField()
 
-    expect(content()).toEqual(entity({ fields: [{ name: 'count', type: 'integer', min: 0 }] }))
+    expect(content()).toEqual(entity({ fields: [{ name: 'count', type: 'integer', label: aLabel, min: 0 }] }))
   })
 
   it('points to the JSON view for indexes that are not an array', () => {
@@ -3485,7 +3522,16 @@ describe('where the value of a field comes from', () => {
     const onChange = renderDesigner(
       entity({
         fields: [
-          { name: 'code', type: 'text', required: true, default: "'a'", minLength: 2, maxLength: 20, userId: true },
+          {
+            name: 'code',
+            type: 'text',
+            label: aLabel,
+            required: true,
+            default: "'a'",
+            minLength: 2,
+            maxLength: 20,
+            userId: true,
+          },
         ],
       }),
     )
@@ -3496,12 +3542,20 @@ describe('where the value of a field comes from', () => {
     await doneEntityField()
 
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith('/fields/0', { name: 'code', type: 'text', maxLength: 20, expression: '' })
+    expect(onChange).toHaveBeenCalledWith('/fields/0', {
+      name: 'code',
+      type: 'text',
+      label: aLabel,
+      maxLength: 20,
+      expression: '',
+    })
   })
 
   it('shows only the settings of the chosen way, and Required only for an entered value', async () => {
     const fields = renderEditing(
-      entity({ fields: [{ name: 'code', type: 'text', required: true, default: "'a'", maxLength: 20 }] }),
+      entity({
+        fields: [{ name: 'code', type: 'text', label: aLabel, required: true, default: "'a'", maxLength: 20 }],
+      }),
     )
     let drawer = await openEntityField(0)
     const shown = (setting: string) => within(drawer).queryByTestId(`studio-field-/fields/0/${setting}`) !== null
@@ -3509,7 +3563,7 @@ describe('where the value of a field comes from', () => {
     await userEvent.click(radio(drawer, 'Computed'))
     expect(radio(drawer, 'Computed')).toBeChecked()
     drawer = await reopenedPanel(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, expression: '' })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, maxLength: 20, expression: '' })
     expect(['expression', 'default', 'userId', 'sequence', 'required', 'minLength'].filter(shown)).toEqual([
       'expression',
     ])
@@ -3519,20 +3573,20 @@ describe('where the value of a field comes from', () => {
 
     await userEvent.click(radio(drawer, 'Sequence'))
     drawer = await reopenedPanel(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, sequence: '' })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, maxLength: 20, sequence: '' })
     expect(['expression', 'default', 'userId', 'sequence', 'required', 'minLength'].filter(shown)).toEqual(['sequence'])
 
     await userEvent.click(radio(drawer, 'Creator'))
     expect(radio(drawer, 'Creator')).toBeChecked()
     drawer = await reopenedPanel(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, creator: true })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, maxLength: 20, creator: true })
     expect(['expression', 'default', 'userId', 'sequence', 'creator', 'required', 'minLength'].filter(shown)).toEqual(
       [],
     )
 
     await userEvent.click(radio(drawer, 'Input'))
     drawer = await reopenedPanel(0)
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20 })
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', label: aLabel, maxLength: 20 })
     expect(['default', 'userId', 'required', 'minLength'].filter(shown)).toEqual([
       'default',
       'userId',
@@ -3553,13 +3607,20 @@ describe('where the value of a field comes from', () => {
   })
 
   it('leaves an emptied expression or sequence empty, so the field keeps its way', async () => {
-    const onChange = renderDesigner(entity({ fields: [{ name: 'code', type: 'text', expression: 'a' }] }))
+    const onChange = renderDesigner(
+      entity({ fields: [{ name: 'code', type: 'text', label: aLabel, expression: 'a' }] }),
+    )
     const drawer = await openEntityField(0)
 
     await userEvent.clear(within(within(drawer).getByTestId('studio-field-/fields/0/expression')).getByRole('textbox'))
     await doneEntityField()
 
-    expect(onChange).toHaveBeenLastCalledWith('/fields/0', { name: 'code', type: 'text', expression: '' })
+    expect(onChange).toHaveBeenLastCalledWith('/fields/0', {
+      name: 'code',
+      type: 'text',
+      label: aLabel,
+      expression: '',
+    })
   })
 
   it('shows the sequence picker, marked required, for a field with a sequence', async () => {
@@ -3572,17 +3633,17 @@ describe('where the value of a field comes from', () => {
   })
 
   it('writes userId for Holds a user and removes it when it is unticked', async () => {
-    const fields = renderEditing(entity({ fields: [{ name: 'owner', type: 'text' }] }))
+    const fields = renderEditing(entity({ fields: [{ name: 'owner', type: 'text', label: aLabel }] }))
     let drawer = await openEntityField(0)
     const holds = () => within(drawer).getByRole('checkbox', { name: labelOf('fields.userId') })
 
     expect(holds()).toHaveAccessibleDescription(helpOf('fields.userId'))
     await userEvent.click(holds())
     drawer = await reopenedPanel(0)
-    expect(fields()[0]).toEqual({ name: 'owner', type: 'text', userId: true })
+    expect(fields()[0]).toEqual({ name: 'owner', type: 'text', label: aLabel, userId: true })
     await userEvent.click(holds())
     await doneEntityField()
-    expect(fields()[0]).toEqual({ name: 'owner', type: 'text' })
+    expect(fields()[0]).toEqual({ name: 'owner', type: 'text', label: aLabel })
   })
 
   it('shows Holds a user and Default only for a text field that is entered', async () => {
@@ -3606,7 +3667,7 @@ describe('where the value of a field comes from', () => {
 
     it('writes an empty match for Matched and drops Required', async () => {
       const { onChange, open } = renderMatched([
-        { name: 'supplier', type: 'reference', target: 'Supplier', required: true },
+        { name: 'supplier', type: 'reference', label: aLabel, target: 'Supplier', required: true },
       ])
       const drawer = await open()
 
@@ -3617,6 +3678,7 @@ describe('where the value of a field comes from', () => {
       expect(onChange).toHaveBeenCalledWith('/fields/0', {
         name: 'supplier',
         type: 'reference',
+        label: aLabel,
         target: 'Supplier',
         match: { field: '', from: '' },
       })
@@ -3636,7 +3698,7 @@ describe('where the value of a field comes from', () => {
 
     it("offers From only this entity's fields of the Find by field's type, without sensitive, matched or computed ones", async () => {
       const { onChange, open } = renderMatched([
-        { name: 'supplier', type: 'reference', target: 'Supplier', match: { field: 'code', from: '' } },
+        { name: 'supplier', type: 'reference', label: aLabel, target: 'Supplier', match: { field: 'code', from: '' } },
         { name: 'sku', type: 'text' },
         { name: 'barcode', type: 'text', maxLength: 5 },
         { name: 'quantity', type: 'integer' },
@@ -3690,7 +3752,13 @@ describe('where the value of a field comes from', () => {
 
     it('writes the picked Find by into the match', async () => {
       const { onChange, open } = renderMatched([
-        { name: 'supplier', type: 'reference', target: 'Supplier', match: { field: 'code', from: 'sku' } },
+        {
+          name: 'supplier',
+          type: 'reference',
+          label: aLabel,
+          target: 'Supplier',
+          match: { field: 'code', from: 'sku' },
+        },
         { name: 'sku', type: 'text' },
       ])
       const drawer = await open()
@@ -3711,7 +3779,13 @@ describe('where the value of a field comes from', () => {
           <EntityDesigner
             value={entity({
               fields: [
-                { name: 'supplier', type: 'reference', target: 'Supplier', match: { field: 'code', from: 'sku' } },
+                {
+                  name: 'supplier',
+                  type: 'reference',
+                  label: aLabel,
+                  target: 'Supplier',
+                  match: { field: 'code', from: 'sku' },
+                },
               ],
             })}
             onChange={onChange}
@@ -3756,14 +3830,16 @@ describe('where the value of a field comes from', () => {
 
     it('goes only when the author changes the way', async () => {
       const fields = renderEditing(
-        entity({ fields: [{ name: 'total', type: 'decimal', expression: 'a', default: '1', required: true }] }),
+        entity({
+          fields: [{ name: 'total', type: 'decimal', label: aLabel, expression: 'a', default: '1', required: true }],
+        }),
       )
       const drawer = await openEntityField(0)
 
       await userEvent.click(radio(drawer, 'Input'))
       await doneEntityField()
 
-      expect(fields()[0]).toEqual({ name: 'total', type: 'decimal', default: '1', required: true })
+      expect(fields()[0]).toEqual({ name: 'total', type: 'decimal', label: aLabel, default: '1', required: true })
     })
   })
 })
