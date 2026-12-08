@@ -4,10 +4,13 @@ import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
   activePathSteps,
+  authoredText,
+  completionText,
   errorPathKind,
   errorPathText,
   eventText,
   isActivePathState,
+  pathChain,
   repeatTotalPasses,
   runStatesForRuns,
   stateText,
@@ -62,43 +65,15 @@ function completionNote(
   paths: readonly InstancePath[],
   t: (key: string) => string,
 ): string {
-  const rule = completion?.rule ?? 'all'
   const total = paths.length
   const done = paths.filter((path) => path.state === 'completed').length
-  if (total === 0) {
-    switch (rule) {
-      case 'all':
-        return t('shell.inspector.graph.completionAll')
-      case 'any':
-        return t('shell.inspector.graph.completionAny')
-      case 'count': {
-        const count = completion?.count ?? 1
-        return count === 1
-          ? t('shell.inspector.graph.completionCountOne')
-          : fillText(t('shell.inspector.graph.completionCount'), { count })
-      }
-      case 'condition':
-        return t('shell.inspector.graph.completionCondition')
-      default:
-        return t('shell.inspector.graph.completionAll')
-    }
-  }
-  switch (rule) {
-    case 'all':
-      return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
-    case 'any':
-      return fillText(t('shell.inspector.graph.completionAnyProgress'), { done })
-    case 'count': {
-      const count = Math.min(completion?.count ?? 1, total)
-      return count === 1
-        ? fillText(t('shell.inspector.graph.completionCountOneProgress'), { done })
-        : fillText(t('shell.inspector.graph.completionCountProgress'), { count, done })
-    }
-    case 'condition':
-      return fillText(t('shell.inspector.graph.completionConditionProgress'), { done, total })
-    default:
-      return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
-  }
+  return completionText(
+    t,
+    completion,
+    done,
+    total,
+    (rule) => `shell.inspector.graph.completion${rule}${total === 0 ? '' : 'Progress'}`,
+  )
 }
 
 /**
@@ -247,15 +222,8 @@ export default function InstanceDiagram({
       return block.type === 'parallel' && step.branch ? branchFrameId(block.name, step.branch) : block.name
     }
 
-    const pathsById = new Map((instance.paths ?? []).map((path) => [path.id, path]))
-    const belongsToPath = (pathId: string | null | undefined, ancestorId: string): boolean => {
-      let cur = pathId ?? null
-      while (cur !== null) {
-        if (cur === ancestorId) return true
-        cur = pathsById.get(cur)?.parentPathId ?? null
-      }
-      return false
-    }
+    const belongsToPath = (pathId: string | null | undefined, ancestorId: string): boolean =>
+      pathChain(instance, pathId).some((path) => path.id === ancestorId)
 
     // Compute per-pass filtered run states and taken transitions for any `repeat` block viewing a single pass.
     const nextRunStates = new Map<string, RunState>(runStates)
@@ -472,9 +440,8 @@ function transitionLabel(
       duration: ms === null ? transition.after : formatDuration(ms, locale, t),
     })
   }
-  // The catalog answers a key it does not hold with the key itself.
-  const labelled = transition.labelKey === null || names ? undefined : t(transition.labelKey)
-  if (labelled !== undefined && labelled !== transition.labelKey) {
+  const labelled = names ? undefined : authoredText(t, transition.labelKey)
+  if (labelled !== undefined) {
     return labelled
   }
   if (transition.branch !== null) {

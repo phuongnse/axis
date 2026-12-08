@@ -960,6 +960,18 @@ export function pathLabel(
 }
 
 /**
+ * The author's text of a label key in the reader's language, or `undefined` when the release has none: the catalog answers
+ * a key it does not hold with the key itself. Shared by the run panel's Branch and Outcome and the diagram's labels.
+ */
+export function authoredText(t: (key: string) => string, labelKey: string | null | undefined): string | undefined {
+  if (!labelKey) {
+    return undefined
+  }
+  const text = t(labelKey)
+  return text === labelKey ? undefined : text
+}
+
+/**
  * The author's label of a task outcome in the reader's language when the release has it, else the outcome's name.
  */
 export function outcomeLabel(
@@ -970,14 +982,40 @@ export function outcomeLabel(
   if (!outcome) {
     return null
   }
-  const labelKey = step?.transitions.find((transition) => transition.on === outcome)?.labelKey ?? null
-  if (labelKey !== null) {
-    const labelled = t(labelKey)
-    if (labelled !== labelKey) {
-      return labelled
-    }
+  const labelKey = step?.transitions.find((transition) => transition.on === outcome)?.labelKey
+  return authoredText(t, labelKey) ?? outcome
+}
+
+/** The rule names a completion text key ends with, as in `shell.inspector.graph.completionAllProgress`. */
+export type CompletionRuleName = 'All' | 'Any' | 'Majority' | 'CountOne' | 'Count' | 'Condition'
+
+/**
+ * Proposed (#4408, D155): the words of a rule of completion with its progress, shared by a `parallel` block's header
+ * (its branches) and a task for several people (its people). `key` names the text of each rule; each text may use
+ * `{done}` (also as `{answered}`), `{total}` and `{count}`. With nothing counted yet, a count above the total is kept.
+ */
+export function completionText(
+  t: (key: string) => string,
+  completion: BlockCompletion | null | undefined,
+  done: number,
+  total: number,
+  key: (rule: CompletionRuleName) => string,
+): string {
+  const asked = completion?.count ?? 1
+  const count = total === 0 ? asked : Math.min(asked, total)
+  const values = { done, answered: done, total, count }
+  switch (completion?.rule ?? 'all') {
+    case 'any':
+      return fillText(t(key('Any')), values)
+    case 'majority':
+      return fillText(t(key('Majority')), values)
+    case 'count':
+      return fillText(t(key(count === 1 ? 'CountOne' : 'Count')), values)
+    case 'condition':
+      return fillText(t(key('Condition')), values)
+    default:
+      return fillText(t(key('All')), values)
   }
-  return outcome
 }
 
 /**

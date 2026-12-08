@@ -7,8 +7,11 @@ import { EventTime } from './EventTime'
 import { NotSet } from './EmptyValue'
 import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
+import { DueTime } from './DueTime'
 import {
   adjacentRuns,
+  authoredText,
+  completionText,
   errorPathKind,
   errorPathText,
   eventText,
@@ -26,7 +29,6 @@ import {
   takenTransition,
   taskStateText,
   taskStateTone,
-  type BlockCompletion,
   type InstanceDetail,
   type InstanceTask,
   type StepRun,
@@ -78,31 +80,22 @@ function runTabs(instance: InstanceDetail, runs: readonly StepRun[], run: StepRu
   ]
 }
 
-/**
- * Proposed (#4408, D155): completion rule and answered count for a multi-person task step inside `StepRunPanel`.
- */
-function taskCompletionNote(
-  completion: BlockCompletion | null | undefined,
-  tasks: readonly InstanceTask[],
-  t: (key: string) => string,
-): string {
-  const rule = completion?.rule ?? 'all'
-  const total = tasks.length
-  const answered = tasks.filter((task) => task.state === 'completed').length
-  switch (rule) {
-    case 'any':
-      return fillText(t('shell.inspector.run.taskCompletionAny'), { answered })
-    case 'majority':
-      return fillText(t('shell.inspector.run.taskCompletionMajority'), { answered, total })
-    case 'count': {
-      const count = Math.min(completion?.count ?? 1, total)
-      return count === 1
-        ? fillText(t('shell.inspector.run.taskCompletionCountOne'), { answered })
-        : fillText(t('shell.inspector.run.taskCompletionCount'), { count, answered })
-    }
-    default:
-      return fillText(t('shell.inspector.run.taskCompletionAll'), { answered, total })
-  }
+/** Who a task is assigned to: the person by `PersonName`, or the role's name. */
+function assignedTo(task: InstanceTask): ReactNode {
+  return task.assigneeKind === 'user' && task.assigneeId !== null ? (
+    <PersonName id={task.assigneeId} name={task.assignee} />
+  ) : (
+    task.assignee
+  )
+}
+
+/** Who completed a task, by `PersonName`, or Not set. */
+function completedBy(task: InstanceTask): ReactNode {
+  return task.completedById !== null && task.completedBy !== null ? (
+    <PersonName id={task.completedById} name={task.completedBy} />
+  ) : (
+    <NotSet />
+  )
 }
 
 /**
@@ -130,8 +123,8 @@ function runOptionLabel(
  * The side panel of a step's run on a process instance's page, shared by the site's page and the operator console's,
  * see docs/reference/process-inspector-widget.md#instance-page. Its title is the step's label with the run's state as a
  * `StatusTag`, and its line is the step's kind, or what its operation does. A step run more than once has a run chooser
- * on top. The tabs are Overview, Input, Output, Attempts and, for a failed run, Error, those that apply to the run, kept
- * in the address as `stepTab`, and a run with one tab has no tab bar. A step the instance has not reached shows "This step has not run." Overview is a `TermList` of the run's
+ * on top. The tabs are Overview, Input, Output and Attempts, those that apply to the run, kept in the address as
+ * `stepTab`, and a run with one tab has no tab bar. A step the instance has not reached shows "This step has not run." Overview is a `TermList` of the run's
  * facts. A sub-process names its child by its process title, as a link where `inspectors` knows its process.
  */
 export function StepRunPanel({
@@ -249,12 +242,6 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
   // A task's Due, with Overdue while it is open past its due time, see docs/reference/process-inspector-widget.md.
   const overdue = (task: InstanceTask) => task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
-  const due = (dueAt: string, late: boolean): ReactNode => (
-    <Flex gap="small" align="center">
-      {time(dueAt)}
-      {late && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
-    </Flex>
-  )
   const chain = pathChain(instance, run.pathId)
   const branches = chain.flatMap((path) => (path.branch !== null ? [path.branch] : []))
   const passes = chain.flatMap((path) => {
@@ -326,33 +313,15 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
 
   if (tasks.length === 1) {
     const task = tasks[0]!
-    terms.push({
-      key: `assignedTo-${task.id}`,
-      term: t('shell.inspector.run.assignedTo'),
-      value:
-        task.assigneeKind === 'user' && task.assigneeId !== null ? (
-          <PersonName id={task.assigneeId} name={task.assignee} />
-        ) : (
-          task.assignee
-        ),
-    })
+    terms.push({ key: `assignedTo-${task.id}`, term: t('shell.inspector.run.assignedTo'), value: assignedTo(task) })
     if (task.dueAt !== null) {
       terms.push({
         key: `due-${task.id}`,
         term: t('shell.tasks.dueAt'),
-        value: due(task.dueAt, overdue(task)),
+        value: <DueTime value={task.dueAt} overdue={overdue(task)} locale={locale} />,
       })
     }
-    terms.push({
-      key: `completedBy-${task.id}`,
-      term: t('shell.inspector.completedBy'),
-      value:
-        task.completedById !== null && task.completedBy !== null ? (
-          <PersonName id={task.completedById} name={task.completedBy} />
-        ) : (
-          <NotSet />
-        ),
-    })
+    terms.push({ key: `completedBy-${task.id}`, term: t('shell.inspector.completedBy'), value: completedBy(task) })
   } else if (tasks.length > 1) {
     // Proposed (#4408, D155): multi-person tasks show their completion rule with progress beside the group's one Due,
     // then a compact table of each person's task row with one state tag, expanding for completed-by and completion
@@ -363,12 +332,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
         key: 'assignee',
         title: t('shell.inspector.run.assignedTo'),
         kind: 'freeText',
-        render: (_value, task) =>
-          task.assigneeKind === 'user' && task.assigneeId !== null ? (
-            <PersonName id={task.assigneeId} name={task.assignee} />
-          ) : (
-            task.assignee
-          ),
+        render: (_value, task) => assignedTo(task),
       },
       {
         key: 'state',
@@ -391,12 +355,25 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
       {
         key: 'taskCompletion',
         term: t('shell.inspector.run.completion'),
-        value: taskCompletionNote(graphStep?.completion, tasks, t),
+        value: completionText(
+          t,
+          graphStep?.completion,
+          tasks.filter((task) => task.state === 'completed').length,
+          tasks.length,
+          (rule) => `shell.inspector.run.taskCompletion${rule}`,
+        ),
         ...(groupDue !== null && { width: 6 }),
       },
       ...(groupDue === null
         ? []
-        : [{ key: 'taskDue', term: t('shell.tasks.dueAt'), value: due(groupDue, tasks.some(overdue)), width: 6 }]),
+        : [
+            {
+              key: 'taskDue',
+              term: t('shell.tasks.dueAt'),
+              value: <DueTime value={groupDue} overdue={tasks.some(overdue)} locale={locale} />,
+              width: 6,
+            },
+          ]),
       {
         key: 'tasks',
         term: t('shell.inspector.run.tasks'),
@@ -409,16 +386,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
             dataSource={tasks}
             details={(task) => {
               const detailTerms: Term[] = [
-                {
-                  key: 'completedBy',
-                  term: t('shell.inspector.completedBy'),
-                  value:
-                    task.completedById !== null && task.completedBy !== null ? (
-                      <PersonName id={task.completedById} name={task.completedBy} />
-                    ) : (
-                      <NotSet />
-                    ),
-                },
+                { key: 'completedBy', term: t('shell.inspector.completedBy'), value: completedBy(task) },
                 {
                   key: 'completedAt',
                   term: t('shell.inspector.endedAt'),
@@ -510,10 +478,8 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   const { before, after } = adjacentRuns(instance, runs, run)
   const transition = after === undefined ? undefined : takenTransition(instance, run, after.step)
   const errorKind = errorPathKind(transition?.on)
-  // The catalog answers a key it does not hold with the key itself, so a branch without the author's label has no text.
-  const labelKey = transition?.labelKey ?? null
-  const labelled = labelKey === null ? undefined : t(labelKey)
-  const branch = graphStep?.type === 'decision' && labelled !== labelKey ? labelled : undefined
+  // A decision's branch shows only where its author labelled it.
+  const branch = graphStep?.type === 'decision' ? authoredText(t, transition?.labelKey) : undefined
   const rawOutcome =
     graphStep?.type === 'task'
       ? (run.entries.at(-1)?.decision ?? (tasks.length === 1 ? tasks[0]!.outcome : null))

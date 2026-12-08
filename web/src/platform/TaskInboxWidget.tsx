@@ -3,8 +3,8 @@ import { AxisAlert } from './AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AxisTable, type AxisColumn } from './AxisTable'
+import { DueTime } from './DueTime'
 import { FilledText } from './FilledText'
-import { formatValue } from './formatValue'
 import { useCurrentUser } from './currentUser'
 import type { WidgetMetadata } from './site'
 import { PersonName } from './PersonName'
@@ -46,7 +46,6 @@ const taskFields = [
   { name: 'subject', type: 'text' },
   { name: 'dueAt', type: 'date' },
 ] as const
-const dueAtField = { name: 'dueAt', type: 'date-time' } as const
 
 /**
  * The "Claimed by" tag of a claimed row, with the signed-in person's name through `PersonName`, so the reader's own name
@@ -169,12 +168,7 @@ export function TaskInboxWidget({ sitePath, pageName, widget, locale, fallbackLo
         filter: { kind: 'date' },
         sorter: true,
         render: (_value: unknown, task: TaskListItem) =>
-          task.dueAt === null ? null : (
-            <Space size="small">
-              {formatValue(dueAtField, task.dueAt, {}, { locale, text: t })}
-              {task.overdue && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
-            </Space>
-          ),
+          task.dueAt === null ? null : <DueTime value={task.dueAt} overdue={task.overdue} locale={locale} />,
       },
     ],
     [locale, t, taskPath, releaseCatalogs, catalogs, development],
