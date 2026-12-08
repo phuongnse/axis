@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
@@ -238,6 +238,18 @@ describe('the design-system shell states', () => {
       expect(noMissingFixture(error)).toEqual([])
     }, 30000)
   })
+
+  it("draws the cell console's tenant page with its Quotas and daily usage tables over fixtures", async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Cell console tenant')]} />)
+
+    const quotas = await screen.findByTestId('cell-tenant-quotas', {}, { timeout: 15000 })
+    expect(quotas.querySelectorAll('tbody tr[data-row-key]')).toHaveLength(4)
+    const usage = await screen.findByTestId('cell-tenant-usage', {}, { timeout: 15000 })
+    await waitFor(() => expect(usage.querySelectorAll('tbody tr[data-row-key]')).toHaveLength(20), { timeout: 15000 })
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
 
   it('shows the users page with the quota table at every level and 30 days in each chart', async () => {
     const error = vi.spyOn(console, 'error')

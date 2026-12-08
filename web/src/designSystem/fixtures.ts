@@ -1,3 +1,4 @@
+import type { CellJobPage, CellTenantDetail, CellTenantUsageDayPage } from '../platform/cell'
 import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
@@ -1886,6 +1887,52 @@ export function tenantUsageFor(url?: URL): TenantUsage {
 
 /** The usage of a tenant with no days in the span, so the Usage charts give way to their empty state. */
 export const tenantUsageEmpty: TenantUsage = { ...tenantUsage, days: [] }
+
+/**
+ * The days of the tenant in {@link cellTenantDetail}, 2026-11-01 to 2026-11-30 newest first, from the same generator as
+ * the Usage fixtures, see docs/reference/shell.md#design-system-previews.
+ */
+const cellTenantDays = (): TenantUsageDay[] => usageDaysBetween('2026-11-01', '2026-11-30')
+
+/**
+ * A tenant of the cell with its quotas, as `GET /api/cell/tenants/{id}` answers it in
+ * `src/Axis.Server/Cell/CellEndpoints.cs`. It is active, and overrides its users quota, so the Quotas table shows both
+ * a cell default and an override.
+ */
+export const cellTenantDetail: CellTenantDetail = {
+  id: 'acme',
+  status: 'active',
+  application: 'Blank',
+  hosts: ['acme.example.com'],
+  failedWork: { instances: 0, unknownCalls: 0, deadLetters: 0 },
+  usage: {
+    storage: { limit: 2048 * mb, used: 1285 * mb },
+    users: { limit: 25, used: 8 },
+    applications: { limit: 5, used: 5 },
+    emailsPerDay: { limit: 500, used: 120 },
+  },
+  newestArchiveAt: '2026-11-30T02:00:00+00:00',
+  deleteAfter: null,
+  quotas: {
+    storage: { value: 2048 * mb, overridden: false },
+    users: { value: 25, overridden: true },
+    applications: { value: 5, overridden: false },
+    emailsPerDay: { value: 500, overridden: false },
+  },
+  days: cellTenantDays(),
+  hostRequests: [],
+}
+
+/** The first page of the usage days of {@link cellTenantDetail}, as `GET /api/cell/tenants/{id}/usage-days` answers it. */
+export const cellTenantUsageDays: CellTenantUsageDayPage = {
+  items: cellTenantDays().slice(0, 20),
+  page: 1,
+  pageSize: 20,
+  totalCount: 30,
+}
+
+/** The jobs of {@link cellTenantDetail}, as `GET /api/cell/jobs` answers them: none yet. */
+export const cellTenantJobs: CellJobPage = { items: [], page: 1, pageSize: 50, totalCount: 0 }
 
 /** A subscription in a state, for the states of {@link tenantUsageByState}. */
 function subscriptionIn(state: SubscriptionState, planName: TenantSubscription['planName'], nextAt: string) {

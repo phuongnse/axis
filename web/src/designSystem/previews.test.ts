@@ -152,6 +152,7 @@ describe('design-system previews', () => {
         'Account menu',
         'Cell console',
         'Cell console operator menu',
+        'Cell console tenant',
         'Account page',
         'Account notifications',
         'Account secrets none',

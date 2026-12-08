@@ -60,8 +60,9 @@ const nameColumn: AxisColumn<Row> = { key: 'name', title: 'Headline', dataIndex:
 const noteColumn: AxisColumn<Row> = { key: 'note', title: 'Comment', dataIndex: 'name', kind: 'freeText' }
 const amountColumn: AxisColumn<Row> = { key: 'amount', title: 'Amount', dataIndex: 'amount', kind: 'fixed' }
 
-function renderTable(props: Partial<AxisTableProps<Row>> = {}, address = '/') {
-  return render(
+/** The table inside its router and texts, so a rerender with it keeps the table that is drawn. */
+function tableElement(props: Partial<AxisTableProps<Row>> = {}, address = '/') {
+  return (
     <MemoryRouter initialEntries={[address]}>
       <TextProvider catalogs={catalogs} development={false}>
         <AxisTable<Row>
@@ -76,8 +77,12 @@ function renderTable(props: Partial<AxisTableProps<Row>> = {}, address = '/') {
         />
       </TextProvider>
       <AddressProbe />
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+}
+
+function renderTable(props: Partial<AxisTableProps<Row>> = {}, address = '/') {
+  return render(tableElement(props, address))
 }
 
 /** Shows the address the router is at, for the tests of a link that the router opens. */
@@ -150,7 +155,7 @@ describe('AxisTable', () => {
       expect(content.style.maxWidth).toBe('')
     })
 
-    it('gives the last column the rest when no column is free text', () => {
+    it('gives no column the rest alone when no column is free text, as a table with no width yet shares nothing', () => {
       renderTable({
         columns: [
           { ...amountColumn, key: 'first' },
@@ -158,7 +163,7 @@ describe('AxisTable', () => {
         ],
       })
 
-      expect(screen.getByRole('columnheader', { name: 'Last' }).style.width).toBe('')
+      expect(screen.getByRole('columnheader', { name: 'Last' })).toHaveStyle({ width: '1%' })
       expect(screen.getAllByRole('columnheader', { name: 'Amount' })[0]).toHaveStyle({ width: '1%' })
     })
 
@@ -1763,6 +1768,131 @@ describe('AxisTable', () => {
 
       expect(headerNames()).toEqual(['Headline', 'Amount', 'Comment'])
       expect(movedLines(container)).toEqual([])
+    })
+  })
+
+  // The widths are faked as in 'too little room': a column needs the px of `needs` by its key, and a header that holds a
+  // px width, as a shared one does, is as wide as that.
+  describe('sharing the width left', () => {
+    const needs: Record<string, number> = { first: 100, second: 100, third: 100, wide: 400, bar: 0 }
+    const fixed = (key: string): AxisColumn<Row> => ({ ...amountColumn, key, title: key })
+    const bar: AxisColumn<Row> = { ...amountColumn, key: 'bar', title: 'Bar', kind: 'fill' }
+
+    function fakeWidth(width: number, onRead?: (element: HTMLElement) => void) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        onRead?.(this)
+        const set = this.style.width
+        return set.endsWith('px') ? Number.parseFloat(set) : (needs[this.dataset.columnKey ?? ''] ?? 40)
+      })
+    }
+    const header = (name: string) => screen.getByRole('columnheader', { name })
+
+    it('gives the data columns equal widths, while the checkboxes, the drag handles and the row actions keep their own', () => {
+      fakeWidth(1000)
+      const { container } = renderTable({
+        columns: [fixed('first'), fixed('second'), fixed('third')],
+        bulkActions: [{ key: 'archive', labelKey: 'row.archive', onClick: vi.fn() }],
+        reorder: { onReorder: vi.fn(), nameOf: (row) => row.name ?? '' },
+        rowActions: { configured: 1, actions: () => [deleteAction] },
+      })
+
+      // 1000 px less 32 px of checkboxes, 40 px of handles and 40 px of actions leaves 888 px for three columns.
+      for (const name of ['first', 'second', 'third']) {
+        expect(header(name)).toHaveStyle({ width: '296px' })
+      }
+      const [drag, actions] = [...container.querySelectorAll<HTMLElement>('th[data-column-key^="$"]')]
+      expect(drag).toHaveStyle({ width: '1%' })
+      expect(actions).toHaveStyle({ width: '1%' })
+      // The cells under a shared header have no width of their own, which would stretch the column when it is measured.
+      const firstRow = [...container.querySelector('tbody tr[data-row-key]')!.querySelectorAll<HTMLElement>('td')]
+      expect(firstRow.map((cell) => cell.style.width)).toEqual(['', '1%', '', '', '', '1%'])
+    })
+
+    it('measures the columns with no width on any cell, so a share never counts as a need and the table settles', () => {
+      const held: string[] = []
+      fakeWidth(1000, (head) => {
+        const table = head.closest('table')
+        if (table?.style.width === 'max-content') {
+          table
+            .querySelectorAll<HTMLElement>('th, td')
+            .forEach((cell) => cell.style.width && held.push(cell.style.width))
+        }
+      })
+      const { container } = renderTable({ columns: [fixed('first'), fixed('second'), fixed('third')] })
+
+      expect(held).toEqual([])
+      // The widths are back when the measure is done.
+      expect(header('first')).toHaveStyle({ width: '333px' })
+      expect(container.querySelector('table')!.style.width).not.toBe('max-content')
+    })
+
+    it('lets a column that needs more than the equal share keep its width while the others share what is left', () => {
+      fakeWidth(1000)
+      renderTable({ columns: [fixed('first'), fixed('wide'), fixed('second')] })
+
+      expect(header('wide')).toHaveStyle({ width: '1%' })
+      expect(header('first')).toHaveStyle({ width: '300px' })
+      expect(header('second')).toHaveStyle({ width: '300px' })
+    })
+
+    it('shares nothing when the columns fill the width', () => {
+      fakeWidth(300)
+      renderTable({ columns: [fixed('first'), fixed('second'), fixed('third')] })
+
+      for (const name of ['first', 'second', 'third']) {
+        expect(header(name)).toHaveStyle({ width: '1%' })
+      }
+    })
+
+    it('keeps the fixed cells of a table with no header at their content', () => {
+      fakeWidth(1000)
+      renderTable({ columns: [fixed('first'), fixed('second')], headless: true })
+
+      for (const cell of screen.getAllByRole('cell', { name: '12' })) {
+        expect(cell).toHaveStyle({ width: '1%' })
+      }
+    })
+
+    it('gives a fill column its share of the width left, nowrap and 120 px at least, and leaves fixed columns at their content', () => {
+      fakeWidth(1000)
+      renderTable({ columns: [fixed('first'), fixed('second'), bar] })
+
+      expect(header('Bar')).toHaveStyle({ width: '100%', whiteSpace: 'nowrap' })
+      const cell = screen.getAllByRole('cell', { name: '12' })[2]
+      expect(cell).toHaveStyle({ width: '100%', whiteSpace: 'nowrap' })
+      expect((cell.firstElementChild as HTMLElement).style.minWidth).toBe('120px')
+      expect(header('first')).toHaveStyle({ width: '1%' })
+      expect(header('second')).toHaveStyle({ width: '1%' })
+    })
+
+    it('shares the width in equal parts between a fill column and a free-text column', () => {
+      fakeWidth(1000)
+      renderTable({ columns: [nameColumn, fixed('first'), bar] })
+
+      expect(header('Headline')).toHaveStyle({ width: '50%' })
+      expect(header('Bar')).toHaveStyle({ width: '50%' })
+      expect(header('first')).toHaveStyle({ width: '1%' })
+    })
+
+    it('moves a fill column under its row at narrow width and keeps the columns at their content when room returns', () => {
+      // The fill column needs 120 px and its padding, which is 168 px, and each fixed column 100 px.
+      fakeWidth(300)
+      const props = { columns: [fixed('first'), fixed('second'), bar], pagination: false as const }
+      const { container, rerender } = renderTable(props)
+
+      expect(screen.queryByRole('columnheader', { name: 'Bar' })).not.toBeInTheDocument()
+      expect(container.querySelector('[data-moved-cells]')).not.toBeNull()
+      // The fixed columns that stay share the 300 px.
+      expect(header('first')).toHaveStyle({ width: '150px' })
+
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      rerender(tableElement(props))
+
+      expect(header('Bar')).toBeInTheDocument()
+      expect(container.querySelector('[data-moved-cells]')).toBeNull()
+      expect(header('first')).toHaveStyle({ width: '1%' })
+      expect(header('second')).toHaveStyle({ width: '1%' })
     })
   })
 
