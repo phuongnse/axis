@@ -180,7 +180,7 @@ their own controls where they expect them.
   and no version. App shells such as Gmail, Slack or Jira show no footer, and a footer at the end of the page's scroll
   would span only the page's column. The legal links are in the [account button](#account-button) for a signed-in
   person, see the [legal line](legal.md#legal-line).
-- **A part's heading row** _(planned, #6045)_. A `SectionPart` heading may carry tags beside its h2 at regular weight,
+- **A part's heading row**. A `SectionPart` heading may carry tags beside its h2 at regular weight,
   outside the heading's accessible name, as `PageHeading` does. The heading block shrinks and wraps, while the action
   slot keeps its width, `spacing-lg` apart.
 

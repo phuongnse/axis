@@ -212,6 +212,68 @@ describe('SectionPart', () => {
     expect(row.lastElementChild).toBeEmptyDOMElement()
   })
 
+  it('draws heading tags beside the h2, outside it, so the region is named by the title alone', () => {
+    renderSections(
+      <SectionPart
+        testName="packages"
+        heading={{ title: 'Ledger', line: 'What the ledger holds.', tags: <span data-testid="part-tag">On</span> }}
+      >
+        <span>Contents</span>
+      </SectionPart>,
+    )
+
+    const section = screen.getByRole('region', { name: 'Ledger' })
+    const heading = within(section).getByRole('heading', { name: 'Ledger', level: 2 })
+    const tag = within(section).getByTestId('part-tag')
+    expect(heading.contains(tag)).toBe(false)
+    expect(heading.nextElementSibling).toBe(tag)
+  })
+
+  it('keeps the heading row spacing-lg apart, with the heading block shrinking and the action slot keeping its width', () => {
+    const { spacing } = designTokensFor('light')
+    renderSections(
+      <SectionPart testName="rowed" heading={{ title: 'Rowed' }} action={<button type="button">Insert</button>}>
+        <span>Contents</span>
+      </SectionPart>,
+    )
+
+    const row = screen.getByRole('region', { name: 'Rowed' }).firstElementChild!
+    expect(row).toHaveStyle({ gap: `${spacing.lg}px` })
+    expect(row.firstElementChild).toHaveStyle({ minWidth: '0px' })
+    expect(row.lastElementChild).toHaveStyle({ flexShrink: '0' })
+  })
+
+  it('keeps the same heading row spacing and widths with no action, the empty slot keeping its width', () => {
+    const { spacing } = designTokensFor('light')
+    renderSections(
+      <SectionPart testName="bare" heading={{ title: 'Bare' }}>
+        <span>Contents</span>
+      </SectionPart>,
+    )
+
+    const row = screen.getByRole('region', { name: 'Bare' }).firstElementChild!
+    expect(row).toHaveStyle({ gap: `${spacing.lg}px` })
+    expect(row.firstElementChild).toHaveStyle({ minWidth: '0px' })
+    expect(row.lastElementChild).toHaveStyle({ flexShrink: '0' })
+  })
+
+  it('gives a folding part a heading block that shrinks too, as the left child of its row', () => {
+    renderSections(
+      <SectionPart
+        testName="folding"
+        heading={{ title: 'Folding' }}
+        fold={{ open: true, onToggle: () => {}, title: 'Folding' }}
+      >
+        <span>Contents</span>
+      </SectionPart>,
+    )
+
+    const section = screen.getByRole('region', { name: 'Folding' })
+    const row = section.firstElementChild!
+    expect(row.firstElementChild).toHaveStyle({ minWidth: '0px' })
+    expect(within(section).getByRole('heading', { name: 'Folding' }).parentElement).toHaveStyle({ minWidth: '0px' })
+  })
+
   it('folds when given a fold: a button before the heading opens a body that is drawn only while open', async () => {
     function Folding() {
       const [open, setOpen] = useState(false)
