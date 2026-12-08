@@ -1,3 +1,4 @@
+import type { CellJob, CellTenantDetail } from '../platform/cell'
 import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
@@ -821,6 +822,59 @@ export const cellSession = { displayName: 'Ada Operator' }
 
 /** The cell, as `GET /api/cell` answers it in `src/Axis.Server/Cell/CellEndpoints.cs`, with no restore check run yet. */
 export const cellOverview = { id: 'vn-1', region: 'vn', tenants: 12, cap: 50, restoreCheck: null }
+
+/** Proposed (#5406): a tenant in the cell console, matching `GET /api/cell/tenants/{id}` in `CellEndpoints.cs`. */
+export const cellTenantId = 'acme'
+export const cellTenantDetail: CellTenantDetail = {
+  id: cellTenantId,
+  status: 'active',
+  application: 'service-desk',
+  hosts: ['acme.vn.example.com', 'requests.acme.vn'],
+  failedWork: { instances: 0, unknownCalls: 0, deadLetters: 1 },
+  usage: {
+    storage: { limit: 1024 * 1024 * 1024, used: 312 * 1024 * 1024 },
+    users: { limit: 100, used: 42 },
+    applications: { limit: 10, used: 3 },
+    emailsPerDay: { limit: 1000, used: 84 },
+  },
+  newestArchiveAt: '2026-12-07T02:00:00Z',
+  deleteAfter: null,
+  quotas: {
+    storage: { value: 1024 * 1024 * 1024, overridden: true },
+    users: { value: 100, overridden: false },
+    applications: { value: 10, overridden: false },
+    emailsPerDay: { value: 1000, overridden: false },
+  },
+  days: [],
+  hostRequests: [{ host: 'requests.acme.vn', state: 'verified', expiresAt: '2026-12-14T00:00:00Z' }],
+}
+
+/** Proposed (#5406): one page of a tenant's daily usage, matching `GET /api/cell/tenants/{id}/usage-days`. */
+export function cellTenantUsageDayPage() {
+  const items = usageDaysBetween('2026-12-01', '2026-12-07')
+  return { items, page: 1, pageSize: 20, totalCount: items.length }
+}
+
+/** Proposed (#5406): the tenant's recent jobs, matching `GET /api/cell/jobs?tenant={id}`. */
+export const cellTenantJobs: { items: CellJob[]; page: number; pageSize: number; totalCount: number } = {
+  items: [
+    {
+      id: '7d8e9f0a-1b2c-4d3e-8f5a-6b7c8d9e0f1a',
+      kind: 'create',
+      tenantId: cellTenantId,
+      state: 'succeeded',
+      createdAt: '2026-11-12T08:15:00Z',
+      steps: [
+        { name: 'tenant', state: 'succeeded', error: null },
+        { name: 'application', state: 'succeeded', error: null },
+      ],
+      error: null,
+    },
+  ],
+  page: 1,
+  pageSize: 50,
+  totalCount: 1,
+}
 
 /** The application site, with two navigation pages, so its shell has a sidebar that collapses. */
 export const applicationSite: ApplicationSite = {

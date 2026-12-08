@@ -39,7 +39,7 @@ import { ReorderHandle } from './TableReorderHandle'
 import { meaningLooks, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
-import { makeRoom, type ColumnPriority } from './tableRoom'
+import { makeRoom, shareFixedWidths, type ColumnPriority } from './tableRoom'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { useNarrowWidth } from './useNarrowWidth'
@@ -49,11 +49,13 @@ import { visuallyHidden } from './visuallyHidden'
 /**
  * How wide a column is, see docs/reference/tables.md#tables.
  * - `fixed`: a value of a fixed form, such as a number, a date, a boolean, an enum or the row's actions, as wide as
- *   its content and never wrapping.
- * - `freeText`: text, a reference or a file. The free-text columns share the width the others leave in equal parts, and
- *   their content wraps at the edge of the column. A table with none gives that width to its last column.
+ *   its content and never wrapping. In a table with only `fixed` columns, leftover width is shared so the data columns
+ *   are of equal width, while any column whose content needs more keeps its own width.
+ * - `freeText`: text, a reference or a file. The flexible columns (`freeText` and `fill`) share the width the others
+ *   leave in equal parts, and `freeText` content wraps at the edge of the column.
+ * - `fill`: Proposed (#5406) — a non-wrapping measure such as a progress bar that claims the width left over.
  */
-export type ColumnKind = 'fixed' | 'freeText'
+export type ColumnKind = 'fixed' | 'freeText' | 'fill'
 
 /**
  * A column of an {@link AxisTable}: Ant Design's column, whose width and cell styles the table sets from its `kind`.
@@ -233,6 +235,8 @@ function valueCompare(locale: string): (left: string | number, right: string | n
 
 /** The least a free-text value is wide before a column moves under its row, in px, see docs/reference/tables.md#tables. */
 const freeTextMinWidth = 160
+// Proposed (#5406): least width a fill measure bar keeps before a column moves under its row, in px.
+const fillMinWidth = 120
 
 /**
  * A row's actions fold into one menu from this many on, and at narrow width from two on, see
@@ -302,10 +306,16 @@ export function AxisTable<T extends object>({
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.
   const naturalWidths = useRef(new Map<string, number>())
-  const [room, setRoom] = useState<{ moved: string[]; scrolls: boolean; lineWidth: number }>({
+  const [room, setRoom] = useState<{
+    moved: string[]
+    scrolls: boolean
+    lineWidth: number
+    fixedWidths: Map<string, number>
+  }>({
     moved: [],
     scrolls: false,
     lineWidth: 0,
+    fixedWidths: new Map(),
   })
   const measureRef = useRef<() => void>(() => {})
   // The first column identifies the row. A table with the Columns button shows the columns of the choice in the view.
@@ -314,9 +324,10 @@ export function AxisTable<T extends object>({
   const shown = arrangeable
     ? shownColumns(keys, query.columns).map((key) => columns.find((column) => column.key === key)!)
     : columns
-  const freeTexts = shown.filter((column) => column.kind === 'freeText').length
-  // Each free-text column takes an equal share of the width. Without one, the last column takes what is left.
-  const share = freeTexts > 0 ? `${100 / freeTexts}%` : undefined
+  const flexColumns = shown.filter((column) => column.kind === 'freeText' || column.kind === 'fill').length
+  const allFixed = flexColumns === 0
+  // Flexible columns (`freeText` and `fill`) take equal shares of the width left.
+  const share = flexColumns > 0 ? `${100 / flexColumns}%` : undefined
   const lastKey = shown.at(-1)?.key
 
   const bulk = (bulkActions?.length ?? 0) > 0
@@ -334,34 +345,73 @@ export function AxisTable<T extends object>({
       const available = root.clientWidth
       // The checkbox column is there only with a bulk action, and then it is as wide as the theme gives it.
       const selection = bulk ? selectionWidth : 0
-      const dragWidth = heads.get(dragKey)?.offsetWidth ?? 0
-      const others = selection + dragWidth + (heads.get(actionsKey)?.offsetWidth ?? 0)
-      const drawn = shown.reduce((sum, column) => sum + (heads.get(column.key)?.offsetWidth ?? 0), others)
       const widths = naturalWidths.current
-      const sizes = shown.map((column) => {
-        const head = heads.get(column.key)
-        if (column.kind === 'freeText') {
-          return { key: column.key, width: freeTextMinWidth + 2 * cellPadding, priority: column.priority }
+      // Proposed (#5406): for an all-fixed table, temporarily size the table to its content inside useLayoutEffect so
+      // every staying column (including the last) reports its true natural width without flicker.
+      const table = allFixed ? root.querySelector<HTMLTableElement>('table') : null
+      const prevTableWidth = table?.style.width ?? ''
+      const prevTableMinWidth = table?.style.minWidth ?? ''
+      const prevHeadWidths = new Map<HTMLElement, string>()
+      let dragWidth = 0
+      let actionsWidth = 0
+      const sizes: { key: string; width: number; priority?: ColumnPriority }[] = []
+      try {
+        if (table) {
+          // `max-content` ignores percentage widths (`1%`) on any cell and yields exact intrinsic column widths.
+          table.style.width = 'max-content'
+          table.style.minWidth = '0px'
+          heads.forEach((head) => {
+            prevHeadWidths.set(head, head.style.width)
+            head.style.width = ''
+          })
         }
-        // With slack, a table with no free text stretches its last column past what it needs.
-        const stretched = freeTexts === 0 && column.key === lastKey && drawn <= available
-        if (head && (!stretched || !widths.has(column.key))) {
-          widths.set(column.key, head.offsetWidth)
+        dragWidth = heads.get(dragKey)?.offsetWidth ?? 0
+        actionsWidth = heads.get(actionsKey)?.offsetWidth ?? 0
+        for (const column of shown) {
+          const head = heads.get(column.key)
+          if (column.kind === 'freeText') {
+            sizes.push({ key: column.key, width: freeTextMinWidth + 2 * cellPadding, priority: column.priority })
+            continue
+          }
+          if (column.kind === 'fill') {
+            sizes.push({ key: column.key, width: fillMinWidth + 2 * cellPadding, priority: column.priority })
+            continue
+          }
+          if (head) {
+            widths.set(column.key, head.offsetWidth)
+          }
+          sizes.push({ key: column.key, width: widths.get(column.key) ?? 0, priority: column.priority })
         }
-        return { key: column.key, width: widths.get(column.key) ?? 0, priority: column.priority }
-      })
+      } finally {
+        if (table) {
+          table.style.width = prevTableWidth
+          table.style.minWidth = prevTableMinWidth
+          prevHeadWidths.forEach((value, head) => {
+            head.style.width = value
+          })
+        }
+      }
+      const others = selection + dragWidth + actionsWidth
       const { moved, scrolls } = makeRoom(available, others, sizes)
+      const staying = sizes.filter((column) => !moved.includes(column.key))
+      const fixedWidths =
+        allFixed && !scrolls ? shareFixedWidths(available, others, staying) : new Map<string, number>()
       // The moved lines of a row are as wide as the row's content, which starts after the checkbox and its padding.
       const next = {
         moved,
         scrolls,
         lineWidth: Math.max(0, available - selection - dragWidth - 2 * cellPadding - (foldable ? foldIndent : 0)),
+        fixedWidths,
       }
       setRoom((current) =>
         current.scrolls === next.scrolls &&
         current.lineWidth === next.lineWidth &&
         current.moved.length === next.moved.length &&
-        current.moved.every((key, index) => key === next.moved[index])
+        current.moved.every((key, index) => key === next.moved[index]) &&
+        current.fixedWidths.size === next.fixedWidths.size &&
+        [...next.fixedWidths.entries()].every(
+          ([key, width]) => Math.floor(current.fixedWidths.get(key) ?? -1) === Math.floor(width),
+        )
           ? current
           : next,
       )
@@ -473,8 +523,24 @@ export function AxisTable<T extends object>({
         position,
       ) => {
         const freeText = kind === 'freeText'
-        const width = freeText ? share : freeTexts === 0 && column.key === lastKey ? undefined : fitContent
-        const sizing: CSSProperties = { width, ...(freeText ? {} : { whiteSpace: 'nowrap' }), ...line }
+        const fill = kind === 'fill'
+        const equalWidth = allFixed ? room.fixedWidths.get(column.key) : undefined
+        const headerWidth =
+          freeText || fill
+            ? share
+            : equalWidth !== undefined
+              ? `${Math.floor(equalWidth)}px`
+              : allFixed && column.key === lastKey && room.fixedWidths.size === 0
+                ? undefined
+                : fitContent
+        // Body cells omit widths for fixed columns so the header controls column width and natural-width measurement is clean.
+        const cellWidth = freeText || fill ? share : undefined
+        const headerSizing: CSSProperties = {
+          width: headerWidth,
+          ...(freeText ? {} : { whiteSpace: 'nowrap' }),
+          ...line,
+        }
+        const cellSizing: CSSProperties = { width: cellWidth, ...(freeText ? {} : { whiteSpace: 'nowrap' }), ...line }
         const sortable = view !== undefined && (Boolean(column.sorter) || sortValue !== undefined)
         const original = shown.find((candidate) => candidate.key === column.key)!
         return {
@@ -490,7 +556,7 @@ export function AxisTable<T extends object>({
             const own = onHeaderCell?.(data, index)
             const folds: CSSProperties =
               position === 0 && foldable ? { paddingInlineStart: cellPadding + foldIndent } : {}
-            return { ...own, 'data-column-key': column.key, style: { ...sizing, ...folds, ...own?.style } }
+            return { ...own, 'data-column-key': column.key, style: { ...headerSizing, ...folds, ...own?.style } }
           },
           onCell: (row, index) => {
             const own = onCell?.(row, index)
@@ -499,7 +565,7 @@ export function AxisTable<T extends object>({
               position === 0 && foldable
                 ? { paddingInlineStart: cellPadding + foldIndent + (depths.get(rowKey(row)) ?? 0) * foldWidth }
                 : {}
-            return { ...own, style: { ...sizing, ...(position === 0 ? {} : staysRoom), ...folds, ...own?.style } }
+            return { ...own, style: { ...cellSizing, ...(position === 0 ? {} : staysRoom), ...folds, ...own?.style } }
           },
           render: (_value: unknown, row: T, index: number) => {
             const content = contentOf(original, row, index)
@@ -520,6 +586,8 @@ export function AxisTable<T extends object>({
                 >
                   {content}
                 </div>
+              ) : fill ? (
+                <div style={{ minWidth: fillMinWidth }}>{content}</div>
               ) : (
                 content
               )

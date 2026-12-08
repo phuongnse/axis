@@ -40,3 +40,41 @@ export function makeRoom(
   }
   return { moved, scrolls: needed > available }
 }
+
+/**
+ * Proposed (#5406): shares the width left (`available - others`) across staying fixed data columns so they are of
+ * equal width. A column whose natural width already exceeds the equal share keeps its own width (`undefined` in the
+ * map, so it stays `fitContent`), and the others share the rest equally. Returns an empty map when there is no slack.
+ */
+export function shareFixedWidths(
+  available: number,
+  others: number,
+  columns: readonly Pick<RoomColumn, 'key' | 'width'>[],
+): Map<string, number> {
+  const result = new Map<string, number>()
+  const budget = available - others
+  if (budget <= 0 || columns.length === 0) {
+    return result
+  }
+  const needed = columns.reduce((sum, column) => sum + column.width, 0)
+  if (needed >= budget) {
+    return result
+  }
+  let remaining = budget
+  let flexible = [...columns]
+  while (flexible.length > 0) {
+    const share = remaining / flexible.length
+    const wider = flexible.filter((column) => column.width > share)
+    if (wider.length === 0) {
+      for (const column of flexible) {
+        result.set(column.key, share)
+      }
+      break
+    }
+    for (const column of wider) {
+      remaining -= column.width
+    }
+    flexible = flexible.filter((column) => column.width <= share)
+  }
+  return result
+}

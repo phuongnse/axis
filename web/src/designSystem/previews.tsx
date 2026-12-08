@@ -42,6 +42,10 @@ import {
   cellConsoleSite,
   cellOverview,
   cellSession,
+  cellTenantDetail,
+  cellTenantId,
+  cellTenantJobs,
+  cellTenantUsageDayPage,
   chartWidget,
   columnsFormRoutes,
   columnsRequestForm,
@@ -483,6 +487,22 @@ export const previews: Record<string, readonly PreviewState[]> = {
     cellConsoleState('Cell console operator menu', (shell) => (
       <ClickOnMount selector='[data-testid="account-menu"]'>{shell}</ClickOnMount>
     )),
+    {
+      // Proposed (#5406): shows CellTenantPage's all-fixed Quotas and TenantUsageDayTable tables.
+      caption: 'Cell console tenant',
+      draw: () => <ShellPreview site={cellConsoleSite} />,
+      fixtures: {
+        '/api/cell/session': () => cellSession,
+        '/api/cell': () => cellOverview,
+        '/api/cell/auth/sign-out': () =>
+          new Response(null, { status: 204, headers: { 'Clear-Site-Data': '"cache", "storage"' } }),
+        [`/api/cell/tenants/${cellTenantId}`]: () => cellTenantDetail,
+        [`/api/cell/tenants/${cellTenantId}/usage-days`]: () => cellTenantUsageDayPage(),
+        '/api/cell/jobs': () => cellTenantJobs,
+      },
+      entry: `/tenants/${cellTenantId}`,
+      frameHeight: shellFrameHeight,
+    },
     { caption: 'Account page', draw: () => <ShellPreview />, entry: '/account', frameHeight: shellFrameHeight },
     {
       caption: 'Account notifications',
