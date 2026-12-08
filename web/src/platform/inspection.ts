@@ -327,8 +327,6 @@ export interface GraphStep {
   branch?: string | null
   /** Proposed (#4408, D155): completion rule of a `parallel` block step. */
   completion?: BlockCompletion | null
-  /** Proposed (#4408, D155): concurrency limit of a `repeat` block step (`null` when passes run in order). */
-  atOnce?: number | null
 }
 
 /**

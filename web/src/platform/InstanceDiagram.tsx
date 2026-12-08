@@ -97,25 +97,19 @@ function completionNote(
 }
 
 /**
- * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header, distinguishing concurrent
- * (`atOnce`) passes from sequential passes.
+ * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header (`{done} of {total} done`, plus
+ * `{active} active` while passes are still running or waiting).
  */
-function repeatNote(
-  atOnce: number | null | undefined,
-  paths: readonly InstancePath[],
-  t: (key: string) => string,
-): string | undefined {
+function repeatNote(paths: readonly InstancePath[], t: (key: string) => string): string | undefined {
   const total = paths.length
-  const done = paths.filter((path) => path.state === 'completed').length
   if (total === 0) {
-    return atOnce ? fillText(t('shell.inspector.graph.repeatAtOnce'), { count: atOnce }) : undefined
+    return undefined
   }
-  if (atOnce) {
-    return fillText(t('shell.inspector.graph.repeatAtOnceProgress'), { count: atOnce, done, total })
-  }
-  return total === 1
-    ? fillText(t('shell.inspector.graph.repeatOnePassProgress'), { done })
-    : fillText(t('shell.inspector.graph.repeatPassesProgress'), { total, done })
+  const done = paths.filter((path) => path.state === 'completed').length
+  const active = paths.filter((path) => path.state === 'running' || path.state === 'waiting').length
+  return active > 0
+    ? fillText(t('shell.inspector.graph.repeatProgressActive'), { done, total, active })
+    : fillText(t('shell.inspector.graph.repeatProgress'), { done, total })
 }
 
 /**
@@ -279,15 +273,18 @@ export default function InstanceDiagram({
         const repeatPaths = repeatPathsByBlock.get(step.name) ?? []
         const selected = activePassForRepeat(step.name) ?? 'all'
         const headerControl =
-          repeatPaths.length > 0 ? (
+          repeatPaths.length > 1 ? (
             <Select
               size="small"
               popupMatchSelectWidth={false}
               aria-label={t('shell.inspector.graph.choosePass')}
               value={selected}
-              style={{ minWidth: 112 }}
+              style={{ minWidth: 120 }}
               options={[
-                { value: 'all', label: t('shell.inspector.graph.allPasses') },
+                {
+                  value: 'all',
+                  label: fillText(t('shell.inspector.graph.allPassesCount'), { count: repeatPaths.length }),
+                },
                 ...repeatPaths.map((path) => ({
                   value: path.id,
                   label: fillText(t('shell.inspector.graph.passOption'), {
@@ -304,7 +301,7 @@ export default function InstanceDiagram({
           label: stepLabel(step.name),
           kind: 'block',
           stepType: step.type,
-          note: repeatNote(step.atOnce, repeatPaths, t),
+          note: repeatNote(repeatPaths, t),
           headerControl,
           parent: parentFrame(step),
         })

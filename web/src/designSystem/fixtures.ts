@@ -1685,10 +1685,10 @@ const parallelInstanceDetail: InstanceDetail = {
 }
 
 /**
- * Proposed (#4408, D155): a waiting instance inside a `repeat` block (`atOnce: 3`) with five passes — pass 1 completed
- * on the happy path, pass 2 completed through an `onError` (`error:call`) path, passes 3 and 4 waiting for a person on
- * `approveLine`, and pass 5 running `callErp` — so Step 2 shows the repeat block frame, pass progress, pass switcher
- * (`All passes` and per-pass filtering), and error paths drawn in `dangerText` when taken.
+ * Proposed (#4408, D155): a waiting instance inside a `repeat` block with five passes — pass 1 completed on the happy
+ * path, pass 2 completed through an `onError` (`error:call`) path, passes 3 and 4 waiting for a person on `approveLine`,
+ * and pass 5 running `callErp` — so Step 2 shows the repeat block frame, pass progress, pass switcher (`All 5 passes`
+ * and per-pass filtering), and error paths drawn in `dangerText` when taken.
  */
 const repeatInstanceDetail: InstanceDetail = {
   id: repeatInstanceId,
@@ -1729,7 +1729,6 @@ const repeatInstanceDetail: InstanceDetail = {
         eventLabelKey: null,
         block: null,
         branch: null,
-        atOnce: 3,
         transitions: [{ next: 'summarize', on: null, branch: null, labelKey: null, after: null }],
       },
       {
