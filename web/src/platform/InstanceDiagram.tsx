@@ -59,8 +59,12 @@ function completionNote(
         return t('shell.inspector.graph.completionAll')
       case 'any':
         return t('shell.inspector.graph.completionAny')
-      case 'count':
-        return fillText(t('shell.inspector.graph.completionCount'), { count: completion?.count ?? 1 })
+      case 'count': {
+        const count = completion?.count ?? 1
+        return count === 1
+          ? t('shell.inspector.graph.completionCountOne')
+          : fillText(t('shell.inspector.graph.completionCount'), { count })
+      }
       case 'condition':
         return t('shell.inspector.graph.completionCondition')
     }
@@ -69,13 +73,13 @@ function completionNote(
     case 'all':
       return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
     case 'any':
-      return fillText(t('shell.inspector.graph.completionAnyProgress'), { done, total })
-    case 'count':
-      return fillText(t('shell.inspector.graph.completionCountProgress'), {
-        count: Math.min(completion?.count ?? 1, total),
-        total,
-        done,
-      })
+      return fillText(t('shell.inspector.graph.completionAnyProgress'), { done })
+    case 'count': {
+      const count = Math.min(completion?.count ?? 1, total)
+      return count === 1
+        ? fillText(t('shell.inspector.graph.completionCountOneProgress'), { done })
+        : fillText(t('shell.inspector.graph.completionCountProgress'), { count, done })
+    }
     case 'condition':
       return fillText(t('shell.inspector.graph.completionConditionProgress'), { done, total })
   }
