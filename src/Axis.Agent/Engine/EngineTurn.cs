@@ -243,8 +243,8 @@ public sealed partial class EngineTurn
             // engine asks for no accept.
             async Task<bool> SettleAsync()
             {
-                policies = EnginePolicies.Step(_settings.Engine, applicationAllowsAutoAccept: true, requestAsksAutoAccept: true);
-                var accept = PendingAccept(state);
+                policies = EnginePolicies.AuthorAccepted(_settings.Engine);
+                var accept = EngineRequestState.PendingAccept(state);
                 var agents = accept is not null && !Recorded(state, EngineEvents.ChangeApprovedId(request.Id));
                 if (accept is null)
                 {
@@ -261,7 +261,7 @@ public sealed partial class EngineTurn
                         return true;
                     }
 
-                    accept = PendingAccept(state);
+                    accept = EngineRequestState.PendingAccept(state);
                     if (accept is null)
                     {
                         LogNoAccept(request.Id);
@@ -511,10 +511,6 @@ public sealed partial class EngineTurn
         TextOf(document, "state") == "ready"
             ? [EngineEvents.Requested(id, "review", MovedReason, at)]
             : [EngineEvents.Held(id, MovedReason, at), EngineEvents.Released(id, MovedReason, at)];
-
-    // The first pending accept, which the engine asks for once its change is approved. The engine's refusal of an accept leaves none.
-    private static JsonObject? PendingAccept(JsonObject document) =>
-        (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "accept" && TextOf(pending, "id") is not null);
 
     // Whether the engine took the event with this id, which the document's recentEvents lists.
     private static bool Recorded(JsonObject document, string eventId) =>

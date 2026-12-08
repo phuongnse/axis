@@ -120,6 +120,39 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     }
 
     [Fact]
+    public async Task Retry_of_a_ready_request_answers_403_to_another_author_and_409_without_a_conflicted_accept_and_changes_nothing()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_retry_refused", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var employee = factory.CreateClient().SignedInAs("employee");
+        var conflicted = await StoreAsync(author, connectionString, "ready", draft: Guid.NewGuid());
+        var calm = await StoreAsync(author, connectionString, "ready", draft: Guid.NewGuid());
+        using var accept = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{conflicted}/accept", Host);
+        Assert.Equal(HttpStatusCode.Accepted, accept.StatusCode);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            """UPDATE axis.publish_requests SET status = 'failed', finished_at = now(), diagnostics = '[{"code":"AXC0377"}]' RETURNING 1""",
+            CancellationToken);
+        var conflictedBefore = await DocumentAsync(connectionString, conflicted);
+        var calmBefore = await DocumentAsync(connectionString, calm);
+
+        using var another = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{conflicted}/retry", Host);
+        using var none = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{calm}/retry", Host);
+
+        Assert.Equal(HttpStatusCode.Forbidden, another.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, none.StatusCode);
+        foreach (var (id, before) in new[] { (conflicted, conflictedBefore), (calm, calmBefore) })
+        {
+            Assert.Equal(before, await DocumentAsync(connectionString, id));
+            Assert.Equal(1L, await RevisionAsync(connectionString, id));
+            Assert.Equal("", await StepsAsync(connectionString, id));
+            Assert.Equal("ready", await StringAsync(connectionString, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        }
+    }
+
+    [Fact]
     public async Task Drop_stores_the_dropped_state_the_finish_time_and_the_audit_record_and_erases_the_refresh_token()
     {
         using var folder = StudioPublishTests.NewFolder();

@@ -22,7 +22,24 @@ public static class EnginePolicies
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var agentAccepts = applicationAllowsAutoAccept && requestAsksAutoAccept;
+        return Policies(settings, applicationAllowsAutoAccept && requestAsksAutoAccept);
+    }
+
+    /// <summary>
+    /// The policies for events that report what the publisher did for the author's accept, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>: <c>accept</c> is
+    /// <c>autoWhenPassed</c> and <c>conflicts</c> is <c>redo</c>, whatever the application and the request allow. Under <c>person</c> the engine asks for no <c>accept</c> after
+    /// <c>changeApproved</c> and does not redo a conflict. The agent host's settle and Studio's retry route of a conflicted accept share this choice.
+    /// </summary>
+    /// <param name="settings">The engine settings, which give the fix rounds, the token budget and the time limit.</param>
+    public static JsonObject AuthorAccepted(EngineSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return Policies(settings, agentAccepts: true);
+    }
+
+    private static JsonObject Policies(EngineSettings settings, bool agentAccepts)
+    {
         return new JsonObject
         {
             ["planApproval"] = "person",

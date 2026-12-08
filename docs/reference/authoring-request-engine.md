@@ -98,11 +98,11 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route and the `request_changes` tool                                                 |
 | `answered`                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
-| `requested` `retry`                                      | The retry route                                                                                          |
+| `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |
 | `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
-| `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`                                               |
-| `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, see [actions](#actions)         |
+| `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`. The retry route sends the first two for the author's conflicted accept |
+| `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped`                                                | The agent host's turn that meets `keyRefused`, `noKey`, `tokenEnded` or `authorDisabled`                  |
 | `partEnded`, `blockerClosed`                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
@@ -137,7 +137,7 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
 | `createParts`                   | New requests stored in the same commit as the split request's move                                                                  |
-| `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`                                                              |
+| `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
 | `needPerson`, `show`            | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
@@ -148,7 +148,9 @@ author's accept, the document is `ready` and holds a `needPerson` for the accept
 change that the document holds, and the engine asks for the `accept` action. It then finishes `accept` as accepted and carries out the `close` that follows. For the agent's
 own accept, whose lease lapsed after the publisher succeeded, the document already holds the `accept`, and the turn finishes it the same way and writes the `accept` step as
 `accepted`. The turn never calls `accept_draft`, so the publisher makes no second accept. An author's accept that fails, such as with the conflict `AXC0377`, changes
-nothing: the request and its document stay `ready`, and no turn picks the request up.
+nothing at first: the request and its document stay `ready`, and no turn picks the request up. The author's retry records it later. The retry route sends `changeApproved`,
+`actionStarted` and `actionFinished` with the refusal `conflict` in one commit, and the engine, under `redo`, moves the request to `working` and asks for a `cancel` and then `replaceChange`.
+It sends no `requested` `retry`, which the engine refuses for a document that is not `failed`.
 
 The refusals of `accept` map to the outcomes of [the accept step](authoring-requests.md#states):
 
@@ -172,15 +174,16 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`answers`** is `never`: the engine never answers a question for the author.
 - **`reviewAfterFailingChecks`** is `onlyAfterPassing`: the review runs only after the checks pass.
 - **`accept`** is `person`, or `autoWhenPassed` where the application and the request allow it, see [accepting](authoring-requests.md#accepting).
-  The turn that settles an accepted request sends `autoWhenPassed`, because the author already accepted and the publisher succeeded: under `person` the engine
-  asks for no `accept` after `changeApproved`.
+  The turn that settles an accepted request, and the retry route of a conflicted accept, send `autoWhenPassed`, because the author already accepted and the publisher
+  acted: under `person` the engine asks for no `accept` after `changeApproved`.
 - **`fixRounds`** is `Ai:FixRounds`, and **`budgets`** are the budgets of [budgets](authoring-requests.md#budgets).
   `Ai:RequestTimeout` and `Ai:RequestTokenBudget` are in [model bindings](model-bindings.md#bindings).
 - **`whenRoundsRunOut`** is `failed`, with the draft kept for the author.
 - **`noChange`** is the reasons that make a plan find no change, which `prompt` gives the model. Axis sets one: the request's
   resources already hold what it asks for. The protocol requires the policy in a `prompt` request.
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
-  author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting).
+  author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting). The retry route sends `redo` with the three events that
+  record the failed accept, so the engine asks for the new draft.
 - **`splits`** is on, and **`parentEnd`** is `whenPartAccepted`, see [splits](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,

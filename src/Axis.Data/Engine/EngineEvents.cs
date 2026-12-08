@@ -193,23 +193,24 @@ public static class EngineEvents
     /// <param name="by">The id of the request's author.</param>
     /// <param name="state">The request's state document, which holds the change.</param>
     /// <param name="at">When the event happened.</param>
+    /// <param name="id">The event's own id, or null for <see cref="ChangeApprovedId"/>. The engine ignores an id it has seen, so the retry of a conflicted accept gives its own, and the settle after the author's next accept is not ignored.</param>
     /// <exception cref="ArgumentException">The document holds no change.</exception>
-    public static JsonObject ChangeApproved(Guid item, string by, JsonObject state, DateTimeOffset at)
+    public static JsonObject ChangeApproved(Guid item, string by, JsonObject state, DateTimeOffset at, string? id = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(by);
         ArgumentNullException.ThrowIfNull(state);
 
         var change = state["change"] as JsonObject;
-        var id = change is null ? null : TextOf(change, "id");
+        var changeId = change is null ? null : TextOf(change, "id");
         var version = change is null ? null : TextOf(change, "version");
-        if (id is null || version is null)
+        if (changeId is null || version is null)
         {
             throw new ArgumentException("The state document holds no change to approve.", nameof(state));
         }
 
-        var @event = Envelope("changeApproved", ChangeApprovedId(item), item, at);
+        var @event = Envelope("changeApproved", id ?? ChangeApprovedId(item), item, at);
         @event["by"] = new JsonObject { ["id"] = by, ["role"] = "decides" };
-        @event["changeId"] = id;
+        @event["changeId"] = changeId;
         @event["changeVersion"] = version;
         return @event;
     }

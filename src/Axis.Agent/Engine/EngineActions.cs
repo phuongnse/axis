@@ -172,8 +172,8 @@ public sealed class EngineActions
         var outcome = await _accept.RunAsync(context, cancellationToken);
         var refusal = RefusalOf(outcome);
         var result = refusal is null
-            ? AcceptedResult()
-            : new JsonObject { ["accepted"] = false, ["refusal"] = refusal, ["text"] = RefusalText(outcome) };
+            ? EngineAcceptResults.Accepted()
+            : EngineAcceptResults.Refused(refusal, RefusalText(outcome));
         return Done(request, action, result) with { Step = new EngineStepRow(AcceptStep, refusal is null ? "accepted" : EngineAcceptRefusals.StepOutcomeOf(refusal)) };
     }
 
@@ -181,15 +181,12 @@ public sealed class EngineActions
     /// The outcome of an <c>accept</c> that the publisher already carried out, which the turn settles without calling <c>accept_draft</c> again, see
     /// <c>docs/reference/authoring-requests.md#accepting</c>. It holds the <c>actionFinished</c> event only: whether the action's step row is written is the turn's to say.
     /// </summary>
-    internal EngineActionOutcome Accepted(AuthoringRequestToWork request, JsonObject action) => Done(request, action, AcceptedResult());
-
-    // The engine's result for an accept that the publisher carried out.
-    private static JsonObject AcceptedResult() => new() { ["accepted"] = true, ["refusal"] = null, ["text"] = "The change was accepted." };
+    internal EngineActionOutcome Accepted(AuthoringRequestToWork request, JsonObject action) => Done(request, action, EngineAcceptResults.Accepted());
 
     private static string RefusalText(DraftAcceptOutcome outcome) => outcome switch
     {
         DraftAcceptOutcome.Refused => "The accept needs a person.",
-        DraftAcceptOutcome.Conflict => "The folder changed since the draft was made.",
+        DraftAcceptOutcome.Conflict => EngineAcceptResults.ConflictText,
         _ => "The accept did not succeed.",
     };
 

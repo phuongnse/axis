@@ -111,7 +111,7 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/change-plan`                         | Moves a request from `awaitingApproval` back to `planning` and keeps the comment as a `planChange` step    |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/drop`                                | Moves a request to `dropped` from any state but `accepted` and `dropped`                                   |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/accept`                              | Stores an `accept` publish request for the draft of a `ready` request and answers `202` with it            |
-| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict into another round, whose new draft the engine asks for |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict back to `working`, where the engine asks for a new draft |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Sends a `ready` request into another round on its draft and keeps the comment as a `changeRequest` step    |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
 | `GET /api/studio/ai`                                                                              | Tells the session's author whether their AI is connected, and the address of the MCP server                |
@@ -188,10 +188,14 @@ an accept, which [accepting](#accepting) describes.
   It answers the request as it now is.
 - **Retrying a conflict as the author.** Only the author of the request (`403` to anyone else)
   retries it. The route takes no body. It answers `409` unless the request is `ready`, has a draft and its latest accept
-  failed with `AXC0377`, and it stores nothing then. The route sends the engine's `requested` `retry` event, which keeps
-  a `retry` step with no comment and sends the request into another round (`fixing`), whose new draft the engine asks
-  for. The agent's own retry keeps its round and its time limit, see [retrying a conflict](#accepting). The route
-  answers the request as it now is.
+  failed with `AXC0377`, and it stores nothing then. The engine's document still reads `ready`, so the route first tells it
+  what the publisher did: it sends `changeApproved` by the author and finishes the engine's `accept` as refused with
+  `conflict`, under the policies `accept` `autoWhenPassed` and `conflicts` `redo`, see
+  [Axis's policies](authoring-request-engine.md#axiss-policies). It sends no `requested` `retry`. One commit keeps one
+  `retry` step with no comment and no `accept` step. The request goes back to `working` and the engine asks for a new draft
+  (`replaceChange`) after a `cancel` of the refused accept's action. The agent host's next two turns carry them out, as after the agent's own conflict, see
+  [retrying a conflict](#accepting). So the author's retry keeps its round and its time limit, as the agent's own retry
+  does. A refusal of the engine anywhere is `503`, and nothing is written. The route answers the request as it now is.
 - **The request diff.** Any author reads the changes of the request. A request with a draft that is not
   `accepted`, such as a `ready` or `failed` one, answers the changes of its draft, in the shape and the pages of the
   [draft diff](authoring-revisions.md#draft-diff), read as its author's draft, with `module` as below. A cursor the draft did not give
@@ -527,8 +531,8 @@ only [publishing](authoring-publishing.md#publishing) does.
   revision's time as ISO 8601. The name is the one the revision stored, and a change made outside Studio is
   named `Axis`. Both are null when no such revision is found, for example for a resource moved to a third path.
   `GET .../requests/{id}` answers both on the accept's publish request, and no other diagnostic carries them.
-- **Retrying a conflict.** When the agent's accept meets a conflict, the request goes back to `working` with no
-  draft. The agent reads the folder again, makes the change on a new draft and runs the checks and the review
+- **Retrying a conflict.** When the agent's accept meets a conflict, or the author retries after theirs, the request goes back to `working`. After the
+  author's retry the request keeps its conflicted draft until the agent host's turn makes the new one. The agent reads the folder again, makes the change on a new draft and runs the checks and the review
   again, within the request's budgets: the request keeps its `round`, tokens and time limit. The conflicted draft
   stays in the revisions repository, because no tool deletes a draft. A folder that keeps changing can conflict
   again in every round, and the budgets bound it. Studio shows a conflict to a person, who decides, see

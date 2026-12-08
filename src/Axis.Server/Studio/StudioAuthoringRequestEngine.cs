@@ -7,7 +7,8 @@ namespace Axis.Server.Studio;
 /// The events that Studio's authoring request routes send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
 /// a request that has a state document, and the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store. A route sends them after
 /// its checks and commits the engine's answer itself. This type
-/// carries out none of the engine's actions: the stored document keeps them for the agent host's turns.
+/// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
+/// already carried out, when the author retries a conflicted accept, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
 internal static class StudioAuthoringRequestEngine
 {
@@ -27,7 +28,8 @@ internal static class StudioAuthoringRequestEngine
     /// <summary>
     /// Sends the events of <paramref name="kind"/> for the request, each with the policies of <see cref="EnginePolicies.Step"/>, and feeds each answer's
     /// state into the next call. The author is the person who decides, see <c>docs/reference/authoring-request-engine.md#events</c>. The comment's words
-    /// stay in the step row: the event carries only their name and a ref.
+    /// stay in the step row: the event carries only their name and a ref. A <see cref="Event.Retry"/> of a <c>ready</c> document, whose newest accept the publisher refused
+    /// with the publish request <paramref name="conflictedAccept"/>, sends the events of <c>RetryConflictedAsync</c> instead.
     /// </summary>
     /// <returns>The state document of the last answer, as JSON text.</returns>
     /// <exception cref="EngineCallException">The call failed, or an answer holds no state.</exception>
@@ -41,6 +43,7 @@ internal static class StudioAuthoringRequestEngine
         string document,
         bool applicationAllowsAutoAccept,
         bool requestAsksAutoAccept,
+        Guid? conflictedAccept,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(engine);
@@ -49,8 +52,40 @@ internal static class StudioAuthoringRequestEngine
 
         var state = JsonNode.Parse(document) as JsonObject
             ?? throw new EngineCallException("step", "The engine state document is not a JSON object.");
+        var policies = EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept);
+        if (kind == Event.Retry && conflictedAccept is { } accept && TextOf(state, "state") == "ready")
+        {
+            return (await RetryConflictedAsync(engine, settings, time, requestId, userId, state, accept, cancellationToken)).ToJsonString();
+        }
+
         var by = new JsonObject { ["id"] = userId, ["role"] = "decides" };
-        return await RunAsync(engine, settings, state, Events(kind, requestId, by, state, time), applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+        return (await RunAsync(engine, state, Events(kind, requestId, by, state, time), policies, cancellationToken)).ToJsonString();
+    }
+
+    // The author's retry of a ready request whose accept the publisher refused with a conflict, see docs/reference/authoring-requests.md#routes. The engine's document still
+    // reads ready, so the route tells it what the publisher already did: the author approved the change, and the accept was refused with conflict. All three events use the
+    // policies of the settle, see EnginePolicies.AuthorAccepted. Probe of the pinned engine: under redo these events end in working with cancel and replaceChange pending, and no
+    // order of them reaches fixing. The route sends no requested retry, which the engine refuses for a document that is not failed. The changeApproved has its own id,
+    // taken from the conflicted accept, because the engine ignores an id it has seen and the settle's approved-{request} must stay free for the author's next accept.
+    private static async Task<JsonObject> RetryConflictedAsync(
+        EngineClient engine, EngineSettings settings, TimeProvider time, Guid requestId, string userId, JsonObject state, Guid conflictedAccept, CancellationToken cancellationToken)
+    {
+        var policies = EnginePolicies.AuthorAccepted(settings);
+        var now = time.GetUtcNow();
+        state = await RunAsync(
+            engine, state, [EngineEvents.ChangeApproved(requestId, userId, state, now, id: "approved-" + conflictedAccept.ToString("D"))], policies, cancellationToken);
+        var accept = EngineRequestState.PendingAccept(state)
+            ?? throw new EngineCallException("step", "The engine asks for no accept after the author's approval.");
+        var actionId = accept["id"]!.GetValue<string>();
+        return await RunAsync(
+            engine,
+            state,
+            [
+                EngineEvents.ActionStarted(requestId, actionId, now),
+                EngineEvents.ActionFinished(requestId, accept, EngineAcceptResults.Refused("conflict", EngineAcceptResults.ConflictText), now),
+            ],
+            policies,
+            cancellationToken);
     }
 
     /// <summary>
@@ -77,36 +112,34 @@ internal static class StudioAuthoringRequestEngine
         ArgumentNullException.ThrowIfNull(text);
 
         var now = time.GetUtcNow();
-        return await RunAsync(
-            engine, settings, null, [EngineEvents.Created(requestId, text, now), EngineEvents.Start(requestId, now)], applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+        return (await RunAsync(
+            engine,
+            null,
+            [EngineEvents.Created(requestId, text, now), EngineEvents.Start(requestId, now)],
+            EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
+            cancellationToken)).ToJsonString();
     }
 
     // The one loop of the server's calls: each event is stepped with the policies, and the state of each answer is the state of the next call.
-    private static async Task<string> RunAsync(
-        EngineClient engine,
-        EngineSettings settings,
-        JsonObject? state,
-        IEnumerable<JsonObject> events,
-        bool applicationAllowsAutoAccept,
-        bool requestAsksAutoAccept,
-        CancellationToken cancellationToken)
+    private static async Task<JsonObject> RunAsync(
+        EngineClient engine, JsonObject? state, IEnumerable<JsonObject> events, JsonObject policies, CancellationToken cancellationToken)
     {
         foreach (var @event in events)
         {
             var answer = await engine.StepAsync(
                 new JsonObject
                 {
-                    // A node has one parent, so each call gets a copy of the state.
+                    // A node has one parent, so each call gets a copy of the state and of the policies.
                     ["state"] = state?.DeepClone(),
                     ["event"] = @event,
-                    ["policies"] = EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
+                    ["policies"] = policies.DeepClone(),
                 },
                 cancellationToken);
             state = answer["state"] as JsonObject
                 ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
         }
 
-        return (state ?? throw new EngineCallException("step", "No event was sent.")).ToJsonString();
+        return state ?? throw new EngineCallException("step", "No event was sent.");
     }
 
     private static IEnumerable<JsonObject> Events(Event kind, Guid requestId, JsonObject by, JsonObject state, TimeProvider time)
@@ -154,4 +187,6 @@ internal static class StudioAuthoringRequestEngine
         state["plan"] is JsonObject { } plan && plan["text"] is JsonObject { } text && text["ref"] is JsonValue value && value.TryGetValue<string>(out var reference)
             ? reference
             : DefaultPlanRef;
+
+    private static string? TextOf(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }
