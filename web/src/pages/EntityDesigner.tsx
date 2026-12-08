@@ -499,9 +499,13 @@ const Fields = memo(function Fields({
   const edit = useItemEditing<Content>({
     items: entries,
     newItem: () => ({ name: '', type: 'text' }),
-    // Only a new field is checked here: Done on an open field puts its copy as it is.
     problems: (copy, index): FieldProblem[] => {
-      if (index !== null) return []
+      if (index !== null) {
+        // An open field's name is checked, its label is not yet, see docs/reference/entity-designer.md#field-drawer. The
+        // field's own row, where it is now, never counts as taken, so a rename by letter case passes.
+        const problem = nameProblem(text(copy.name), otherNames(entries, shown), namePattern)
+        return problem === null ? [] : [problem]
+      }
       const found: FieldProblem[] = labelHasWords(copy) ? [] : ['labelNeeded']
       const problem = nameProblem(text(copy.name), otherNames(entries, null), namePattern)
       return problem === null ? found : [...found, problem]

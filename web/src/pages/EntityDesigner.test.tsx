@@ -1880,6 +1880,67 @@ describe('EntityDesigner', () => {
       expect(content().fields).toHaveLength(3)
     })
 
+    it('refuses an open field whose name is empty, and keeps the draft', async () => {
+      const content = renderContent(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.clear(nameBox(panel, 1))
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/1/name')).getByText(
+          text('shell.studio.entity.nameNeeded'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 1)).toHaveFocus())
+      expect(content()).toMatchObject({ fields: [{ name: 'total' }, { name: 'code' }, { name: 'note' }] })
+    })
+
+    it('refuses an open field renamed to a name another field has, ignoring letter case', async () => {
+      const { content } = renderAddressed(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.clear(nameBox(panel, 1))
+      await userEvent.type(nameBox(panel, 1), 'TOTAL')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/1/name')).getByText(
+          text('shell.studio.entity.fieldNameTaken'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 1)).toHaveFocus())
+      expect(content()).toMatchObject({ fields: [{ name: 'total' }, { name: 'code' }, { name: 'note' }] })
+    })
+
+    it('refuses an open field renamed to a name that breaks the pattern of the entity schema, and keeps the draft', async () => {
+      const { content } = renderAddressed(entity(), ['/'], { schema: await loadKindSchema('entity') })
+      const panel = await openEntityField(1)
+
+      await userEvent.clear(nameBox(panel, 1))
+      await userEvent.type(nameBox(panel, 1), '1code')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/1/name')).getByText(
+          text('shell.studio.entity.namePattern'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 1)).toHaveFocus())
+      expect(content()).toMatchObject({ fields: [{ name: 'total' }, { name: 'code' }, { name: 'note' }] })
+    })
+
+    it('puts an open field renamed only by letter case into the draft, as its own name is not taken', async () => {
+      const { content } = renderAddressed(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.clear(nameBox(panel, 1))
+      await userEvent.type(nameBox(panel, 1), 'Code')
+      await doneEntityField()
+
+      expect(content()).toMatchObject({ fields: [{ name: 'total' }, { name: 'Code' }, { name: 'note' }] })
+    })
+
     it('takes a label key alone where no label texts are kept, as in the module editor, and makes no name from it', async () => {
       function Harness() {
         const [value, setValue] = useState<Record<string, unknown>>(entity())
