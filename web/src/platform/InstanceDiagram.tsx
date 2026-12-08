@@ -8,6 +8,7 @@ import {
   errorPathText,
   eventText,
   isActivePathState,
+  repeatTotalPasses,
   runStatesForRuns,
   stateText,
   stateTone,
@@ -98,24 +99,6 @@ function completionNote(
     default:
       return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
   }
-}
-
-/**
- * Proposed (#4408, D155): expected pass count recorded at runtime on a `forEach` or `times` repeat block's latest
- * history output (`output.totalPasses`), or `null` for `while` / `until` repeats whose pass count is not known upfront.
- */
-function repeatTotalPasses(runs: readonly StepRun[], blockName: string): number | null {
-  const lastRun = runs.findLast((run) => run.step === blockName)
-  const output = lastRun?.entries.at(-1)?.output
-  if (output !== null && typeof output === 'object' && 'totalPasses' in output) {
-    // `fetchInstance` parses numbers as source text via `parseRecordJson`, so accept both numbers and integer strings.
-    const raw = (output as { totalPasses?: unknown }).totalPasses
-    const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw !== '' ? Number(raw) : NaN
-    if (Number.isInteger(value) && value >= 0) {
-      return value
-    }
-  }
-  return null
 }
 
 /**
@@ -291,9 +274,7 @@ export default function InstanceDiagram({
       for (const step of memberSteps) {
         step.transitions.forEach((_, index) => nextTaken.delete(transitionId(step.name, index)))
       }
-      const passRuns = runs.filter(
-        (run) => belongsToPath(run.pathId, selectedPathId) && memberNames.has(run.step),
-      )
+      const passRuns = runs.filter((run) => belongsToPath(run.pathId, selectedPathId) && memberNames.has(run.step))
       for (const [name, state] of runStatesForRuns(passRuns).entries()) {
         nextRunStates.set(name, state)
       }
@@ -405,7 +386,8 @@ export default function InstanceDiagram({
         const repeatName = enclosingRepeatOf(step)
         const selectedPathId = repeatName ? activePassForRepeat(repeatName) : undefined
         const own = runs.filter(
-          (run) => run.step === step.name && (selectedPathId === undefined || belongsToPath(run.pathId, selectedPathId)),
+          (run) =>
+            run.step === step.name && (selectedPathId === undefined || belongsToPath(run.pathId, selectedPathId)),
         )
         const mark = stepCardMark(own, repeatName !== undefined && !filteredRepeatBlocks.has(repeatName), locale, t)
         return {

@@ -13,8 +13,10 @@ import {
   errorPathText,
   eventText,
   outcomeLabel,
+  pathChain,
   pathLabel,
   processTitle,
+  repeatTotalPasses,
   runParts,
   runProblem,
   runStateText,
@@ -241,13 +243,27 @@ interface RunOverviewProps {
 /** The Overview tab: the run's facts as the Overview rule gives them, each a term above its value. */
 function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, locale, search }: RunOverviewProps) {
   const t = useText()
-  const { spacing } = useDesignTokens()
   // When the panel opened, to tell an open task that is past its due time.
   const [now] = useState(() => Date.now())
   const graphStep = instance.graph.steps.find((candidate) => candidate.name === run.step)
   const { tasks, calls, subProcesses } = runParts(instance, runs, run)
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
-  const runPath = pathLabel(instance, run.pathId, t)
+  // A task's Due, with Overdue while it is open past its due time, see docs/reference/process-inspector-widget.md.
+  const overdue = (task: InstanceTask) => task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
+  const due = (dueAt: string, late: boolean): ReactNode => (
+    <Flex gap="small" align="center">
+      {time(dueAt)}
+      {late && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
+    </Flex>
+  )
+  const chain = pathChain(instance, run.pathId)
+  const branches = chain.flatMap((path) => (path.branch !== null ? [path.branch] : []))
+  const passes = chain.flatMap((path) => {
+    if (path.pass === null) return []
+    const total = repeatTotalPasses(runs, path.block)
+    return [total !== null ? fillText(t('shell.inspector.run.passOf'), { pass: path.pass, total }) : String(path.pass)]
+  })
+  const hasBothContext = branches.length > 0 && passes.length > 0
 
   // A step the instance reached is a link to its run, with its number where it ran more than once.
   const stepLink = (name: string, number?: number): ReactNode => {
@@ -265,15 +281,26 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   }
 
   const terms: Term[] = [
-    ...(runPath === null
-      ? []
-      : [
+    ...(branches.length > 0
+      ? [
           {
-            key: 'path',
-            term: t('shell.inspector.run.path'),
-            value: runPath,
+            key: 'pathBranch',
+            term: t('shell.inspector.run.branch'),
+            value: branches.join(' / '),
+            ...(hasBothContext && { width: 6 }),
           },
-        ]),
+        ]
+      : []),
+    ...(passes.length > 0
+      ? [
+          {
+            key: 'pathPass',
+            term: t('shell.inspector.run.pass'),
+            value: passes.join(' / '),
+            ...(hasBothContext && { width: 6 }),
+          },
+        ]
+      : []),
     {
       key: 'startedAt',
       term: t('shell.inspector.startedAt'),
@@ -300,7 +327,6 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
 
   if (tasks.length === 1) {
     const task = tasks[0]!
-    const open = task.state === 'open'
     terms.push({
       key: `assignedTo-${task.id}`,
       term: t('shell.inspector.run.assignedTo'),
@@ -315,12 +341,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
       terms.push({
         key: `due-${task.id}`,
         term: t('shell.tasks.dueAt'),
-        value: (
-          <Flex gap="small" align="center">
-            {time(task.dueAt)}
-            {open && Date.parse(task.dueAt) < now && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
-          </Flex>
-        ),
+        value: due(task.dueAt, overdue(task)),
       })
     }
     terms.push({
@@ -334,8 +355,10 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
         ),
     })
   } else if (tasks.length > 1) {
-    // Proposed (#4408, D155): multi-person tasks show their completion rule with progress and a compact table of each
-    // person's task row, expanding for due time, completed-by and completion timestamp.
+    // Proposed (#4408, D155): multi-person tasks show their completion rule with progress beside the group's one Due,
+    // then a compact table of each person's task row with one state tag, expanding for completed-by and completion
+    // timestamp. Every task of the group shares its due time, see docs/reference/task-deadlines.md#add-a-person.
+    const groupDue = tasks.find((task) => task.dueAt !== null)?.dueAt ?? null
     const taskColumns: AxisColumn<InstanceTask>[] = [
       {
         key: 'assignee',
@@ -353,15 +376,9 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
         title: t('shell.inspector.state'),
         kind: 'fixed',
         priority: 'high',
-        render: (_value, task) => {
-          const overdue = task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
-          return (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
-              <StatusTag tone={taskStateTone(task.state)}>{taskStateText(t, task.state)}</StatusTag>
-              {overdue && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
-            </span>
-          )
-        },
+        render: (_value, task) => (
+          <StatusTag tone={taskStateTone(task.state)}>{taskStateText(t, task.state)}</StatusTag>
+        ),
       },
       {
         key: 'outcome',
@@ -376,7 +393,11 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
         key: 'taskCompletion',
         term: t('shell.inspector.run.completion'),
         value: taskCompletionNote(graphStep?.completion, tasks, t),
+        ...(groupDue !== null && { width: 6 }),
       },
+      ...(groupDue === null
+        ? []
+        : [{ key: 'taskDue', term: t('shell.tasks.dueAt'), value: due(groupDue, tasks.some(overdue)), width: 6 }]),
       {
         key: 'tasks',
         term: t('shell.inspector.run.tasks'),
@@ -388,22 +409,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
             rowKey={(task) => task.id}
             dataSource={tasks}
             details={(task) => {
-              const overdue = task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
               const detailTerms: Term[] = [
-                ...(task.dueAt === null
-                  ? []
-                  : [
-                      {
-                        key: 'dueAt',
-                        term: t('shell.tasks.dueAt'),
-                        value: (
-                          <Flex gap="small" align="center">
-                            {time(task.dueAt)}
-                            {overdue && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
-                          </Flex>
-                        ),
-                      },
-                    ]),
                 {
                   key: 'completedBy',
                   term: t('shell.inspector.completedBy'),

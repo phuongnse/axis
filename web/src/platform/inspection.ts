@@ -822,7 +822,7 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
       state,
       entries: group.entries,
       startedAt: group.entries[0]!.startedAt,
-      finishedAt: isOpenRunState(state) ? null : (isHead && head.endedAt ? head.endedAt : last.finishedAt),
+      finishedAt: isOpenRunState(state) ? null : isHead && head.endedAt ? head.endedAt : last.finishedAt,
       pathId: group.pathId,
     }
   })
@@ -900,6 +900,47 @@ export interface RunParts {
 }
 
 /**
+ * Proposed (#4408, D155): expected pass count recorded at runtime on a `forEach` or `times` repeat block's latest
+ * history output (`output.totalPasses`), or `null` for `while` / `until` repeats whose pass count is not known upfront.
+ * Shared by `InstanceDiagram` and `StepRunPanel`.
+ */
+export function repeatTotalPasses(runs: readonly StepRun[], blockName: string): number | null {
+  const lastRun = runs.findLast((run) => run.step === blockName)
+  const output = lastRun?.entries.at(-1)?.output
+  if (output !== null && typeof output === 'object' && 'totalPasses' in output) {
+    // `fetchInstance` parses numbers as source text via `parseRecordJson`, so accept both numbers and integer strings.
+    const raw = (output as { totalPasses?: unknown }).totalPasses
+    const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw !== '' ? Number(raw) : NaN
+    if (Number.isInteger(value) && value >= 0) {
+      return value
+    }
+  }
+  return null
+}
+
+/**
+ * Proposed (#4408, D155): the chain of `InstancePath` rows from outermost ancestor to `pathId`.
+ * Returns an empty array for the root path (`null` / `undefined`) or an unknown id.
+ */
+export function pathChain(instance: InstanceDetail, pathId: string | null | undefined): InstancePath[] {
+  if (!pathId) {
+    return []
+  }
+  const byId = new Map((instance.paths ?? []).map((path) => [path.id, path]))
+  const chain: InstancePath[] = []
+  let cur: string | null = pathId
+  let guard = 0
+  while (cur !== null && guard < 16) {
+    guard++
+    const path = byId.get(cur)
+    if (path === undefined) break
+    chain.unshift(path)
+    cur = path.parentPathId
+  }
+  return chain
+}
+
+/**
  * Proposed (#4408, D155): human-readable label for a child path (`pathId`), walking `parentPathId` from outer to inner
  * (e.g. `finance`, `Pass 2`, or `finance / Pass 2`). Returns `null` for the root path or an unknown id.
  */
@@ -908,24 +949,13 @@ export function pathLabel(
   pathId: string | null | undefined,
   t: (key: string) => string,
 ): string | null {
-  if (!pathId) {
-    return null
-  }
-  const byId = new Map((instance.paths ?? []).map((path) => [path.id, path]))
-  const parts: string[] = []
-  let cur: string | null = pathId
-  let guard = 0
-  while (cur !== null && guard < 16) {
-    guard++
-    const path = byId.get(cur)
-    if (path === undefined) break
-    if (path.branch !== null) {
-      parts.unshift(path.branch)
-    } else if (path.pass !== null) {
-      parts.unshift(fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass }))
-    }
-    cur = path.parentPathId
-  }
+  const parts = pathChain(instance, pathId).flatMap((path) =>
+    path.branch !== null
+      ? [path.branch]
+      : path.pass !== null
+        ? [fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass })]
+        : [],
+  )
   return parts.length > 0 ? parts.join(' / ') : null
 }
 
