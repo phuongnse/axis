@@ -2,11 +2,11 @@ import {
   BellOutlined,
   BranchesOutlined,
   FieldTimeOutlined,
+  FlagOutlined,
   ForkOutlined,
   PartitionOutlined,
   QuestionOutlined,
   RetweetOutlined,
-  StopOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -77,7 +77,7 @@ const typeIcons: Record<string, ComponentType> = {
   waitEvent: BellOutlined,
   parallel: ForkOutlined,
   repeat: RetweetOutlined,
-  end: StopOutlined,
+  end: FlagOutlined,
 }
 
 /** Proposed (#4408, D155): padding of block and branch frames, leaving room for headers and card state badges. */

@@ -46,8 +46,8 @@ component holds a number of its own.
   of a pagination, destructive menu entries and the text of outlined and danger buttons, see
   [buttons](actions-and-controls.md#buttons). `focusRing` colours the solid
   keyboard focus of every control. `onPrimary` colours text and icons on a `primary` or `danger` fill.
-- **Contrast.** Every text colour reaches 4.5:1, and every border and focus ring 3:1, on `surface` and `canvas` in both
-  modes. `onPrimary` reaches 4.5:1 on `primary` and on `danger` in both modes. [Each preview](widget-previews.md#the-spec) is checked.
+- **Contrast.** Every text colour reaches 4.5:1, and every border and focus ring 3:1, on `surface`, `canvas` and
+  `fillSubtle` in both modes. `onPrimary` reaches 4.5:1 on `primary` and on `danger` in both modes. [Each preview](widget-previews.md#the-spec) is checked.
 - **A tag's border**. A status tag is no control, and its words carry its meaning, so its border is not
   held to the 3:1 of a control's edge. Each tone's words reach 4.5:1 on its fill, on `surface` and on `canvas` in both
   modes. The tints come from the Ant Design theme in use, through `useStatusTints()` in `antTheme.ts`, see
@@ -63,6 +63,8 @@ component holds a number of its own.
   collapse. `Chevron` draws it.
 - **A surface for a graph**. `fillSubtle` is a shade off `surface` in both modes, with a light and a dark
   value, under a process graph and a step's icon tile, see [process graph](process-inspector-widget.md#process-graph).
+  Its contrast on `surface` in light mode is within 0.02 of its contrast in dark mode, about 1.12:1 in both. So a
+  tile or frame on it is seen in either mode.
 - **A site's brand** _(planned for M42)_. A site's `brand.primary` is its main colour, see [sites](configuration.md#sites)
   and [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md).
   The compiler works out the light and dark `primary`, `primaryText`, `focusRing` and `onPrimary` from it, and the

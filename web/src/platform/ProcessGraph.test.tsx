@@ -322,6 +322,36 @@ describe('ProcessGraphCanvas', () => {
     expect(await screen.findByRole('button', { name: text('shell.inspector.graph.download') })).toBeInTheDocument()
   })
 
+  it('draws an end step with a flag icon, in the designer and on an instance', async () => {
+    const { unmount } = render(
+      <Providers>
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
+      </Providers>,
+    )
+
+    const designerCard = await screen.findByTestId('rf__node-d')
+    expect(designerCard.querySelector('.anticon-flag')).not.toBeNull()
+    expect(designerCard.querySelector('.anticon-stop')).toBeNull()
+    expect(within(designerCard).getByRole('img', { name: text('shell.inspector.stepTypes.end') })).toBeInTheDocument()
+    unmount()
+
+    const runStates = new Map<string, RunState>([
+      ['a', 'done'],
+      ['b', 'done'],
+      ['c', 'done'],
+      ['d', 'done'],
+    ])
+    render(
+      <Providers>
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" runStates={runStates} />
+      </Providers>,
+    )
+
+    const instanceCard = await screen.findByTestId('rf__node-d')
+    expect(instanceCard.querySelector('.anticon-flag')).not.toBeNull()
+    expect(instanceCard.querySelector('.anticon-stop')).toBeNull()
+  })
+
   it('imports nothing from @dnd-kit', () => {
     expect(source).not.toMatch(/from\s+['"]@dnd-kit/)
   })
