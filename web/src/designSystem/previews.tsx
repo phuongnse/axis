@@ -41,6 +41,9 @@ import {
   categoryId,
   cellConsoleSite,
   cellOverview,
+  cellTenantDetail,
+  cellTenantJobs,
+  cellTenantUsageDays,
   cellSession,
   chartWidget,
   columnsFormRoutes,
@@ -315,9 +318,15 @@ function aiAuthoringState(caption: string, on: boolean): PreviewState {
 
 /**
  * A `shell` state of the cell console. Its fixtures follow `src/Axis.Server/Cell/CellEndpoints.cs`: the session, the cell, and
- * a sign-out that answers `204` with `Clear-Site-Data`. `draw` wraps the shell to act on it.
+ * a sign-out that answers `204` with `Clear-Site-Data`, with `fixtures` of the page at `entry` besides. `draw` wraps the
+ * shell to act on it.
  */
-function cellConsoleState(caption: string, draw: (shell: ReactNode) => ReactNode = (shell) => shell): PreviewState {
+function cellConsoleState(
+  caption: string,
+  draw: (shell: ReactNode) => ReactNode = (shell) => shell,
+  entry = '/',
+  fixtures: Record<string, FixtureRoute> = {},
+): PreviewState {
   return {
     caption,
     draw: () => draw(<ShellPreview site={cellConsoleSite} />),
@@ -326,8 +335,9 @@ function cellConsoleState(caption: string, draw: (shell: ReactNode) => ReactNode
       '/api/cell': () => cellOverview,
       '/api/cell/auth/sign-out': () =>
         new Response(null, { status: 204, headers: { 'Clear-Site-Data': '"cache", "storage"' } }),
+      ...fixtures,
     },
-    entry: '/',
+    entry,
     frameHeight: shellFrameHeight,
   }
 }
@@ -504,6 +514,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
     cellConsoleState('Cell console operator menu', (shell) => (
       <ClickOnMount selector='[data-testid="account-menu"]'>{shell}</ClickOnMount>
     )),
+    cellConsoleState('Cell console tenant', undefined, '/tenants/acme', {
+      '/api/cell/tenants/acme': () => cellTenantDetail,
+      '/api/cell/tenants/acme/usage-days': () => cellTenantUsageDays,
+      '/api/cell/jobs': () => cellTenantJobs,
+    }),
     { caption: 'Account page', draw: () => <ShellPreview />, entry: '/account', frameHeight: shellFrameHeight },
     {
       caption: 'Account notifications',

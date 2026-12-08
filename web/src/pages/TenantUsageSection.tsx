@@ -115,9 +115,9 @@ export function TenantUsageSection() {
         row.limit === null ? t('shell.users.usage.noLimit') : formatQuotaAmount(row.key, row.limit, locale),
     },
     {
-      // The last column takes the width the others leave, since the table has no free text.
+      // A measure bar takes the width the other columns leave, see docs/reference/tables.md#tables.
       key: 'share',
-      kind: 'fixed',
+      kind: 'fill',
       title: t('shell.users.usage.quotas.share'),
       render: (_value, row) => {
         const level = quotaLevel(row)

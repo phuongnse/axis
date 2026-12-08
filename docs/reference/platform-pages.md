@@ -346,9 +346,9 @@ are `shell.users.usage.*`.
   is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn` and `formatQuotaAmount`,
   which writes a size through `formatBytes`. A quota with no limit reads "No limit" / "Không giới hạn", and a quota
   whose use the server does not count shows the em dash under Used. **Share of limit** / **Tỷ lệ so với giới hạn** is
-  the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
-  `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
-  at its limit, so Used, Limit and the bar's level say it.
+  of kind `fill` and takes the width left, see [tables](tables.md#tables). It holds a 6 px `Progress` bar for a counted
+  quota with a limit: `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No
+  tag marks a quota at its limit, so Used, Limit and the bar's level say it.
 - **Daily usage**. Under the quotas, a row that wraps when the width is narrow holds "Daily usage" /
   "Mức sử dụng theo ngày" (`shell.users.usage.days.title`), strong, on the left, and a `TimeRangePicker` on the right.
   Its presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the

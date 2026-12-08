@@ -191,6 +191,20 @@ describe('TenantUsageSection', () => {
     expect(keys).toEqual(Object.keys(usage.quotas))
   })
 
+  it('gives the bar column the width left, as a fill column that never wraps, beside fixed columns', async () => {
+    stubServer(() => json(usage))
+    renderSection()
+
+    const table = await screen.findByTestId('tenant-usage-quotas')
+    expect(within(table).getByRole('columnheader', { name: text('shell.users.usage.quotas.share') })).toHaveStyle({
+      width: '100%',
+      whiteSpace: 'nowrap',
+    })
+    expect(within(table).getByRole('columnheader', { name: text('shell.users.usage.quotas.used') })).toHaveStyle({
+      width: '1%',
+    })
+  })
+
   it('shows the use and the limit of each quota, with a bar at its level', async () => {
     stubServer(() => json(usage))
     renderSection()

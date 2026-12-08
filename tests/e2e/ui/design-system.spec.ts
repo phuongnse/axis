@@ -206,6 +206,7 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
           name: text("shell.account.signOut"),
           exact: true,
         }),
+    "Cell console tenant": (state) => state.getByTestId("cell-tenant-quotas"),
     "Account page": (state) =>
       state.getByRole("button", {
         name: text("shell.account.sessions.endOthers"),
