@@ -1760,11 +1760,11 @@ describe('EntityDesigner', () => {
 
   describe('label texts typed in the field panel', () => {
     /** The designer over an entity whose label texts are kept in state, as the editor keeps them, and a spy on writes. */
-    function renderHeld(initial: Record<string, unknown>) {
+    function renderHeld(initial: Record<string, unknown>, initialTexts: LabelTextsValue['texts'] = {}) {
       const onTextsChange = vi.fn()
       function Harness() {
         const [value, setValue] = useState(initial)
-        const [texts, setTexts] = useState<LabelTextsValue['texts']>({})
+        const [texts, setTexts] = useState<LabelTextsValue['texts']>(initialTexts)
         return (
           <LabelTextsContext.Provider
             value={{
@@ -1907,7 +1907,7 @@ describe('EntityDesigner', () => {
     })
 
     it('refuses an open field whose name is empty, and keeps the draft', async () => {
-      const content = renderContent(entity())
+      const content = renderContent(entityLabelled(1))
       const panel = await openEntityField(1)
 
       await userEvent.clear(nameBox(panel, 1))
@@ -1923,7 +1923,7 @@ describe('EntityDesigner', () => {
     })
 
     it('refuses an open field renamed to a name another field has, ignoring letter case', async () => {
-      const { content } = renderAddressed(entity())
+      const { content } = renderAddressed(entityLabelled(1))
       const panel = await openEntityField(1)
 
       await userEvent.clear(nameBox(panel, 1))
@@ -1940,7 +1940,7 @@ describe('EntityDesigner', () => {
     })
 
     it('refuses an open field renamed to a name that breaks the pattern of the entity schema, and keeps the draft', async () => {
-      const { content } = renderAddressed(entity(), ['/'], { schema: await loadKindSchema('entity') })
+      const { content } = renderAddressed(entityLabelled(1), ['/'], { schema: await loadKindSchema('entity') })
       const panel = await openEntityField(1)
 
       await userEvent.clear(nameBox(panel, 1))
@@ -1957,7 +1957,7 @@ describe('EntityDesigner', () => {
     })
 
     it('puts an open field renamed only by letter case into the draft, as its own name is not taken', async () => {
-      const { content } = renderAddressed(entity())
+      const { content } = renderAddressed(entityLabelled(1))
       const panel = await openEntityField(1)
 
       await userEvent.clear(nameBox(panel, 1))
@@ -2010,6 +2010,28 @@ describe('EntityDesigner', () => {
       await userEvent.type(labelBox(panel), 'Product code')
 
       expect(nameBox(panel, 1)).toHaveValue('code')
+    })
+
+    it('refuses Done on an open field whose label is emptied, shows the error under Label and keeps the draft', async () => {
+      const initial = entity({
+        fields: entity().fields.map((field, position) =>
+          position === 1 ? { ...field, label: { textKey: 'field.code' } } : field,
+        ),
+      })
+      const { content, onTextsChange } = renderHeld(initial, { 'field.code': { en: 'Code', vi: '' } })
+      const panel = await openEntityField(1)
+
+      await userEvent.clear(labelBox(panel))
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/1/label')).getByText(
+          text('shell.studio.entity.labelNeeded'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(labelBox(panel)).toHaveFocus())
+      expect(content().fields[1]).toEqual(initial.fields[1])
+      expect(onTextsChange).not.toHaveBeenCalled()
     })
 
     it('asks before Cancel drops a new field with typed text, and Discard leaves no row and no text', async () => {
