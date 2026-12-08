@@ -36,6 +36,7 @@ import {
   typicalRevisionId,
 } from './studioFixtures'
 import {
+  adminUser,
   application,
   blankDetailWidget,
   categoryId,
@@ -92,6 +93,10 @@ import {
   createdPackageRunner,
   packageRunners,
   readOnlyUsageUser,
+  tenantApplicationPackages,
+  tenantConnectedApps,
+  tenantHosts,
+  tenantOutsideClients,
   tenantUsageByState,
   tenantUsageEmpty,
   tenantUsageFor,
@@ -234,7 +239,7 @@ const daysBeforeToday = (days: number) => dayjs(utcToday()).subtract(days, 'day'
  * The address of Usage custom range: a span from 59 days before today to 15 days before it, so it stays inside the 13
  * months that the section allows whatever day the preview is opened. Its days come from `tenantUsageFor`.
  */
-const customUsageEntry = `/users?${new URLSearchParams({ from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
+const customUsageEntry = `/users?${new URLSearchParams({ section: 'usage', from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
 
 /**
  * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
@@ -246,7 +251,7 @@ function usageState(
   caption: string,
   answer: TenantUsage | FixtureRoute,
   user: CurrentUser = usageUser,
-  entry = '/users',
+  entry = '/users?section=usage',
 ): PreviewState {
   const usageRoute: FixtureRoute = typeof answer === 'function' ? answer : () => answer
   return {
@@ -271,7 +276,7 @@ function packageRunnersState(
     caption,
     draw: () => draw(<ShellPreview />),
     fixtures,
-    entry: '/users',
+    entry: '/users?section=ai-and-packages',
     frameHeight: shellFrameHeight,
   }
 }
@@ -287,7 +292,7 @@ function aiAuthoringState(caption: string, on: boolean): PreviewState {
     fixtures: {
       '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on }),
     },
-    entry: '/users',
+    entry: '/users?section=ai-and-packages',
     frameHeight: shellFrameHeight,
   }
 }
@@ -589,7 +594,26 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: aiEntry,
       frameHeight: shellFrameHeight,
     },
-    { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },
+    {
+      // Proposed (#5392): answers every tenant administration route so the sidebar lists every section and People shows the Users quota strip.
+      caption: 'Users page',
+      draw: () => <ShellPreview />,
+      fixtures: {
+        '/api/me': () => adminUser,
+        '/api/tenant/usage': () => tenantUsageByState.trialing,
+        '/api/tenant/hosts': () => ({ items: tenantHosts }),
+        '/api/tenant/outside-clients': (init) =>
+          init?.method === 'PUT' ? new Response(null, { status: 204 }) : tenantOutsideClients,
+        '/api/tenant/connected-apps': () => ({ items: tenantConnectedApps }),
+        '/api/tenant/ai-authoring': (init) =>
+          init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on: true },
+        '/api/tenant/application-packages': (init) =>
+          init?.method === 'PUT' ? new Response(null, { status: 204 }) : tenantApplicationPackages,
+        '/api/tenant/package-runners': () => ({ items: packageRunners }),
+      },
+      entry: '/users',
+      frameHeight: shellFrameHeight,
+    },
     {
       caption: 'User page',
       draw: () => <ShellPreview />,

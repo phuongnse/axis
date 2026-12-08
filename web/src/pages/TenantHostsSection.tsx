@@ -3,6 +3,7 @@ import { AxisButton } from '../platform/AxisButton'
 import type { CellHostRequestState } from '../platform/cell'
 import { HostRequestDialog } from '../platform/HostRequestDialog'
 import { HostRequestTable } from '../platform/HostRequestTable'
+import { PageActions } from '../platform/PageLayout'
 import { SectionPart } from '../platform/SectionParts'
 import { fetchTenantHosts, requestTenantHost } from '../platform/tenantHosts'
 import { useText } from '../platform/texts'
@@ -14,7 +15,7 @@ import { usePlatform } from './context'
  * `200`, so it stays hidden outside a cell, in a preview tenant and for a non-administrator. Add a host opens the
  * shared dialog, and once a host is requested the section loads its list again, so the new host shows as pending.
  */
-export function TenantHostsSection() {
+export function TenantHostsSection({ standalone = false }: { standalone?: boolean } = {}) {
   const t = useText()
   const { locale } = usePlatform().current
   const [hosts, setHosts] = useState<CellHostRequestState[] | null>(null)
@@ -47,16 +48,13 @@ export function TenantHostsSection() {
     return t(`shell.users.hosts.${key}`)
   }
 
-  return (
-    <SectionPart
-      testName="tenant-hosts"
-      heading={{ title: t('shell.users.hosts.title') }}
-      action={
-        <AxisButton role="main" onClick={() => setAdding(true)}>
-          {t('shell.users.hosts.addHost')}
-        </AxisButton>
-      }
-    >
+  const addAction = (
+    <AxisButton role="main" onClick={() => setAdding(true)}>
+      {t('shell.users.hosts.addHost')}
+    </AxisButton>
+  )
+  const body = (
+    <>
       <HostRequestTable requests={hosts} texts="shell.users.hosts" locale={locale} testId="tenant-hosts" />
       {adding && (
         <HostRequestDialog
@@ -70,6 +68,22 @@ export function TenantHostsSection() {
           onClose={() => setAdding(false)}
         />
       )}
+    </>
+  )
+
+  if (standalone) {
+    // Proposed (#5392): as its own view under Administration, put Add host… on the page heading.
+    return (
+      <>
+        <PageActions>{addAction}</PageActions>
+        <SectionPart testName="tenant-hosts">{body}</SectionPart>
+      </>
+    )
+  }
+
+  return (
+    <SectionPart testName="tenant-hosts" heading={{ title: t('shell.users.hosts.title') }} action={addAction}>
+      {body}
     </SectionPart>
   )
 }

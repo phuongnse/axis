@@ -1,15 +1,29 @@
-import { Flex, Modal, Result, Tabs, Typography } from 'antd'
+import { Flex, Modal, Result, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { useCurrentUser } from '../platform/currentUser'
+import { fillText } from '../platform/fillText'
 import type { AxisAction } from '../platform/menuActions'
 import { PageLayout } from '../platform/PageLayout'
 import { PersonName } from '../platform/PersonName'
 import { SectionParts } from '../platform/SectionParts'
+import { ShellNavigation, type ShellNavigationEntry } from '../platform/ShellNavigation'
+import { ShellSidebar } from '../platform/shellSidebar'
+import { useShellSidebar } from '../platform/shellSidebarContext'
+import { localized } from '../platform/site'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
-import { useText } from '../platform/texts'
+import { fetchTenantAiAuthoring } from '../platform/tenantAiAuthoring'
+import { fetchTenantApplicationPackages } from '../platform/tenantApplicationPackages'
+import { fetchTenantHosts } from '../platform/tenantHosts'
+import { fetchTenantModelKey } from '../platform/tenantModelKey'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
+import { fetchPackageRunners } from '../platform/tenantPackageRunners'
+import { fetchTenantUsage, type TenantUsage } from '../platform/tenantUsage'
+import { TermList } from '../platform/TermList'
+import { useText } from '../platform/texts'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
@@ -86,11 +100,39 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
  * allows tenant keys. Connected apps holds the outside MCP clients switch and the apps with consent, and shows only when
  * `GET /api/tenant/outside-clients` answers `200`. See docs/reference/platform-pages.md#connected-apps.
  */
+type AdminSection = 'people' | 'usage' | 'hosts' | 'ai-and-packages' | 'connected-apps' | 'export'
+
+function adminSectionOf(value: string | null): AdminSection {
+  switch (value) {
+    case 'usage':
+    case 'hosts':
+    case 'ai-and-packages':
+    case 'connected-apps':
+    case 'export':
+      return value
+    default:
+      return 'people'
+  }
+}
+
+/** Proposed (#5392): claims the shell's sidebar for tenant administration entries when more than People is available. */
+function UsersSidebar({ entries, activeKey }: { entries: readonly ShellNavigationEntry[]; activeKey: string }) {
+  const { collapsed } = useShellSidebar()
+  return (
+    <ShellSidebar>
+      <ShellNavigation entries={entries} activeKey={activeKey} collapsed={collapsed} />
+    </ShellSidebar>
+  )
+}
+
 export function UsersPage() {
   const t = useText()
   const { size } = useDesignTokens()
   const platform = usePlatform()
   const { locale } = platform.current
+  const currentUser = useCurrentUser()
+  const [searchParams] = useSearchParams()
+  const requestedSection = adminSectionOf(searchParams.get('section'))
   const { view, setView, saved } = useTableView(userFields, { tableKey: 'users' })
   const query = recordQuery(view)
   const [list, setList] = useState<UserList>()
@@ -104,21 +146,42 @@ export function UsersPage() {
   // Counts the commands and Refresh, so each one loads the list again.
   const [reloads, setReloads] = useState(0)
   const [outsideClients, setOutsideClients] = useState<TenantOutsideClients | null>(null)
+  const [usage, setUsage] = useState<TenantUsage | null>(null)
+  const [hasHosts, setHasHosts] = useState(false)
+  const [hasAiAndPackages, setHasAiAndPackages] = useState(false)
+  const [probed, setProbed] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchTenantOutsideClients(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setOutsideClients(answer)
+    const { signal } = controller
+    const quiet = <T,>(promise: Promise<T>): Promise<T | null> =>
+      promise.catch((error: unknown) => {
+        if (!signal.aborted) {
+          console.warn('Probing a tenant administration section failed', error)
         }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the outside clients setting failed', error)
-        }
-      },
-    )
+        return null
+      })
+    // Proposed (#5392): probe tenant administration routes once so the sidebar lists only sections available on this tenant.
+    void Promise.all([
+      quiet(fetchTenantUsage(signal)),
+      quiet(fetchTenantHosts(signal)),
+      quiet(fetchTenantModelKey(signal)),
+      quiet(fetchTenantAiAuthoring(signal)),
+      quiet(fetchTenantApplicationPackages(signal)),
+      quiet(fetchPackageRunners(signal)),
+      quiet(fetchTenantOutsideClients(signal)),
+    ]).then(([usageAnswer, hostsAnswer, modelKeyAnswer, aiAnswer, packagesAnswer, runnersAnswer, clientsAnswer]) => {
+      if (signal.aborted) {
+        return
+      }
+      setUsage(usageAnswer)
+      setHasHosts(hostsAnswer !== null)
+      setHasAiAndPackages(
+        modelKeyAnswer !== null || aiAnswer !== null || packagesAnswer !== null || runnersAnswer !== null,
+      )
+      setOutsideClients(clientsAnswer)
+      setProbed(true)
+    })
     return () => controller.abort()
   }, [])
 
@@ -242,126 +305,195 @@ export function UsersPage() {
     return <NotFoundPage />
   }
 
+  const hasExport = currentUser?.tenantExports === true
+  const usageTitle = t(usage?.subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title')
+  const entries: ShellNavigationEntry[] = [
+    { key: 'people', path: '/users', label: t('shell.users.people'), icon: 'people' },
+    ...(usage !== null ? [{ key: 'usage', path: '/users?section=usage', label: usageTitle, icon: 'chart' }] : []),
+    ...(hasHosts
+      ? [{ key: 'hosts', path: '/users?section=hosts', label: t('shell.users.hosts.title'), icon: 'device' }]
+      : []),
+    ...(hasAiAndPackages
+      ? [
+          {
+            key: 'ai-and-packages',
+            path: '/users?section=ai-and-packages',
+            label: t('shell.users.nav.aiAndPackages'),
+            icon: 'tool',
+          },
+        ]
+      : []),
+    ...(outsideClients !== null
+      ? [
+          {
+            key: 'connected-apps',
+            path: '/users?section=connected-apps',
+            label: t('shell.users.connectedApps.title'),
+            icon: 'settings',
+          },
+        ]
+      : []),
+    ...(hasExport
+      ? [{ key: 'export', path: '/users?section=export', label: t('shell.users.export.title'), icon: 'document' }]
+      : []),
+  ]
+  const activeSection: AdminSection =
+    !probed || entries.some((entry) => entry.key === requestedSection) ? requestedSection : 'people'
+  const pageTitle =
+    {
+      people: t('shell.users.people'),
+      usage: usageTitle,
+      hosts: t('shell.users.hosts.title'),
+      'ai-and-packages': t('shell.users.nav.aiAndPackages'),
+      'connected-apps': t('shell.users.connectedApps.title'),
+      export: t('shell.users.export.title'),
+    }[activeSection] ?? t('shell.users.people')
+
+  const usersQuota = usage?.quotas.users
+  const usersQuotaTerms =
+    usage && usersQuota && usersQuota.used !== null
+      ? [
+          {
+            key: 'users',
+            term: t('shell.users.usage.quota.users'),
+            value:
+              usersQuota.limit === null
+                ? fillText(t('shell.users.quota.usedUnlimited'), { used: usersQuota.used.toLocaleString(locale) })
+                : fillText(t('shell.users.quota.usedOfLimit'), {
+                    used: usersQuota.used.toLocaleString(locale),
+                    limit: usersQuota.limit.toLocaleString(locale),
+                  }),
+          },
+          {
+            key: 'plan',
+            term: usage.subscription ? t('shell.users.usage.plan') : t('shell.users.usage.title'),
+            value: (
+              <Link to="/users?section=usage">
+                {usage.subscription ? localized(usage.subscription.planName, locale) : t('shell.users.usage.title')}
+              </Link>
+            ),
+          },
+        ]
+      : null
+
   return (
-    <PageLayout title={t('shell.users.title')} band>
-      {refusal === 'forbidden' && (
-        <div data-testid="users-forbidden">
-          <Result status="403" title={t('shell.users.forbidden')} />
-        </div>
-      )}
-      {loadFailed && <AxisAlert data-testid="users-error" kind="error" message={t('shell.users.loadFailed')} />}
-      {list && !refusal && (
-        <Tabs
-          defaultActiveKey="people"
-          items={[
-            {
-              key: 'people',
-              label: t('shell.users.people'),
-              children: (
-                <SectionParts>
-                  <AxisTable<UserListItem>
-                    testId="users-people"
-                    rowKey={(row) => row.id}
-                    dataSource={list.items}
-                    emptyText={t('shell.users.empty')}
-                    view={{
-                      query: view,
-                      onChange: setView,
-                      saved,
-                      pageSizes: tablePageSizes(),
-                      total: list.totalCount,
-                      search: true,
-                    }}
-                    toolbar={{
-                      onRefresh: () => setReloads((count) => count + 1),
-                      main: (
-                        <AxisButton
-                          role="main"
-                          onClick={() => {
-                            setDone(undefined)
-                            setProblem(undefined)
-                            setInviting(true)
-                          }}
-                        >
-                          {t('shell.users.invite')}
-                        </AxisButton>
-                      ),
-                    }}
-                    below={
-                      <>
-                        {done && (
-                          <AxisAlert data-testid="users-done" kind="success" message={t(`shell.users.${done}.done`)} />
-                        )}
-                        {problem && <AxisAlert data-testid="users-command-problem" kind="error" message={t(problem)} />}
-                      </>
-                    }
-                    columns={columns}
-                    rowActions={{ configured: 3, actions: rowActions }}
-                  />
-                  <TenantExportSection />
-                  <TenantUsageSection />
-                  <TenantHostsSection />
-                  <TenantModelKeySection />
-                  <TenantAiAuthoringSection />
-                  <TenantApplicationPackagesSection />
-                  <TenantPackageRunnersSection />
-                </SectionParts>
-              ),
-            },
-            ...(outsideClients
-              ? [
-                  {
-                    key: 'connectedApps',
-                    label: t('shell.users.connectedApps.title'),
-                    children: <ConnectedAppsTab initial={outsideClients} />,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-      {inviting && (
-        <InviteUserModal
-          onClose={() => setInviting(false)}
-          onInvited={() => {
-            setInviting(false)
-            setDone('invite')
-            setReloads((count) => count + 1)
-          }}
-          onReload={() => setReloads((count) => count + 1)}
-        />
-      )}
-      <Modal
-        open={pending !== null}
-        width={size.dialog.small}
-        title={pending && t(`shell.users.${pending.command}.confirm`)}
-        footer={
-          <DialogFooter
-            finishText={pending && t(`shell.users.${pending.command}.ok`)}
-            cancelText={t('shell.users.roles.cancel')}
-            finishing={busy}
-            onFinish={() => void run()}
-            onCancel={() => setPending(null)}
-          />
-        }
-        onCancel={() => setPending(null)}
-      >
-        {pending && (
-          <Flex vertical>
-            <Typography.Text
-              data-testid={pending.command === 'resend' ? 'users-resend-confirm' : 'users-command-confirm'}
-            >
-              {t('shell.users.roles.person')}: {pending.user.displayName}
-            </Typography.Text>
-            <Typography.Text>
-              {t('shell.users.email')}: {pending.user.email}
-            </Typography.Text>
-            {(pending.command === 'disable' || pending.command === 'reset') && (
-              <Typography.Text>{t(`shell.users.${pending.command}.effect`)}</Typography.Text>
+    <>
+      {!refusal && entries.length > 1 && <UsersSidebar entries={entries} activeKey={activeSection} />}
+      <PageLayout title={refusal ? t('shell.users.title') : pageTitle} band>
+        {refusal === 'forbidden' && (
+          <div data-testid="users-forbidden">
+            <Result status="403" title={t('shell.users.forbidden')} />
+          </div>
+        )}
+        {loadFailed && activeSection === 'people' && (
+          <AxisAlert data-testid="users-error" kind="error" message={t('shell.users.loadFailed')} />
+        )}
+        {!refusal && activeSection === 'people' && list && (
+          <Flex vertical gap="middle">
+            {usersQuotaTerms && (
+              // Proposed (#5392): show Users quota consumption beside the People list with a real link to Plan and usage.
+              <div data-testid="users-quota-strip">
+                <TermList row terms={usersQuotaTerms} />
+              </div>
             )}
+            <AxisTable<UserListItem>
+              testId="users-people"
+              rowKey={(row) => row.id}
+              dataSource={list.items}
+              emptyText={t('shell.users.empty')}
+              view={{
+                query: view,
+                onChange: setView,
+                saved,
+                pageSizes: tablePageSizes(),
+                total: list.totalCount,
+                search: true,
+              }}
+              toolbar={{
+                onRefresh: () => setReloads((count) => count + 1),
+                main: (
+                  <AxisButton
+                    role="main"
+                    onClick={() => {
+                      setDone(undefined)
+                      setProblem(undefined)
+                      setInviting(true)
+                    }}
+                  >
+                    {t('shell.users.invite')}
+                  </AxisButton>
+                ),
+              }}
+              below={
+                <>
+                  {done && (
+                    <AxisAlert data-testid="users-done" kind="success" message={t(`shell.users.${done}.done`)} />
+                  )}
+                  {problem && <AxisAlert data-testid="users-command-problem" kind="error" message={t(problem)} />}
+                </>
+              }
+              columns={columns}
+              rowActions={{ configured: 3, actions: rowActions }}
+            />
           </Flex>
         )}
-      </Modal>
-    </PageLayout>
+        {!refusal && activeSection === 'usage' && <TenantUsageSection standalone />}
+        {!refusal && activeSection === 'hosts' && <TenantHostsSection standalone />}
+        {!refusal && activeSection === 'ai-and-packages' && (
+          <SectionParts>
+            <TenantModelKeySection />
+            <TenantAiAuthoringSection />
+            <TenantApplicationPackagesSection />
+            <TenantPackageRunnersSection />
+          </SectionParts>
+        )}
+        {!refusal && activeSection === 'connected-apps' && outsideClients && (
+          <ConnectedAppsTab initial={outsideClients} />
+        )}
+        {!refusal && activeSection === 'export' && <TenantExportSection standalone />}
+        {inviting && (
+          <InviteUserModal
+            onClose={() => setInviting(false)}
+            onInvited={() => {
+              setInviting(false)
+              setDone('invite')
+              setReloads((count) => count + 1)
+            }}
+            onReload={() => setReloads((count) => count + 1)}
+          />
+        )}
+        <Modal
+          open={pending !== null}
+          width={size.dialog.small}
+          title={pending && t(`shell.users.${pending.command}.confirm`)}
+          footer={
+            <DialogFooter
+              finishText={pending && t(`shell.users.${pending.command}.ok`)}
+              cancelText={t('shell.users.roles.cancel')}
+              finishing={busy}
+              onFinish={() => void run()}
+              onCancel={() => setPending(null)}
+            />
+          }
+          onCancel={() => setPending(null)}
+        >
+          {pending && (
+            <Flex vertical>
+              <Typography.Text
+                data-testid={pending.command === 'resend' ? 'users-resend-confirm' : 'users-command-confirm'}
+              >
+                {t('shell.users.roles.person')}: {pending.user.displayName}
+              </Typography.Text>
+              <Typography.Text>
+                {t('shell.users.email')}: {pending.user.email}
+              </Typography.Text>
+              {(pending.command === 'disable' || pending.command === 'reset') && (
+                <Typography.Text>{t(`shell.users.${pending.command}.effect`)}</Typography.Text>
+              )}
+            </Flex>
+          )}
+        </Modal>
+      </PageLayout>
+    </>
   )
 }

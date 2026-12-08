@@ -9,6 +9,7 @@ import { EmptyDash } from '../platform/EmptyValue'
 import { EmptyState } from '../platform/EmptyState'
 import { formatValue } from '../platform/formatValue'
 import { numberColumn } from '../platform/numberColumn'
+import { PageActions, PageName } from '../platform/PageLayout'
 import { SectionPart } from '../platform/SectionParts'
 import { localized } from '../platform/site'
 import { StatusTag } from '../platform/StatusTag'
@@ -50,7 +51,7 @@ const usageDefaultPreset: TimeRangePreset = '30d'
  * tenant with no subscription keeps the heading "Usage", with no plan and no link, see
  * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
  */
-export function TenantUsageSection() {
+export function TenantUsageSection({ standalone = false }: { standalone?: boolean } = {}) {
   const t = useText()
   const { locale } = usePlatform().current
   const { colour } = useDesignTokens()
@@ -140,36 +141,46 @@ export function TenantUsageSection() {
 
   const { subscription } = usage
   const billingUrl = subscription ? user?.billingUrl : null
+  const headingTitle = t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title')
+  const billingAction = billingUrl ? (
+    <AxisButton role="secondary" href={billingUrl}>
+      {t('shell.users.usage.billing')}
+    </AxisButton>
+  ) : undefined
+  const body = (
+    <Flex vertical gap="middle">
+      {subscription && <TenantPlan subscription={subscription} locale={locale} />}
+      <AxisTable<QuotaRow>
+        testId="tenant-usage-quotas"
+        rowKey={(row) => row.key}
+        dataSource={quotas}
+        columns={columns}
+      />
+      <TenantUsageDays
+        days={usage.days}
+        range={range}
+        onRangeChange={setRange}
+        minDate={minDate}
+        maxDate={maxDate}
+        locale={locale}
+      />
+    </Flex>
+  )
+
+  if (standalone) {
+    // Proposed (#5392): as its own view under Administration, put the title and billing link on the page heading.
+    return (
+      <>
+        <PageName name={headingTitle} />
+        {billingAction && <PageActions>{billingAction}</PageActions>}
+        <SectionPart testName="tenant-usage">{body}</SectionPart>
+      </>
+    )
+  }
 
   return (
-    <SectionPart
-      testName="tenant-usage"
-      heading={{ title: t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title') }}
-      action={
-        billingUrl ? (
-          <AxisButton role="secondary" href={billingUrl}>
-            {t('shell.users.usage.billing')}
-          </AxisButton>
-        ) : undefined
-      }
-    >
-      <Flex vertical gap="middle">
-        {subscription && <TenantPlan subscription={subscription} locale={locale} />}
-        <AxisTable<QuotaRow>
-          testId="tenant-usage-quotas"
-          rowKey={(row) => row.key}
-          dataSource={quotas}
-          columns={columns}
-        />
-        <TenantUsageDays
-          days={usage.days}
-          range={range}
-          onRangeChange={setRange}
-          minDate={minDate}
-          maxDate={maxDate}
-          locale={locale}
-        />
-      </Flex>
+    <SectionPart testName="tenant-usage" heading={{ title: headingTitle }} action={billingAction}>
+      {body}
     </SectionPart>
   )
 }

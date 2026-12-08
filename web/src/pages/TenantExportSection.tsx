@@ -44,7 +44,7 @@ function remember(id: string | null): void {
  * it is queued or running, and offers the ZIP for download once it has succeeded. The id of the last export stays in
  * local storage, so a reload shows the same export. An export that has expired or is gone is forgotten.
  */
-export function TenantExportSection() {
+export function TenantExportSection({ standalone = false }: { standalone?: boolean } = {}) {
   const t = useText()
   const { size } = useDesignTokens()
   const { locale } = usePlatform().current
@@ -143,7 +143,8 @@ export function TenantExportSection() {
   return (
     <SectionPart
       testName="tenant-export"
-      heading={{ title: t('shell.users.export.title') }}
+      // Proposed (#5392): omit duplicate section heading when Export data is its own view under Administration.
+      heading={standalone ? undefined : { title: t('shell.users.export.title') }}
       message={
         <>
           <AxisAlert kind="warning" message={t('shell.users.export.warning')} />

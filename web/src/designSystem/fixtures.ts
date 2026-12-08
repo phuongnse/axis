@@ -1,3 +1,4 @@
+import type { CellHostRequestState } from '../platform/cell'
 import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
@@ -25,6 +26,8 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
+import type { TenantApplicationPackages } from '../platform/tenantApplicationPackages'
+import type { TenantConnectedApp, TenantOutsideClients } from '../platform/tenantOutsideClients'
 import type { CreatedPackageRunner, PackageRunner } from '../platform/tenantPackageRunners'
 import type { SubscriptionState, TenantSubscription, TenantUsage, TenantUsageDay } from '../platform/tenantUsage'
 import type {
@@ -1912,6 +1915,42 @@ export const tenantUsageWithoutPlan: TenantUsage = { ...tenantUsage, subscriptio
 /** The administrator of the Usage states: the cell sets a billing page, so the section links it. */
 export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/tenants/acme' }
 
+/** Proposed (#5392): administrator in a cell tenant with exports enabled, for the full Administration preview. */
+export const adminUser: CurrentUser = { ...usageUser, tenantExports: true }
+
+/** Proposed (#5392): host requests for `GET /api/tenant/hosts` in the full Administration preview. */
+export const tenantHosts: CellHostRequestState[] = [
+  { host: 'requests.contoso.vn', state: 'verified', expiresAt: '2026-12-14T00:00:00Z' },
+  { host: 'portal.contoso.vn', state: 'pending', expiresAt: '2026-12-15T00:00:00Z' },
+]
+
+/** Proposed (#5392): outside MCP clients setting for `GET /api/tenant/outside-clients`. */
+export const tenantOutsideClients: TenantOutsideClients = {
+  outsideClients: 'allowList',
+  allowedClients: ['claude-desktop'],
+  clientDocumentDomains: ['contoso.com'],
+}
+
+/** Proposed (#5392): connected apps with consent for `GET /api/tenant/connected-apps`. */
+export const tenantConnectedApps: TenantConnectedApp[] = [
+  {
+    clientId: 'claude-desktop',
+    name: 'Claude Desktop',
+    lastUsedAt: '2026-12-06T09:15:00Z',
+    people: [
+      {
+        userId: currentUser.id,
+        displayName: currentUser.displayName,
+        email: 'alex.morgan@example.com',
+        consentedAt: '2026-11-28T14:20:00Z',
+      },
+    ],
+  },
+]
+
+/** Proposed (#5392): application packages setting for `GET /api/tenant/application-packages`. */
+export const tenantApplicationPackages: TenantApplicationPackages = { on: true }
+
 /** The administrator of a read-only tenant, so the shell also shows its read-only banner, as Usage read-only does. */
 export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
@@ -2015,6 +2054,7 @@ export const routes: Record<string, FixtureRoute> = {
   [`/api/users/${shellUserId}/roles`]: () => shellUserRoles,
   // The users page's tenant sections answer 404, so it shows only its people.
   '/api/tenant/outside-clients': () => new Response(null, { status: 404 }),
+  '/api/tenant/connected-apps': () => new Response(null, { status: 404 }),
   '/api/tenant/usage': () => new Response(null, { status: 404 }),
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
   '/api/tenant/model-key': () => new Response(null, { status: 404 }),
