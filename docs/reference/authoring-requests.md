@@ -531,8 +531,8 @@ only [publishing](authoring-publishing.md#publishing) does.
   revision's time as ISO 8601. The name is the one the revision stored, and a change made outside Studio is
   named `Axis`. Both are null when no such revision is found, for example for a resource moved to a third path.
   `GET .../requests/{id}` answers both on the accept's publish request, and no other diagnostic carries them.
-- **Retrying a conflict.** When the agent's accept meets a conflict, or the author retries after theirs, the request goes back to `working` with no
-  draft. The agent reads the folder again, makes the change on a new draft and runs the checks and the review
+- **Retrying a conflict.** When the agent's accept meets a conflict, or the author retries after theirs, the request goes back to `working`. After the
+  author's retry the request keeps its conflicted draft until the agent host's turn makes the new one. The agent reads the folder again, makes the change on a new draft and runs the checks and the review
   again, within the request's budgets: the request keeps its `round`, tokens and time limit. The conflicted draft
   stays in the revisions repository, because no tool deletes a draft. A folder that keeps changing can conflict
   again in every round, and the budgets bound it. Studio shows a conflict to a person, who decides, see
