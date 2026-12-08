@@ -13,6 +13,12 @@ Native Windows, such as Git Bash, is not supported yet. There `scripts/setup.sh`
 operating system" error, because `install_tools` in `scripts/lib/tools.sh` installs its pinned tools only on
 Linux and macOS.
 
+Every text file has LF line endings in Git and in every working tree, on every host. The
+[`.gitattributes`](../.gitattributes) file sets `* text=auto eol=lf`, which overrides the Git setting `core.autocrlf`
+that some Windows installs turn on. Use one Git per checkout. Under WSL2, use the Git inside WSL2 on a checkout in
+the Linux file system. Git from two systems on one checkout leaves the index's file stats stale, so `git status`
+lists unchanged files as changed.
+
 ## Scripts
 
 The scripts build, check and run Axis, and NexKit and CI run the same ones as their checks. Run them
