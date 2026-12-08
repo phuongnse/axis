@@ -454,8 +454,8 @@ export function UsersPage() {
             />
           </Flex>
         )}
-        {!refusal && activeSection === 'usage' && <TenantUsageSection standalone />}
-        {!refusal && activeSection === 'hosts' && <TenantHostsSection standalone />}
+        {!refusal && activeSection === 'usage' && <TenantUsageSection />}
+        {!refusal && activeSection === 'hosts' && <TenantHostsSection />}
         {!refusal && activeSection === 'ai-and-packages' && (
           <SectionParts>
             {aiAndPackages.modelKey && <TenantModelKeySection />}
@@ -467,7 +467,7 @@ export function UsersPage() {
         {!refusal && activeSection === 'connected-apps' && outsideClients && (
           <ConnectedAppsTab initial={outsideClients} />
         )}
-        {!refusal && activeSection === 'export' && <TenantExportSection standalone />}
+        {!refusal && activeSection === 'export' && <TenantExportSection />}
         {inviting && (
           <InviteUserModal
             onClose={() => setInviting(false)}

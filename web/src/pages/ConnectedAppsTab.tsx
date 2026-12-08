@@ -150,7 +150,11 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
   return (
     <Flex vertical gap="middle" data-testid="connected-apps">
       <SectionParts>
-        <SectionPart testName="connected-apps-mode">
+        <SectionPart
+          testName="connected-apps-mode"
+          // Proposed (#5392): give Outside MCP clients a SectionPart heading and help line matching the other Administration parts.
+          heading={{ title: t('shell.users.connectedApps.mode'), line: t('shell.users.connectedApps.modeHelp') }}
+        >
           <AxisForm
             message={
               notice && (
@@ -164,7 +168,8 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
           >
             <AxisChoiceField
               label={t('shell.users.connectedApps.mode')}
-              help={t('shell.users.connectedApps.modeHelp')}
+              help=""
+              hideLabel
               value={mode}
               onChange={(value) => {
                 const next = modes.find((candidate) => candidate === value)
@@ -201,7 +206,10 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             </div>
           </AxisForm>
         </SectionPart>
-        <SectionPart testId="connected-apps-list" heading={{ title: t('shell.users.connectedApps.apps') }}>
+        <SectionPart
+          testId="connected-apps-list"
+          heading={{ title: t('shell.users.connectedApps.apps'), line: t('shell.users.connectedApps.appsLine') }}
+        >
           <AxisTable<TenantConnectedApp>
             rowKey={(app) => app.clientId}
             loading={apps === undefined && !appsFailed}

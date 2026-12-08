@@ -3,7 +3,6 @@ import { AxisButton } from '../platform/AxisButton'
 import type { CellHostRequestState } from '../platform/cell'
 import { HostRequestDialog } from '../platform/HostRequestDialog'
 import { HostRequestTable } from '../platform/HostRequestTable'
-import { PageActions } from '../platform/PageLayout'
 import { SectionPart } from '../platform/SectionParts'
 import { fetchTenantHosts, requestTenantHost } from '../platform/tenantHosts'
 import { useText } from '../platform/texts'
@@ -15,7 +14,7 @@ import { usePlatform } from './context'
  * `200`, so it stays hidden outside a cell, in a preview tenant and for a non-administrator. Add a host opens the
  * shared dialog, and once a host is requested the section loads its list again, so the new host shows as pending.
  */
-export function TenantHostsSection({ standalone = false }: { standalone?: boolean } = {}) {
+export function TenantHostsSection() {
   const t = useText()
   const { locale } = usePlatform().current
   const [hosts, setHosts] = useState<CellHostRequestState[] | null>(null)
@@ -71,18 +70,13 @@ export function TenantHostsSection({ standalone = false }: { standalone?: boolea
     </>
   )
 
-  if (standalone) {
-    // Proposed (#5392): as its own view under Administration, put Add host… on the page heading.
-    return (
-      <>
-        <PageActions>{addAction}</PageActions>
-        <SectionPart testName="tenant-hosts">{body}</SectionPart>
-      </>
-    )
-  }
-
+  // Proposed (#5392): keep the page header band title-only and place Add a host… on this SectionPart's heading row.
   return (
-    <SectionPart testName="tenant-hosts" heading={{ title: t('shell.users.hosts.title') }} action={addAction}>
+    <SectionPart
+      testName="tenant-hosts"
+      heading={{ title: t('shell.users.hosts.sectionTitle'), line: t('shell.users.hosts.line') }}
+      action={addAction}
+    >
       {body}
     </SectionPart>
   )
