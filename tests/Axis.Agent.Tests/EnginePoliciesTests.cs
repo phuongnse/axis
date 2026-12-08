@@ -46,6 +46,19 @@ public sealed class EnginePoliciesTests
         JsonAssert.Equal(expected, policies);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void AuthorAccepted_gives_autoWhenPassed_and_redo_whatever_the_application_and_the_request_allow(bool applicationAllows, bool requestAsks)
+    {
+        var policies = EnginePolicies.AuthorAccepted(_defaults.Engine);
+
+        Assert.Equal("autoWhenPassed", policies["accept"]!.GetValue<string>());
+        Assert.Equal("redo", policies["conflicts"]!.GetValue<string>());
+        Assert.Equal(EnginePolicies.Step(_defaults.Engine, true, true).ToJsonString(), policies.ToJsonString());
+        Assert.NotNull(EnginePolicies.Step(_defaults.Engine, applicationAllows, requestAsks));
+    }
+
     [Fact]
     public void Step_leaves_out_the_policies_the_page_does_not_name()
     {

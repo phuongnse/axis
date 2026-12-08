@@ -44,7 +44,8 @@ namespace Axis.Server.Studio;
 /// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict.
 /// A request with no engine state document then answers 409 with a fixed title and writes nothing. Otherwise the five routes (never accept) send the events of
 /// <c>docs/reference/authoring-request-engine.md#events</c>, and commit the engine's next document with the derived columns, the step row
-/// and the audit record in one transaction, and answer 200 with the request. They answer 409 when the document's revision moved while the engine answered, and 503
+/// and the audit record in one transaction, and answer 200 with the request. The <c>retry</c> of a <c>ready</c> document first sends <c>changeApproved</c> and the failed accept's
+/// <c>actionStarted</c> and <c>actionFinished</c> (<c>conflict</c>) instead of <c>requested</c> <c>retry</c>, so the request goes to <c>working</c> and the engine asks for a new draft. They answer 409 when the document's revision moved while the engine answered, and 503
 /// (<c>temporarily-unavailable</c>) when the engine fails or refuses, and write nothing. Problem titles never contain text from the request. The drop erases the stored refresh
 /// token, and no answer carries it. <c>POST .../{id}/accept</c> takes no body and runs the same checks, then answers 409 for a request that is not
 /// <c>ready</c> or has no draft, and 409 for a draft that already has an accept queued or running. Otherwise it stores an <c>accept</c> publish request
@@ -659,13 +660,18 @@ internal static class StudioAuthoringRequestEndpoints
             }
         }
 
+        Guid? conflictedAccept = null;
+        if (action == Action.Retry && state == "ready" && draftId is { } conflictedDraft)
+        {
+            conflictedAccept = await LastAcceptConflictedAsync(connection, transaction, applicationId, conflictedDraft, cancellationToken);
+        }
+
         var allowed = action switch
         {
             Action.Drop => state is not (null or "accepted" or "dropped"),
             Action.Accept => state == "ready" && draftId is not null,
             Action.RequestChanges => state == "ready",
-            Action.Retry => state == "ready" && draftId is { } conflictedDraft
-                && await LastAcceptConflictedAsync(connection, transaction, applicationId, conflictedDraft, cancellationToken),
+            Action.Retry => conflictedAccept is not null,
             _ => state == "awaitingApproval",
         };
         if (!allowed)
@@ -697,7 +703,7 @@ internal static class StudioAuthoringRequestEndpoints
         var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
         await transaction.RollbackAsync(cancellationToken);
         return await ChangeWithEngineAsync(
-            action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept,
+            action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept,
             connection, engine, engineSettings, time, cancellationToken);
     }
 
@@ -715,6 +721,7 @@ internal static class StudioAuthoringRequestEndpoints
         long revision,
         bool applicationAllowsAutoAccept,
         bool requestAsksAutoAccept,
+        Guid? conflictedAccept,
         NpgsqlConnection connection,
         EngineClient engine,
         EngineSettings engineSettings,
@@ -734,7 +741,7 @@ internal static class StudioAuthoringRequestEndpoints
         try
         {
             next = await StudioAuthoringRequestEngine.StepAsync(
-                engine, engineSettings, time, kind, requestId, user.Id, document, applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+                engine, engineSettings, time, kind, requestId, user.Id, document, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept, cancellationToken);
         }
         catch (EngineCallException)
         {
@@ -826,13 +833,13 @@ internal static class StudioAuthoringRequestEndpoints
         return await check.ExecuteScalarAsync(cancellationToken) as Guid?;
     }
 
-    // True when the newest accept of the draft failed with AXC0377, see docs/reference/authoring-requests.md#routes.
-    private static async Task<bool> LastAcceptConflictedAsync(
+    // The id of the newest accept of the draft when it failed with AXC0377, else null, see docs/reference/authoring-requests.md#routes.
+    private static async Task<Guid?> LastAcceptConflictedAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid applicationId, Guid draftId, CancellationToken cancellationToken)
     {
         await using var check = new NpgsqlCommand(
             """
-            SELECT status = 'failed' AND diagnostics @> jsonb_build_array(jsonb_build_object('code', @code::text))
+            SELECT id, status = 'failed' AND diagnostics @> jsonb_build_array(jsonb_build_object('code', @code::text))
             FROM axis.publish_requests
             WHERE application_id = @application AND kind = 'accept' AND draft_id = @draft
             ORDER BY requested_at DESC, id DESC
@@ -843,7 +850,8 @@ internal static class StudioAuthoringRequestEndpoints
         check.Parameters.AddWithValue("application", applicationId);
         check.Parameters.AddWithValue("draft", draftId);
         check.Parameters.AddWithValue("code", DiagnosticCodes.AcceptConflict);
-        return await check.ExecuteScalarAsync(cancellationToken) is true;
+        await using var reader = await check.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) && !reader.IsDBNull(1) && reader.GetBoolean(1) ? reader.GetGuid(0) : null;
     }
 
     private static async Task ExecuteAsync(

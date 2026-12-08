@@ -151,6 +151,17 @@ public sealed class EngineEventsTests
     }
 
     [Fact]
+    public void A_changeApproved_takes_the_id_it_is_given_over_the_one_of_the_request()
+    {
+        var state = new JsonObject { ["change"] = new JsonObject { ["id"] = "308", ["version"] = "v1" } };
+
+        var @event = EngineEvents.ChangeApproved(_item, "author-1", state, _at, id: "approved-accept-1");
+
+        Assert.Equal("approved-accept-1", (string?)@event["id"]);
+        Assert.NotEqual(EngineEvents.ChangeApprovedId(_item), (string?)@event["id"]);
+    }
+
+    [Fact]
     public void A_changeApproved_without_an_author_or_a_change_in_the_document_is_refused()
     {
         var state = new JsonObject { ["change"] = new JsonObject { ["id"] = "308", ["version"] = "v1" } };
