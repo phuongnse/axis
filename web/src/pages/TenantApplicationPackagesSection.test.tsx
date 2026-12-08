@@ -92,17 +92,39 @@ describe('TenantApplicationPackagesSection', () => {
     expect(warn).toHaveBeenCalledWith('Reading the application packages switch failed with status 503.')
   })
 
-  it('says that packages are off and offers Turn on', async () => {
+  it('says that packages are off with a muted tag outside the heading, and offers Turn on on the heading row', async () => {
     stubServer([json({ on: false })])
     renderSection()
 
     const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
-    expect(
-      within(section).getByRole('heading', { name: text('shell.users.applicationPackages.title'), level: 2 }),
-    ).toBeVisible()
-    expect(within(section).getByText(text('shell.users.applicationPackages.off'))).toBeVisible()
-    expect(within(section).getByRole('button', { name: text('shell.users.applicationPackages.turnOn') })).toBeVisible()
+    expect(section).toHaveAccessibleName(text('shell.users.applicationPackages.title'))
+    const heading = within(section).getByRole('heading', {
+      name: text('shell.users.applicationPackages.title'),
+      level: 2,
+    })
+    expect(heading).toBeVisible()
+    const tag = within(section).getByText(text('shell.users.applicationPackages.state.off'))
+    expect(tag).toHaveAttribute('data-tone', 'muted')
+    expect(heading).not.toContainElement(tag)
+    expect(within(section).getByText(text('shell.users.applicationPackages.line'))).toBeVisible()
+    const turnOn = within(section).getByRole('button', { name: text('shell.users.applicationPackages.turnOn') })
+    expect(turnOn).toBeVisible()
+    expect(heading.closest('section')!.firstElementChild).toContainElement(turnOn)
     expect(within(section).queryByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeNull()
+  })
+
+  it('says that packages are on with a neutral tag, and offers Turn off on the heading row', async () => {
+    stubServer([json({ on: true })])
+    renderSection()
+
+    const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
+    expect(within(section).getByText(text('shell.users.applicationPackages.state.on'))).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
+    const turnOff = within(section).getByRole('button', { name: text('shell.users.applicationPackages.turnOff') })
+    expect(section.firstElementChild).toContainElement(turnOff)
+    expect(within(section).queryByRole('button', { name: text('shell.users.applicationPackages.turnOn') })).toBeNull()
   })
 
   it('sends the PUT only from the confirmation, then reads the switch again', async () => {
@@ -117,7 +139,7 @@ describe('TenantApplicationPackagesSection', () => {
     expect(changes(fetchMock)).toHaveLength(0)
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
 
-    expect(await screen.findByText(text('shell.users.applicationPackages.on'))).toBeVisible()
+    expect(await screen.findByText(text('shell.users.applicationPackages.state.on'))).toBeVisible()
     expect(changes(fetchMock)).toHaveLength(1)
     const [input, init] = changes(fetchMock)[0]
     expect(input).toBe(path)
@@ -126,7 +148,7 @@ describe('TenantApplicationPackagesSection', () => {
     expect(screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeVisible()
   })
 
-  it('turns packages off from the confirmation', async () => {
+  it('opens the confirmation from Turn off without a PUT, and only the confirmation sends it', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer([json({ on: true }), json({ on: false })])
     renderSection()
@@ -135,9 +157,11 @@ describe('TenantApplicationPackagesSection', () => {
     const dialog = await screen.findByRole('dialog', {
       name: text('shell.users.applicationPackages.turnOffConfirm'),
     })
+    expect(changes(fetchMock)).toHaveLength(0)
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOff.ok') }))
 
-    expect(await screen.findByText(text('shell.users.applicationPackages.off'))).toBeVisible()
+    expect(await screen.findByText(text('shell.users.applicationPackages.state.off'))).toBeVisible()
+    expect(changes(fetchMock)).toHaveLength(1)
     expect(JSON.parse(changes(fetchMock)[0][1]?.body as string)).toEqual({ on: false })
   })
 
@@ -180,7 +204,7 @@ describe('TenantApplicationPackagesSection', () => {
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
 
     expect(await screen.findByText('This tenant has reached its package run time quota.')).toBeVisible()
-    expect(screen.getByText(text('shell.users.applicationPackages.off'))).toBeVisible()
+    expect(screen.getByText(text('shell.users.applicationPackages.state.off'))).toBeVisible()
   })
 
   it('shows a message when the change was not saved', async () => {
@@ -196,13 +220,14 @@ describe('TenantApplicationPackagesSection', () => {
 
     const notice = await screen.findByText(text('shell.users.applicationPackages.changeFailed'))
     expect(notice).toBeVisible()
-    expect(notice.compareDocumentPosition(screen.getByText(text('shell.users.applicationPackages.off')))).toBe(
+    // The tag and the button sit on the heading row, so the notice comes after both.
+    expect(screen.getByText(text('shell.users.applicationPackages.state.off')).compareDocumentPosition(notice)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     expect(
-      notice.compareDocumentPosition(
-        screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOn') }),
-      ),
+      screen
+        .getByRole('button', { name: text('shell.users.applicationPackages.turnOn') })
+        .compareDocumentPosition(notice),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })
