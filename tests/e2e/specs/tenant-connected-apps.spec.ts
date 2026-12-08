@@ -108,6 +108,13 @@ test('an administrator allows one outside client in Connected apps and a reload 
   await adminPage.waitForURL(`https://${host}/`)
 
   const tab = await openConnectedApps(adminPage)
+  // The mode choice sits in an Outside MCP clients part with its line, and the table in an Apps with consent part with its line.
+  const mode = tab.getByRole('region', { name: text('shell.users.connectedApps.mode'), exact: true })
+  await expect(mode).toBeVisible()
+  await expect(mode).toContainText(text('shell.users.connectedApps.modeHelp'))
+  await expect(tab.getByRole('region', { name: text('shell.users.connectedApps.apps'), exact: true })).toContainText(
+    text('shell.users.connectedApps.appsLine'),
+  )
   await tab.getByRole('radio', { name: allowList }).check()
   await tab.getByRole('combobox', { name: text('shell.users.connectedApps.clients'), exact: true }).fill('e2e-client')
   await adminPage.keyboard.press('Enter')

@@ -448,7 +448,7 @@ The "Application packages" section lets an administrator turn the tenant's appli
 key. It loads `GET /api/tenant/application-packages` and renders nothing unless the route answers `200`, so a user who is
 not an administrator and a preview tenant do not see it. Its texts are `shell.users.applicationPackages.*`.
 
-- **State and change** _(planned, #6045)_. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
+- **State and change**. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
   `heading.tags`. The part's line explains the feature and what turning it off does. "Turn off…" or "Turn on…"
   (role `secondary`) sits in the `action` and opens a small confirmation. Only the confirmation's button sends the
   `PUT`, and the section then reads `GET /api/tenant/application-packages` again, so it shows what the server stored.
@@ -510,7 +510,7 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
 `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
-- **The parts** _(planned, #6045)_. An "Outside MCP clients" part has its heading and line. Its mode choice has
+- **The parts**. An "Outside MCP clients" part has its heading and line. Its mode choice has
   `hideLabel` and no field help. Then "Apps with consent" is its own part, with its own line. The table has no view
   controls, no header sort and no paging, so it has no Filter.
 - **Saved values hold** _(planned, #6045)_. After a save, going to another view and back shows the saved values, not

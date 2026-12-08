@@ -130,15 +130,33 @@ describe('ConnectedAppsTab', () => {
     expect(screen.queryByRole('combobox', { name: text('shell.users.connectedApps.clients') })).toBeNull()
   })
 
-  it('draws the choice with its label, its help and the help of each option', () => {
+  it('draws the choice with a hidden label that still names it, no help, and the help of each option', () => {
     renderTab(none)
 
     const group = screen.getByRole('radiogroup', { name: text('shell.users.connectedApps.mode') })
-    expect(group).toHaveAccessibleDescription(text('shell.users.connectedApps.modeHelp'))
+    expect(group).not.toHaveAccessibleDescription()
+    expect(screen.getByText(text('shell.users.connectedApps.mode'), { selector: 'label' })).toHaveStyle({
+      position: 'absolute',
+      width: '1px',
+    })
+    expect(screen.queryByText(text('shell.users.connectedApps.modeHelp'), { selector: 'label' })).toBeNull()
     const [all, allowList, noClients] = within(group).getAllByRole('radio')
     expect(all).toHaveAccessibleDescription(text('shell.users.connectedApps.allHelp'))
     expect(allowList).toHaveAccessibleDescription(text('shell.users.connectedApps.allowListHelp'))
     expect(noClients).toHaveAccessibleDescription(text('shell.users.connectedApps.noneHelp'))
+  })
+
+  it('puts the mode choice in an Outside MCP clients part with its line, and the apps in an Apps with consent part with its line', () => {
+    renderTab(none)
+
+    const mode = screen.getByRole('region', { name: text('shell.users.connectedApps.mode') })
+    expect(screen.getByTestId('studio-section-connected-apps-mode')).toBe(mode)
+    expect(within(mode).getByRole('heading', { level: 2, name: text('shell.users.connectedApps.mode') })).toBeVisible()
+    expect(within(mode).getByText(text('shell.users.connectedApps.modeHelp'))).toBeVisible()
+
+    const apps = screen.getByRole('region', { name: text('shell.users.connectedApps.apps') })
+    expect(screen.getByTestId('connected-apps-list')).toBe(apps)
+    expect(within(apps).getByText(text('shell.users.connectedApps.appsLine'))).toBeVisible()
   })
 
   it('keeps the apps list in a part with the test id connected-apps-list, under its heading', () => {

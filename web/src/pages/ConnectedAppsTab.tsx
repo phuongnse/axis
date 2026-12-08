@@ -53,7 +53,8 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
  * domains trimmed and without repeats. A failed save keeps the edited values on screen, and a `502` says that the change is stored and
  * that saving again applies it. Each option has its own help. Below the choice, a table lists the apps that people consented to, read with
  * `GET /api/tenant/connected-apps`: the name, the client ID, the people who consented and the last use. The table is
- * small, so it has no Filter. The form and the table sit in their own parts, see
+ * small, so it has no Filter. The choice sits in an "Outside MCP clients" part, whose heading and line name it, so the
+ * choice itself has no visible label or help. The table sits in an "Apps with consent" part, with its own line. See
  * docs/reference/platform-pages.md#connected-apps.
  * Each row has a Revoke button that asks for a confirmation naming the client, then sends
  * `POST /api/tenant/connected-apps/{clientId}/revoke` and reads the list again. A failed revoke keeps the row, and a
@@ -150,7 +151,10 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
   return (
     <Flex vertical gap="middle" data-testid="connected-apps">
       <SectionParts>
-        <SectionPart testName="connected-apps-mode">
+        <SectionPart
+          testName="connected-apps-mode"
+          heading={{ title: t('shell.users.connectedApps.mode'), line: t('shell.users.connectedApps.modeHelp') }}
+        >
           <AxisForm
             message={
               notice && (
@@ -164,7 +168,8 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
           >
             <AxisChoiceField
               label={t('shell.users.connectedApps.mode')}
-              help={t('shell.users.connectedApps.modeHelp')}
+              hideLabel
+              help=""
               value={mode}
               onChange={(value) => {
                 const next = modes.find((candidate) => candidate === value)
@@ -201,7 +206,10 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             </div>
           </AxisForm>
         </SectionPart>
-        <SectionPart testId="connected-apps-list" heading={{ title: t('shell.users.connectedApps.apps') }}>
+        <SectionPart
+          testId="connected-apps-list"
+          heading={{ title: t('shell.users.connectedApps.apps'), line: t('shell.users.connectedApps.appsLine') }}
+        >
           <AxisTable<TenantConnectedApp>
             rowKey={(app) => app.clientId}
             loading={apps === undefined && !appsFailed}
