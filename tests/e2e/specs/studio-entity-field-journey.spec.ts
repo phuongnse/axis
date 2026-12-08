@@ -14,6 +14,7 @@ import {
   answerLeave,
   chooseValueSource,
   doneEntityField,
+  openEntityField,
   openEntityFieldByAddress,
   openKind,
   openTab,
@@ -218,6 +219,110 @@ test("an author adds a field from its label in the New field panel, and a cancel
     expect(
       contents.some((content) => content.includes("Discarded words")),
     ).toBe(false);
+  } finally {
+    await server.stop();
+  }
+});
+
+// An open field's name is checked on Done, as a new field's is, see docs/reference/entity-designer.md#field-drawer. A name
+// that another field has is refused under Name, with the focus on it, and the table and the saved file keep the old name
+// until a Done puts a free one in.
+test("an author renames a field, is refused a name another field has, and keeps the name until Done puts a free one", async ({
+  page,
+}, testInfo) => {
+  const { name, folder, orderId } = await createApp(testInfo);
+
+  const server = await startServer({
+    ActivateOnStartup__0: e2eApp,
+    Studio__Folders__0: folder,
+  });
+  try {
+    await useSession(page, "author");
+    await page.goto(`${server.url}/studio?app=${name}`);
+    await openKind(page, "entity");
+    await page.getByTestId(`studio-resource-${orderId}`).click();
+    await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
+
+    // The panel holds the label and the name until Done, so the table still shows the saved name.
+    const drawer = await openEntityField(page, 1);
+    const row = page.getByTestId("studio-field-/fields/1");
+    await drawer
+      .getByTestId("studio-field-/fields/1/label")
+      .getByRole("textbox")
+      .fill("Customer reference");
+    await drawer
+      .getByTestId("studio-field-/fields/1/name")
+      .getByRole("textbox")
+      .fill("title");
+    await expect(row.locator("[data-field-name]")).toContainText("reference");
+
+    // Done with the name of the first field is refused under Name, with the focus on it. The Done button is clicked
+    // directly, as doneEntityField would retry until the panel hides.
+    await drawer
+      .getByRole("button", { name: text("shell.sidePanel.done"), exact: true })
+      .click();
+    await expect(
+      drawer
+        .getByTestId("studio-field-/fields/1/name")
+        .getByText(text("shell.studio.entity.fieldNameTaken"), { exact: true }),
+    ).toBeVisible();
+    await expect(
+      drawer.getByTestId("studio-field-/fields/1/name").getByRole("textbox"),
+    ).toBeFocused();
+    await expect(row.locator("[data-field-name]")).toContainText("reference");
+
+    // Cancel asks first, since the panel holds typed changes, and Discard drops them.
+    await drawer
+      .getByRole("button", { name: text("shell.sidePanel.cancel"), exact: true })
+      .click();
+    await confirmDialog(page, text("shell.sidePanel.discard"));
+    await expect(page.getByTestId("studio-field-panel")).toHaveCount(0);
+    await expect(row.locator("[data-field-name]")).toContainText("reference");
+
+    // A free name, customerReference, is put into the table by Done.
+    const renamed = await openEntityField(page, 1);
+    await renamed
+      .getByTestId("studio-field-/fields/1/name")
+      .getByRole("textbox")
+      .fill("customerReference");
+    await renamed
+      .getByRole("button", { name: text("shell.sidePanel.done"), exact: true })
+      .click();
+    await expect(page.getByTestId("studio-field-panel")).toHaveCount(0);
+    await expect(row.locator("[data-field-name]")).toContainText(
+      "customerReference",
+    );
+
+    // Cancel on a second edit drops it, and the table keeps customerReference.
+    const again = await openEntityField(page, 1);
+    await again
+      .getByTestId("studio-field-/fields/1/name")
+      .getByRole("textbox")
+      .fill("discardedName");
+    await again
+      .getByRole("button", { name: text("shell.sidePanel.cancel"), exact: true })
+      .click();
+    await confirmDialog(page, text("shell.sidePanel.discard"));
+    await expect(page.getByTestId("studio-field-panel")).toHaveCount(0);
+    await expect(row.locator("[data-field-name]")).toContainText(
+      "customerReference",
+    );
+
+    // Saving a rename of a saved field asks what happens to its stored data. Keep data renames the stored column.
+    await page
+      .getByRole("button", { name: text("shell.studio.save"), exact: true })
+      .click();
+    await expect(page.getByTestId("studio-migration-question")).toContainText(
+      "reference → customerReference",
+    );
+    await confirmDialog(page, text("shell.studio.entity.migration.keepData"));
+    await expect(page.getByTestId("studio-saved")).toBeVisible();
+    const saved = JSON.parse(
+      await readFile(path.join(folder, "entities", "order.json"), "utf8"),
+    ) as {
+      fields: { name: string }[];
+    };
+    expect(saved.fields[1].name).toBe("customerReference");
   } finally {
     await server.stop();
   }
