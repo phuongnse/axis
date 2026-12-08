@@ -115,12 +115,12 @@ test("an administrator reads the warning, confirms the start of an export and do
   await page.goto("/users");
 
   const section = page.getByRole("region", {
-    name: text("shell.users.export.title"),
+    name: text("shell.users.export.sectionTitle"),
     exact: true,
   });
   await expect(
     section.getByRole("heading", {
-      name: text("shell.users.export.title"),
+      name: text("shell.users.export.sectionTitle"),
       exact: true,
     }),
   ).toBeVisible();
@@ -133,11 +133,6 @@ test("an administrator reads the warning, confirms the start of an export and do
       name: text("shell.users.export.start"),
       exact: true,
     })
-    .click();
-  const dialog = await waitForDialog(page, text("shell.users.export.confirm"));
-  expect(started).toEqual([]);
-  await dialog
-    .getByRole("button", { name: text("shell.users.export.ok"), exact: true })
     .click();
   await expect.poll(() => started).toEqual(["POST"]);
 

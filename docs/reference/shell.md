@@ -88,7 +88,7 @@ their own controls where they expect them.
 - **A side panel's actions**. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
   stays in place under the body. The actions are outlined, with the main action last on the right, so Cancel stands
   before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar. At narrow width the panel has no scroll of its own, so the bar sits at the panel's end.
-- **A part of the page in the side panel** _(planned, #5059)_. A part of what the page edits, such as an entity's field while
+- **A part of the page in the side panel.** A part of what the page edits, such as an entity's field while
   the other fields show, is edited in the side panel rather than a dialog. The panel keeps what is typed until Done, or
   the main action of a new part, and Cancel stands beside that action in its bar. Cancel and Close drop what is typed, and the panel asks first when
   that would drop text.
@@ -180,7 +180,7 @@ their own controls where they expect them.
   and no version. App shells such as Gmail, Slack or Jira show no footer, and a footer at the end of the page's scroll
   would span only the page's column. The legal links are in the [account button](#account-button) for a signed-in
   person, see the [legal line](legal.md#legal-line).
-- **A part's heading row** _(planned, #6045)_. A `SectionPart` heading may carry tags beside its h2 at regular weight,
+- **A part's heading row**. A `SectionPart` heading may carry tags beside its h2 at regular weight,
   outside the heading's accessible name, as `PageHeading` does. The heading block shrinks and wraps, while the action
   slot keeps its width, `spacing-lg` apart.
 
@@ -519,7 +519,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Cell console tenant, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -548,7 +548,7 @@ to the frame shows in every state. How previews work is in
   operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.
-- **Cell console tenant state** _(planned, #6035)_. The `shell` preview gains Cell console tenant, the cell
+- **Cell console tenant state**. The `shell` preview gains Cell console tenant, the cell
   console's `/tenants/acme`, over fixtures of `GET /api/cell/tenants/{id}`, `GET /api/cell/tenants/{id}/usage-days`
   and `GET /api/cell/jobs`, which follow the answers in `src/Axis.Server/Cell/CellEndpoints.cs`. It shows the
   Tenant view's Quotas and daily usage tables, whose columns are all fixed.

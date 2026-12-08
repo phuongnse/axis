@@ -13,6 +13,7 @@ import type { JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { compactGroupOf, selectRoot } from '../test/antd'
+import { ShellAsideHost } from '../test/shellAsideHost'
 import { text } from '../test/texts'
 import { ReferencePicker } from './ReferencePicker'
 import { SchemaForm } from './SchemaForm'
@@ -141,7 +142,7 @@ function LocationProbe() {
   return <output data-testid="location">{location.pathname + location.search}</output>
 }
 
-/** Renders the form. With `application`, Studio's editor is open on it, inside a router with a location probe. */
+/** Renders the form in a router and the shell's column, where an item's side panel opens. With `application`, Studio's editor is open on it, with a location probe. */
 function renderForm(
   value: Record<string, unknown>,
   namesLoaded = true,
@@ -158,16 +159,18 @@ function renderForm(
     <ThemeModeProvider>
       <ThemeRoot>
         <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          {application === undefined ? (
-            form
-          ) : (
-            <MemoryRouter initialEntries={['/studio?app=Shop']}>
-              <StudioApplicationContext.Provider value={application}>
-                {form}
-                <LocationProbe />
-              </StudioApplicationContext.Provider>
-            </MemoryRouter>
-          )}
+          <MemoryRouter initialEntries={['/studio?app=Shop']}>
+            <ShellAsideHost>
+              {application === undefined ? (
+                form
+              ) : (
+                <StudioApplicationContext.Provider value={application}>
+                  {form}
+                  <LocationProbe />
+                </StudioApplicationContext.Provider>
+              )}
+            </ShellAsideHost>
+          </MemoryRouter>
         </TextProvider>
       </ThemeRoot>
     </ThemeModeProvider>,
@@ -285,11 +288,11 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
     expect(screen.getByText('Order')).toBeInTheDocument()
   })
 
-  it('lists the fields of the entity that the grant names, from the draft, in the grant dialog', async () => {
+  it('lists the fields of the entity that the grant names, from the draft, in the grant panel', async () => {
     const onChange = renderForm({ grants: [{ entity: 'Order', fields: ['Total'] }] })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Order' }))
-    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(screen.getByRole('link', { name: 'Order' }))
+    const dialog = await screen.findByRole('complementary', { name: 'Edit item' })
     const fields = within(dialog).getByTestId('studio-field-/grants/0/fields/0')
     await userEvent.click(within(fields).getByRole('combobox', { name: 'fields 1' }))
 
@@ -299,7 +302,7 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
 
     await userEvent.click(screen.getByRole('option', { name: 'Id' }))
     expect(onChange).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.done') }))
     expect(onChange).toHaveBeenLastCalledWith('/grants/0', { entity: 'Order', fields: ['Id'] })
   })
 
@@ -343,11 +346,11 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
-  it('shows no Open link on a field of the grant dialog, which is part of a resource', async () => {
+  it('shows no Open link on a field of the grant panel, which is part of a resource', async () => {
     renderForm({ grants: [{ entity: 'Order', fields: ['Total'] }] }, true, schema, 'Shop')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Order' }))
-    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(screen.getByRole('link', { name: 'Order' }))
+    const dialog = await screen.findByRole('complementary', { name: 'Edit item' })
     const fields = within(dialog).getByTestId('studio-field-/grants/0/fields/0')
 
     expect(within(fields).getByRole('combobox', { name: 'fields 1' })).toBeVisible()

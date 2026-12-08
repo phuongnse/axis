@@ -51,6 +51,11 @@ describe('parseFilter', () => {
     expect(parseFilter('{"all":{}}', ['name'])).toBeUndefined()
     expect(parseFilter('{"all":[]}', ['name'])).toBeUndefined()
   })
+
+  it('reads a filter nested three levels deep back unchanged, as the address and the API may carry one', () => {
+    const text = '{"all":[{"any":[{"all":[{"field":"name","op":"eq","value":"a"}]}]}]}'
+    expect(parseFilter(text, ['name'])).toEqual(JSON.parse(text))
+  })
 })
 
 describe('matchesFilter', () => {

@@ -1,16 +1,17 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { useContext, useDeferredValue, type ComponentProps, type ReactNode } from 'react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import userEvent from '@testing-library/user-event'
 import { Input } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
 import { AxisField } from '../platform/AxisField'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { ContentInsetContext } from '../platform/contentInsetContext'
-import { designTokensFor } from '../platform/designTokens'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { buttonColor, buttonVariant, dialogBox } from '../test/antd'
+import { buttonColor, buttonVariant } from '../test/antd'
+import { ShellAsideHost } from '../test/shellAsideHost'
 import { platformCatalog, text } from '../test/texts'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 
@@ -25,14 +26,15 @@ const columns: ObjectListColumn[] = [
   { key: 'connectors', title: 'Links', kind: 'freeText' },
 ]
 
+/** Draws the list in a data router at `address` and the shell's column, where the item's side panel opens. */
 function renderList(
   onChange = vi.fn(),
-  large = false,
   extra: Partial<ComponentProps<typeof ObjectListTable>> = {},
   inset = 0,
   wrap: (list: ReactNode) => ReactNode = (list) => list,
+  address = '/studio?app=Shop',
 ) {
-  render(
+  const element = (
     <ContentInsetContext.Provider value={inset}>
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={[platformCatalog]} development={false}>
@@ -43,7 +45,6 @@ function renderList(
               columns={columns}
               itemName="module"
               required={['name']}
-              large={large}
               newItem={() => ({ name: '', version: '' })}
               onChange={onChange}
               fields={(copy, change, _index, problem) => (
@@ -63,9 +64,17 @@ function renderList(
           )}
         </TextProvider>
       </ThemeModeProvider>
-    </ContentInsetContext.Provider>,
+    </ContentInsetContext.Provider>
   )
-  return onChange
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [address] })
+  render(
+    <ThemeModeProvider initialMode="light">
+      <ShellAsideHost>
+        <RouterProvider router={router} />
+      </ShellAsideHost>
+    </ThemeModeProvider>,
+  )
+  return Object.assign(onChange, { router })
 }
 
 /** Shows the content inset that the context gives the element that reads it. */
@@ -76,16 +85,21 @@ function InsetReader({ testId }: { testId: string }) {
 
 const bodyRows = () => screen.getAllByRole('row').slice(1)
 
+/** The item's side panel, by its title. */
+const findPanel = (name: string) => screen.findByRole('complementary', { name })
+const done = text('shell.sidePanel.done')
+
 describe('the list of objects', () => {
-  it('adds no row until Done, and Cancel leaves the list as it was', async () => {
+  it('adds no row until the Add module of the panel, and Cancel leaves the list as it was', async () => {
     const onChange = renderList()
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Unit' }), 'payroll')
+    const panel = await findPanel('Add module')
+    await userEvent.type(within(panel).getByRole('textbox', { name: 'Unit' }), 'payroll')
 
     expect(bodyRows()).toHaveLength(2)
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
+    await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.sidePanel.discard') }))
 
     expect(onChange).not.toHaveBeenCalled()
     expect(bodyRows()).toHaveLength(2)
@@ -95,9 +109,9 @@ describe('the list of objects', () => {
     const onChange = renderList()
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Unit' }), 'payroll')
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    const panel = await findPanel('Add module')
+    await userEvent.type(within(panel).getByRole('textbox', { name: 'Unit' }), 'payroll')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add module' }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules', [...items, { name: 'payroll', version: '' }])
@@ -106,12 +120,12 @@ describe('the list of objects', () => {
   it('edits a copy and writes the whole item with one change on Done of Edit', async () => {
     const onChange = renderList()
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Edition' }), '.1')
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.type(within(panel).getByRole('textbox', { name: 'Edition' }), '.1')
 
     expect(onChange).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(panel).getByRole('button', { name: done }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules/0', { name: 'budget', version: '^1.0.0.1' })
@@ -120,30 +134,30 @@ describe('the list of objects', () => {
   it('keeps Done on while a required field of the copy is empty', async () => {
     renderList()
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Unit' }))
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.clear(within(panel).getByRole('textbox', { name: 'Unit' }))
 
-    expect(within(dialog).getByRole('button', { name: text('shell.studio.list.done') })).toBeEnabled()
+    expect(within(panel).getByRole('button', { name: done })).toBeEnabled()
   })
 
-  it('shows what to fill in under an empty required field, focuses it and keeps the dialog open on Done', async () => {
+  it('shows what to fill in under an empty required field, focuses it and keeps the panel open on Done', async () => {
     const onChange = renderList()
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Unit' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.clear(within(panel).getByRole('textbox', { name: 'Unit' }))
+    await userEvent.click(within(panel).getByRole('button', { name: done }))
 
-    expect(within(dialog).getByText(text('shell.studio.list.required'))).toBeVisible()
-    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
-    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
-    expect(dialog).toBeVisible()
+    expect(within(panel).getByText(text('shell.studio.list.required'))).toBeVisible()
+    expect(within(panel).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(panel).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
+    expect(panel).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
   })
 
   it('focuses the first empty field when its error is drawn after the render of Done', async () => {
-    // The deferred value draws the error one render after the one that Done causes, as a dialog may draw late.
+    // The deferred value draws the error one render after the one that Done causes, as a panel may draw late.
     function LateField({
       title,
       error,
@@ -159,7 +173,7 @@ describe('the list of objects', () => {
         </AxisField>
       )
     }
-    renderList(vi.fn(), false, {
+    renderList(vi.fn(), {
       required: ['name', 'version'],
       fields: (copy, change, _index, problem) => (
         <>
@@ -176,43 +190,43 @@ describe('the list of objects', () => {
     })
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    const panel = await findPanel('Add module')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add module' }))
 
-    expect(within(dialog).getAllByText(text('shell.studio.list.required'))).toHaveLength(2)
-    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
-    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
+    expect(within(panel).getAllByText(text('shell.studio.list.required'))).toHaveLength(2)
+    expect(within(panel).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(panel).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
   })
 
   it('removes the message and the mark once the field is filled, then Done writes the item with one change', async () => {
     const onChange = renderList()
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    const name = within(dialog).getByRole('textbox', { name: 'Unit' })
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    const name = within(panel).getByRole('textbox', { name: 'Unit' })
     await userEvent.clear(name)
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(panel).getByRole('button', { name: done }))
     expect(name).toHaveAttribute('aria-invalid', 'true')
     await userEvent.type(name, 'budget2')
 
-    expect(within(dialog).queryByText(text('shell.studio.list.required'))).toBeNull()
+    expect(within(panel).queryByText(text('shell.studio.list.required'))).toBeNull()
     expect(name).not.toHaveAttribute('aria-invalid')
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(panel).getByRole('button', { name: done }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules/0', { name: 'budget2', version: '^1.0.0' })
   })
 
-  it('leaves out a column that is empty on every row, while the dialog keeps its field', async () => {
+  it('leaves out a column that is empty on every row, while the panel keeps its field', async () => {
     renderList()
 
     expect(screen.getByRole('columnheader', { name: 'Edition' })).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Links' })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
 
-    expect(within(dialog).getByRole('textbox', { name: 'Links' })).toBeInTheDocument()
+    expect(within(panel).getByRole('textbox', { name: 'Links' })).toBeInTheDocument()
   })
 
   it('writes nothing at the item on Remove', async () => {
@@ -224,34 +238,138 @@ describe('the list of objects', () => {
     expect(onChange).toHaveBeenCalledWith('/modules/1', undefined)
   })
 
-  it('opens a large dialog for an item that holds a list or a map', async () => {
-    renderList(vi.fn(), true)
+  it('makes the first cell a link to the item at its pointer', () => {
+    renderList()
+
+    expect(screen.getByRole('link', { name: 'budget' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('item=%2Fmodules%2F0'),
+    )
+    expect(screen.getByRole('link', { name: 'leave' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('item=%2Fmodules%2F1'),
+    )
+  })
+
+  it('opens no dialog for an item, and follows the address with the panel', async () => {
+    const { router } = renderList()
+
+    await userEvent.click(screen.getByRole('link', { name: 'leave' }))
+    await findPanel('Edit module')
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(new URLSearchParams(router.state.location.search).get('item')).toBe('/modules/1')
+  })
+
+  it('opens the panel of the item that the address names', async () => {
+    renderList(vi.fn(), {}, 0, (list) => list, '/studio?app=Shop&item=/modules/1')
+
+    const panel = await findPanel('Edit module')
+
+    expect(within(panel).getByRole('textbox', { name: 'Unit' })).toHaveValue('leave')
+  })
+
+  it('opens no panel for an item that no row has, and removes it from the address', async () => {
+    const { router } = renderList(vi.fn(), {}, 0, (list) => list, '/studio?app=Shop&item=/modules/9')
+
+    await act(async () => {})
+
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(router.state.location.search).toBe('?app=Shop')
+  })
+
+  it('closes the panel on Back, and opens it again on Forward', async () => {
+    const { router } = renderList()
+
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    await findPanel('Edit module')
+    await act(() => router.navigate(-1))
+    expect(screen.queryByRole('complementary')).toBeNull()
+
+    await act(() => router.navigate(1))
+    expect(await findPanel('Edit module')).toBeVisible()
+  })
+
+  it('closes the panel and the address on Done, and on Cancel', async () => {
+    const { router } = renderList()
+
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(router.state.location.search).toBe('?app=Shop')
+
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    await userEvent.click(within(await findPanel('Edit module')).getByRole('button', { name: done }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(router.state.location.search).toBe('?app=Shop')
+  })
+
+  it('writes no address for an item being added, and drops the one of an open item', async () => {
+    const { router } = renderList(vi.fn(), {}, 0, (list) => list, '/studio?app=Shop&item=/modules/0')
+    await findPanel('Edit module')
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
 
-    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
+    expect(await findPanel('Add module')).toBeVisible()
+    expect(router.state.location.search).toBe('?app=Shop')
+  })
+
+  it('closes the panel of a removed row, and moves the panel of an item below it', async () => {
+    const { router } = renderList(vi.fn(), {}, 0, (list) => list, '/studio?app=Shop&item=/modules/1')
+    await findPanel('Edit module')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 1' }))
+
+    expect(new URLSearchParams(router.state.location.search).get('item')).toBe('/modules/0')
+    expect(screen.getByRole('complementary', { name: 'Edit module' })).toBeVisible()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove 1' }))
+
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(router.state.location.search).toBe('?app=Shop')
+  })
+
+  it('asks before Cancel drops edits, and keeps them on Keep editing', async () => {
+    const onChange = renderList()
+
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.type(within(panel).getByRole('textbox', { name: 'Edition' }), '.1')
+    await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.sidePanel.keepEditing') }))
+
+    expect(within(panel).getByRole('textbox', { name: 'Edition' })).toHaveValue('^1.0.0.1')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('asks before Cancel drops edits that the caller holds outside the copy', async () => {
+    renderList(vi.fn(), { holding: true })
+
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+    expect(await screen.findByRole('button', { name: text('shell.sidePanel.discard') })).toBeVisible()
   })
 
   it('calls onDone right after Done writes the item, and onCancel on Cancel, not the other', async () => {
     const calls: string[] = []
     const onChange = vi.fn(() => calls.push('change'))
-    renderList(onChange, false, { onDone: () => calls.push('done'), onCancel: () => calls.push('cancel') })
+    renderList(onChange, { onDone: () => calls.push('done'), onCancel: () => calls.push('cancel') })
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
     await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.cancel') }),
+      within(await findPanel('Edit module')).getByRole('button', { name: text('shell.sidePanel.cancel') }),
     )
     expect(calls).toEqual(['cancel'])
 
-    await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.list.done') }),
-    )
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    await userEvent.click(within(await findPanel('Edit module')).getByRole('button', { name: done }))
     expect(calls).toEqual(['cancel', 'change', 'done'])
   })
 
-  it('draws Add… on the table toolbar in the main role outside any heading, and opens the dialog with it', async () => {
+  it('draws Add… on the table toolbar in the main role outside any heading, and opens the panel with it', async () => {
     const onChange = renderList(vi.fn())
 
     const add = within(screen.getByTestId('axis-table-actions')).getByRole('button', { name: 'Add module…' })
@@ -259,12 +377,12 @@ describe('the list of objects', () => {
     expect(buttonVariant(add)).toBe('outlined')
     expect(screen.getAllByRole('button', { name: 'Add module…' })).toHaveLength(1)
     await userEvent.click(add)
-    expect(await screen.findByRole('dialog', { name: 'Add module' })).toBeVisible()
+    expect(await findPanel('Add module')).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
   })
 
   it('draws Add… on the title row of a field group with no action, and no table toolbar', async () => {
-    renderList(vi.fn(), false, {}, 0, (list) => (
+    renderList(vi.fn(), {}, 0, (list) => (
       <AxisFieldGroup title={text('shell.studio.section.application.modules')} help="">
         {list}
       </AxisFieldGroup>
@@ -276,10 +394,9 @@ describe('the list of objects', () => {
     expect(screen.queryByTestId('axis-table-actions')).toBeNull()
   })
 
-  it('keeps the Add… of a list in the edit dialog inside the dialog, not on the heading behind it', async () => {
+  it('keeps the Add… of a list in the edit panel inside the panel, not on the heading behind it', async () => {
     renderList(
       vi.fn(),
-      false,
       {
         fields: () => (
           <ObjectListTable
@@ -288,7 +405,6 @@ describe('the list of objects', () => {
             columns={[{ key: 'name', title: 'Name', kind: 'freeText' }]}
             itemName="connector"
             required={[]}
-            large={false}
             newItem={() => ({})}
             fields={() => null}
             onChange={vi.fn()}
@@ -307,26 +423,25 @@ describe('the list of objects', () => {
 
     const row = screen.getByTestId('studio-section-modules').firstElementChild as HTMLElement
     await userEvent.click(await within(row).findByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
+    const panel = await findPanel('Add module')
 
-    const dialogActions = within(dialog).getByTestId('axis-table-actions')
-    expect(within(dialogActions).getByRole('button', { name: 'Add connector…' })).toBeVisible()
+    const panelActions = within(panel).getByTestId('axis-table-actions')
+    expect(within(panelActions).getByRole('button', { name: 'Add connector…' })).toBeVisible()
     expect(within(row).queryByRole('button', { name: 'Add connector…' })).toBeNull()
   })
 
   it('draws the mark of a row after the link in its first cell', () => {
-    renderList(vi.fn(), false, { firstCellMark: (index) => (index === 1 ? <span>Marked</span> : null) })
+    renderList(vi.fn(), { firstCellMark: (index) => (index === 1 ? <span>Marked</span> : null) })
 
     expect(within(bodyRows()[0]).queryByText('Marked')).toBeNull()
     expect(within(bodyRows()[1]).getByText('Marked')).toBeVisible()
   })
 
-  it('gives the fields of the item dialog no page inset, beside a row of the list that keeps the inset of the page', async () => {
+  it('gives the fields of the item panel no page inset, beside a row of the list that keeps the inset of the page', async () => {
     renderList(
       vi.fn(),
-      false,
       {
-        fields: () => <InsetReader testId="dialog" />,
+        fields: () => <InsetReader testId="panel" />,
         firstCellMark: (index) => (index === 0 ? <InsetReader testId="page" /> : null),
       },
       24,
@@ -334,28 +449,28 @@ describe('the list of objects', () => {
 
     expect(screen.getByTestId('page')).toHaveTextContent('24')
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
+    const panel = await findPanel('Add module')
 
-    expect(within(dialog).getByTestId('dialog')).toHaveTextContent('0')
+    expect(within(panel).getByTestId('panel')).toHaveTextContent('0')
   })
 
   it('gives the fields the index of the item to edit', async () => {
     const indexes: number[] = []
-    renderList(vi.fn(), false, {
+    renderList(vi.fn(), {
       fields: (_copy, _change, index) => {
         indexes.push(index)
         return null
       },
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'leave' }))
-    await screen.findByRole('dialog', { name: 'Edit module' })
+    await userEvent.click(screen.getByRole('link', { name: 'leave' }))
+    await findPanel('Edit module')
     expect(indexes.at(-1)).toBe(1)
   })
 
   it('gives the fields the length of the list as the index of an item to add', async () => {
     const indexes: number[] = []
-    renderList(vi.fn(), false, {
+    renderList(vi.fn(), {
       fields: (_copy, _change, index) => {
         indexes.push(index)
         return null
@@ -363,7 +478,7 @@ describe('the list of objects', () => {
     })
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
-    await screen.findByRole('dialog', { name: 'Add module' })
+    await findPanel('Add module')
     expect(indexes.at(-1)).toBe(2)
   })
 })

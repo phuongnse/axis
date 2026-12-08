@@ -306,10 +306,10 @@ export async function openFormTab(page: Page) {
  * line under its editor and moves what is below, so a click during it can miss.
  */
 export async function waitForExpressions(page: Page) {
-  // An item's dialog is drawn outside the editor, so its expression editors are looked for in the dialog too.
+  // A side panel is drawn outside the editor, so its expression editors are looked for in the panels too.
   await expect(
     page.locator(
-      '[data-testid="studio-editor"] [aria-busy="true"], [role="dialog"] [aria-busy="true"], [data-testid="studio-field-panel"] [aria-busy="true"]',
+      '[data-testid="studio-editor"] [aria-busy="true"], [role="dialog"] [aria-busy="true"], [data-testid="studio-field-panel"] [aria-busy="true"], [data-testid="studio-item-panel"] [aria-busy="true"]',
     ),
   ).toHaveCount(0);
 }
@@ -663,22 +663,29 @@ export async function saveResource(page: Page) {
   }
 }
 
+/** The side panel of an item of a list of objects, found by its test id, as its title names the list's item. */
+function itemPanel(page: Page): Locator {
+  return page.getByTestId("studio-item-panel");
+}
+
 /**
- * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's title
- * row, and returns the dialog. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer after
- * the last row.
+ * Opens the side panel that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's
+ * title row, and returns the panel. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer
+ * after the last row.
  */
 export async function addListItem(page: Page, list: string): Promise<Locator> {
   await page
     .getByTestId(`studio-field-${list}`)
     .getByRole("button", { name: textPattern("shell.studio.list.add") })
     .click();
-  return waitForDialog(page);
+  const panel = itemPanel(page);
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 /**
- * Opens the dialog of row `index` of a list of objects, which counts from 0, by the link in the row's first cell, and
- * returns the dialog.
+ * Opens the side panel of row `index` of a list of objects, which counts from 0, by the link in the row's first cell,
+ * and returns the panel.
  */
 export async function openListItem(
   page: Page,
@@ -689,16 +696,26 @@ export async function openListItem(
     .getByTestId(`studio-field-${list}`)
     .getByRole("row")
     .nth(index + 1);
-  await row.getByRole("cell").first().getByRole("button").first().click();
-  return waitForDialog(page);
+  await row.getByRole("cell").first().getByRole("link").first().click();
+  const panel = itemPanel(page);
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
-/** Clicks Done in the open item dialog, which writes the item and closes the dialog. */
+/**
+ * Clicks the main action of the open item panel, Done or Add for a new item, which writes the item and closes the
+ * panel.
+ */
 export async function doneListItem(page: Page) {
-  await confirmDialog(page, text("shell.studio.list.done"));
+  await itemPanel(page)
+    .getByTestId("studio-item-panel-actions")
+    .getByRole("button")
+    .last()
+    .click();
+  await expect(itemPanel(page)).toBeHidden();
 }
 
-/** Clicks Add row in the open item dialog, for the nested list at `list`, a JSON Pointer. */
+/** Clicks Add row in the open item panel, for the nested list at `list`, a JSON Pointer. */
 export async function addListRow(page: Page, list: string) {
   await page
     .getByTestId(`studio-field-${list}`)
@@ -734,7 +751,7 @@ export async function writeLabel(
   const label = scope.getByTestId(field).getByTestId("studio-label");
   const languages = new Intl.DisplayNames(["en"], { type: "language" });
   await expect(async () => {
-    // A label can sit in an item dialog, such as a form's section title, so only a leftover Translations is closed.
+    // A label can sit in an item panel, such as a form's section title, so only a leftover Translations is closed.
     const leftover = page.getByRole("dialog", {
       name: text("shell.studio.label.translationsTitle"),
       exact: true,

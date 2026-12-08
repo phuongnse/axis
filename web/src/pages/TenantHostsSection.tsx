@@ -9,10 +9,11 @@ import { useText } from '../platform/texts'
 import { usePlatform } from './context'
 
 /**
- * The "Hosts" section of the users page for an administrator in a cell tenant, see
- * docs/reference/platform-pages.md#export-data-and-usage. It renders nothing unless `GET /api/tenant/hosts` answers
- * `200`, so it stays hidden outside a cell, in a preview tenant and for a non-administrator. Add a host opens the
- * shared dialog, and once a host is requested the section loads its list again, so the new host shows as pending.
+ * The Custom hosts part of the users page for an administrator in a cell tenant, with its line and Add a host… as its main
+ * action on the heading row, see docs/reference/platform-pages.md#export-data-and-usage. It renders nothing unless
+ * `GET /api/tenant/hosts` answers `200`, so it stays hidden outside a cell, in a preview tenant and for a non-administrator.
+ * Add a host opens the shared dialog, and once a host is requested the section loads its list again, so the new host shows
+ * as pending.
  */
 export function TenantHostsSection() {
   const t = useText()
@@ -50,7 +51,7 @@ export function TenantHostsSection() {
   return (
     <SectionPart
       testName="tenant-hosts"
-      heading={{ title: t('shell.users.hosts.title') }}
+      heading={{ title: t('shell.users.hosts.sectionTitle'), line: t('shell.users.hosts.line') }}
       action={
         <AxisButton role="main" onClick={() => setAdding(true)}>
           {t('shell.users.hosts.addHost')}

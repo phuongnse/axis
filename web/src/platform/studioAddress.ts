@@ -86,14 +86,17 @@ export function studioHistoryAddress(application: string, revision?: string): st
   return `/studio?${new URLSearchParams({ app: application, view: 'history', ...(revision ? { revision } : {}) })}`
 }
 
-/** The parts of an entity's page that open in a side panel, each named in the address by one parameter. */
-export const studioItemParts = ['field', 'validation', 'index'] as const
+/**
+ * The parts of a page that open in a side panel, each named in the address by one parameter: an entity's field,
+ * validation and index by name, and an item of a list of objects by its JSON Pointer, such as `item=/modules/0`.
+ */
+export const studioItemParts = ['field', 'validation', 'index', 'item'] as const
 export type StudioItemPart = (typeof studioItemParts)[number]
 
 /**
  * The address's parameters with the side panel of one part of the page open, `&field=<name>`, `&validation=<name>` or
- * `&index=<name>`, or with every such panel closed for `null`, see docs/reference/studio.md#route-and-address. The address
- * names at most one open item, so opening one drops the others. A part opened with a `null` name, a new item, is in the
+ * `&index=<name>`, or `&item=<pointer>` for an item of a list of objects, or with every such panel closed for `null`, see
+ * docs/reference/studio.md#route-and-address. The address names at most one open item, so opening one drops the others. A part opened with a `null` name, a new item, is in the
  * address by no name. Every other parameter stays as it is, so a link and a click on the item's name go to the same address.
  */
 export function withStudioItem(

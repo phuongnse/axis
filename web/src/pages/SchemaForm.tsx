@@ -42,8 +42,8 @@ import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SchemaLayerContext } from './schemaLayerContext'
 import { sectionsByKind } from './schemaFormSections'
 
-/** Whether the node is drawn inside an item's dialog, where a nested list is rows of inputs and never a table. */
-const ItemDialogContext = createContext(false)
+/** Whether the node is drawn inside an item's side panel, where a nested list is rows of inputs and never a table. */
+const ItemPanelContext = createContext(false)
 const ItemProblemContext = createContext<(pointer: string) => string | null>(() => null)
 
 /** Called with the JSON Pointer of the value that changed. `undefined` removes the value. */
@@ -294,8 +294,8 @@ function SchemaNode({
 }) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
-  const inDialog = useContext(ItemDialogContext)
-  // The message of a required property that is empty after a click on Done, in the item dialog.
+  const inPanel = useContext(ItemPanelContext)
+  // The message of a required property that is empty after a click on Done, in the item panel.
   const problem = useContext(ItemProblemContext)(pointer) ?? undefined
   const names = useContext(StudioNamesContext)
   const catalog = useContext(StudioCatalogContext)
@@ -472,7 +472,7 @@ function SchemaNode({
         />
       </div>
     )
-  } else if (isArray && !inDialog && isObjectList(resolveSchema(schema.items!, root))) {
+  } else if (isArray && !inPanel && isObjectList(resolveSchema(schema.items!, root))) {
     grouped = true
     input = (
       <ObjectList
@@ -498,7 +498,7 @@ function SchemaNode({
     if (!named) {
       groupAction = (
         <AxisButton role="secondary" onClick={() => onChange(pointer, [...items, defaultFor(itemSchema, root)])}>
-          {t(inDialog ? 'shell.studio.list.addRow' : 'shell.studio.addItem')}
+          {t(inPanel ? 'shell.studio.list.addRow' : 'shell.studio.addItem')}
         </AxisButton>
       )
     }
@@ -800,15 +800,15 @@ function RelaxedPointLines({ application, points }: { application: string; point
   )
 }
 
-/** The item's name in Add… and the dialog's title, from `shell.studio.item.<kind>.<path>`, or a plain "item". */
+/** The item's name in Add… and the panel's title, from `shell.studio.item.<kind>.<path>`, or a plain "item". */
 function itemNameOf(t: (key: string) => string, kind: unknown, path: string): string {
   const key = `shell.studio.item.${String(kind)}.${path}`
   return typeof kind === 'string' && t(key) !== key ? t(key) : t('shell.studio.list.item')
 }
 
 /**
- * A list of objects as a table with an item dialog, see docs/reference/studio-resource-form.md#lists-of-objects. The
- * dialog draws the item's fields at their real pointers on a copy. The label texts typed in it are held here and
+ * A list of objects as a table with an item side panel, see docs/reference/studio-resource-form.md#lists-of-objects. The
+ * panel draws the item's fields at their real pointers on a copy. The label texts typed in it are held here and
  * written with the item on Done, so Cancel leaves them as they were. A module layer's tag shows in the first cell, and
  * the rows the layer removed show below the table.
  */
@@ -901,16 +901,12 @@ function ObjectList({
       },
     }
   })
-  // The dialog leaves out the fields that only the table shows. Its copy still carries them, so Done writes them back.
-  const dialogSchema: JsonSchema = {
+  // The panel leaves out the fields that only the table shows. Its copy still carries them, so Done writes them back.
+  const panelSchema: JsonSchema = {
     ...itemSchema,
     properties: Object.fromEntries(properties.filter(([name]) => !isTableOnlyField(kind, `${path}.${name}`))),
   }
-  const large = Object.values(dialogSchema.properties ?? {}).some((child) => {
-    const resolved = resolveSchema(child, root)
-    return resolved.type === 'array' || (resolved.type === 'object' && resolved.properties === undefined)
-  })
-  const requiredShown = (itemSchema.required ?? []).filter((name) => Object.hasOwn(dialogSchema.properties ?? {}, name))
+  const requiredShown = (itemSchema.required ?? []).filter((name) => Object.hasOwn(panelSchema.properties ?? {}, name))
 
   return (
     <>
@@ -920,11 +916,11 @@ function ObjectList({
         columns={columns}
         itemName={itemNameOf(t, kind, path)}
         required={requiredShown}
-        large={large}
         newItem={() => defaultFor(itemSchema, root) as Record<string, unknown>}
         onChange={onChange}
         onDone={heldTexts.put}
         onCancel={heldTexts.drop}
+        holding={heldTexts.holding}
         firstCellMark={(index) => {
           const key = keyProperty === undefined ? undefined : items[index][keyProperty]
           return layer !== undefined && typeof key === 'string' && markOf(layer.designer.elements, pointer, key) ? (
@@ -947,10 +943,10 @@ function ObjectList({
             <ExpressionCheckContext.Provider
               value={check && { ...check, draft: () => view as Record<string, unknown> }}
             >
-              <ItemDialogContext.Provider value>
+              <ItemPanelContext.Provider value>
                 <ItemProblemContext.Provider value={problemAt}>
                   <Properties
-                    node={dialogSchema}
+                    node={panelSchema}
                     root={root}
                     rootValue={view}
                     pointer={itemPointer}
@@ -959,7 +955,7 @@ function ObjectList({
                     onChange={changeItem}
                   />
                 </ItemProblemContext.Provider>
-              </ItemDialogContext.Provider>
+              </ItemPanelContext.Provider>
             </ExpressionCheckContext.Provider>
           )
           return heldTexts.context === null ? (

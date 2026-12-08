@@ -1,4 +1,4 @@
-import { Flex, Progress, Typography } from 'antd'
+import { Flex, Progress } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
@@ -9,7 +9,7 @@ import { EmptyDash } from '../platform/EmptyValue'
 import { EmptyState } from '../platform/EmptyState'
 import { formatValue } from '../platform/formatValue'
 import { numberColumn } from '../platform/numberColumn'
-import { SectionPart } from '../platform/SectionParts'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { localized } from '../platform/site'
 import { StatusTag } from '../platform/StatusTag'
 import { TermList } from '../platform/TermList'
@@ -43,11 +43,11 @@ const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m']
 const usageDefaultPreset: TimeRangePreset = '30d'
 
 /**
- * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
- * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Its quota table
- * and its daily usage follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
- * "Plan and usage", opens with the plan strip, and carries Open billing page when `GET /api/me` gives a `billingUrl`. A
- * tenant with no subscription keeps the heading "Usage", with no plan and no link, see
+ * The plan and usage of the users page for an administrator in a cell tenant. It renders nothing unless
+ * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Up to three parts
+ * make it, each with its own heading and line, see docs/reference/platform-pages.md#export-data-and-usage: Plan, only with
+ * a subscription, with Open billing page on its heading row when `GET /api/me` gives a `billingUrl`; Quotas; and Daily
+ * usage, with the time range picker on its heading row. A tenant with no subscription has no Plan part, see
  * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
  */
 export function TenantUsageSection() {
@@ -115,9 +115,9 @@ export function TenantUsageSection() {
         row.limit === null ? t('shell.users.usage.noLimit') : formatQuotaAmount(row.key, row.limit, locale),
     },
     {
-      // The last column takes the width the others leave, since the table has no free text.
+      // A measure bar takes the width the other columns leave, see docs/reference/tables.md#tables.
       key: 'share',
-      kind: 'fixed',
+      kind: 'fill',
       title: t('shell.users.usage.quotas.share'),
       render: (_value, row) => {
         const level = quotaLevel(row)
@@ -142,35 +142,42 @@ export function TenantUsageSection() {
   const billingUrl = subscription ? user?.billingUrl : null
 
   return (
-    <SectionPart
-      testName="tenant-usage"
-      heading={{ title: t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title') }}
-      action={
-        billingUrl ? (
-          <AxisButton role="secondary" href={billingUrl}>
-            {t('shell.users.usage.billing')}
-          </AxisButton>
-        ) : undefined
-      }
-    >
-      <Flex vertical gap="middle">
-        {subscription && <TenantPlan subscription={subscription} locale={locale} />}
+    <SectionParts>
+      {subscription && (
+        <SectionPart
+          testName="tenant-plan"
+          heading={{ title: t('shell.users.usage.plan'), line: t('shell.users.usage.planLine') }}
+          action={
+            billingUrl ? (
+              <AxisButton role="secondary" href={billingUrl}>
+                {t('shell.users.usage.billing')}
+              </AxisButton>
+            ) : undefined
+          }
+        >
+          <TenantPlan subscription={subscription} locale={locale} />
+        </SectionPart>
+      )}
+      <SectionPart
+        testName="tenant-quotas"
+        heading={{ title: t('shell.users.usage.quotasTitle'), line: t('shell.users.usage.quotasLine') }}
+      >
         <AxisTable<QuotaRow>
           testId="tenant-usage-quotas"
           rowKey={(row) => row.key}
           dataSource={quotas}
           columns={columns}
         />
-        <TenantUsageDays
-          days={usage.days}
-          range={range}
-          onRangeChange={setRange}
-          minDate={minDate}
-          maxDate={maxDate}
-          locale={locale}
-        />
-      </Flex>
-    </SectionPart>
+      </SectionPart>
+      <TenantUsageDays
+        days={usage.days}
+        range={range}
+        onRangeChange={setRange}
+        minDate={minDate}
+        maxDate={maxDate}
+        locale={locale}
+      />
+    </SectionParts>
   )
 }
 
@@ -209,10 +216,10 @@ function TenantPlan({ subscription, locale }: { subscription: TenantSubscription
 }
 
 /**
- * The days of the chosen span of the usage, under the quotas: two line charts, Storage and Activity, with their names muted
- * above, or the empty state when no day is recorded, see docs/reference/platform-pages.md#export-data-and-usage. The
- * heading holds the title on the left and the time range picker on the right. The API sends the newest day first, and the
- * charts run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading, the charts and the empty state.
+ * The Daily usage part: the days of the chosen span of the usage, with the time range picker on its heading row, see
+ * docs/reference/platform-pages.md#export-data-and-usage. It holds two line charts, Storage and Activity, with their names
+ * muted above, or the empty state when no day is recorded. The API sends the newest day first, and the charts run oldest
+ * first. `data-testid` is `tenant-usage-days`, which holds the charts and the empty state.
  */
 function TenantUsageDays({
   days,
@@ -254,9 +261,10 @@ function TenantUsageDays({
   const countFormat = useCallback((value: number) => value.toLocaleString(locale), [locale])
 
   return (
-    <Flex vertical gap={spacing.lg} data-testid="tenant-usage-days">
-      <Flex justify="space-between" align="center" gap="small" wrap>
-        <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+    <SectionPart
+      testId="tenant-usage-days"
+      heading={{ title: t('shell.users.usage.days.title'), line: t('shell.users.usage.days.line') }}
+      action={
         <TimeRangePicker
           value={range}
           onChange={onRangeChange}
@@ -265,35 +273,38 @@ function TenantUsageDays({
           maxDate={maxDate}
           locale={locale}
         />
+      }
+    >
+      <Flex vertical gap={spacing.lg}>
+        {days.length === 0 ? (
+          <EmptyState text={t('shell.users.usage.noDays')} />
+        ) : (
+          <>
+            <div>
+              <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.storage')}</span>
+              <Chart
+                kind="line"
+                title={t('shell.users.usage.days.storage')}
+                categories={chart.categories}
+                series={chart.storage}
+                format={storageFormat}
+                categoryTitle={t('shell.users.usage.day.date')}
+              />
+            </div>
+            <div>
+              <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.activity')}</span>
+              <Chart
+                kind="line"
+                title={t('shell.users.usage.days.activity')}
+                categories={chart.categories}
+                series={chart.activity}
+                format={countFormat}
+                categoryTitle={t('shell.users.usage.day.date')}
+              />
+            </div>
+          </>
+        )}
       </Flex>
-      {days.length === 0 ? (
-        <EmptyState text={t('shell.users.usage.noDays')} />
-      ) : (
-        <>
-          <div>
-            <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.storage')}</span>
-            <Chart
-              kind="line"
-              title={t('shell.users.usage.days.storage')}
-              categories={chart.categories}
-              series={chart.storage}
-              format={storageFormat}
-              categoryTitle={t('shell.users.usage.day.date')}
-            />
-          </div>
-          <div>
-            <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.activity')}</span>
-            <Chart
-              kind="line"
-              title={t('shell.users.usage.days.activity')}
-              categories={chart.categories}
-              series={chart.activity}
-              format={countFormat}
-              categoryTitle={t('shell.users.usage.day.date')}
-            />
-          </div>
-        </>
-      )}
-    </Flex>
+    </SectionPart>
   )
 }

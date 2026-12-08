@@ -1,5 +1,5 @@
 import { webcrypto } from 'node:crypto'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
@@ -239,6 +239,18 @@ describe('the design-system shell states', () => {
     }, 30000)
   })
 
+  it("draws the cell console's tenant page with its Quotas and daily usage tables over fixtures", async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Cell console tenant')]} />)
+
+    const quotas = await screen.findByTestId('cell-tenant-quotas', {}, { timeout: 15000 })
+    expect(quotas.querySelectorAll('tbody tr[data-row-key]')).toHaveLength(4)
+    const usage = await screen.findByTestId('cell-tenant-usage', {}, { timeout: 15000 })
+    await waitFor(() => expect(usage.querySelectorAll('tbody tr[data-row-key]')).toHaveLength(20), { timeout: 15000 })
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
   it('shows the users page with the quota table at every level and 30 days in each chart', async () => {
     const error = vi.spyOn(console, 'error')
 
@@ -278,11 +290,11 @@ describe('the design-system shell states', () => {
       expect(within(strip).getByText(term)).toBeVisible()
       // A read-only tenant's banner links the billing page too, so the link is the section's own.
       expect(
-        within(screen.getByTestId('studio-section-tenant-usage')).getByRole('link', {
+        within(screen.getByTestId('studio-section-tenant-plan')).getByRole('link', {
           name: text('shell.users.usage.billing'),
         }),
       ).toHaveAttribute('href', 'https://billing.example.com/tenants/acme')
-      expect(screen.getByRole('heading', { name: text('shell.users.usage.titleWithPlan') })).toBeVisible()
+      expect(screen.getByRole('heading', { name: text('shell.users.usage.plan'), level: 2 })).toBeVisible()
       // Only a read-only tenant's shell shows the banner.
       expect(screen.queryByTestId('read-only-banner') !== null).toBe(caption === 'Usage read-only')
       expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
@@ -290,13 +302,13 @@ describe('the design-system shell states', () => {
     30000,
   )
 
-  it('shows the Usage without a plan state headed Usage, with no plan and no billing link', async () => {
+  it('shows the Usage without a plan state with Quotas and no plan and no billing link', async () => {
     const error = vi.spyOn(console, 'error')
 
     render(<Preview states={[state('Usage without a plan')]} />)
 
     await screen.findByTestId('tenant-usage-quotas', {}, { timeout: 15000 })
-    expect(screen.getByRole('heading', { name: text('shell.users.usage.title') })).toBeVisible()
+    expect(screen.getByRole('heading', { name: text('shell.users.usage.quotasTitle') })).toBeVisible()
     expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
     expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])

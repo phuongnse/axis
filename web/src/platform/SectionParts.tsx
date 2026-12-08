@@ -90,6 +90,8 @@ type SectionPartName = { testName: string; testId?: undefined } | { testId: stri
  * Its action is drawn through `TitleRowActions`, so each button keeps its role: a section's Add is a secondary button with its
  * border, and a `main` action keeps its border too, see docs/reference/actions-and-controls.md#buttons. Its rule reaches past the shell's content inset to the
  * page area's edges, and stays inside where the inset is 0, see docs/reference/shell.md#layout ('Parts a rule apart').
+ * The heading row keeps the heading block and the action `spacing-lg` apart. A long heading line wraps inside its block, and
+ * the action keeps its width, see docs/reference/shell.md#layout ('A part's heading row').
  */
 export function SectionPart({
   testName,
@@ -101,8 +103,12 @@ export function SectionPart({
   message,
   children,
 }: SectionPartName & {
-  /** The heading, and its line when it has one. None for the last section of unnamed properties. */
-  heading?: { title: ReactNode; line?: string }
+  /**
+   * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
+   * h2 at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
+   * docs/reference/shell.md#layout ('A part's heading row').
+   */
+  heading?: { title: ReactNode; line?: string; tags?: ReactNode }
   /**
    * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
    * before the heading, named by `title`, and a body that is drawn only while `open`. Needs a `heading`.
@@ -138,12 +144,26 @@ export function SectionPart({
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
   const body = fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
+  // Level two for the outline, at the 16px and 24px that a level-five heading has.
+  const title = (
+    <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
+      {heading?.title}
+    </Typography.Title>
+  )
+  // The tags sit beside the h2, outside it, so the region's name is the title alone, as `PageHeading` does.
+  const titleRow =
+    heading?.tags === undefined || heading.tags === null ? (
+      title
+    ) : (
+      <Flex align="center" gap="small">
+        {title}
+        {heading.tags}
+      </Flex>
+    )
+  // `minWidth: 0` lets a long heading line wrap inside its block instead of pushing the action out.
   const headingBlock = (
-    <div>
-      {/* Level two for the outline, at the 16px and 24px that a level-five heading has. */}
-      <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
-        {heading?.title}
-      </Typography.Title>
+    <div style={{ minWidth: 0 }}>
+      {titleRow}
       {heading?.line !== undefined && <Typography.Text type="secondary">{heading.line}</Typography.Text>}
     </div>
   )
@@ -169,9 +189,10 @@ export function SectionPart({
     <>
       {rule}
       <section aria-labelledby={headingId} data-testid={dataTestId} aria-busy={busy}>
-        <Flex justify="space-between" align="flex-start" gap="small" style={{ marginBottom: spacing.sm }}>
+        <Flex justify="space-between" align="flex-start" gap={spacing.lg} style={{ marginBottom: spacing.sm }}>
           {fold ? (
-            <Flex align="center" gap="small">
+            // Left child of the row, so it takes `minWidth: 0` too, and a long heading line wraps here as well.
+            <Flex align="center" gap="small" style={{ minWidth: 0 }}>
               {/* Outside the heading, so the region's name from the heading holds no button name. */}
               <FoldButton
                 open={fold.open}
@@ -185,7 +206,7 @@ export function SectionPart({
           ) : (
             headingBlock
           )}
-          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} />}
+          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} style={{ flexShrink: 0 }} />}
         </Flex>
         {body}
       </section>

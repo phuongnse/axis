@@ -45,7 +45,7 @@ export async function turnOnApplicationPackages(administratorPage: Page, host: s
   })
   await switchSection.getByRole('button', { name: text('shell.users.applicationPackages.turnOn'), exact: true }).click()
   await confirmDialog(administratorPage, text('shell.users.applicationPackages.turnOn.ok'))
-  await expect(switchSection.getByText(text('shell.users.applicationPackages.on'), { exact: true })).toBeVisible()
+  await expect(switchSection.getByText(text('shell.users.applicationPackages.state.on'), { exact: true })).toBeVisible()
 }
 
 /** Gives the user `userId` of the tenant on `host` each role in `roles` in the Platform region, and waits until each reads Given. */

@@ -335,12 +335,13 @@ says:
 - **Hosts.** The hosts that the tenant asked for, and a way to add one, see
   [hosts by a tenant administrator](tenant-lifecycle.md#hosts-by-a-tenant-administrator).
 
-The "Export data" section is a component of its own. It loads `GET /api/me` and renders nothing unless
-`tenantExports` is true, see [the current user](security.md#roles-and-the-current-user). Its texts are `shell.users.export.*`.
+The "Export data" section is a component of its own. It reads the current user's `tenantExports` through the shared
+`GET /api/me` load (`useCurrentUser`) and renders nothing unless it is true, see
+[the current user](security.md#roles-and-the-current-user). Its texts are `shell.users.export.*`.
 
 - **Warning.** The section says that the file holds every value in clear, sensitive ones included, and must be kept
   safe, see [exports by a tenant administrator](tenant-lifecycle.md#exports-by-a-tenant-administrator).
-- **Start** _(planned, #6045)_. The section is one part, headed Tenant export, with its line. The `warning` alert sits
+- **Start**. The section is one part, headed Tenant export, with its line. The `warning` alert sits
   directly above the "Start export" button, which is the part's main action, with no ellipsis. The button sends
   `POST /api/tenant/exports` at once, with no confirmation. A failed start shows "The export could not be started."
 - **Following.** While the export is `queued` or `running`, the section says so and reads the export every 2 seconds.
@@ -357,7 +358,7 @@ The "Usage" section is a component of its own. It loads `GET /api/tenant/usage` 
 unless the route answers `200`. That keeps it hidden outside a cell and from a user who is not an administrator. Its texts
 are `shell.users.usage.*`.
 
-- **Parts** _(planned, #6045)_. Three `SectionParts` make the view, each with its own heading and line. **Plan** /
+- **Parts**. Three `SectionParts` make the view, each with its own heading and line. **Plan** /
   **Gói dịch vụ** has its line, and **Open billing page** / **Mở trang thanh toán**, a secondary `AxisButton` with
   `href`, sits in its `action` when there is a subscription and `GET /api/me` gives a `billingUrl`. **Quotas** has its
   line. **Daily usage** has its line, with a `TimeRangePicker` in its `action`. Without a subscription the view is
@@ -368,16 +369,16 @@ are `shell.users.usage.*`.
   is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn` and `formatQuotaAmount`,
   which writes a size through `formatBytes`. A quota with no limit reads "No limit" / "Không giới hạn", and a quota
   whose use the server does not count shows the em dash under Used. **Share of limit** / **Tỷ lệ so với giới hạn** is
-  the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
-  `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
-  at its limit, so Used, Limit and the bar's level say it.
+  of kind `fill` and takes the width left, see [tables](tables.md#tables). It holds a 6 px `Progress` bar for a counted
+  quota with a limit: `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No
+  tag marks a quota at its limit, so Used, Limit and the bar's level say it.
 - **Daily usage**. Its heading is "Daily usage" / "Mức sử dụng theo ngày" (`shell.users.usage.days.title`). Its
   `TimeRangePicker` presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
   retention of [usage](tenant-quotas.md#usage), through today in UTC. The span is kept in the address as
   [routing](frontend.md#routing) says. A new span reloads the days for both charts, while the plan strip and the quotas
   table stay in place.
-- **Storage and Activity charts**. Under the quotas, a heading and two shared `Chart`s, one above the other,
-  `spacing-lg` apart. Each has its name muted above it. **Storage** /
+- **Storage and Activity charts**. In the Daily usage part, under its heading row, two shared `Chart`s, one above
+  the other, `spacing-lg` apart. Each has its name muted above it. **Storage** /
   **Dung lượng** plots the database and the files in megabytes, with round axis steps and `formatBytes` on the axis and
   in the tooltip. **Activity** / **Hoạt động** plots the emails sent, the connector calls and the background jobs run as
   counts. Both share one axis of days, oldest first, each day through `formatValue` with `type: 'date'`. Each chart holds
@@ -391,7 +392,7 @@ administrator. Its texts are `shell.users.hosts.*`, and none of them names the t
 - **List.** A table lists each host that the tenant asked for, sorted by host, with its state: Pending with the date the
   request expires, Verified or Expired. An empty list says that no host has been added yet. The cell console's Tenant
   view draws the same table as `HostRequestTable`, see [which widget](shared-widgets.md#which-widget).
-- **Custom hosts** _(planned, #6045)_. One part, titled Custom hosts, has a help line that never names the tenant, the
+- **Custom hosts**. One part, titled Custom hosts, has a help line that never names the tenant, the
   cell or the customer. The "Add a host…" button, with role `main`, sits in the part's `action` and opens the `HostRequestDialog`
   that the cell console also uses. Its "Add" button sends `POST /api/tenant/hosts` with `{ host }`. A click with the host empty shows what to
   enter under the field and sends nothing. The dialog then shows the TXT and CNAME records to add at the DNS provider and
@@ -447,7 +448,7 @@ The "Application packages" section lets an administrator turn the tenant's appli
 key. It loads `GET /api/tenant/application-packages` and renders nothing unless the route answers `200`, so a user who is
 not an administrator and a preview tenant do not see it. Its texts are `shell.users.applicationPackages.*`.
 
-- **State and change** _(planned, #6045)_. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
+- **State and change**. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
   `heading.tags`. The part's line explains the feature and what turning it off does. "Turn off…" or "Turn on…"
   (role `secondary`) sits in the `action` and opens a small confirmation. Only the confirmation's button sends the
   `PUT`, and the section then reads `GET /api/tenant/application-packages` again, so it shows what the server stored.
@@ -509,7 +510,7 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
 `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
-- **The parts** _(planned, #6045)_. An "Outside MCP clients" part has its heading and line. Its mode choice has
+- **The parts**. An "Outside MCP clients" part has its heading and line. Its mode choice has
   `hideLabel` and no field help. Then "Apps with consent" is its own part, with its own line. The table has no view
   controls, no header sort and no paging, so it has no Filter.
 - **Saved values hold** _(planned, #6045)_. After a save, going to another view and back shows the saved values, not

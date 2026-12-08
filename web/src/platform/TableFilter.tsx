@@ -1,7 +1,7 @@
 import { FilterOutlined } from '@ant-design/icons'
 import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Select, Tag, theme as antTheme } from 'antd'
 import dayjs from 'dayjs'
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { datePickerChevrons } from './datePickerChevrons'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
@@ -111,6 +111,7 @@ export function TableFilterButton({
 /**
  * The builder of one group: its conjunctions, its rows of conditions and nested groups, and the buttons that add
  * more, see docs/reference/tables.md#tables. The root group has no frame, and each nested group is drawn in one.
+ * Only the root group offers Add group, so the builder makes at most two levels.
  */
 function GroupEditor({
   columns,
@@ -209,9 +210,11 @@ function GroupEditor({
         <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankCondition(columns[0])]))}>
           {t('shell.table.filterAddCondition')}
         </AxisButton>
-        <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankFilter(columns)]))}>
-          {t('shell.table.filterAddGroup')}
-        </AxisButton>
+        {depth === 0 && (
+          <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankFilter(columns)]))}>
+            {t('shell.table.filterAddGroup')}
+          </AxisButton>
+        )}
       </Flex>
     </Flex>
   )
@@ -238,7 +241,27 @@ function Lead({ children }: { children: ReactNode }) {
   )
 }
 
-/** One condition: a column, an operator that fits its kind and, unless the operator takes none, a value. */
+/** The narrowest the column and operator controls get before they wrap onto a second line, in px. */
+const columnMinWidth = 120
+/** The narrowest the value control gets before it wraps onto a second line, in px. */
+const valueMinWidth = 140
+
+/**
+ * A flex track of a condition's row. It takes its share of the spare width by `grow`, from a basis of 0, and never
+ * gets narrower than `minWidth`, so a control wraps instead of breaking, see docs/reference/tables.md#tables.
+ */
+const track = (grow: number, minWidth: number): CSSProperties => ({
+  flexGrow: grow,
+  flexShrink: 1,
+  flexBasis: 0,
+  minWidth,
+})
+
+/**
+ * One condition: a column, an operator that fits its kind and, unless the operator takes none, a value. The three
+ * share the row in the ratio 1.1 : 1 : 1.3 and wrap onto a second line when the row is too narrow, see
+ * docs/reference/tables.md#tables. A value that takes none leaves an empty spacer that needs no width.
+ */
 function ConditionEditor({
   columns,
   condition,
@@ -252,30 +275,36 @@ function ConditionEditor({
   const { spacing } = useDesignTokens()
   const column = columns.find((candidate) => candidate.key === condition.field) ?? columns[0]
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: spacing.xs }}>
-      <Select
-        aria-label={t('shell.table.filterColumn')}
-        style={{ width: '100%' }}
-        value={column.key}
-        options={columns.map((candidate) => ({ value: candidate.key, label: candidate.title }))}
-        onChange={(key) => {
-          const next = columns.find((candidate) => candidate.key === key)
-          if (next) {
-            onChange(blankCondition(next))
-          }
-        }}
-      />
-      <Select
-        aria-label={t('shell.table.filterOperator')}
-        style={{ width: '100%' }}
-        value={condition.op}
-        options={filterOps[column.kind].map((op) => ({ value: op, label: t(`shell.table.filterOp.${op}`) }))}
-        onChange={(op) => onChange(isUnary(op) ? { field: condition.field, op } : { ...condition, op })}
-      />
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
+      <div style={track(1.1, columnMinWidth)}>
+        <Select
+          aria-label={t('shell.table.filterColumn')}
+          style={{ width: '100%' }}
+          value={column.key}
+          options={columns.map((candidate) => ({ value: candidate.key, label: candidate.title }))}
+          onChange={(key) => {
+            const next = columns.find((candidate) => candidate.key === key)
+            if (next) {
+              onChange(blankCondition(next))
+            }
+          }}
+        />
+      </div>
+      <div style={track(1, columnMinWidth)}>
+        <Select
+          aria-label={t('shell.table.filterOperator')}
+          style={{ width: '100%' }}
+          value={condition.op}
+          options={filterOps[column.kind].map((op) => ({ value: op, label: t(`shell.table.filterOp.${op}`) }))}
+          onChange={(op) => onChange(isUnary(op) ? { field: condition.field, op } : { ...condition, op })}
+        />
+      </div>
       {isUnary(condition.op) ? (
-        <div aria-hidden />
+        <div aria-hidden style={track(1.3, 0)} />
       ) : (
-        <ValueInput column={column} value={condition.value} onChange={(value) => onChange({ ...condition, value })} />
+        <div style={track(1.3, valueMinWidth)}>
+          <ValueInput column={column} value={condition.value} onChange={(value) => onChange({ ...condition, value })} />
+        </div>
       )}
     </div>
   )

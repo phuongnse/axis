@@ -1,15 +1,16 @@
-import { Flex, Modal } from 'antd'
-import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import { Flex } from 'antd'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
 import { HeadingAction } from '../platform/HeadingAction'
 import { HeadingActionSlot } from '../platform/headingActionSlot'
-import { useFocusFirstError } from '../platform/focusFirstError'
+import { InPlaceLink } from '../platform/InPlaceLink'
+import { ItemPanel } from '../platform/ItemPanel'
 import { PartBoundary } from '../platform/SectionParts'
+import { withStudioItem } from '../platform/studioAddress'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
 import type { ChangeHandler } from './SchemaForm'
-import { DialogFooter } from '../platform/DialogFooter'
 import { useItemEditing } from './useItemEditing'
 
 /** A column of the list: one property of the item, named by its field text. */
@@ -47,17 +48,25 @@ function hasValue(value: unknown): boolean {
 }
 
 /**
- * The table and dialog of a list of objects, see docs/reference/studio-resource-form.md#lists-of-objects. The table
- * leaves out a column that is empty on every row, except the first, which opens the row. Add… and the first cell open
- * a dialog that edits a copy of the item, so nothing changes until Done, which writes the copy with one change. Remove
- * writes `undefined` at the item's index. The caller draws the dialog's fields, so the component knows no JSON Schema.
+ * The table and side panel of a list of objects, see docs/reference/studio-resource-form.md#lists-of-objects. The table
+ * leaves out a column that is empty on every row, except the first, which is a real link to the item's address,
+ * `&item=<pointer of the item>`, such as `&item=/modules/0`. A plain click on it and Add… open an `ItemPanel` that edits a
+ * copy of the item, so nothing changes until Done, which writes the copy with one change. Cancel and the close button drop
+ * the copy, asking first when it holds edits. Remove writes `undefined` at the item's index. The caller draws the
+ * panel's fields, so the component knows no JSON Schema.
+ *
+ * The address follows the panel, see docs/reference/studio.md#route-and-address. Opening and closing an item add a history
+ * entry, so Back closes the panel, and an address that names an item opens it again on reload. An `item` of this list
+ * that no row has is dropped with a replace. A new item has no address, so Add… writes none. The address names at most one
+ * open item, so another list's `item` closes this list's panel. Removing the open item's row closes its panel, and
+ * removing a row above it moves the panel to the item's new index.
+ *
  * Done stays on. A click on it with a required field empty shows the field's message, focuses the first such field and
- * keeps the dialog open, see docs/reference/actions-and-controls.md#fields. The focus goes to the first box marked in
- * error, so a box the dialog draws after Done's render is focused once it is marked.
+ * keeps the panel open, see docs/reference/actions-and-controls.md#fields. `PartBoundary` keeps a nested list's Add…
+ * inside the panel.
  * Add… is the list's main action. It is drawn through `HeadingAction` on the heading row of the section or field group that
  * holds the list, or on the table's toolbar where no heading row is its own, see
- * docs/reference/studio-resource-form.md#lists-of-objects. The dialog's `PartBoundary` keeps a nested list's Add… inside
- * the dialog.
+ * docs/reference/studio-resource-form.md#lists-of-objects.
  */
 export function ObjectListTable({
   pointer,
@@ -65,12 +74,12 @@ export function ObjectListTable({
   columns,
   itemName,
   required,
-  large,
   newItem,
   fields,
   onChange,
   onDone,
   onCancel,
+  holding = false,
   firstCellMark,
   testId,
 }: {
@@ -78,15 +87,13 @@ export function ObjectListTable({
   pointer: string
   items: Item[]
   columns: ObjectListColumn[]
-  /** The item's name in the dialog's title and in Add…, such as "module". */
+  /** The item's name in the panel's title and in Add…, such as "module". */
   itemName: string
   /** The property names the item must have a value for, which a click on Done checks. */
   required: string[]
-  /** Whether the item holds a list or a map, which takes the large dialog. */
-  large: boolean
   newItem: () => Item
   /**
-   * Draws the dialog's fields on the copy, for the item at `index`, or `items.length` for Add. Its `change` takes a pointer
+   * Draws the panel's fields on the copy, for the item at `index`, or `items.length` for Add. Its `change` takes a pointer
    * relative to the item. `problem(name)` is the message of a required property that is empty after a click on Done, or
    * `null`. The caller passes it as the `error` of the property's field, which marks the input in error.
    */
@@ -94,19 +101,19 @@ export function ObjectListTable({
   onChange: ChangeHandler
   /** Called right after Done writes the item, in the same event, so the caller can write what it held for the copy. */
   onDone?: () => void
-  /** Called when the dialog closes without Done, so the caller can drop what it held for the copy. */
+  /** Called when the panel closes without Done, so the caller can drop what it held for the copy. */
   onCancel?: () => void
+  /** Whether the caller holds edits made outside the copy, such as label texts, so Cancel asks before it drops them. */
+  holding?: boolean
   /** What the first cell of row `index` shows after its link, such as a layer's tag. */
   firstCellMark?: (index: number) => ReactNode
   testId?: string
 }) {
   const t = useText()
-  const { size } = useDesignTokens()
   // The heading row of the part or field group that holds the list, or null where no heading row is its own.
   const headingSlot = useContext(HeadingActionSlot)
-  const bodyRef = useRef<HTMLDivElement>(null)
   const named = (text: string) => text.replace('{name}', itemName)
-  const { editing, shownProblems, failedDone, openAdd, openEdit, change, done, cancel } = useItemEditing<Item>({
+  const { editing, shownProblems, openAdd, openEdit, moveTo, change, done, cancel } = useItemEditing<Item>({
     items,
     newItem,
     problems: (copy) => required.filter((name) => !hasValue(copy[name])),
@@ -116,11 +123,72 @@ export function ObjectListTable({
     onDrop: onCancel,
   })
 
-  // A click on Done that finds a required field empty asks for the focus on the first box in error.
-  const focusError = useFocusFirstError(bodyRef)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const addressed = searchParams.get('item')
+  const itemPattern = useMemo(
+    () => new RegExp(`^${pointer.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/(\\d+)$`),
+    [pointer],
+  )
+  // What the handlers read when they run, so they stay the same between draws.
+  const latest = useRef({ searchParams, setSearchParams, items, editing, openEdit, cancel, onCancel })
+  useLayoutEffect(() => {
+    latest.current = { searchParams, setSearchParams, items, editing, openEdit, cancel, onCancel }
+  })
+  // The `item` that the address holds, as this list last wrote it or followed it.
+  const written = useRef<string | null | undefined>(undefined)
+
+  const write = useCallback((name: string | null, replace: boolean) => {
+    const { searchParams: current, setSearchParams: set } = latest.current
+    written.current = name
+    const next = withStudioItem(current, name === null ? null : { part: 'item', name })
+    if (next.toString() !== current.toString()) {
+      set(next, { replace, preventScrollReset: true })
+    }
+  }, [])
+
+  // An `item` that the address gains or loses from outside, such as Back, a link or a reload, opens or closes the panel.
+  // The panel of an item being added has no address, so only a panel of an existing item closes with it.
   useEffect(() => {
-    if (failedDone > 0) focusError()
-  }, [failedDone, focusError])
+    if (addressed === written.current) return
+    written.current = addressed
+    const { items: current, editing: open, openEdit: edit, cancel: drop, onCancel: dropTexts } = latest.current
+    const match = addressed === null ? null : itemPattern.exec(addressed)
+    const index = match === null ? -1 : Number(match[1])
+    if (index !== -1 && index < current.length) {
+      if (open?.index !== index) {
+        if (open !== null) dropTexts?.()
+        edit(index)
+      }
+      return
+    }
+    if (open !== null && open.index !== null) drop()
+    if (index !== -1) write(null, true)
+  }, [addressed, itemPattern, write])
+  const open = (index: number) => {
+    // The texts that the item left open held are not the next item's.
+    if (editing !== null) onCancel?.()
+    openEdit(index)
+    write(`${pointer}/${index}`, false)
+  }
+  const add = () => {
+    if (editing !== null) onCancel?.()
+    openAdd()
+    // The address names at most one open item, and a new item has none.
+    write(null, false)
+  }
+  // Cancel, the close button and an ended panel drop the copy. The address changes only while it still names this item.
+  const close = () => {
+    cancel()
+    const current = latest.current.searchParams.get('item')
+    if (current !== null && itemPattern.test(current)) write(null, false)
+  }
+  const finish = (): boolean => {
+    const put = done()
+    if (put) write(null, false)
+    return put
+  }
+  // An open index past the end of the list, as after an Undo or an edit of the JSON, shows no panel.
+  const panelItem = editing !== null && (editing.index === null || editing.index < items.length) ? editing : null
 
   const rows: Row[] = items.map((item, index) => ({ key: String(index), index, item }))
   const cellOf = (column: ObjectListColumn, item: Item) => (column.render ? column.render(item) : item[column.key])
@@ -133,7 +201,7 @@ export function ObjectListTable({
   )
 
   const addButton = (
-    <AxisButton role="main" onClick={() => openAdd()}>
+    <AxisButton role="main" onClick={add}>
       {named(t('shell.studio.list.add'))}
     </AxisButton>
   )
@@ -149,9 +217,12 @@ export function ObjectListTable({
       if (at > 0) return shownText
       const mark = firstCellMark?.(row.index)
       const link = (
-        <AxisButton role="subtle" size="small" onClick={() => openEdit(row.index)}>
+        <InPlaceLink
+          address={(current) => withStudioItem(current, { part: 'item', name: `${pointer}/${row.index}` })}
+          onOpen={() => open(row.index)}
+        >
           {shownText ?? named(t('shell.studio.list.editTitle'))}
-        </AxisButton>
+        </InPlaceLink>
       )
       return mark ? (
         <Flex gap="small" align="center" wrap>
@@ -181,38 +252,42 @@ export function ObjectListTable({
               labelKey: 'shell.studio.list.remove',
               meaning: 'remove',
               nameSuffix: String(row.index + 1),
-              onClick: () => onChange(`${pointer}/${row.index}`, undefined),
+              onClick: () => {
+                // Removing the open item's row closes its panel, and a row above it moves the panel up a row.
+                if (editing !== null && editing.index !== null) {
+                  if (editing.index === row.index) {
+                    cancel()
+                    write(null, true)
+                  } else if (editing.index > row.index) {
+                    moveTo(editing.index - 1)
+                    write(`${pointer}/${editing.index - 1}`, true)
+                  }
+                }
+                onChange(`${pointer}/${row.index}`, undefined)
+              },
             },
           ],
         }}
       />
       {headingSlot && <HeadingAction>{addButton}</HeadingAction>}
-      <Modal
-        open={editing !== null}
-        width={large ? size.dialog.large : size.dialog.medium}
-        title={
-          editing && named(t(editing.index === null ? 'shell.studio.list.addTitle' : 'shell.studio.list.editTitle'))
-        }
-        footer={
-          <DialogFooter
-            finishText={t('shell.studio.list.done')}
-            cancelText={t('shell.studio.cancel')}
-            onFinish={done}
-            onCancel={cancel}
-          />
-        }
-        onCancel={cancel}
-        destroyOnHidden
-      >
-        <PartBoundary>
-          <div ref={bodyRef}>
-            {editing &&
-              fields(editing.copy, change, editing.index ?? items.length, (name) =>
-                shownProblems.includes(name) ? t('shell.studio.list.required') : null,
-              )}
-          </div>
-        </PartBoundary>
-      </Modal>
+      {panelItem !== null && (
+        <ItemPanel
+          key={panelItem.index ?? 'new'}
+          id="studio-item-panel"
+          testId="studio-item-panel"
+          title={named(t(panelItem.index === null ? 'shell.studio.list.addTitle' : 'shell.studio.list.editTitle'))}
+          mainText={panelItem.index === null ? named(t('shell.studio.list.addTitle')) : undefined}
+          edited={panelItem.changed || holding}
+          onCancel={close}
+          onDone={finish}
+        >
+          <PartBoundary>
+            {fields(panelItem.copy, change, panelItem.index ?? items.length, (name) =>
+              shownProblems.includes(name) ? t('shell.studio.list.required') : null,
+            )}
+          </PartBoundary>
+        </ItemPanel>
+      )}
     </>
   )
 }
