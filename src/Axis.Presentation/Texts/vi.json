@@ -221,7 +221,7 @@
   "shell.users.export.sectionTitle": "Xuất toàn bộ dữ liệu",
   "shell.users.export.line": "Tạo tệp ZIP chứa toàn bộ dữ liệu và cấu hình của tenant này để tải xuống. Tệp được lưu trong 7 ngày.",
   "shell.users.export.warning": "Tệp chứa mọi giá trị ở dạng rõ, kể cả các giá trị nhạy cảm. Hãy giữ tệp ở nơi an toàn.",
-  "shell.users.export.start": "Bắt đầu xuất…",
+  "shell.users.export.start": "Bắt đầu xuất",
   "shell.users.export.confirm": "Bắt đầu xuất dữ liệu?",
   "shell.users.export.ok": "Bắt đầu",
   "shell.users.export.running": "Đang xuất dữ liệu. Bạn có thể rời khỏi trang này.",

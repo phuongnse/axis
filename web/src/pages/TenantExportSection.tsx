@@ -1,4 +1,4 @@
-import { Flex, Modal, Typography } from 'antd'
+import { Flex, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
@@ -6,11 +6,9 @@ import { fetchCurrentUser } from '../platform/currentUser'
 import { saveFile } from '../platform/exports'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
 import { downloadTenantExport, readTenantExport, startTenantExport, type TenantExport } from '../platform/tenantExports'
 import { useFollowJob } from '../platform/useFollowJob'
 import { usePlatform } from './context'
-import { DialogFooter } from '../platform/DialogFooter'
 
 /** The local storage key that holds the id of the last export, so a reload shows it again. */
 const storageKey = 'axis.tenantExport'
@@ -46,13 +44,11 @@ function remember(id: string | null): void {
  */
 export function TenantExportSection() {
   const t = useText()
-  const { size } = useDesignTokens()
   const { locale } = usePlatform().current
   const [enabled, setEnabled] = useState(false)
   const [exported, setExported] = useState<TenantExport>()
   // The export to follow. Setting it again to the same id does not restart the check, so a start sets it once.
   const [following, setFollowing] = useState<string | null>(storedId)
-  const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>()
 
@@ -110,7 +106,6 @@ export function TenantExportSection() {
       setNotice('startFailed')
     } finally {
       setBusy(false)
-      setConfirming(false)
     }
   }
 
@@ -178,11 +173,13 @@ export function TenantExportSection() {
         )}
         {offerStart && (
           <div>
+            {/* Proposed (#5392): the warning alert sits directly above this button, so Start export starts directly without repeating the warning in a modal. */}
             <AxisButton
-              role="secondary"
+              role="main"
+              loading={busy}
               onClick={() => {
                 setNotice(undefined)
-                setConfirming(true)
+                void start()
               }}
             >
               {t('shell.users.export.start')}
@@ -190,23 +187,6 @@ export function TenantExportSection() {
           </div>
         )}
       </Flex>
-      <Modal
-        open={confirming}
-        width={size.dialog.small}
-        title={t('shell.users.export.confirm')}
-        footer={
-          <DialogFooter
-            finishText={t('shell.users.export.ok')}
-            cancelText={t('shell.users.roles.cancel')}
-            finishing={busy}
-            onFinish={() => void start()}
-            onCancel={() => setConfirming(false)}
-          />
-        }
-        onCancel={() => setConfirming(false)}
-      >
-        <Typography.Text>{t('shell.users.export.warning')}</Typography.Text>
-      </Modal>
     </SectionPart>
   )
 }

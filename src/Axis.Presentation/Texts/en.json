@@ -221,7 +221,7 @@
   "shell.users.export.sectionTitle": "Tenant export",
   "shell.users.export.line": "Create a downloadable ZIP archive of this tenant's data and configuration. Each file stays available for 7 days.",
   "shell.users.export.warning": "The file holds every value in clear, sensitive ones included. Keep it somewhere safe.",
-  "shell.users.export.start": "Start export…",
+  "shell.users.export.start": "Start export",
   "shell.users.export.confirm": "Start the export?",
   "shell.users.export.ok": "Start",
   "shell.users.export.running": "The export is running. You can leave this page.",
