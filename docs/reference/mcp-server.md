@@ -148,9 +148,9 @@ clients may connect at all.
   already be registered. The confidential clients of Axis, the agent host's included, and Keycloak's
   own clients are never turned off. A tenant administrator reads and changes both settings through the routes in
   [outside MCP clients](user-administration.md#outside-mcp-clients), and each change writes a platform audit record.
-- **Connected apps.** A tenant administrator changes these settings in the Connected apps tab of the
+- **Connected apps.** A tenant administrator changes these settings in Connected apps on the
   [users page](platform-pages.md#connected-apps).
-- **Consents.** The Connected apps tab also lists each client with consent, the people who consented and the last
+- **Consents.** Connected apps on the users page also lists each client with consent, the people who consented and the last
   use, and revokes a client's consent there, see [connected apps](platform-pages.md#connected-apps).
 
 ## Tools
