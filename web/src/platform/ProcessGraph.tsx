@@ -2,6 +2,7 @@ import {
   BellOutlined,
   BranchesOutlined,
   FieldTimeOutlined,
+  ForkOutlined,
   PartitionOutlined,
   QuestionOutlined,
   StopOutlined,
@@ -45,6 +46,7 @@ import { type RunState, stepTypeText } from './inspection'
 import { ProcessGraphControls } from './ProcessGraphControls'
 import {
   type GraphBounds,
+  type GraphFrameInput,
   type GraphLayout,
   type GraphPoint,
   layoutBounds,
@@ -53,6 +55,7 @@ import {
   useGraphLayout,
 } from './processLayout'
 import { StateBadge } from './StateBadge'
+import { StatusTag, type StatusTone } from './StatusTag'
 import { useText } from './texts'
 import { ThemeModeContext, useDesignTokens, useThemeMode } from './themeMode'
 import { useGraphMoves } from './useGraphMoves'
@@ -71,8 +74,14 @@ const typeIcons: Record<string, ComponentType> = {
   subProcess: PartitionOutlined,
   timer: FieldTimeOutlined,
   waitEvent: BellOutlined,
+  parallel: ForkOutlined,
   end: StopOutlined,
 }
+
+/** Proposed (#4408, D155): padding of block and branch frames, leaving room for headers and card state badges. */
+const blockPadding = { top: 44, right: 16, bottom: 14, left: 16 }
+const branchPadding = { top: 36, right: 16, bottom: 12, left: 14 }
+const branchGap = 12
 
 /** The size of a card's connect handle, in px. */
 const handleSize = 10
@@ -90,6 +99,32 @@ export interface GraphStep {
   name?: string
   mark?: string
   connectable?: boolean
+  /** Proposed (#4408, D155): the frame id this step sits in, such as a branch of a parallel block. */
+  parent?: string
+}
+
+/**
+ * Proposed (#4408, D155): a compound frame drawn around steps or nested frames, such as a `parallel` block or one of
+ * its branches. A block frame sits on `surface` with its icon, title, completion rule and `StateBadge`; a branch frame
+ * sits on `fillSubtle` inside its block with its branch name and `StatusTag`.
+ */
+export interface GraphFrame {
+  id: string
+  label: string
+  kind: 'block' | 'branch'
+  stepType?: string
+  note?: string
+  status?: { label: string; tone: StatusTone }
+  parent?: string
+  muted?: boolean
+  runState?: RunState
+}
+
+/** Proposed (#4408, D155): one active step offered by the Go to the current step control when several paths are active. */
+export interface GraphCurrentStep {
+  id: string
+  label: string
+  branch?: string
 }
 
 /** A transition from one step to another. Its name is the accessible name of its route, and `label` is drawn on it. */
@@ -114,6 +149,20 @@ type StepCardData = {
 
 type StepNode = Node<StepCardData, 'step'>
 
+type FrameCardData = {
+  frame: GraphFrame
+  width: number
+  height: number
+  chosen: boolean
+  testIdPrefix: string
+  onChoose?: (id: string) => void
+  instance: boolean
+}
+
+type FrameNode = Node<FrameCardData, 'frame'>
+
+type GraphNode = StepNode | FrameNode
+
 type RouteData = { route?: GraphPoint[]; extra?: ReactNode }
 
 type RouteEdge = Edge<RouteData, 'route'>
@@ -130,7 +179,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
   const { colour, radius, spacing } = useDesignTokens()
   const { step, chosen, connectable, testIdPrefix, onChoose, runState, instance } = data
   const reached = runState !== undefined
-  const muted = instance && !reached
+  const muted = instance && (!reached || runState === 'cancelled')
   const Icon = typeIcons[step.type] ?? QuestionOutlined
   const typeWords = stepTypeText(t, step.type)
   const style: CSSProperties = {
@@ -164,7 +213,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
             height: spacing.xl + spacing.xs,
             borderRadius: radius.base,
             background: colour.fillSubtle,
-            color: instance ? (reached ? colour.successText : colour.textMuted) : colour.text,
+            color: instance ? (reached && runState !== 'cancelled' ? colour.successText : colour.textMuted) : colour.text,
             fontSize: spacing.md + 2,
           }}
         >
@@ -260,7 +309,181 @@ function StepCard({ data }: NodeProps<StepNode>) {
   )
 }
 
-const nodeTypes = { step: StepCard }
+/**
+ * Proposed (#4408, D155): a compound frame on the process graph — a `parallel` block on `surface` or a branch lane on
+ * `fillSubtle`. The frame body takes no pointer events so step cards inside remain directly clickable; a block frame's
+ * header button selects the block step.
+ */
+function FrameCard({ data }: NodeProps<FrameNode>) {
+  const t = useText()
+  const { colour, radius, spacing } = useDesignTokens()
+  const { frame, width, height, chosen, testIdPrefix, onChoose, instance } = data
+  const reached = frame.runState !== undefined
+  const muted = frame.muted === true || (instance && frame.kind === 'block' && !reached)
+
+  if (frame.kind === 'branch') {
+    return (
+      <div
+        role="group"
+        aria-label={frame.label}
+        data-testid={`${testIdPrefix}-frame-${frame.id}`}
+        style={{
+          position: 'relative',
+          width,
+          height,
+          boxSizing: 'border-box',
+          background: colour.fillSubtle,
+          border: `1px dashed ${colour.borderSubtle}`,
+          borderRadius: radius.base,
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          style={{
+            height: branchPadding.top,
+            padding: `0 ${spacing.sm}px`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: spacing.xs,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: muted ? colour.textMuted : colour.text,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {frame.label}
+          </span>
+          {frame.status && (
+            <span style={{ pointerEvents: 'all', display: 'inline-flex', flexShrink: 0 }}>
+              <StatusTag tone={frame.status.tone}>{frame.status.label}</StatusTag>
+            </span>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const Icon = (frame.stepType ? typeIcons[frame.stepType] : undefined) ?? ForkOutlined
+  const typeWords = frame.stepType ? stepTypeText(t, frame.stepType) : ''
+  const headerContent = (
+    <>
+      <Tooltip title={typeWords}>
+        <span
+          role="img"
+          aria-label={typeWords}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flex: 'none',
+            width: spacing.lg,
+            height: spacing.lg,
+            borderRadius: radius.base,
+            background: colour.fillSubtle,
+            color: instance ? (reached ? colour.successText : colour.textMuted) : colour.text,
+            fontSize: 14,
+          }}
+        >
+          <Icon />
+        </span>
+      </Tooltip>
+      <strong
+        style={{
+          fontSize: 13,
+          color: muted ? colour.textMuted : colour.text,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
+      >
+        {frame.label}
+      </strong>
+      {frame.note && (
+        <span
+          style={{
+            fontSize: 12,
+            color: colour.textMuted,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          {frame.note}
+        </span>
+      )}
+    </>
+  )
+  const headerStyle: CSSProperties = {
+    height: blockPadding.top,
+    width: '100%',
+    padding: `0 ${spacing.md}px`,
+    boxSizing: 'border-box',
+    display: 'flex',
+    alignItems: 'center',
+    gap: spacing.xs,
+    background: 'transparent',
+    border: 'none',
+    font: 'inherit',
+    textAlign: 'start',
+  }
+
+  return (
+    <div
+      data-testid={`${testIdPrefix}-frame-${frame.id}`}
+      style={{
+        position: 'relative',
+        width,
+        height,
+        boxSizing: 'border-box',
+        background: colour.surface,
+        border: `1px solid ${colour.borderSubtle}`,
+        borderRadius: radius.base,
+        boxShadow: chosen ? `inset 0 0 0 2px ${colour.primary}` : undefined,
+        pointerEvents: 'none',
+      }}
+    >
+      <Handle type="target" position={Position.Left} isConnectable={false} style={anchorStyle} aria-hidden />
+      {onChoose ? (
+        <button
+          type="button"
+          data-testid={`${testIdPrefix}-node-${frame.id}`}
+          aria-label={frame.label}
+          aria-current={chosen ? 'true' : undefined}
+          onClick={() => onChoose(frame.id)}
+          style={{ ...headerStyle, pointerEvents: 'all', cursor: 'pointer' }}
+        >
+          {headerContent}
+        </button>
+      ) : (
+        <div role="group" aria-label={frame.label} style={headerStyle}>
+          {headerContent}
+        </div>
+      )}
+      {instance && (
+        <span
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            transform: 'translate(50%, -50%)',
+            display: 'flex',
+            pointerEvents: 'all',
+          }}
+        >
+          <StateBadge state={frame.runState} />
+        </span>
+      )}
+      <Handle type="source" position={Position.Right} isConnectable={false} style={anchorStyle} aria-hidden />
+    </div>
+  )
+}
+
+const nodeTypes = { step: StepCard, frame: FrameCard }
 
 /** The midpoint of the middle segment of a route, where its label sits. */
 function labelPoint(route: GraphPoint[]): GraphPoint {
@@ -323,6 +546,7 @@ const edgeTestIdPrefix = 'rf__edge-'
 /** What `flowElements` draws: the props of the canvas that decide its cards and routes. */
 interface FlowOptions {
   steps: GraphStep[]
+  frames?: GraphFrame[]
   transitions: GraphTransition[]
   chosen?: string
   onChoose?: (id: string) => void
@@ -336,20 +560,55 @@ interface FlowOptions {
 }
 
 /**
- * The cards and routes of a laid-out process, in `colour`. The live canvas and the image of it both draw from these, so
- * a card and a route are drawn one way.
+ * The cards, frames and routes of a laid-out process, in `colour`. The live canvas and the image of it both draw from
+ * these, so a card, a frame and a route are drawn one way.
  */
 function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignTokens['colour']) {
-  const { steps, transitions, chosen, onChoose, runStates, taken, chosenTransition, onChooseTransition } = options
+  const { steps, frames = [], transitions, chosen, onChoose, runStates, taken, chosenTransition, onChooseTransition } =
+    options
   const { onConnect, transitionExtra, testIdPrefix } = options
   const instance = runStates !== undefined
+  // React Flow requires parent frame nodes before their children, so frames come first in parent-before-child order.
+  const frameNodes: FrameNode[] = frames
+    .filter((frame) => layout.positions.has(frame.id))
+    .map((frame): FrameNode => {
+      const size = layout.sizes?.get(frame.id) ?? { width: cardWidth, height: cardHeight }
+      return {
+        id: frame.id,
+        type: 'frame',
+        position: layout.positions.get(frame.id)!,
+        parentId: frame.parent,
+        width: size.width,
+        height: size.height,
+        zIndex: frame.kind === 'block' ? -2 : -1,
+        selectable: false,
+        focusable: false,
+        handles:
+          frame.kind === 'block'
+            ? [
+                { type: 'target', position: Position.Left, x: 0, y: size.height / 2, width: 1, height: 1 },
+                { type: 'source', position: Position.Right, x: size.width, y: size.height / 2, width: 1, height: 1 },
+              ]
+            : undefined,
+        data: {
+          frame,
+          width: size.width,
+          height: size.height,
+          chosen: frame.kind === 'block' && frame.id === chosen,
+          testIdPrefix,
+          onChoose: frame.kind === 'block' ? onChoose : undefined,
+          instance,
+        },
+      }
+    })
   const placed = steps.filter((step) => layout.positions.has(step.id))
-  const nodes = placed.map((step): StepNode => {
+  const stepNodes: StepNode[] = placed.map((step): StepNode => {
     const connectable = onConnect !== undefined && step.connectable === true
     return {
       id: step.id,
       type: 'step',
       position: layout.positions.get(step.id)!,
+      parentId: step.parent,
       width: cardWidth,
       height: cardHeight,
       handles: [
@@ -376,6 +635,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
       },
     }
   })
+  const nodes: GraphNode[] = [...frameNodes, ...stepNodes]
   const edges = transitions
     .filter((transition) => layout.positions.has(transition.source) && layout.positions.has(transition.target))
     .map((transition): RouteEdge => {
@@ -447,11 +707,15 @@ export function ProcessGraphCanvas(props: ProcessGraphProps) {
 
 interface ProcessGraphProps {
   steps: GraphStep[]
+  /** Proposed (#4408, D155): compound frames such as a `parallel` block and its branches. */
+  frames?: GraphFrame[]
   transitions: GraphTransition[]
   label: string
   chosen?: string
   onChoose?: (id: string) => void
   current?: string
+  /** Proposed (#4408, D155): every active step of an instance when several paths run or wait at once. */
+  currents?: readonly GraphCurrentStep[]
   runStates?: ReadonlyMap<string, RunState>
   taken?: ReadonlySet<string>
   chosenTransition?: string
@@ -520,12 +784,14 @@ function ImageReady({ container, onReady }: { container: RefObject<HTMLDivElemen
 function GraphImage({
   layout,
   steps,
+  frames,
   transitions,
   testIdPrefix,
   onDrawn,
 }: {
   layout: GraphLayout
   steps: GraphStep[]
+  frames?: GraphFrame[]
   transitions: GraphTransition[]
   testIdPrefix: string
   onDrawn: (viewport: HTMLElement, box: GraphBounds) => void
@@ -547,16 +813,21 @@ function GraphImage({
     () => steps.map((step): GraphStep => ({ ...step, marked: false, mark: undefined, name: undefined })),
     [steps],
   )
-  // The cards have the size the layout gave them, so the nodes count as measured as soon as React Flow has them, in a
-  // browser as in jsdom, which measures nothing.
+  // The cards and frames have the sizes the layout gave them, so they count as measured as soon as React Flow has them.
   const flow = useMemo(() => {
     const { nodes, edges } = flowElements(
       layout,
-      { steps: plain, transitions, testIdPrefix: `${testIdPrefix}-image` },
+      { steps: plain, frames, transitions, testIdPrefix: `${testIdPrefix}-image` },
       colour,
     )
-    return { nodes: nodes.map((node) => ({ ...node, measured: { width: cardWidth, height: cardHeight } })), edges }
-  }, [layout, plain, transitions, testIdPrefix, colour])
+    return {
+      nodes: nodes.map((node) => ({
+        ...node,
+        measured: { width: node.width ?? cardWidth, height: node.height ?? cardHeight },
+      })),
+      edges,
+    }
+  }, [layout, plain, frames, transitions, testIdPrefix, colour])
   return (
     <ThemeModeContext.Provider value={light}>
       <ReactFlowProvider>
@@ -599,11 +870,13 @@ function GraphImage({
 
 function Canvas({
   steps,
+  frames,
   transitions,
   label,
   chosen,
   onChoose,
   current,
+  currents,
   runStates,
   taken,
   chosenTransition,
@@ -618,18 +891,35 @@ function Canvas({
   const section = useRef<HTMLElement>(null)
   const { colour } = useDesignTokens()
   const layout = useGraphLayout({
-    nodes: steps.map((step) => ({ id: step.id, width: cardWidth, height: cardHeight })),
+    nodes: steps.map((step) => ({ id: step.id, width: cardWidth, height: cardHeight, parent: step.parent })),
+    frames: frames?.map(
+      (frame): GraphFrameInput => ({
+        id: frame.id,
+        parent: frame.parent,
+        padding: frame.kind === 'block' ? blockPadding : branchPadding,
+        componentGap: frame.kind === 'block' ? branchGap : undefined,
+      }),
+    ),
     edges: transitions.map(({ id, source, target }) => ({ id, source, target })),
   })
   const moves = useGraphMoves()
-  // An instance's graph opens on the step the instance is at, and any other graph opens whole.
-  const fitViewOptions = useMemo(
-    () => ({
+  // An instance's graph opens on its active block (when several paths are active inside it) or its current step.
+  const fitViewOptions = useMemo(() => {
+    const frameIds = new Set(frames?.map((frame) => frame.id) ?? [])
+    const nodeIds = new Set([...steps.map((step) => step.id), ...frameIds])
+    const active = currents?.filter((item) => nodeIds.has(item.id)) ?? []
+    if (active.length > 1) {
+      if (current !== undefined && frameIds.has(current)) {
+        return { maxZoom: 1, padding: 0.18, nodes: [{ id: current }] }
+      }
+      return { maxZoom: 1, padding: 0.2, nodes: active.map(({ id }) => ({ id })) }
+    }
+    const target = active[0]?.id ?? current
+    return {
       maxZoom: 1,
-      ...(current !== undefined && steps.some((step) => step.id === current) && { nodes: [{ id: current }] }),
-    }),
-    [current, steps],
-  )
+      ...(target !== undefined && nodeIds.has(target) && { nodes: [{ id: target }] }),
+    }
+  }, [current, currents, steps, frames])
   const [fullScreen, setFullScreen] = useState(false)
   const [imaging, setImaging] = useState<'svg' | 'png' | null>(null)
   const [failed, setFailed] = useState(false)
@@ -680,6 +970,7 @@ function Canvas({
             layout,
             {
               steps,
+              frames,
               transitions,
               chosen,
               onChoose,
@@ -696,6 +987,7 @@ function Canvas({
     [
       layout,
       steps,
+      frames,
       transitions,
       chosen,
       onChoose,
@@ -792,10 +1084,12 @@ function Canvas({
           >
             <ProcessGraphControls
               steps={steps}
+              frames={frames}
               cardWidth={cardWidth}
               chosen={chosen}
               onChoose={onChoose}
               current={current}
+              currents={currents}
               runStates={runStates}
               fullScreen={fullScreen}
               onFullScreen={toggleFullScreen}
@@ -814,6 +1108,7 @@ function Canvas({
         <GraphImage
           layout={layout}
           steps={steps}
+          frames={frames}
           transitions={transitions}
           testIdPrefix={testIdPrefix}
           onDrawn={(viewport, box) => saveImage(imaging, viewport, box)}

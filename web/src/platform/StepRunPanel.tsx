@@ -325,10 +325,18 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
     terms.push({ key: 'goesOnAt', term: t('shell.inspector.run.goesOnAt'), value: time(instance.timerDueAt) })
   }
 
-  // Came from and Went to are the runs before and after. A decision's labelled branch or a task's outcome goes between.
-  const place = runs.indexOf(run)
-  const before = runs[place - 1]
-  const after = runs[place + 1]
+  // Came from and Went to follow the runs on the same path, falling back to the enclosing block for a branch's first step.
+  const pathKey = run.pathId ?? null
+  const along = runs.filter((candidate) => (candidate.pathId ?? null) === pathKey)
+  const place = along.indexOf(run)
+  const pathMeta = pathKey === null ? undefined : instance.paths?.find((candidate) => candidate.id === pathKey)
+  const before =
+    place > 0
+      ? along[place - 1]
+      : pathMeta
+        ? runs.findLast((candidate) => candidate.step === pathMeta.block)
+        : undefined
+  const after = along[place + 1]
   const transition = after === undefined ? undefined : takenTransition(instance, run, after.step)
   // The catalog answers a key it does not hold with the key itself, so a branch without the author's label has no text.
   const labelKey = transition?.labelKey ?? null

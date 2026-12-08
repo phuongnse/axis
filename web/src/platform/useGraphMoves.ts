@@ -11,7 +11,7 @@ const moveDuration = 300
  * the size the cards are drawn at, and `centre` moves the view to a point at the zoom it has.
  */
 export function useGraphMoves() {
-  const { zoomIn, zoomOut, fitView, getNode, setCenter, getZoom } = useReactFlow()
+  const { zoomIn, zoomOut, fitView, getNode, getInternalNode, setCenter, getZoom } = useReactFlow()
   const duration = useReducedMotion() ? 0 : moveDuration
   return useMemo(
     () => ({
@@ -21,13 +21,15 @@ export function useGraphMoves() {
       goTo: (id: string) => {
         const node = getNode(id)
         if (node !== undefined) {
+          // Proposed (#4408, D155): child steps inside a frame keep relative `position`, so use `positionAbsolute`.
+          const position = getInternalNode(id)?.internals.positionAbsolute ?? node.position
           const width = node.measured?.width ?? node.width ?? 0
           const height = node.measured?.height ?? node.height ?? 0
-          void setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration })
+          void setCenter(position.x + width / 2, position.y + height / 2, { zoom: 1, duration })
         }
       },
       centre: (x: number, y: number) => void setCenter(x, y, { zoom: getZoom(), duration }),
     }),
-    [zoomIn, zoomOut, fitView, getNode, setCenter, getZoom, duration],
+    [zoomIn, zoomOut, fitView, getNode, getInternalNode, setCenter, getZoom, duration],
   )
 }

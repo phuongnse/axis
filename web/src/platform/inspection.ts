@@ -93,7 +93,17 @@ export function attemptOutcomeText(t: (key: string) => string, outcome: string):
 }
 
 /** The types of a step, see docs/reference/process-inspection.md#instance-detail. */
-export const stepTypes = ['decision', 'task', 'operation', 'subProcess', 'timer', 'waitEvent', 'end'] as const
+export const stepTypes = [
+  'decision',
+  'task',
+  'operation',
+  'subProcess',
+  'timer',
+  'waitEvent',
+  'parallel',
+  'repeat',
+  'end',
+] as const
 
 /** The platform text of a step's type. A type this build does not know shows as sent. */
 export function stepTypeText(t: (key: string) => string, type: string): string {
@@ -280,9 +290,19 @@ export interface GraphTransition {
 }
 
 /**
+ * Proposed (#4408, D155): the completion rule of a `parallel` block step on the inspection graph so the diagram can
+ * show how the block joins its branches.
+ */
+export interface BlockCompletion {
+  rule: 'all' | 'any' | 'count' | 'condition'
+  count?: number
+}
+
+/**
  * A step of the graph. `labelKey` is the key of the step's label, or `null` when it has none. `event` is the name of the
  * event a `waitEvent` step waits for or a `raiseEvent` step raises, and `eventLabelKey` the key of that event's label, or
  * `null` when it has none. Both are `null` for any other step.
+ * `block` and `branch` are set for steps inside a block, see docs/reference/process-inspection.md#instance-detail.
  */
 export interface GraphStep {
   name: string
@@ -291,6 +311,30 @@ export interface GraphStep {
   event: string | null
   eventLabelKey: string | null
   transitions: GraphTransition[]
+  /** Planned for M38: name of the enclosing `parallel` or `repeat` block, or `null` for a top-level step. */
+  block?: string | null
+  /** Planned for M38: name of the branch inside a `parallel` block, or `null` in a repeat or top-level step. */
+  branch?: string | null
+  /** Proposed (#4408, D155): completion rule of a `parallel` block step. */
+  completion?: BlockCompletion | null
+}
+
+/**
+ * Planned for M38: one path started by a `parallel` or `repeat` block, see
+ * docs/reference/process-inspection.md#instance-detail.
+ */
+export interface InstancePath {
+  id: string
+  parentPathId: string | null
+  block: string
+  branch: string | null
+  pass: number | null
+  state: string
+  step: string
+  revision: number
+  createdAt: string
+  endedAt: string | null
+  commands: string[]
 }
 
 /** One field a run changed. A `hidden` change has no values, see docs/reference/process-inspection.md#values-and-masking. */
@@ -340,6 +384,10 @@ export interface PathEntry {
   read?: InstanceValue[] | null
   /** What the run made. A detail from before the API sent it has none. */
   made?: RunMade
+  /** Planned for M38: id of the block path this row belongs to, or `null` for the root path. */
+  pathId?: string | null
+  /** Planned for M38: pass number when the row ran inside a `repeat` block, else `null`. */
+  pass?: number | null
 }
 
 /**
@@ -359,6 +407,12 @@ export interface InstanceTask {
   createdAt: string
   dueAt: string | null
   completedAt: string | null
+  /** Planned for M38: id of the block path this task belongs to, or `null` for the root path. */
+  pathId?: string | null
+  /** Planned for M38: pass number when the task ran inside a `repeat` block, else `null`. */
+  pass?: number | null
+  /** Planned for M38: operator commands allowed on this task, such as `cancel`. */
+  commands?: string[]
 }
 
 /** The request of a connector call's last sending attempt. `body` is the text sent, `null` when none was. */
@@ -430,6 +484,10 @@ export interface InstanceCall {
   resolvable: boolean
   /** The outputs the operation declares. Only a resolvable call has them. */
   outputs?: CallOutput[]
+  /** Planned for M38: id of the block path this call belongs to, or `null` for the root path. */
+  pathId?: string | null
+  /** Planned for M38: pass number when the call ran inside a `repeat` block, else `null`. */
+  pass?: number | null
 }
 
 /** A named value of an instance's input or result. `value` is source text for a number, and `hidden` marks a value the reader may not read. */
@@ -504,6 +562,8 @@ export interface InstanceDetail {
   studio: { app: string; resource: string } | null
   graph: { start: string; steps: GraphStep[] }
   path: PathEntry[]
+  /** Planned for M38: paths started by `parallel` and `repeat` blocks, ordered by `createdAt`, then `id`. */
+  paths?: InstancePath[]
   tasks: InstanceTask[]
   calls: InstanceCall[]
   parent: InstanceParent | null
@@ -522,6 +582,8 @@ export interface StepRun {
   startedAt: string | null
   /** When the run ended, or `null` while it runs or waits. */
   finishedAt: string | null
+  /** Planned for M38: id of the block path this run belongs to, or `null` for the root path. */
+  pathId?: string | null
 }
 
 /** The runs of an instance, the state of each step's latest run and the ids of the transitions taken. */
@@ -537,27 +599,62 @@ export function transitionId(step: string, index: number): string {
 }
 
 /**
+ * Proposed (#4408, D155): the active steps an instance is currently running or waiting at. When a block has active
+ * child paths, those leaf steps are returned in path order; otherwise the root step is returned while the instance is
+ * running or waiting.
+ */
+export function activePathSteps(instance: InstanceDetail): { id: string; branch?: string }[] {
+  const paths = instance.paths ?? []
+  const activeParents = new Set(
+    paths.filter((path) => path.state === 'running' || path.state === 'waiting').map((path) => path.parentPathId),
+  )
+  const leaves = paths.filter(
+    (path) => (path.state === 'running' || path.state === 'waiting') && !activeParents.has(path.id),
+  )
+  if (leaves.length > 0) {
+    const seen = new Set<string>()
+    const result: { id: string; branch?: string }[] = []
+    for (const path of leaves) {
+      if (!seen.has(path.step)) {
+        seen.add(path.step)
+        result.push({ id: path.step, branch: path.branch ?? undefined })
+      }
+    }
+    return result
+  }
+  if (instance.state === 'running' || instance.state === 'waiting') {
+    return [{ id: instance.step }]
+  }
+  return []
+}
+
+/**
  * The runs of an instance, worked out from its path, see docs/reference/process-inspector-widget.md#process-graph. A run
- * starts at a path row whose step differs from the row before, or that follows a failed row of the same step, so a
- * task's created row and its completion row are one run. A run is failed when its last row has an error. The run at the
- * instance's current step takes the instance's state and has no end, and every other run is done. A current step with no
- * row yet has an open run of its own. A transition is taken when a run of its step is followed by a run of its target:
- * the only one to that target, else the one whose `on` is the run's last `decision`, else the first.
+ * starts at a path row whose step differs from the row before on the same path, or that follows a failed row of the
+ * same step, so a task's created row and its completion row are one run. A run is failed when its last row has an error.
+ * The run at a path's current step takes that path's state and has no end while running or waiting, and every other run
+ * is done. A path's current step with no row yet has a run of its own. A transition is taken when a run of its step is
+ * followed by a run of its target on the same path.
  */
 export function stepRuns(instance: InstanceDetail): InstanceRuns {
-  const grouped: PathEntry[][] = []
+  const grouped: { pathId: string | null; entries: PathEntry[] }[] = []
+  const lastByPath = new Map<string, { pathId: string | null; entries: PathEntry[] }>()
   for (const entry of instance.path) {
-    const last = grouped.at(-1)
-    const before = last?.at(-1)
+    const pathId = entry.pathId ?? null
+    const key = pathId ?? ''
+    const last = lastByPath.get(key)
+    const before = last?.entries.at(-1)
     if (last && before && before.step === entry.step && !before.error) {
-      last.push(entry)
+      last.entries.push(entry)
     } else {
-      grouped.push([entry])
+      const group = { pathId, entries: [entry] }
+      grouped.push(group)
+      lastByPath.set(key, group)
     }
   }
   const types = new Map(instance.graph.steps.map((step) => [step.name, step.type]))
-  const open = (step: string): RunState => {
-    switch (instance.state) {
+  const stateFor = (step: string, pathState: string): RunState => {
+    switch (pathState) {
       case 'running':
         return 'running'
       case 'waiting':
@@ -570,44 +667,83 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
         return 'done'
     }
   }
+  const pathHeads = new Map<string, { step: string; state: string; createdAt: string | null; endedAt: string | null }>([
+    ['', { step: instance.step, state: instance.state, createdAt: null, endedAt: instance.endedAt }],
+  ])
+  for (const path of instance.paths ?? []) {
+    pathHeads.set(path.id, {
+      step: path.step,
+      state: path.state,
+      createdAt: path.createdAt,
+      endedAt: path.endedAt,
+    })
+  }
+  const lastIndexByPath = new Map<string, number>()
+  grouped.forEach((group, index) => lastIndexByPath.set(group.pathId ?? '', index))
+
   const counts = new Map<string, number>()
-  const runs = grouped.map((entries, index): StepRun => {
-    const step = entries[0]!.step
+  const runs = grouped.map((group, index): StepRun => {
+    const step = group.entries[0]!.step
+    const key = group.pathId ?? ''
     const number = (counts.get(step) ?? 0) + 1
     counts.set(step, number)
-    const last = entries.at(-1)!
-    const current = index === grouped.length - 1 && step === instance.step
-    const state: RunState = current ? open(step) : last.error ? 'failed' : 'done'
+    const last = group.entries.at(-1)!
+    const head = pathHeads.get(key)
+    const isHead = head !== undefined && index === lastIndexByPath.get(key) && step === head.step
+    const state: RunState = isHead ? stateFor(step, head.state) : last.error ? 'failed' : 'done'
     const waiting = state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
     return {
       step,
       number,
       state,
-      entries,
-      startedAt: entries[0]!.startedAt,
-      finishedAt: waiting ? null : last.finishedAt,
+      entries: group.entries,
+      startedAt: group.entries[0]!.startedAt,
+      finishedAt: waiting ? null : (isHead && head.endedAt ? head.endedAt : last.finishedAt),
+      pathId: group.pathId,
     }
   })
-  if (runs.at(-1)?.step !== instance.step) {
-    runs.push({
-      step: instance.step,
-      number: (counts.get(instance.step) ?? 0) + 1,
-      state: open(instance.step),
-      entries: [],
-      startedAt: null,
-      finishedAt: null,
-    })
+
+  for (const [key, head] of pathHeads.entries()) {
+    const lastIndex = lastIndexByPath.get(key)
+    const lastRun = lastIndex === undefined ? undefined : runs[lastIndex]
+    if (lastRun?.step !== head.step) {
+      const state = stateFor(head.step, head.state)
+      const waiting = state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
+      const number = (counts.get(head.step) ?? 0) + 1
+      counts.set(head.step, number)
+      runs.push({
+        step: head.step,
+        number,
+        state,
+        entries: [],
+        startedAt: head.createdAt,
+        finishedAt: waiting ? null : head.endedAt,
+        pathId: key === '' ? null : key,
+      })
+    }
   }
 
   const runStates = new Map(runs.map((run) => [run.step, run.state]))
   const taken = new Set<string>()
-  runs.slice(1).forEach((run, index) => {
-    const from = runs[index]!
-    const place = takenPlace(instance, from, run.step)
-    if (place !== undefined) {
-      taken.add(transitionId(from.step, place))
+  const runsByPath = new Map<string, StepRun[]>()
+  for (const run of runs) {
+    const key = run.pathId ?? ''
+    const list = runsByPath.get(key)
+    if (list) {
+      list.push(run)
+    } else {
+      runsByPath.set(key, [run])
     }
-  })
+  }
+  for (const pathRuns of runsByPath.values()) {
+    pathRuns.slice(1).forEach((run, index) => {
+      const from = pathRuns[index]!
+      const place = takenPlace(instance, from, run.step)
+      if (place !== undefined) {
+        taken.add(transitionId(from.step, place))
+      }
+    })
+  }
   return { runs, runStates, taken }
 }
 

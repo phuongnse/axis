@@ -8,6 +8,7 @@ import { NotSet } from './EmptyValue'
 import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
 import {
+  activePathSteps,
   fetchInstance,
   forbidden,
   instanceCommands,
@@ -228,9 +229,9 @@ export function InstanceDetailView({
   const instanceRuns = useMemo(() => stepRuns(instance), [instance])
   const stepKeys = useMemo(() => instance.graph.steps.map((step) => step.name), [instance.graph.steps])
   const address = useStepRunAddress(instanceRuns.runs, stepKeys)
-  // The step with the border: the one the address names, else the one chosen last, which starts as the current step.
+  // The step with the border: the one the address names, else the one chosen last, which starts as the first active step.
   // Close removes `step` from the address, and the step stays chosen.
-  const [picked, setPicked] = useState(instance.step)
+  const [picked, setPicked] = useState(() => activePathSteps(instance)[0]?.id ?? instance.step)
   const chosen = address.step ?? picked
   const choose = (step: string) => {
     setPicked(step)

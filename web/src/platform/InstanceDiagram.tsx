@@ -2,14 +2,25 @@ import { useMemo } from 'react'
 import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
+  activePathSteps,
   eventText,
+  stateText,
+  stateTone,
   transitionId,
+  type BlockCompletion,
   type GraphStep as InstanceStep,
   type GraphTransition as InstanceTransition,
   type InstanceDetail,
+  type InstancePath,
   type InstanceRuns,
 } from './inspection'
-import { ProcessGraphCanvas, type GraphStep, type GraphTransition } from './ProcessGraph'
+import {
+  ProcessGraphCanvas,
+  type GraphCurrentStep,
+  type GraphFrame,
+  type GraphStep,
+  type GraphTransition,
+} from './ProcessGraph'
 import { useText } from './texts'
 
 interface InstanceDiagramProps {
@@ -27,13 +38,35 @@ interface InstanceDiagramProps {
   locale: string
 }
 
+/** Proposed (#4408, D155): the stable frame id of a branch inside a `parallel` block. */
+const branchFrameId = (block: string, branch: string) => `${block}/${branch}`
+
+/** Proposed (#4408, D155): short completion rule text beside a `parallel` block's title. */
+function completionNote(completion: BlockCompletion | null | undefined, t: (key: string) => string): string | undefined {
+  if (!completion) {
+    return undefined
+  }
+  switch (completion.rule) {
+    case 'all':
+      return t('shell.inspector.graph.completionAll')
+    case 'any':
+      return t('shell.inspector.graph.completionAny')
+    case 'count':
+      return fillText(t('shell.inspector.graph.completionCount'), { count: completion.count ?? 1 })
+    case 'condition':
+      return t('shell.inspector.graph.completionCondition')
+  }
+}
+
 /**
  * The Diagram tab of an instance: the graph of the release it is pinned to, drawn by `ProcessGraphCanvas` with the run
  * state of each step reached, the transitions taken and the labels of the transitions, see
- * docs/reference/process-inspector-widget.md#process-graph. A card shows the duration of its step's last run, and the
- * count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run has no duration. The page
- * chooses the step, so it can open that step's run in the side panel. The step the instance is at is in view when the page
- * opens. It fills the frame that holds it, and the page loads it in its own chunk, so React Flow stays out of the first load.
+ * docs/reference/process-inspector-widget.md#process-graph. A `parallel` block is drawn as a compound frame holding a
+ * lane frame for each branch, with its completion rule and each branch's path state. A card shows the duration of its
+ * step's last run, and the count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run
+ * has no duration. The page chooses the step, so it can open that step's run in the side panel. The step (or active
+ * steps across parallel branches) is in view when the page opens. It fills the frame that holds it, and the page loads
+ * it in its own chunk, so React Flow stays out of the first load.
  */
 export default function InstanceDiagram({
   instance,
@@ -46,9 +79,68 @@ export default function InstanceDiagram({
 }: InstanceDiagramProps) {
   const t = useText()
 
-  const steps = useMemo(
-    () =>
-      instance.graph.steps.map((step): GraphStep => {
+  const { steps, frames } = useMemo(() => {
+    const parallelBlocks = new Set(
+      instance.graph.steps.filter((step) => step.type === 'parallel').map((step) => step.name),
+    )
+    const pathByBranch = new Map<string, InstancePath>()
+    for (const path of instance.paths ?? []) {
+      if (path.branch !== null) {
+        pathByBranch.set(branchFrameId(path.block, path.branch), path)
+      }
+    }
+    const parentFrame = (step: InstanceStep): string | undefined => {
+      if (!step.block || !parallelBlocks.has(step.block)) {
+        return undefined
+      }
+      return step.branch ? branchFrameId(step.block, step.branch) : step.block
+    }
+
+    // Proposed (#4408, D155): emit each parallel block frame followed by its branch lane frames in declaration order.
+    const nextFrames: GraphFrame[] = []
+    const addedBranches = new Set<string>()
+    for (const step of instance.graph.steps) {
+      if (step.type === 'parallel') {
+        const blockState = runStates.get(step.name)
+        nextFrames.push({
+          id: step.name,
+          label: stepLabel(step.name),
+          kind: 'block',
+          stepType: step.type,
+          note: completionNote(step.completion, t),
+          parent: parentFrame(step),
+          runState: blockState,
+          muted: blockState === undefined || blockState === 'cancelled',
+        })
+      }
+    }
+    for (const step of instance.graph.steps) {
+      if (step.block && parallelBlocks.has(step.block) && step.branch) {
+        const id = branchFrameId(step.block, step.branch)
+        if (!addedBranches.has(id)) {
+          addedBranches.add(id)
+          const path = pathByBranch.get(id)
+          const blockReached = runStates.has(step.block)
+          const status = path
+            ? { label: stateText(t, path.state), tone: stateTone(path.state) }
+            : blockReached
+              ? { label: t('shell.inspector.graph.branchSkipped'), tone: 'muted' as const }
+              : undefined
+          nextFrames.push({
+            id,
+            label: step.branch,
+            kind: 'branch',
+            parent: step.block,
+            status,
+            muted: path === undefined || path.state === 'cancelled',
+          })
+        }
+      }
+    }
+
+    const nextSteps = instance.graph.steps
+      .filter((step) => step.type !== 'parallel')
+      .map((step): GraphStep => {
         const own = runs.filter((run) => run.step === step.name)
         const last = own.at(-1)
         const duration =
@@ -61,9 +153,26 @@ export default function InstanceDiagram({
             : duration === undefined
               ? fillText(t('shell.inspector.graph.runCount'), { count: own.length })
               : fillText(t('shell.inspector.graph.runs'), { count: own.length, duration })
-        return { id: step.name, label: stepLabel(step.name), type: step.type, mark }
-      }),
-    [instance.graph.steps, runs, stepLabel, locale, t],
+        return {
+          id: step.name,
+          label: stepLabel(step.name),
+          type: step.type,
+          mark,
+          parent: parentFrame(step),
+        }
+      })
+
+    return { steps: nextSteps, frames: nextFrames }
+  }, [instance.graph.steps, instance.paths, runs, runStates, stepLabel, locale, t])
+
+  const currents = useMemo(
+    (): GraphCurrentStep[] =>
+      activePathSteps(instance).map((item) => ({
+        id: item.id,
+        label: stepLabel(item.id),
+        branch: item.branch,
+      })),
+    [instance, stepLabel],
   )
 
   const edgeText = t('shell.studio.processGraph.to')
@@ -84,12 +193,14 @@ export default function InstanceDiagram({
   return (
     <ProcessGraphCanvas
       steps={steps}
+      frames={frames.length > 0 ? frames : undefined}
       transitions={transitions}
       label={t('shell.inspector.tabs.diagram')}
       testIdPrefix="inspector-graph"
       chosen={chosen}
       onChoose={onChoose}
       current={instance.step}
+      currents={currents}
       runStates={runStates}
       taken={taken}
     />
