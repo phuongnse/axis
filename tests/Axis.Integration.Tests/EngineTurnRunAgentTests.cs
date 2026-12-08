@@ -38,7 +38,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     private const string SupplierId = "2deb5acd-dfd8-4c5a-b546-a1aa03df6964";
     private const string Summary = "Purchases get a cost centre.";
     private const string Title = "Add a cost centre";
-    private const int MostTurns = 10;
+    internal const int MostTurns = 10;
     private const string SupplierFile = "entities/supplier.json";
     private const string SendWithAutoAccept = """{ "text": "Add a cost centre to every purchase request.", "autoAccept": true }""";
 
@@ -893,7 +893,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         string.Join(',', (await DocumentAsync(id))["pending"]!.AsArray().OfType<JsonObject>().Where(action => action["kind"]!.GetValue<string>() is not ("show" or "needPerson")).Select(ActionName));
 
     // The kind of an action, with its stage when it is a model session.
-    private static string ActionName(JsonObject action) => action["kind"]!.GetValue<string>() + (action["stage"] is { } stage ? ":" + stage.GetValue<string>() : "");
+    internal static string ActionName(JsonObject action) => action["kind"]!.GetValue<string>() + (action["stage"] is { } stage ? ":" + stage.GetValue<string>() : "");
 
     // The model answers that the engine's next action needs: a work session writes a scenario, a review passes, and every other action calls no model.
     private static ModelAnswer[] AnswersFor(JsonObject action) => ActionName(action) switch
@@ -903,10 +903,10 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         _ => [],
     };
 
-    private static JsonObject? NextAction(JsonObject document) =>
+    internal static JsonObject? NextAction(JsonObject document) =>
         document["pending"]!.AsArray().OfType<JsonObject>().FirstOrDefault(action => action["kind"]!.GetValue<string>() is not ("show" or "needPerson"));
 
-    private static bool IsFix(JsonObject? action) => action?["kind"]?.GetValue<string>() == "runAgent" && action["stage"]!.GetValue<string>() == "fix";
+    internal static bool IsFix(JsonObject? action) => action?["kind"]?.GetValue<string>() == "runAgent" && action["stage"]!.GetValue<string>() == "fix";
 
     private static Task<JsonObject> StepAsync(EngineClient engineClient, JsonObject document, JsonObject @event) =>
         EngineTestDocuments.StepAsync(engineClient, document, @event, CancellationToken);
@@ -939,7 +939,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         }
     }
 
-    private static async Task<JsonObject> DocumentAsync(AuthoringRequestStore store, Guid id) =>
+    internal static async Task<JsonObject> DocumentAsync(AuthoringRequestStore store, Guid id) =>
         JsonNode.Parse((await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Document!)!.AsObject();
 
     // The state, round and tokens columns are those that the stored document derives.
@@ -973,8 +973,15 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7),
     ]);
 
+    // The approve route, which sends the engine's planApproved and stores the next document. No turn runs.
+    internal static async Task ApproveRouteAsync(HttpClient client, Guid id)
+    {
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+    }
+
     // Sends a request through the send route, which stores its started document, and runs the turn that plans it. The test writes no document. It answers the request's id.
-    private static async Task<Guid> SendAndPlanAsync(HttpClient client, EngineTurn turn, string? body = null)
+    internal static async Task<Guid> SendAndPlanAsync(HttpClient client, EngineTurn turn, string? body = null)
     {
         Guid id;
         if (body is null)

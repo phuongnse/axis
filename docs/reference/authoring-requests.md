@@ -412,7 +412,7 @@ the checks, an independent review and fix rounds.
     with Axis's instructions, its checklist and the read-only tools. The app never reviews its own change. When the
     author has not connected their AI, the step makes no model call, stores the outcome `notReviewed` and moves the
     request to `ready`. The page says that no review ran, and only the author accepts the request on its page.
-  - **Fixing.** A failed check or a review with findings moves the request to `fixing` and adds 1 to `round`. The
+  - **Fixing.** A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
     app reads the results through `read_request` and fixes.
   - **Claims.** The agent host claims no `planning`, `working` or `fixing` state of an outside app's request.
   - **Budgets.** The fix rounds and `Ai:RequestTimeout` apply. The token budget applies, and `tokens` count only the
@@ -466,9 +466,11 @@ Each request has limits on its rounds, tokens and time, so the cost of one reque
 - **Review calls.** At most 25 model calls in one review step. A step whose model has not ended its turn by
   then, whose answer stops at the output limit, has no text or does not fit [the review's shape](#states), stops the request as `failed` with the outcome
   `unfinished`, and so does a request without a draft or whose application the author can no longer list.
-- **Fix rounds.** At most `Ai:FixRounds` rounds, 3 by default. Each move to `fixing` adds 1 to the request's
-  `round`. A move to `fixing` when `round` already equals `Ai:FixRounds` stops the request as `failed` instead,
-  and its draft is kept. The check or review step that failed keeps its own outcome.
+- **Fix rounds.** At most `Ai:FixRounds` fix rounds, 3 by default. The request's `round` is the engine's count of
+  rounds started: the first work is round 1, and each fix round adds 1. A move to `fixing` when the request already
+  had `Ai:FixRounds` fix rounds stops the request as `failed` instead, and its draft is kept. So with
+  `Ai:FixRounds` 1, a request that still fails after its one fix round ends `failed` in round 2. The check or review step
+  that failed keeps its own outcome.
 - **Tokens.** At most `Ai:RequestTokenBudget` tokens, input and output together, across every model
   call of the request, review included, 2,000,000 by default. A call is not made when the tokens used so
   far, the last call's input in the step and the binding's `MaxOutputTokens` together would pass the

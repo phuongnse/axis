@@ -1,31 +1,36 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Agent;
+using Axis.Agent.Engine;
 using Axis.Agent.Models;
 using Axis.Configuration.Tests;
 using Axis.Data.Storage;
 using Axis.Processes.Storage;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Server.Tests.Polling;
+using static Axis.Integration.Tests.EngineTurnRunAgentTests;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The checking step of the agent host compiles the request's draft and runs every scenario of the application and its modules on it through the
-/// publisher, see <c>docs/reference/authoring-requests.md#states</c>. It stores <c>{ compile, scenarios }</c> on its <c>check</c> step, and the read route of the
-/// request answers them, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>. A request that passes its checks goes on to the review step.
-/// The model is the scripted adapter and the publisher runs beside the host as it does in production.
+/// The agent host's engine turn runs the <c>check</c> step of a request that the send route stored with its engine document and the approve route moved on: the publisher
+/// compiles the request's draft and runs every scenario of the application and its modules on it, see <c>docs/reference/authoring-requests.md#states</c>. The step stores
+/// <c>{ compile, scenarios }</c> in its <c>checks</c>, and the read route of the request answers them, see
+/// <c>docs/reference/authoring-request-storage.md#authoring-requests</c>. A request that passes its checks goes on to the review, and one that fails moves to <c>fixing</c>.
+/// The model is the scripted adapter, the publisher runs beside the host as it does in production, and the test runs one turn at a time. No test writes a request's state, plan,
+/// draft or check rows, see <c>docs/reference/authoring-request-engine.md#actions</c>.
 /// </summary>
 public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
-    private static readonly TimeSpan _runs = TimeSpan.FromMinutes(5);
-
     private readonly string _revisions = Directory.CreateTempSubdirectory("axis-agent-checking-revisions-").FullName;
     private AuthoringRealm _realm = null!;
+    private string _folder = null!;
+    private Uri _engineAddress = null!;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -33,7 +38,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task An_approved_request_that_passes_every_check_records_them_is_reviewed_and_a_review_that_passes_makes_it_ready_and_the_read_route_answers_both()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         var script = new ScriptedModelAdapter(
         [
             Plan("Add a finance review step through the layer and a scenario for it."),
@@ -44,36 +49,36 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
                 ],
                 ModelStopReason.ToolUse,
                 new ModelTokens(100, 20)),
-            new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(30, 10)),
+            Answer("Done.", 30, 10),
             ReviewAnswer(),
         ]);
-        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
-        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "approve");
-        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);
-        await CheckFinishedAsync(id);
-        await ReviewFinishedAsync(id);
-        await host.StopAsync(CancellationToken);
+        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), HostSettings());
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAndPlanAsync(client, turn);
+        await ApproveRouteAsync(client, id);
 
-        Assert.True(await StateAsync(id) == "ready", await ChecksAsync(id));
+        await RunTurnsAsync(turn);
+
+        Assert.Equal("ready", await StateAsync(id));
+        Assert.Equal(4, script.Calls.Count);
         Assert.Equal("passed", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
         Assert.Equal("passed", await ScalarAsync($"SELECT checks->'review'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
-
         Assert.Equal("passed", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
         Assert.Equal("passed", await ScalarAsync($"SELECT checks->'compile'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
         Assert.Equal("passed", await ScalarAsync($"SELECT checks->'scenarios'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
 
-        // The read route answers the checks of the check step, and null on the steps before it, the write steps among them.
+        // The read route answers the checks of the check step and the review of the review step, and null on the other steps, the write steps among them. A write step comes
+        // before the work step that it belongs to, because a session's row is written when its action finishes.
         using var read = await StudioPublishTests.SendAsync(client, HttpMethod.Get, $"{Url}/{id}", Host);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         using var request = await StudioPublishTests.ReadAsync(read);
         var steps = request.RootElement.GetProperty("steps").EnumerateArray().ToList();
-        Assert.Equal(["plan", "work", "write", "write", "check", "review"], steps.Select(step => step.GetProperty("kind").GetString()));
-        Assert.Equal(JsonValueKind.Null, steps[0].GetProperty("checks").ValueKind);
-        Assert.Equal(JsonValueKind.Null, steps[1].GetProperty("checks").ValueKind);
-        Assert.Equal(JsonValueKind.Null, steps[2].GetProperty("checks").ValueKind);
-        Assert.Equal(JsonValueKind.Null, steps[3].GetProperty("checks").ValueKind);
+        Assert.Equal(["plan", "write", "write", "work", "check", "review"], steps.Select(step => step.GetProperty("kind").GetString()));
+        foreach (var step in steps.Take(4))
+        {
+            Assert.Equal(JsonValueKind.Null, step.GetProperty("checks").ValueKind);
+        }
+
         var checks = steps[4].GetProperty("checks");
         Assert.Equal("passed", checks.GetProperty("compile").GetProperty("outcome").GetString());
         var scenarios = checks.GetProperty("scenarios");
@@ -90,21 +95,26 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     public async Task A_layer_that_breaks_a_module_scenario_records_it_as_failed_with_its_step_and_moves_the_request_to_fixing()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         var script = new ScriptedModelAdapter(
         [
+            Plan("Add a finance review step through the layer and a scenario for it."),
             ToolUse("layer-1", "write_layer", LayerInput(Reroute), 100, 20),
-            new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(30, 10)),
+            Answer("Done.", 30, 10),
         ]);
-        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), fixing: false);
-        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);
-        await host.StartAsync(CancellationToken);
-        await CheckFinishedAsync(id);
-        await host.StopAsync(CancellationToken);
+        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), HostSettings());
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAndPlanAsync(client, turn);
+        await ApproveRouteAsync(client, id);
 
-        Assert.True(await StateAsync(id) == "fixing", await ChecksAsync(id));
+        // One turn at a time, until the check step is finished. The turn after it would run the fix round, which this test leaves.
+        for (var turns = 0; await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'") == "0"; turns++)
+        {
+            Assert.True(turns < MostTurns, "The turns did not reach the check step.");
+            Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+        }
 
+        Assert.Equal("fixing", await StateAsync(id));
         Assert.Equal("failed", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
         Assert.Equal("passed", await ScalarAsync($"SELECT checks->'compile'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
         Assert.Equal("failed", await ScalarAsync($"SELECT checks->'scenarios'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"));
@@ -118,6 +128,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
 
     public async ValueTask InitializeAsync()
     {
+        _engineAddress = await engine.BaseAddressAsync();
         _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
@@ -139,9 +150,11 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     // The draft needs the history of the application's folder, and the layer needs the module the application pins, as AgentWorkingTests sets them.
     private void Configure(IWebHostBuilder builder, string folder)
     {
+        _folder = folder;
         builder.UseSetting("Studio:RevisionsPath", _revisions);
         builder.UseSetting("Modules:Path", SampleModules.Path);
         builder.UseSetting("Extensions:Path", SamplePackages.Path);
+        builder.UseSetting("Ai:EngineUrl", _engineAddress.ToString());
     }
 
     // The layer of the working test adds a step that nothing reaches, which does not compile. This one keeps the process as it is and gives the review a due time.
@@ -160,24 +173,8 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
         review["outcomes"]!.AsArray().OfType<JsonObject>().Single(outcome => outcome["name"]!.GetValue<string>() == "approve")["next"] = "financeReview";
     }
 
-    // The step's row is finished in the transaction that moves the request on, and a run of every scenario takes minutes.
-    private Task<string> CheckFinishedAsync(Guid id) =>
-        WaitForAsync(
-            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check' AND finished_at IS NOT NULL"),
-            count => count == "1",
-            "The host did not finish the check step.",
-            _runs);
-
-    // The review step's row is finished in the transaction that moves the request on.
-    private Task<string> ReviewFinishedAsync(Guid id) =>
-        WaitForAsync(
-            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review' AND finished_at IS NOT NULL"),
-            count => count == "1",
-            "The host did not finish the review step.");
-
-    // The stored checks, as the message of an assertion that fails.
-    private Task<string> ChecksAsync(Guid id) =>
-        ScalarAsync($"SELECT 'state ' || (SELECT state FROM axis.authoring_requests WHERE id = '{id}') || ': ' || coalesce(string_agg(outcome || ' ' || coalesce(checks::text, ''), '; '), '') FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'");
+    // The agent host reaches the engine that the send route stored its document for.
+    private Dictionary<string, string?> HostSettings() => new() { ["Ai:EngineUrl"] = _engineAddress.ToString() };
 
     private async Task<string> ScalarAsync(string sql) =>
         Convert.ToString(await PostgreSqlServer.AdminScalarAsync(_realm.SchemaConnection, sql, CancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? "";
