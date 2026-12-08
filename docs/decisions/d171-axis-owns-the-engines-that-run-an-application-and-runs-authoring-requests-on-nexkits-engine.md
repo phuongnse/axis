@@ -29,7 +29,7 @@ These parts hold as they did:
 
 This part is new:
 
-- **Authoring requests run on NexKit's engine** _(planned for M35)_. The agent host keeps no loop of
+- **Authoring requests run on NexKit's engine.** The agent host keeps no loop of
   its own. Planning, approval, questions, fix and diagnosis rounds, the review's rules, splits,
   budgets, retries and when the author is needed are the engine's, and the
   [authoring requests](../reference/authoring-requests.md) page gives Axis's policies for them.
@@ -41,10 +41,10 @@ This part is new:
     the events of Studio's routes, and the agent host those of the MCP server and its own turns. The agent host
     carries out its actions through the MCP server and the publisher. Each step is still a row, and
     a restart still resumes at the last finished step.
-  - **Axis's own runner.** The agent host runs each model session itself, through its
+  - **Axis's own runner.** _(planned for M35)_ The agent host runs each model session itself, through its
     [model bindings](../reference/model-bindings.md) and on the author's own key, so a key never
     leaves Axis and the engine never sees one. Each stage keeps its own tools.
-  - **Axis's policies.** The author always approves the plan and answers its questions. The author
+  - **Axis's policies.** _(planned for M35)_ The author always approves the plan and answers its questions. The author
     accepts, or the agent does where the application and the request allow it. A conflict at the
     accept is made again on a new draft. A request too large for one change is split into requests
     that each wait for the parts before them.

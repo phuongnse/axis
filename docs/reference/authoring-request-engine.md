@@ -1,7 +1,5 @@
 # Authoring requests on NexKit's engine
 
-_(planned for M35)_
-
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
 It follows protocol 1.1 of the engine and uses its names word for word, as
@@ -12,7 +10,6 @@ It follows protocol 1.1 of the engine and uses its names word for word, as
 The engine of NexKit 7.2.0, the release Axis pins, speaks protocol 1.3. A minor version of the protocol only adds
 optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine.md#versions)
 say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1, 1.2 and 1.3 add.
-`stated` in `partEnded` names the parts of a split made by hand, and a request's parts always come from `createParts`.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
 draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
 run of the agent host that never starts is a lease that lapses, `actionLost`. `limit` in `actionLost` marks work that
@@ -21,8 +18,6 @@ a limit stopped, and the runner answers the author's usage limit in `actionFinis
 [D171](../decisions/d171-axis-owns-the-engines-that-run-an-application-and-runs-authoring-requests-on-nexkits-engine.md).
 
 ## The calls
-
-_(planned for M35)_
 
 The engine has four calls: `step`, `prompt`, `sweep` and `describe`. `step` takes a state and an event and answers a
 new state and actions. `prompt` writes the text of a stage. `sweep` picks which requests start and which wait. The
@@ -37,8 +32,6 @@ The agent host and the server reach `serve` at `Ai:EngineUrl`, see [bindings](mo
   Axis adopts it when it pins the release that holds it.
 
 ## The state document
-
-_(planned for M35)_
 
 The engine's state is a versioned JSON document that the agent host keeps in a column of `axis.authoring_requests`,
 with the request, and passes to each `step` call, see [authoring request storage](authoring-request-storage.md#authoring-requests).
@@ -56,11 +49,8 @@ with the request, and passes to each `step` call, see [authoring request storage
 
 ## States
 
-_(planned for M35)_
-
-Each of the 14 states of protocol 1.1 maps to a [request state](authoring-requests.md#states). The engine's `split` and
-`noChange` are request states of the same names. A question to the author, and a pause at the usage limit, are steps
-within a state, not states of their own.
+Each of the 14 states of protocol 1.1 maps to a [request state](authoring-requests.md#states). The engine's `noChange` is
+a request state of the same name. A pause at the author's usage limit is a step within a state, not a state of its own.
 
 | Engine state       | Request state                                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -74,14 +64,14 @@ within a state, not states of their own.
 | `ready`            | `ready`                                                                                                         |
 | `accepting`        | `ready`, while its `accept` step runs                                                                           |
 | `accepted`         | `accepted`                                                                                                      |
-| `split`            | `split`, a request that waits for the parts it was split into                                                    |
+| `split` _(planned for M35)_ | `split`, a request that waits for the parts it was split into                                           |
 | `noChange`         | `noChange`, a request whose plan found that no change is needed                                                  |
 | `dropped`          | `dropped`                                                                                                       |
 | `failed`           | `failed`                                                                                                        |
 
-## Events
+- **Questions** _(planned for M35)_. A question to the author is a step within a state, not a state of its own.
 
-_(planned for M35)_
+## Events
 
 The send route sends `created` and then `requested` `start`, and stores the engine's answer with the request, so a sent request is in `planning` with the plan session pending. A document
 that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `created` carries the request's title, the first line of its text cut to 80 characters,
@@ -92,19 +82,22 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `created`                                                | The send route, and `propose_plan` called without `authoringRequest`                                      |
+| `created`                                                | The send route |
+| `created` _(planned for M35)_ | `propose_plan` called without `authoringRequest`                                      |
 | `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
 | `planApproved`                                           | The approve route                                                                                        |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
-| `changesRequested`                                       | The request-changes route and the `request_changes` tool                                                 |
-| `answered`                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
+| `changesRequested`                                       | The request-changes route |
+| `changesRequested` _(planned for M35)_ | The `request_changes` tool                                                 |
+| `answered` _(planned for M35)_                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
 | `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |
-| `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
+| `requested` `go` _(planned for M35)_                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`. The retry route sends the first two for the author's conflicted accept |
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
-| `stopped`                                                | The agent host's turn that meets `keyRefused`, `noKey`, `tokenEnded` or `authorDisabled`                  |
-| `partEnded`, `blockerClosed`                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
+| `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
+| `stopped` with `keyRefused`, `noKey` or `authorDisabled` _(planned for M35)_ | The agent host's turn that meets one of them                         |
+| `partEnded`, `blockerClosed` _(planned for M35)_                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 | `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
 | `requested` `review`                                     | The agent host's first turn on a moved request that is `ready` and asked for auto-accept                  |
@@ -124,8 +117,6 @@ Axis sends none of these, each for one reason:
 
 ## Actions
 
-_(planned for M35)_
-
 Each action of protocol 1.1 is carried out by the agent host, through the MCP server and the publisher. The agent
 host answers each action with its own `actionFinished`, because each action's `next` is null.
 
@@ -136,9 +127,9 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does. The action answers the new draft's tip as the change version |
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
-| `createParts`                   | New requests stored in the same commit as the split request's move                                                                  |
+| `createParts` _(planned for M35)_ | New requests stored in the same commit as the split request's move                                                                  |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
-| `needPerson`, `show`            | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
+| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
 
@@ -165,8 +156,6 @@ The refusals of `accept` map to the outcomes of [the accept step](authoring-requ
 
 ## Axis's policies
 
-_(planned for M35)_
-
 Each policy of protocol 1.1 that Axis sets has its value here, or a link to the page that holds the rule and its numbers.
 A policy that this list does not name, such as `conflictRounds`, is left out, so the engine's default applies.
 
@@ -184,14 +173,14 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting). The retry route sends `redo` with the three events that
   record the failed accept, so the engine asks for the new draft.
-- **`splits`** is on, and **`parentEnd`** is `whenPartAccepted`, see [splits](authoring-requests.md#states).
+- **Splits** _(planned for M35)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
   starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
   spent tokens, the request ends `failed` for the author. Without it the engine would fail the request at the first loss.
 
 The agent host gives the calls their own inputs. `sweep`'s `maxParallel` and `priority` are the turns' fair share,
-see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one step of a turn, and `priority` is
+see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one action of a turn, and `priority` is
 empty, because every tenant has the same share. `prompt`'s `checklist` is [Axis's checklist](authoring-requests.md#states),
 and its `words` and `workspace` are what [reaches the model](authoring-requests.md#what-reaches-the-model).
 
@@ -216,8 +205,6 @@ The engine does what Axis's own loop never did. Each is shown to the author by [
   request ends `failed` with that outcome, see [key failures](authoring-requests.md#states).
 
 ## Moving open requests
-
-_(planned for M35)_
 
 When the agent host moves to the engine, each request that is not `accepted`, `dropped` or `failed` gets a state
 document built from its row and its steps, in one transaction for each request. It keeps its state, round, tokens and

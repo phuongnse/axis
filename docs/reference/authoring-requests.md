@@ -27,7 +27,7 @@ no shortcut of its own.
   tenant whose role can change the schema. It writes claims, steps and tokens there with the same role.
 - **Models.** It calls a model through an adapter, by the binding the request uses, see
   [model bindings](model-bindings.md). A request that stores no binding uses `Ai:DefaultBinding`.
-- **NexKit's engine** _(planned for M35)_. The loop of each request is NexKit's engine, which runs as a
+- **NexKit's engine**. The loop of each request is NexKit's engine, which runs as a
   program beside `axis-agent`, at the version Axis pins. The agent host is its host: it keeps the
   engine's state in the request's row, sends it what happens to the request, carries out what it
   answers through the MCP server and the publisher, and runs each model session itself, so the engine
@@ -49,13 +49,14 @@ The agent host acts with exactly the grants of the author who sent the request.
   keeps it. The commit that moves it to `accepted` is the publisher's, see [accepting](#accepting).
 - **Ends with the session.** When a step needs the author's access token, the agent host refreshes
   the stored token at the tenant's realm as `axis-agent` and keeps the new refresh token that the
-  realm returns. The token ends with the author's realm session, at most 8 hours. A token that the
-  realm refuses with `invalid_grant`, a request that keeps none and a token that no longer decrypts
-  stop the request as `failed`, with the step outcome `tokenEnded`, and the author sends it again. A
-  `401` from the MCP server refreshes the token once and the call is made again, for each call on
-  its own. A `403`, or a second `401` on the same call, stops the request as `failed` with the outcome
-  `tokenEnded` too. A realm that does not answer, or answers another error, and any other failure of
-  the MCP server change nothing: the lease lapses and a later turn runs the step again.
+  realm returns. The token ends with the author's realm session, at most 8 hours. When the realm
+  refuses the token with `invalid_grant`, a request keeps none, or a token no longer decrypts, the
+  agent host's turn sends the engine's `stopped` event with `tokenEnded`. The turn writes the step as
+  `tokenEnded`, and the commit ends the request `failed` and erases its refresh token, so the author
+  sends it again. A `401` from the MCP server refreshes the token once and the call is made again, for
+  each call on its own. A `403`, or a second `401` on the same call, stops the request the same way,
+  with the outcome `tokenEnded`. A realm that does not answer, or answers another error, and any other
+  failure of the MCP server change nothing: the lease lapses and a later turn carries out the action again.
 - **No shortcut.** The agent host holds no role of its own on any tenant. A token exchange for a
   person who has lost the author role is refused.
 
@@ -74,26 +75,27 @@ loses no work.
   30 days old, by its own clock, when the tenant becomes ready and then every 24 hours, see
   [clean-up](process-execution.md#worker-settings). The step stays. Until then the messages are kept for the
   author and the audit. A step that has not finished keeps its messages.
-- **Claimed with a lease.** The agent host claims a request whose state needs work, as the publisher
-  claims [publish requests](authoring-publishing.md#lifecycle): it sets `claimed_by` and `claimed_until`, renews
-  the lease while it works, and lets it lapse when it stops. A host that dies leaves the request
-  claimable after the lease. A request that has an engine state document is claimed only by the turn that runs it on the engine,
-  see [events](authoring-request-engine.md#events). Otherwise the host claims only a state whose step it has, and a `ready` request only when it asked
-  for auto-accept, has a draft and no `accept` step has finished since its newest `review` step. An `accept` step
-  that was interrupted does not count, so it runs again. The claim leaves the application's auto-accept setting to
-  `accept_draft`. Every write after the claim is fenced by `claimed_by`, which is new for each claim, so a host that
-  lost its claim, or whose request was dropped, changes nothing and stops working on that request. The engine's state document is
-  fenced by its revision instead.
-- **Resuming.** Each finished step is committed with the request's next state before the next
-  starts. The commit frees the request, and a later turn claims it again. After a restart the next host resumes at the last finished step. It closes the step
-  that never finished with the outcome `interrupted`, which keeps its tokens, and runs that step
-  again as a new step. A step's tokens are written to its row and to the request as soon as its
-  call ends. For a request that has an engine state document, a session's tokens are written with its step row when its action finishes, and the request's
-  `tokens` come only from the document. A model call that was in flight is made again, and its tokens count again.
-- **Fair use.** The agent host takes the tenants that have claimable requests in turn, as the worker shares its time,
-  see [fair share](worker-scheduling.md#fair-share). Each turn claims one request of the tenant and runs one step of it. Every
-  tenant has the same share, one step per turn, so one tenant's long request does not hold back another's. A tenant joins
-  the turns at each poll and leaves when its claim finds nothing.
+- **Claimed with a lease.** The agent host claims a request as the publisher claims
+  [publish requests](authoring-publishing.md#lifecycle): it sets `claimed_by` and `claimed_until`, renews the
+  lease while it works, and lets it lapse when it stops. A host that dies leaves the request claimable after
+  the lease. A turn for a tenant first settles a request that the publisher accepted, and that settle is its
+  one claim. Otherwise the turn lists the open requests that have an engine state document and no live claim,
+  and keeps those with an action due now, a lost action or a first event of a moved document. A `wait` that is
+  not due is not listed. It asks the engine's `sweep`, with `maxParallel` 1, which request starts, and claims
+  that one. The state document is fenced by its revision, not by the claim: a commit that finds the revision
+  moved writes nothing and frees the claim.
+- **Resuming.** Each finished action is committed with its step row and the request's next state document, and the
+  commit frees the claim, so a later turn claims the request again. A restart therefore loses no finished action.
+  An action that is still started when a turn finds no live claim has lost its lease. The turn sends
+  `actionLost`, writes that action's step as `interrupted`, which keeps no tokens, and carries out the action that
+  the engine asks for next. A model call that was in flight is made again, and the lost call's tokens are not
+  counted. A session's tokens are written with its step row when its action finishes, and the request's `tokens`
+  come only from the document.
+- **Fair use.** The agent host takes the tenants that have claimable requests in turn, as the worker shares its
+  time, see [fair share](worker-scheduling.md#fair-share). Each turn carries out one action of one request of the
+  tenant, or settles one accepted request. Every tenant has the same share, so one tenant's long request does not
+  hold back another's: `maxParallel` is 1 and `priority` is empty. A tenant joins the turns at each poll and leaves
+  when its claim finds nothing.
 
 ## Routes
 
@@ -248,7 +250,7 @@ the checks, an independent review and fix rounds.
 | `dropped`          | The author dropped the request at any state before `accepted`, and its draft is deleted                                                           | none                                                        |
 | `failed`           | A budget ran out, the token ended, or a step failed in a way a retry does not help. The draft is kept for the author                              | `dropped`                                                   |
 | `split` _(planned for M35)_ | The plan was split into parts, each a request of its own. The request waits for its parts, see [splits](#states)                         | none                                                        |
-| `noChange` _(planned for M35)_ | The plan found that no change is needed, so no draft was made. The commit that ends it erases the refresh token, as an accept does | none                                                        |
+| `noChange` | The plan found that no change is needed, so no draft was made. The commit that ends it erases the refresh token, as an accept does | none                                                        |
 
 - **Built-in modules first.** When a request matches a built-in module, the plan declares the module
   and writes a [customization layer](customization-layers.md) over it instead of new resources, so the
@@ -418,8 +420,6 @@ the checks, an independent review and fix rounds.
 
 ### Steps
 
-_(planned for M35)_
-
 Each step of a request has a kind that belongs to one step of [the frame](#states).
 
 | Kind            | Frame step | Outcomes                                          | `checks`                           |
@@ -429,17 +429,22 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 | `work`          | Change     | `unfinished`                                      | null                               |
 | `write`         | Change     | `saved`, `refused`                                | null                               |
 | `check`         | Checks     | `passed`, `failed`, `unfinished`                  | `{ compile, packages, scenarios }` |
-| `review`        | Review     | `passed`, `findings`, `notReviewed`, `unfinished` | `{ review }`                       |
+| `review`        | Review     | `passed`, `findings`, `unfinished`                | `{ review }`                       |
+| `review` _(planned for M35)_ | Review | `notReviewed`                                   | null                               |
 | `fix`           | Change     | `unfinished`                                      | null                               |
 | `changeRequest` | Ready      | none, the comment is in `input_summary`           | null                               |
 | `retry`         | Ready      | none                                              | null                               |
 | `accept`        | Ready      | `accepted`, `refused`, `conflict`, `notAccepted`  | null                               |
-| `question`      | Change     | none, the question is in `input_summary`          | null                               |
-| `answer`        | Change     | none, the answer is in `input_summary`            | null                               |
+| `question` _(planned for M35)_ | Change     | none, the question is in `input_summary`          | null                               |
+| `answer` _(planned for M35)_ | Change     | none, the answer is in `input_summary`            | null                               |
 
-Any step may also end `interrupted`, `tokenEnded`, `overBudget`, `timedOut`, `keyRefused`, `noKey` or
-`authorDisabled`. A step that the author's usage limit pauses ends `limited`, and the request carries on when the
-limit resets. The `question` and `answer` kinds are those of [the engine](authoring-request-engine.md#what-the-engine-adds).
+- **Outcomes that any step may end with.** A step ends `interrupted`, `tokenEnded`, `overBudget` or `timedOut`.
+  An `interrupted` step is one that a lost lease cut short, and it keeps no tokens. A step that the author's usage
+  limit pauses ends `limited`, and the request carries on when the limit resets.
+- **Key stops** _(planned for M35)_. A step ends `keyRefused`, `noKey` or `authorDisabled`, as
+  [key failures](#states) and [disabled authors](#states) say.
+- **Questions and answers** _(planned for M35)_. The `question` and `answer` kinds are those of
+  [the engine](authoring-request-engine.md#what-the-engine-adds).
 
 ## Budgets
 

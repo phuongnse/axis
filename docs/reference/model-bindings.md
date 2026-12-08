@@ -65,8 +65,6 @@ The agent host reads these settings:
 
 ## The runner
 
-_(planned for M35)_
-
 The agent host is the runner of [NexKit's engine](authoring-request-engine.md). It carries out each `runAgent` action by
 the engine's runner contract, so the engine never sees a key.
 
@@ -74,9 +72,10 @@ the engine's runner contract, so the engine never sees a key.
   and the stage's result schema, the model and effort, the budget in tokens, time and model calls, a session id and,
   for a fix round, the checks to diagnose first (`diagnose`). The access is read for the plan and the review, and write
   for the change and the fix.
-- **How it runs.** It runs the session through [the request's binding](#bindings), on [the author's own key](#a-persons-own-key),
-  with each stage's tools as [the states](authoring-requests.md#states) give them. The budget of the action is the
+- **How it runs.** It runs the session through [the request's binding](#bindings), with each stage's tools as
+  [the states](authoring-requests.md#states) give them. The budget of the action is the
   [budgets](authoring-requests.md#budgets) of the request.
+- **On the author's own key** _(planned for M35)_. A session runs on [the author's own key](#a-persons-own-key).
 - **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `session` and
   `changeVersion`, and at most one of `limit` with its reset, `transient`, `timedOut`, `noResult` or `error`. The
   `tokens` input leaves out the cached tokens. It answers `session` as the action gave it, and never `untrusted`
