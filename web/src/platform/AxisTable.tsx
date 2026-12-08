@@ -360,16 +360,20 @@ export function AxisTable<T extends object>({
       const offsets = new Map<string, number>()
       if (stretches) {
         const { width, minWidth } = table.style
-        const headWidths = [...heads.values()].map((head) => [head, head.style.width] as const)
+        // A width on any cell of a column counts in max-content, so the cells of the body go without one too.
+        // Then the measure is the same whether the columns hold a share or not, and the table settles.
+        const cells = [...heads.values(), ...table.querySelectorAll<HTMLElement>(':scope > tbody > tr > td')].map(
+          (cell) => [cell, cell.style.width] as const,
+        )
         table.style.width = 'max-content'
         table.style.minWidth = '0px'
-        headWidths.forEach(([head]) => (head.style.width = ''))
+        cells.forEach(([cell]) => (cell.style.width = ''))
         try {
           heads.forEach((head, key) => offsets.set(key, head.offsetWidth))
         } finally {
           table.style.width = width
           table.style.minWidth = minWidth
-          headWidths.forEach(([head, headWidth]) => (head.style.width = headWidth))
+          cells.forEach(([cell, cellWidth]) => (cell.style.width = cellWidth))
         }
       } else {
         heads.forEach((head, key) => offsets.set(key, head.offsetWidth))

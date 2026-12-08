@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest'
 import entitySchema from '../../../src/Axis.Configuration/Schemas/entity.schema.json'
 import {
   changeFieldType,
+  drawnSettings,
   editableSettings,
   fieldKeysEditedElsewhere,
   fieldSettingNames,
   fieldSettings,
+  fieldTypeChoices,
   fieldTypes,
+  isPerson,
   nameProblem,
+  typeChoiceOf,
   valueSourceOf,
   valueSourcesOf,
+  valueSourcesOfField,
+  withFieldValueSource,
+  withTypeChoice,
   withValueSource,
   type FieldType,
 } from './entityFields'
@@ -345,5 +352,93 @@ describe('nameProblem', () => {
 
   it('skips the pattern where there is none', () => {
     expect(nameProblem('1 a', [], undefined)).toBeNull()
+  })
+})
+
+describe('the Type list and Person', () => {
+  it('lists every field type and Person, in the order of the docs', () => {
+    expect([...fieldTypeChoices].filter((choice) => choice !== 'person').sort()).toEqual([...fieldTypes].sort())
+    expect(fieldTypeChoices.indexOf('person')).toBe(fieldTypeChoices.indexOf('enum') + 1)
+    expect(fieldTypeChoices[0]).toBe('text')
+  })
+
+  it('reads a text field with userId or creator as Person, and nothing else', () => {
+    expect(isPerson({ type: 'text', userId: true })).toBe(true)
+    expect(isPerson({ type: 'text', creator: true })).toBe(true)
+    expect(isPerson({ type: 'text', userId: false })).toBe(false)
+    expect(isPerson({ type: 'text' })).toBe(false)
+    expect(isPerson({ type: 'integer', userId: true })).toBe(false)
+    expect(isPerson(null)).toBe(false)
+    expect(isPerson('text')).toBe(false)
+    expect(typeChoiceOf({ type: 'text', userId: true })).toBe('person')
+    expect(typeChoiceOf({ type: 'enum' })).toBe('enum')
+    expect(typeChoiceOf({ name: 'A' })).toBeUndefined()
+  })
+
+  it('writes userId and drops the length and searchable when Person is chosen', () => {
+    expect(
+      withTypeChoice(
+        { name: 'Owner', type: 'text', maxLength: 5, minLength: 1, searchable: true, required: true },
+        'person',
+      ),
+    ).toEqual({ name: 'Owner', type: 'text', required: true, userId: true })
+  })
+
+  it('makes a person of a field of another type, entered by people', () => {
+    expect(withTypeChoice({ name: 'Owner', type: 'integer', min: 1, expression: 'a' }, 'person')).toEqual({
+      name: 'Owner',
+      type: 'text',
+      userId: true,
+    })
+  })
+
+  it('drops userId and creator when a Person becomes a type', () => {
+    expect(withTypeChoice({ name: 'A', type: 'text', userId: true }, 'text')).toEqual({ name: 'A', type: 'text' })
+    expect(withTypeChoice({ name: 'A', type: 'text', creator: true }, 'text')).toEqual({ name: 'A', type: 'text' })
+    expect(withTypeChoice({ name: 'A', type: 'text', userId: true }, 'integer')).toEqual({ name: 'A', type: 'integer' })
+  })
+
+  it('keeps a computed value when one type becomes another that takes it', () => {
+    expect(withTypeChoice({ name: 'A', type: 'text', expression: 'x' }, 'integer')).toEqual({
+      name: 'A',
+      type: 'integer',
+      expression: 'x',
+    })
+  })
+
+  it('changes nothing for the choice the field has', () => {
+    const person = { name: 'A', type: 'text', creator: true }
+    expect(withTypeChoice(person, 'person')).toBe(person)
+  })
+
+  it('offers a Person Input and Creator, and a plain text field no Creator', () => {
+    expect(valueSourcesOfField({ type: 'text', userId: true })).toEqual(['entered', 'creator'])
+    expect(valueSourcesOfField({ type: 'text' })).toEqual(['entered', 'computed', 'sequence'])
+    expect(valueSourcesOfField({ type: 'reference' })).toEqual(valueSourcesOf('reference'))
+    expect(valueSourcesOfField({ type: 'blob' })).toEqual([])
+  })
+
+  it('keeps a Person a Person as its way goes to Creator and back to Input', () => {
+    const person = { name: 'A', type: 'text', userId: true }
+    const creator = withFieldValueSource(person, 'creator')
+    expect(creator).toEqual({ name: 'A', type: 'text', creator: true })
+    expect(withFieldValueSource(creator, 'entered')).toEqual({ name: 'A', type: 'text', userId: true })
+    expect(withFieldValueSource({ name: 'A', type: 'text' }, 'computed')).toEqual({
+      name: 'A',
+      type: 'text',
+      expression: '',
+    })
+  })
+
+  it('draws no Max length, Min length, Searchable or userId box for a Person, and no userId box for any field', () => {
+    const person = drawnSettings({ type: 'text', userId: true })
+    expect(person).not.toContain('maxLength')
+    expect(person).not.toContain('minLength')
+    expect(person).not.toContain('searchable')
+    expect(person).not.toContain('userId')
+    const text = drawnSettings({ type: 'text' })
+    expect(text).toContain('maxLength')
+    expect(text).toContain('searchable')
+    expect(text).not.toContain('userId')
   })
 })

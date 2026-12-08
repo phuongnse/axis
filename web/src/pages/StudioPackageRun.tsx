@@ -456,7 +456,7 @@ export function StudioPackageRun({
                           <AxisField
                             key={`${operation.name}/${field.name}`}
                             label={field.name}
-                            help={t(`shell.studio.entity.typeOf.${knownTypes.has(field.type) ? field.type : 'text'}`)}
+                            help={t(`shell.studio.entity.type.${knownTypes.has(field.type) ? field.type : 'text'}`)}
                             required={field.required}
                           >
                             <Input

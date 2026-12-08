@@ -1807,3 +1807,43 @@ test("the studio problems panel with many problems scrolls on its own, and the w
   expect(offset).toBeLessThanOrEqual(spacingTokens.sm + spacingTokens.xs);
   expect(recording.errors).toEqual([]);
 });
+
+// A table with no free text shares the width left in px and measures its columns without that share, see
+// docs/reference/tables.md#tables. A measure that reads its own share back would redraw the table without end.
+for (const mode of modes) {
+  test(`the tables of the Cell console tenant state settle on equal column widths in ${mode} mode`, async ({
+    page,
+  }) => {
+    const recording = await openHarness(page, `?preview=shell&mode=${mode}`, {
+      sandboxed: true,
+      frameWidth: 1400,
+    });
+    const frame = page.frameLocator("iframe");
+    await pickState(frame, "Cell console tenant");
+    const quotas = frame.getByTestId("cell-tenant-quotas");
+    await expect(quotas).toBeVisible();
+    const widths = () =>
+      quotas
+        .locator("thead th[data-column-key]")
+        .evaluateAll((heads) =>
+          heads.map((head) => (head as HTMLElement).offsetWidth),
+        );
+    const settled = await widths();
+    expect(settled.length).toBeGreaterThan(1);
+    // Ten frames of the page later, a table that redrew without end would show another width.
+    await quotas.evaluate(
+      (table) =>
+        new Promise<void>((resolve) => {
+          let frames = 10;
+          const next = () =>
+            frames-- > 0 ? table.ownerDocument.defaultView!.requestAnimationFrame(next) : resolve();
+          next();
+        }),
+    );
+    expect(await widths()).toEqual(settled);
+    await expect(frame.getByText(/Unexpected Application Error/)).toHaveCount(
+      0,
+    );
+    expect(recording.errors).toEqual([]);
+  });
+}

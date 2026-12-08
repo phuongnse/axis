@@ -21,6 +21,7 @@ import {
   openListItem,
   processStepAction,
   writeLabel,
+  pickEntityFieldType,
 } from '../studio-resources'
 
 // Each step is a long Studio session, and the publish waits for the worker.
@@ -182,12 +183,12 @@ test.describe('the tutorial builds a first application in Studio', () => {
 
     await addEntityField(page, 1)
     await page.getByTestId('studio-field-/fields/1/name').getByRole('textbox').fill('amount')
-    await pick(page, 'studio-field-/fields/1/type', 'decimal')
+    await pickEntityFieldType(page, 1, 'decimal')
     await writeLabel(page, 'studio-field-/fields/1/label', { en: en['expense.amount'] })
 
     await addEntityField(page, 2)
     await page.getByTestId('studio-field-/fields/2/name').getByRole('textbox').fill('status')
-    await pick(page, 'studio-field-/fields/2/type', 'enum')
+    await pickEntityFieldType(page, 2, 'enum')
     const values = page.getByTestId('studio-field-/fields/2/values').getByRole('combobox')
     for (const value of ['draft', 'submitted', 'approved', 'rejected']) {
       await values.fill(value)

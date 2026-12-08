@@ -65,8 +65,8 @@ Create an entity named `Expense` and give it the label **Expense**. Then set its
 
 1. The first field is `name`, which Studio adds with the entity. Tick **Required**, and type the label
    **Name**. The display field must be required, or Validate reports an error.
-2. Add a field `amount` of type `decimal`, with the label **Amount**.
-3. Add a field `status` of type `enum`. Its values are `draft`, `submitted`, `approved` and `rejected`.
+2. Add a field `amount` of type **Decimal**, with the label **Amount**.
+3. Add a field `status` of type **Enum**. Its values are `draft`, `submitted`, `approved` and `rejected`.
    Set its default to `'draft'`, so a new expense starts as a draft. Type the label **Status**.
 
 Set the display field to `name`, so a row in a list shows the expense's name. Choose **Save**. Studio asks

@@ -37,6 +37,19 @@ export async function openEntityField(index: number): Promise<HTMLElement> {
 }
 
 /**
+ * Opens the group Search and privacy of the field panel `panel`, which starts folded, and returns `panel`. A panel with no
+ * such group, or with it open, is left as it is.
+ */
+export async function openSearchPrivacy(panel: HTMLElement): Promise<HTMLElement> {
+  const title = text('shell.studio.field.entity.fields.group.searchPrivacy')
+  const show = within(panel).queryByRole('button', { name: text('shell.section.show', { title }) })
+  if (show !== null) {
+    await userEvent.click(show)
+  }
+  return panel
+}
+
+/**
  * Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. A new field's panel has Add
  * field in place of Done. Cancel asks first when the panel holds typed changes, so when its confirm dialog shows, this
  * clicks Discard in it.

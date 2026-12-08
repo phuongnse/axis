@@ -1778,9 +1778,10 @@ describe('AxisTable', () => {
     const fixed = (key: string): AxisColumn<Row> => ({ ...amountColumn, key, title: key })
     const bar: AxisColumn<Row> = { ...amountColumn, key: 'bar', title: 'Bar', kind: 'fill' }
 
-    function fakeWidth(width: number) {
+    function fakeWidth(width: number, onRead?: (element: HTMLElement) => void) {
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        onRead?.(this)
         const set = this.style.width
         return set.endsWith('px') ? Number.parseFloat(set) : (needs[this.dataset.columnKey ?? ''] ?? 40)
       })
@@ -1806,6 +1807,24 @@ describe('AxisTable', () => {
       // The cells under a shared header have no width of their own, which would stretch the column when it is measured.
       const firstRow = [...container.querySelector('tbody tr[data-row-key]')!.querySelectorAll<HTMLElement>('td')]
       expect(firstRow.map((cell) => cell.style.width)).toEqual(['', '1%', '', '', '', '1%'])
+    })
+
+    it('measures the columns with no width on any cell, so a share never counts as a need and the table settles', () => {
+      const held: string[] = []
+      fakeWidth(1000, (head) => {
+        const table = head.closest('table')
+        if (table?.style.width === 'max-content') {
+          table
+            .querySelectorAll<HTMLElement>('th, td')
+            .forEach((cell) => cell.style.width && held.push(cell.style.width))
+        }
+      })
+      const { container } = renderTable({ columns: [fixed('first'), fixed('second'), fixed('third')] })
+
+      expect(held).toEqual([])
+      // The widths are back when the measure is done.
+      expect(header('first')).toHaveStyle({ width: '333px' })
+      expect(container.querySelector('table')!.style.width).not.toBe('max-content')
     })
 
     it('lets a column that needs more than the equal share keep its width while the others share what is left', () => {

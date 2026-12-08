@@ -33,6 +33,8 @@ import {
   processStepAction,
   widgetRowAction,
   writeLabel,
+  openSearchPrivacy,
+  pickEntityFieldType,
 } from '../studio-resources'
 
 // Typing the sample one key at a time is slow, and the journey server is shared with other specs.
@@ -473,7 +475,7 @@ test.describe('the author builds the asset management application with Studio on
     await writeLabel(page, 'studio-field-/label', labelText('attachment.label'))
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/name').getByRole('textbox').fill('file')
-    await pick(page, 'studio-field-/fields/0/type', 'file')
+    await pickEntityFieldType(page, 0, 'file')
     await addTags(page, 'studio-field-/fields/0/accept', ['application/pdf', 'image/*'])
     await writeLabel(page, 'studio-field-/fields/0/label', labelText('attachment.file'))
     await addField(page, 1, 'note')
@@ -489,23 +491,23 @@ test.describe('the author builds the asset management application with Studio on
     await writeLabel(page, 'studio-field-/label', labelText('maintenance.label'))
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/name').getByRole('textbox').fill('date')
-    await pick(page, 'studio-field-/fields/0/type', 'date')
+    await pickEntityFieldType(page, 0, 'date')
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
     await writeLabel(page, 'studio-field-/fields/0/label', labelText('maintenance.date'))
 
     await addField(page, 1, 'vendor')
-    await pick(page, 'studio-field-/fields/1/type', 'reference')
+    await pickEntityFieldType(page, 1, 'reference')
     await pick(page, 'studio-field-/fields/1/target', 'Vendor')
     await writeLabel(page, 'studio-field-/fields/1/label', labelText('maintenance.vendor'))
 
     await addField(page, 2, 'currency')
-    await pick(page, 'studio-field-/fields/2/type', 'enum')
+    await pickEntityFieldType(page, 2, 'enum')
     await addTags(page, 'studio-field-/fields/2/values', ['VND', 'USD', 'EUR'])
     await page.getByTestId('studio-field-/fields/2/required').getByRole('checkbox').check()
     await writeLabel(page, 'studio-field-/fields/2/label', labelText('maintenance.currency'))
 
     await addField(page, 3, 'cost')
-    await pick(page, 'studio-field-/fields/3/type', 'money')
+    await pickEntityFieldType(page, 3, 'money')
     await chooseFieldCurrency(page)
     await pick(page, 'studio-field-/fields/3/currencyField', 'currency')
     await page.getByTestId('studio-field-/fields/3/min').getByRole('spinbutton').fill('0')
@@ -537,7 +539,8 @@ test.describe('the author builds the asset management application with Studio on
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('200')
-    await page.getByTestId('studio-field-/fields/0/searchable').getByRole('switch').click()
+    await openSearchPrivacy(page)
+    await page.getByTestId('studio-field-/fields/0/searchable').getByRole('checkbox').check()
     await writeLabel(page, 'studio-field-/fields/0/label', labelText('asset.name'))
 
     await addField(page, 1, 'number')
@@ -549,12 +552,12 @@ test.describe('the author builds the asset management application with Studio on
     await entityFieldAction(page, 1, 'shell.studio.entity.moveUp')
 
     await addField(page, 2, 'category')
-    await pick(page, 'studio-field-/fields/2/type', 'reference')
+    await pickEntityFieldType(page, 2, 'reference')
     await pick(page, 'studio-field-/fields/2/target', 'Category')
     await writeLabel(page, 'studio-field-/fields/2/label', labelText('asset.category'))
 
     await addField(page, 3, 'status')
-    await pick(page, 'studio-field-/fields/3/type', 'enum')
+    await pickEntityFieldType(page, 3, 'enum')
     await addTags(page, 'studio-field-/fields/3/values', ['in-stock', 'assigned', 'in-repair', 'retired'])
     await page.getByTestId('studio-field-/fields/3/required').getByRole('checkbox').check()
     for (const value of ['in-stock', 'assigned', 'in-repair', 'retired']) {
@@ -566,7 +569,7 @@ test.describe('the author builds the asset management application with Studio on
     await writeLabel(page, 'studio-field-/fields/3/label', labelText('asset.status'))
 
     await addField(page, 4, 'location')
-    await pick(page, 'studio-field-/fields/4/type', 'reference')
+    await pickEntityFieldType(page, 4, 'reference')
     await pick(page, 'studio-field-/fields/4/target', 'Location')
     await writeLabel(page, 'studio-field-/fields/4/label', labelText('asset.location'))
 
@@ -575,7 +578,7 @@ test.describe('the author builds the asset management application with Studio on
     await writeLabel(page, 'studio-field-/fields/5/label', labelText('asset.holder'))
 
     await addField(page, 6, 'currency')
-    await pick(page, 'studio-field-/fields/6/type', 'enum')
+    await pickEntityFieldType(page, 6, 'enum')
     await addTags(page, 'studio-field-/fields/6/values', ['VND', 'USD', 'EUR'])
     await page.getByTestId('studio-field-/fields/6/required').getByRole('checkbox').check()
     const currency = page.getByTestId('studio-field-/fields/6/default')
@@ -584,33 +587,33 @@ test.describe('the author builds the asset management application with Studio on
     await writeLabel(page, 'studio-field-/fields/6/label', labelText('asset.currency'))
 
     await addField(page, 7, 'purchaseCost')
-    await pick(page, 'studio-field-/fields/7/type', 'money')
+    await pickEntityFieldType(page, 7, 'money')
     await chooseFieldCurrency(page)
     await pick(page, 'studio-field-/fields/7/currencyField', 'currency')
     await page.getByTestId('studio-field-/fields/7/min').getByRole('spinbutton').fill('0')
     await writeLabel(page, 'studio-field-/fields/7/label', labelText('asset.purchaseCost'))
 
     await addField(page, 8, 'purchaseDate')
-    await pick(page, 'studio-field-/fields/8/type', 'date')
+    await pickEntityFieldType(page, 8, 'date')
     await writeLabel(page, 'studio-field-/fields/8/label', labelText('asset.purchaseDate'))
 
     await addField(page, 9, 'warrantyEnd')
-    await pick(page, 'studio-field-/fields/9/type', 'date')
+    await pickEntityFieldType(page, 9, 'date')
     await writeLabel(page, 'studio-field-/fields/9/label', labelText('asset.warrantyEnd'))
     await writeLabel(page, 'studio-field-/fields/9/help', labelText('asset.warrantyEnd.help'))
 
     await addField(page, 10, 'attachments')
-    await pick(page, 'studio-field-/fields/10/type', 'child-collection')
+    await pickEntityFieldType(page, 10, 'child-collection')
     await pick(page, 'studio-field-/fields/10/target', 'Attachment')
     await writeLabel(page, 'studio-field-/fields/10/label', labelText('asset.attachments'))
 
     await addField(page, 11, 'maintenance')
-    await pick(page, 'studio-field-/fields/11/type', 'child-collection')
+    await pickEntityFieldType(page, 11, 'child-collection')
     await pickLabelled(page, 'studio-field-/fields/11/target', 'entities', 'MaintenanceEntry')
     await writeLabel(page, 'studio-field-/fields/11/label', labelText('asset.maintenance'))
 
     await addField(page, 12, 'software')
-    await pick(page, 'studio-field-/fields/12/type', 'references')
+    await pickEntityFieldType(page, 12, 'references')
     await pick(page, 'studio-field-/fields/12/target', 'Software')
     await writeLabel(page, 'studio-field-/fields/12/label', labelText('asset.software'))
 

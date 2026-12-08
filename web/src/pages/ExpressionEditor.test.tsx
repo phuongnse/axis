@@ -383,6 +383,43 @@ describe('ExpressionEditor checks', () => {
     )
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('keeps what was typed when the value comes back after later keystrokes, and sets a value of the draft', async () => {
+    const tree = (value: string) => (
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <ExpressionEditor
+              application="PurchaseRequests"
+              resourceId={resourceId}
+              path={path}
+              name="expression"
+              value={value}
+              required={false}
+              draft={() => ({})}
+              options={() => []}
+              onChange={vi.fn()}
+            />
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>
+    )
+    const { rerender } = render(tree(''))
+    const view = viewOf()
+    // Three keystrokes come before the page draws the value of the first.
+    for (const next of ['t', 'to', 'tot']) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } })
+    }
+    rerender(tree('t'))
+    expect(view.state.doc.toString()).toBe('tot')
+    rerender(tree('to'))
+    rerender(tree('tot'))
+    expect(view.state.doc.toString()).toBe('tot')
+
+    // A value the author did not type replaces the text.
+    rerender(tree('total'))
+    expect(view.state.doc.toString()).toBe('total')
+  })
 })
 
 describe('ExpressionEditor completion', () => {
