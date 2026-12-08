@@ -208,4 +208,22 @@ describe('withStudioItem', () => {
       }).toString(),
     ).toBe('app=Shop')
   })
+
+  it('opens an item of a list of objects by its pointer and drops the field', () => {
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', field: 'code' }), {
+        part: 'item',
+        name: '/modules/0',
+      }).toString(),
+    ).toBe('app=Shop&item=%2Fmodules%2F0')
+  })
+
+  it('opens a field and drops the item of a list of objects', () => {
+    expect(
+      withStudioItem(new URLSearchParams({ app: 'Shop', item: '/modules/0' }), {
+        part: 'field',
+        name: 'code',
+      }).toString(),
+    ).toBe('app=Shop&field=code')
+  })
 })

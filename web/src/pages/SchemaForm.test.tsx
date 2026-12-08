@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useState, type ComponentProps } from 'react'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
@@ -18,6 +18,7 @@ import {
 import { StudioBindingsContext, StudioCatalogContext, StudioRelaxedContext } from '../platform/studioCatalog'
 import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, resolveSchema, type JsonSchema } from '../platform/studioSchemas'
+import { ShellAsideHost } from '../test/shellAsideHost'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import {
@@ -25,7 +26,6 @@ import {
   buttonVariant,
   chooseOption,
   clearSelect,
-  dialogBox,
   emptyDescription,
   openDropdown,
   optionTexts,
@@ -86,6 +86,12 @@ const formKinds: Record<string, string[]> = {
 }
 const hiddenRootProperties = ['id', 'kind', 'formatVersion']
 
+/** The main action of an item's side panel: Done, or Add <item> for a new item, as the panel's title says. */
+function doneOf(panel: HTMLElement): HTMLElement {
+  const title = panel.getAttribute('aria-label') ?? ''
+  return within(panel).getByRole('button', { name: title.startsWith('Add ') ? title : text('shell.sidePanel.done') })
+}
+
 function renderForm(
   schema: JsonSchema,
   value: Record<string, unknown>,
@@ -95,28 +101,38 @@ function renderForm(
     catalog?: StudioCatalog
     bindings?: StudioBindings
     relaxed?: StudioFolderRelaxedPoint[]
+    /** The history of the data router that holds the form, so a test starts at an address with an open item. */
+    entries?: string[]
   } = {},
 ) {
-  const { names: shownNames = names, catalog, bindings, relaxed, ...formProps } = extra
-  render(
-    <MemoryRouter>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <StudioNamesContext.Provider value={shownNames}>
-            <StudioCatalogContext.Provider value={catalog}>
-              <StudioBindingsContext.Provider value={bindings}>
-                <StudioRelaxedContext.Provider value={relaxed && { application: 'Shop', points: relaxed }}>
-                  <LabelTextsContext.Provider value={labelContext}>
-                    <SchemaForm schema={schema} value={value} onChange={onChange} {...formProps} />
-                  </LabelTextsContext.Provider>
-                </StudioRelaxedContext.Provider>
-              </StudioBindingsContext.Provider>
-            </StudioCatalogContext.Provider>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>
-    </MemoryRouter>,
+  const { names: shownNames = names, catalog, bindings, relaxed, entries = ['/studio?app=Shop'], ...formProps } = extra
+  const element = (
+    <ThemeModeProvider>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
+        <StudioNamesContext.Provider value={shownNames}>
+          <StudioCatalogContext.Provider value={catalog}>
+            <StudioBindingsContext.Provider value={bindings}>
+              <StudioRelaxedContext.Provider value={relaxed && { application: 'Shop', points: relaxed }}>
+                <LabelTextsContext.Provider value={labelContext}>
+                  <SchemaForm schema={schema} value={value} onChange={onChange} {...formProps} />
+                </LabelTextsContext.Provider>
+              </StudioRelaxedContext.Provider>
+            </StudioBindingsContext.Provider>
+          </StudioCatalogContext.Provider>
+        </StudioNamesContext.Provider>
+      </TextProvider>
+    </ThemeModeProvider>
   )
+  const router = createMemoryRouter([{ path: '*', element }], {
+    initialEntries: entries,
+    initialIndex: entries.length - 1,
+  })
+  render(
+    <ShellAsideHost>
+      <RouterProvider router={router} />
+    </ShellAsideHost>,
+  )
+  return router
 }
 
 /** The missing `.help` of each field text in a catalogue. */
@@ -385,21 +401,21 @@ describe('SchemaForm sections', () => {
     expect(within(section).queryByTestId('axis-table-actions')).toBeNull()
   })
 
-  it('adds a module only on Done of the Add module dialog', async () => {
+  it('adds a module only on the Add module of its panel', async () => {
     const onChange = vi.fn()
     renderForm((await loadKindSchema('application'))!, applicationValue, onChange)
 
     await userEvent.click(
       within(screen.getByTestId('studio-section-modules')).getByRole('button', { name: 'Add module…' }),
     )
-    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
+    const dialog = await screen.findByRole('complementary', { name: 'Add module' })
     await userEvent.type(within(within(dialog).getByTestId('studio-field-/modules/1/id')).getByRole('textbox'), 'hr')
     await userEvent.type(
       within(within(dialog).getByTestId('studio-field-/modules/1/version')).getByRole('textbox'),
       '^1.0.0',
     )
     expect(onChange).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules', [
@@ -408,7 +424,7 @@ describe('SchemaForm sections', () => {
     ])
   })
 
-  it('draws a module as a row that opens Edit module, a large dialog with no relaxed points to edit', async () => {
+  it('draws a module as a row that opens Edit module, a side panel with no relaxed points to edit', async () => {
     const onChange = vi.fn()
     renderForm(
       (await loadKindSchema('application'))!,
@@ -416,16 +432,15 @@ describe('SchemaForm sections', () => {
       onChange,
     )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
+    const dialog = await screen.findByRole('complementary', { name: 'Edit module' })
 
-    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
     expect(within(dialog).queryByTestId('studio-field-/modules/0/relax')).toBeNull()
     expect(within(dialog).queryByTestId('studio-field-/modules/0/relax/0/point')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: text('shell.studio.list.addRow') })).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
 
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
     expect(onChange).toHaveBeenCalledWith('/modules/0', {
       id: 'Sales',
       version: '^1.0.0',
@@ -478,17 +493,19 @@ describe('SchemaForm sections', () => {
       )
     }
     render(
-      <ThemeModeProvider>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <StudioBindingsContext.Provider value={{ url: [], secret: [], storage: ['Vault', 'Archive'] }}>
-              <LabelTextsContext.Provider value={labelContext}>
-                <Harness />
-              </LabelTextsContext.Provider>
-            </StudioBindingsContext.Provider>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>,
+      <MemoryRouter>
+        <ThemeModeProvider>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <StudioNamesContext.Provider value={names}>
+              <StudioBindingsContext.Provider value={{ url: [], secret: [], storage: ['Vault', 'Archive'] }}>
+                <LabelTextsContext.Provider value={labelContext}>
+                  <Harness />
+                </LabelTextsContext.Provider>
+              </StudioBindingsContext.Provider>
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeModeProvider>
+      </MemoryRouter>,
     )
     const field = screen.getByTestId('studio-field-/fileStorage/binding')
     expect(within(field).getByText('Vault')).toBeVisible()
@@ -563,7 +580,7 @@ describe('SchemaForm lists of objects', () => {
     )
 
     const first = within(rowOf(0))
-    expect(first.getByRole('button', { name: 'budget' })).toBeVisible()
+    expect(first.getByRole('link', { name: 'budget' })).toBeVisible()
     expect(first.getByText(text('shell.table.yes'))).toBeVisible()
     expect(first.getByText('Budget')).toBeVisible()
     expect(first.getByText('a')).toBeVisible()
@@ -672,7 +689,7 @@ describe('SchemaForm lists of objects', () => {
 
     const list = screen.getByTestId('studio-field-/grants')
     const firstCell = within(rowOf(0)).getAllByRole('cell')[0]
-    expect(within(firstCell).getByRole('button', { name: 'Read orders' })).toBeVisible()
+    expect(within(firstCell).getByRole('link', { name: 'Read orders' })).toBeVisible()
     expect(within(firstCell).getByTestId('studio-layer-mark-/grants/0')).toBeVisible()
     const removed = within(list).getByTestId('studio-layer-removed-/grants/Old grant')
     expect(removed).toBeVisible()
@@ -686,8 +703,8 @@ describe('SchemaForm lists of objects', () => {
       grants: [{ name: 'Read orders', entity: 'Order', actions: ['read'] }],
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Read orders' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Edit grant' })
+    await userEvent.click(screen.getByRole('link', { name: 'Read orders' }))
+    const dialog = await screen.findByRole('complementary', { name: 'Edit grant' })
 
     expect(
       within(dialog).getByRole('textbox', {
@@ -713,11 +730,11 @@ describe('SchemaForm lists of objects', () => {
     renderForm(listSchema, { kind: 'example', rows: [{ name: 'budget' }] })
 
     await userEvent.click(screen.getByRole('button', { name: 'Add item…' }))
-    expect(await screen.findByRole('dialog', { name: 'Add item' })).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
+    expect(await screen.findByRole('complementary', { name: 'Add item' })).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.cancel') }))
 
-    await userEvent.click(within(rowOf(0)).getByRole('button', { name: 'budget' }))
-    expect(await screen.findByRole('dialog', { name: 'Edit item' })).toBeVisible()
+    await userEvent.click(within(rowOf(0)).getByRole('link', { name: 'budget' }))
+    expect(await screen.findByRole('complementary', { name: 'Edit item' })).toBeVisible()
   })
 })
 
@@ -800,9 +817,9 @@ describe('SchemaForm controls that know what they hold', () => {
     connectors: [{ name: 'Smtp', operations: [] }],
   } as unknown as StudioNames
 
-  // In tests every select has the id `test-id`, as the dialog's title does, so the dialog is found by its title.
+  // The item's side panel is found by its title.
   async function findDialog(title: string): Promise<HTMLElement> {
-    return (await screen.findByText(title)).closest<HTMLElement>('[role="dialog"]')!
+    return screen.findByRole('complementary', { name: title })
   }
 
   const relaxedPoint: StudioFolderRelaxedPoint = {
@@ -836,7 +853,7 @@ describe('SchemaForm controls that know what they hold', () => {
     expect(within(dialog).getByRole('combobox', { name: text('shell.studio.versionRange.version') })).toBeVisible()
     expect(within(dialog).getByText('1.2.0 (newest)')).toBeVisible()
     expect(within(dialog).getByText('Compatible updates (1.x)')).toBeVisible()
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
     expect(onChange).toHaveBeenCalledWith('/modules', [{ id: 'sales', version: '^1.2.0' }])
   })
 
@@ -844,7 +861,7 @@ describe('SchemaForm controls that know what they hold', () => {
     const onChange = vi.fn()
     const dialog = await openAddModule({ name: 'Shop' }, onChange)
 
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(
       within(screen.getByTestId('studio-field-/modules/0/id')).getByText(text('shell.studio.list.required')),
@@ -863,7 +880,7 @@ describe('SchemaForm controls that know what they hold', () => {
 
   it('takes the error and its mark off a required module once a module is chosen', async () => {
     const dialog = await openAddModule({ name: 'Shop' })
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     await userEvent.click(
       within(dialog).getByRole('combobox', { name: text('shell.studio.field.application.modules.id') }),
@@ -893,8 +910,8 @@ describe('SchemaForm controls that know what they hold', () => {
     renderForm(requiredName, { kind: 'example', rows: [{ name: 'budget' }] }, onChange)
 
     await userEvent.click(screen.getByRole('button', { name: 'Add item…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add item' })
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    const dialog = await screen.findByRole('complementary', { name: 'Add item' })
+    await userEvent.click(doneOf(dialog))
 
     const field = within(screen.getByTestId('studio-field-/rows/1/name'))
     expect(field.getByText(text('shell.studio.list.required'))).toBeVisible()
@@ -916,14 +933,14 @@ describe('SchemaForm controls that know what they hold', () => {
       onChange,
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     const dialog = await findDialog('Edit module')
 
     await userEvent.click(
       within(dialog).getByRole('combobox', { name: text('shell.studio.field.application.modules.id') }),
     )
     await userEvent.click(screen.getByRole('option', { name: 'Staff' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledWith('/modules/0', { id: 'hr', version: '~1.1.0' })
   })
@@ -936,16 +953,93 @@ describe('SchemaForm controls that know what they hold', () => {
       onChange,
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     const dialog = await findDialog('Edit module')
 
     await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.studio.versionRange.updates') }))
     await userEvent.click(screen.getByRole('option', { name: 'Fixes only (1.2.x)' }))
     await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.studio.versionRange.version') }))
     await userEvent.click(screen.getByRole('option', { name: '1.1.0' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledWith('/modules/0', { id: 'sales', version: '~1.1.0' })
+  })
+
+  const salesValue = {
+    name: 'Shop',
+    modules: [{ id: 'sales', version: '^1.2.0' }],
+    packages: [{ id: 'finance', version: '^3.1.0' }],
+  }
+  const searchOf = (router: Awaited<ReturnType<typeof renderForm>>) => new URLSearchParams(router.state.location.search)
+
+  it('opens a module from its name link at item=/modules/0, and writes the edit with one change on Done', async () => {
+    const onChange = vi.fn()
+    const router = renderForm((await loadKindSchema('application'))!, salesValue, onChange, {
+      catalog,
+      names: catalogNames,
+    })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
+    const panel = await findDialog('Edit module')
+
+    expect(searchOf(router).get('item')).toBe('/modules/0')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await userEvent.click(within(panel).getByRole('combobox', { name: text('shell.studio.versionRange.version') }))
+    await userEvent.click(screen.getByRole('option', { name: '1.1.0' }))
+    expect(onChange).not.toHaveBeenCalled()
+    await userEvent.click(doneOf(panel))
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('/modules/0', { id: 'sales', version: '^1.1.0' })
+    expect(searchOf(router).get('item')).toBeNull()
+  })
+
+  it('opens the package at item=/packages/0 from the address, closes it on Back, and drops its edits on Cancel', async () => {
+    const onChange = vi.fn()
+    const router = renderForm((await loadKindSchema('application'))!, salesValue, onChange, {
+      catalog,
+      names: catalogNames,
+      entries: ['/studio?app=Shop', '/studio?app=Shop&item=/packages/0'],
+    })
+
+    expect(await findDialog('Edit package')).toBeVisible()
+    await act(() => router.navigate(-1))
+    expect(screen.queryByRole('complementary')).toBeNull()
+
+    await act(() => router.navigate(1))
+    const panel = await findDialog('Edit package')
+    await userEvent.click(within(panel).getByRole('combobox', { name: text('shell.studio.versionRange.updates') }))
+    await userEvent.click(screen.getByRole('option', { name: 'Fixes only (3.1.x)' }))
+    await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.sidePanel.discard') }))
+
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(searchOf(router).get('item')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('adds no row for Add module… until the Add module of its panel, and keeps the panel open with a required module empty', async () => {
+    const onChange = vi.fn()
+    const router = renderForm((await loadKindSchema('application'))!, { name: 'Shop' }, onChange, {
+      catalog,
+      names: catalogNames,
+    })
+
+    await userEvent.click(
+      within(screen.getByTestId('studio-section-modules')).getByRole('button', { name: 'Add module…' }),
+    )
+    const panel = await findDialog('Add module')
+
+    expect(searchOf(router).get('item')).toBeNull()
+    expect(within(screen.getByTestId('studio-field-/modules')).queryAllByRole('link')).toHaveLength(0)
+    await userEvent.click(doneOf(panel))
+
+    expect(
+      within(panel).getByRole('combobox', { name: text('shell.studio.field.application.modules.id') }),
+    ).toHaveFocus()
+    expect(within(panel).getAllByText(text('shell.studio.list.required')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('complementary', { name: 'Add module' })).toBeVisible()
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('shows one select for each slot of the chosen module, labelled by the slot title', async () => {
@@ -956,7 +1050,7 @@ describe('SchemaForm controls that know what they hold', () => {
       onChange,
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     const dialog = await findDialog('Edit module')
 
     const approver = within(dialog).getByRole('combobox', { name: 'Budget approver' })
@@ -973,7 +1067,7 @@ describe('SchemaForm controls that know what they hold', () => {
     await userEvent.click(screen.getByRole('option', { name: 'DepartmentManager' }))
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Mail server' }))
     await userEvent.click(screen.getByRole('option', { name: 'Smtp' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledWith('/modules/0', {
       id: 'sales',
@@ -1002,14 +1096,14 @@ describe('SchemaForm controls that know what they hold', () => {
       onChange,
       { catalog, names: labelled },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     const dialog = await findDialog('Edit module')
 
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Budget approver' }))
     expect(screen.getByRole('option', { name: 'Clerk on duty' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Clerk' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('option', { name: 'Department manager' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledWith('/modules/0', {
       id: 'sales',
@@ -1025,7 +1119,7 @@ describe('SchemaForm controls that know what they hold', () => {
       vi.fn(),
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Staff' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Staff' }))
     const dialog = await findDialog('Edit module')
 
     expect(within(dialog).getAllByText(english['shell.studio.module.noSlots'])).toHaveLength(1)
@@ -1039,7 +1133,7 @@ describe('SchemaForm controls that know what they hold', () => {
       vi.fn(),
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     const dialog = await findDialog('Edit module')
 
     const version = within(dialog).getByTestId('studio-field-/modules/0/version')
@@ -1062,14 +1156,14 @@ describe('SchemaForm controls that know what they hold', () => {
       vi.fn(),
       { catalog, names: catalogNames },
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sales' }))
     let dialog = await findDialog('Edit module')
     expect(within(within(dialog).getByTestId('studio-field-/modules/0/version')).getByRole('textbox')).toHaveValue(
       'latest',
     )
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.cancel') }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'gone' }))
+    await userEvent.click(screen.getByRole('link', { name: 'gone' }))
     dialog = await findDialog('Edit module')
     expect(within(within(dialog).getByTestId('studio-field-/modules/1/version')).getByRole('textbox')).toHaveValue(
       '^1.0.0',
@@ -1089,9 +1183,9 @@ describe('SchemaForm controls that know what they hold', () => {
     )
 
     const modules = screen.getByTestId('studio-field-/modules')
-    expect(within(modules).getByRole('button', { name: 'Sales' })).toBeVisible()
+    expect(within(modules).getByRole('link', { name: 'Sales' })).toBeVisible()
     expect(within(modules).queryByText('sales')).toBeNull()
-    expect(within(screen.getByTestId('studio-field-/packages')).getByRole('button', { name: 'Finance' })).toBeVisible()
+    expect(within(screen.getByTestId('studio-field-/packages')).getByRole('link', { name: 'Finance' })).toBeVisible()
   })
 
   it('shows each role slot of the installed module as a line, and "Not mapped" as an attention tag for one no role plays', async () => {
@@ -1230,7 +1324,7 @@ describe('SchemaForm controls that know what they hold', () => {
       within(dialog).getByRole('combobox', { name: text('shell.studio.field.application.packages.id') }),
     )
     await userEvent.click(screen.getByRole('option', { name: 'Finance' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(doneOf(dialog))
 
     expect(onChange).toHaveBeenCalledWith('/packages', [{ id: 'finance', version: '^3.1.0' }])
   })

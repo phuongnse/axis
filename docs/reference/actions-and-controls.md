@@ -264,7 +264,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   picker cannot take the focus, so its dialog focuses its Choose button.
 - **A screen that holds its fields focuses its first error**. Such a screen calls `focusFirstError` after a refused
   action, such as Done, so the focus moves to the first box in error and scrolls it into view. The resource form's
-  item dialog does this, and so does the record form after a refused save or Next, see [saving](form-widget.md#saving).
+  item panel does this, and so does the record form after a refused save or Next, see [saving](form-widget.md#saving).
 - **One look for yes or no**. A yes-or-no setting is a checkbox with its label on its right and its help under
   the label, the same in a form as on a screen that holds its fields. A switch is for a setting that takes effect as it
   is turned on, and no other.
@@ -441,7 +441,7 @@ A thing opens at one of three levels, chosen by what the person does, never by t
   new tab, and the page has room to grow.
 - **A side panel goes with a page and never opens a record.** It is for what accompanies the page: the
   problems panel, filters or help, and a part of what the page edits, as the rule below says.
-- **A part of what the page edits opens in the side panel** _(planned, #5059)_. A part is a field, validation or index of an
+- **A part of what the page edits opens in the side panel.** A part is a field, validation or index of an
   entity, an application's module or package, or any item of a [list of objects](studio-resource-form.md#lists-of-objects).
   Its name is a real link to the panel's address, which opens the panel in place on a plain click and a new tab on
   Ctrl+click, and its address can be copied. The panel holds its edits until Done, or Add for a new part, with Cancel
@@ -450,7 +450,7 @@ A thing opens at one of three levels, chosen by what the person does, never by t
   or Delete…, asking for a little, such as a reason, a name or an invitation, or choosing one thing. It
   never holds a record's detail or a long form, and never opens a dialog of its own. What needs much
   scrolling, or to be come back to, is a page.
-- **A dialog never edits a part of the page** _(planned, #5059)_. A part opens in the side panel instead, so a dialog never
+- **A dialog never edits a part of the page.** A part opens in the side panel instead, so a dialog never
   edits a field, a validation, an index or a list's item.
 - **A reference opens what it names**. A record's label, shown read-only, is a real link to its record page,
   with an `href` so Ctrl+click opens a new tab. The link passes the page it leaves as `from`, see
@@ -464,7 +464,7 @@ A thing opens at one of three levels, chosen by what the person does, never by t
   either in a new tab. See [Studio's route and address](studio.md#route-and-address).
 - **A field's name gets an address.** A field's name links to `&field=<name>`, and a plain click opens the field in
   place, as [entity designer](entity-designer.md#fields) says.
-- **A list's first cell gets an address** _(planned, #5059)_. A list of objects' first cell links to `&item=<pointer>`, which
+- **A list's first cell gets an address.** A list of objects' first cell links to `&item=<pointer>`, which
   opens the item.
 - **A package file's place is a link.** A package file's place, such as `lib/x.py, line 3`, links to
   `&view=packages&package=<id>&file=<path>&line=<n>`, which opens the file at that line. See

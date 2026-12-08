@@ -229,6 +229,21 @@ describe('onlyEditorViewChanged', () => {
     ).toBe(false)
   })
 
+  it('treats a change of only the open list item as a change of the editor view', () => {
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+        { pathname: '/studio', search: '?app=A&resource=r1&item=/modules/0' },
+      ),
+    ).toBe(true)
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1&item=/modules/0' },
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+      ),
+    ).toBe(true)
+  })
+
   it('treats a change of only the open field as a change of the editor view, on the same resource only', () => {
     expect(
       onlyEditorViewChanged(
