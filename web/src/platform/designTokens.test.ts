@@ -43,12 +43,18 @@ describe('colour tokens', () => {
     const dark = contrast(colourTokens.borderSubtle.dark, colourTokens.surface.dark)
     expect(Math.abs(light - dark)).toBeLessThanOrEqual(0.1)
   })
+
+  it('fillSubtle stands apart from surface within 0.02 as much in light mode as in dark', () => {
+    const light = contrast(colourTokens.fillSubtle.light, colourTokens.surface.light)
+    const dark = contrast(colourTokens.fillSubtle.dark, colourTokens.surface.dark)
+    expect(Math.abs(light - dark)).toBeLessThanOrEqual(0.02)
+  })
 })
 
 describe.each(['light', 'dark'] as const)('colour contrast in %s mode', (mode) => {
   const names = Object.keys(colourTokens) as ColourName[]
   const textNames = ['text', 'textMuted', ...names.filter((name) => name.endsWith('Text'))] as ColourName[]
-  const backgrounds = ['surface', 'canvas'] as const
+  const backgrounds = ['surface', 'canvas', 'fillSubtle'] as const
 
   it('finds the text tokens in the token file', () => {
     expect(textNames.length).toBeGreaterThanOrEqual(7)
