@@ -17,7 +17,7 @@ public static class EngineStateDocument
     // The engine keeps the plan's words with the host and names them by a ref. Axis keeps them in the request's plan column.
     private const string PlanRef = "plan";
 
-    // Axis's draft has no version of its own that the engine could compare, so every draft is its first version.
+    // A moved document holds its draft as the first version. Its next draft action or write session answers the draft's tip, see docs/reference/model-bindings.md#the-runner.
     internal const string DraftVersion = "v1";
 
     /// <summary>

@@ -92,7 +92,11 @@ the engine's runner contract, so the engine never sees a key.
   review step's `checks.review`. Any other answer from the plan or the review stage is `noResult`. Every action starts a new conversation.
 - **The version.** The change and the fix stages answer the draft's tip, read once with `diff_draft` after the
   session. The plan and the review stages answer the version they were given. The change stage makes or reuses the
-  request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one.
+  request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one. The `publish`,
+  `updateChange` and `replaceChange` actions answer the draft's tip in the same way, read with `diff_draft`, so a fix round
+  that wrote gives the engine a new version, and a check that fails again is diagnosed. A tip that cannot be read fails the
+  action as a `transient` session does: the lease lapses and a later turn runs it again. A moved document holds `v1` until its
+  next draft action.
 - **The first message.** It is the engine's prompt. In a fix round it starts with the checks in `diagnose` and what
   failed in them, and the prompt follows. The model has written nothing at that point.
 - **How a session ends.** The budget's time used up is `timedOut`. The budget's model calls or tokens used up, an

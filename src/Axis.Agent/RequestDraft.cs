@@ -17,6 +17,17 @@ internal static class RequestDraft
     public static async Task<Guid?> FindOrCreateAsync(AuthoringStepContext context, string application, CancellationToken cancellationToken) =>
         context.Request.DraftId is { } stored ? stored : await ReplaceAsync(context, application, cancellationToken);
 
+    /// <summary>
+    /// The draft's tip, read with <c>diff_draft</c>: the version the engine is given for the draft, see <c>docs/reference/model-bindings.md#the-runner</c>. The runner's write
+    /// stages and the engine's draft actions share it. Null when the tool answers an error or no tip.
+    /// </summary>
+    public static async Task<string?> TipAsync(AuthoringStepContext context, string application, Guid draft, CancellationToken cancellationToken)
+    {
+        var diff = await context.Mcp.ReadToolAsync(
+            "diff_draft", new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") }, cancellationToken);
+        return !diff.IsError && diff.StructuredContent?["tip"] is JsonValue value && value.TryGetValue<string>(out var tip) && tip.Length > 0 ? tip : null;
+    }
+
     /// <summary>A new draft of the folder as it is now, stored in place of the request's draft. Null when the draft cannot be made.</summary>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim, or the request was dropped.</exception>
     public static async Task<Guid?> ReplaceAsync(AuthoringStepContext context, string application, CancellationToken cancellationToken)

@@ -132,8 +132,8 @@ host answers each action with its own `actionFinished`, because each action's `n
 | Action                          | Carried out by                                                                                                                      |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `runAgent`                      | The agent host's runner, see [the runner](model-bindings.md#the-runner)                                                             |
-| `publish`, `updateChange`       | The write tools on the request's draft                                                                                              |
-| `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does                                    |
+| `publish`, `updateChange`       | The write tools on the request's draft. The action answers the draft's tip, read with `diff_draft`, as the change version |
+| `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does. The action answers the new draft's tip as the change version |
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
 | `createParts`                   | New requests stored in the same commit as the split request's move                                                                  |
