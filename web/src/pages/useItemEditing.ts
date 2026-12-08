@@ -55,7 +55,8 @@ export function useItemEditing<Item extends Record<string, unknown>>({
     shownProblems: editing?.checked ? problems(editing.copy, editing.index) : [],
     /** How many clicks on Done found problems since the item opened. */
     failedDone,
-    openAdd: () => open({ index: null, copy: newItem(), checked: false, changed: false }),
+    /** Stages a new item, which starts as `start` when given, such as a validation already set to its field, else as `newItem()`. */
+    openAdd: (start?: Item) => open({ index: null, copy: start ?? newItem(), checked: false, changed: false }),
     openEdit: (index: number) => open({ index, copy: structuredClone(items[index]), checked: false, changed: false }),
     /**
      * Follows an open item that moved to `index` in the list, such as a row moved, dragged or shifted by a delete above it,

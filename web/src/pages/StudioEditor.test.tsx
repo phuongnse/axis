@@ -2387,7 +2387,7 @@ describe('StudioEditor for an entity', () => {
     renderResource(designedItem)
 
     await openEntityField(0)
-    await chooseOption('enum', screen.getByTestId('studio-field-/fields/0/type'))
+    await chooseOption(text('shell.studio.entity.type.enum'), screen.getByTestId('studio-field-/fields/0/type'))
     await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
@@ -2512,7 +2512,7 @@ describe('StudioEditor for an entity', () => {
     renderResource(designedItem)
 
     await openEntityField(2)
-    await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await chooseOption(text('shell.studio.entity.type.integer'), screen.getByTestId('studio-field-/fields/2/type'))
     await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('note')
@@ -2555,7 +2555,7 @@ describe('StudioEditor for an entity', () => {
     renderResource(designedItem)
 
     await openEntityField(2)
-    await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await chooseOption(text('shell.studio.entity.type.integer'), screen.getByTestId('studio-field-/fields/2/type'))
     await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
@@ -2575,7 +2575,7 @@ describe('StudioEditor for an entity', () => {
     renderResource(designedItem)
 
     await openEntityField(2)
-    await chooseOption('enum', screen.getByTestId('studio-field-/fields/2/type'))
+    await chooseOption(text('shell.studio.entity.type.enum'), screen.getByTestId('studio-field-/fields/2/type'))
     // The warning reads the draft, so it shows once Done has put the type there.
     await doneEntityField()
     await openEntityField(2)
@@ -2598,7 +2598,7 @@ describe('StudioEditor for an entity', () => {
     const name = within(screen.getByTestId('studio-field-/fields/2/name')).getByRole('textbox')
     await userEvent.clear(name)
     await userEvent.type(name, 'remark')
-    await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await chooseOption(text('shell.studio.entity.type.integer'), screen.getByTestId('studio-field-/fields/2/type'))
     await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('note → remark')

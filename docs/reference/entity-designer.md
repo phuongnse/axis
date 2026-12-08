@@ -61,7 +61,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   it points to, by its label, as "Reference to Department" or "Child collection of Line item". The name shows only
   where that entity has no label. Enum and every other type read as their name alone, with no count. A reference with
   no target yet reads "Reference to" and the dash in place of the target.
-- **Person**. A `text` field with `userId` reads Person, in the Type cell and in the Type filter, as the
+- **Person**. A `text` field with `userId` or `creator` reads Person, in the Type cell and in the Type filter, as the
   [Type list](#settings) says.
 - **The target is a link.** In the Type cell the target's label is a link that opens the entity, and a module's entity
   at its module view. The field's name stays the control that opens the panel.
@@ -77,7 +77,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 
 A field's settings open in its drawer, titled by the field's name, or "Unnamed field" while it has none.
 
-- **A side panel** _(planned, #5049)_. The settings open in a side panel, `SidePanel`, in the shell's right column
+- **A side panel**. The settings open in a side panel, `SidePanel`, in the shell's right column
   beside the page, so the table stays in sight and clickable. At narrow width it stacks under the page instead, see
   [one side panel frame](shell.md#layout). The panel is titled by the field's name, or "Unnamed field" while it has
   none. From the top it holds the migration warning, then the groups General, the type's settings, Value,
@@ -123,8 +123,6 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
 
 ### The drawer and its groups
 
-_(planned, #5049)_
-
 A field's settings are in groups. Each group is a `SectionPart`, with a heading and a line under it, and a
 `borderSubtle` rule runs between the groups from the panel's edge to its scrollbar. Fields in a group sit
 `spacing-md` apart. Each setting is an [`AxisField`](actions-and-controls.md#fields) or `AxisCheckboxField` with
@@ -137,7 +135,7 @@ are, and where the value comes from decides whether Required applies.
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General            | Label (required), Name, Type and Help text, in that order                                                                                                                                  |
 | The type's         | Titled by the type, as "Text settings": the target entity, `values` with their labels, the currency, `precision` and `scale`, `maxLength`, `minLength`, `min` and `max`, and a file's `maxSize` and `accept` |
-| Value              | Source, then only the chosen way's settings: Required, Unique and Default for Input                                                                                                       |
+| Value              | Source, then only the chosen way's settings: Required, Unique and Default for Input, and Unique after the settings of any other way                                                       |
 | Validations        | The validations at this field, each a link to its panel, with Add validation on the title row                                                                                             |
 | Search and privacy | `searchable`, `sensitive`, and Exact lookup once the field is sensitive. Folded and closed at first, its title followed by "· Searchable, Sensitive" or "· Off"                          |
 
@@ -146,8 +144,9 @@ are, and where the value comes from decides whether Required applies.
   (Total digits and Decimal places).
 - **A type's group holds every plain limit of a value.** A limit that holds only for an entered value, such as Min
   length, Min and Max, shows only for Input. Validation keeps the checks at the field, see Validations below.
-- **Value's settings.** Required, Unique and Default show only for Input, and sit under the way the value comes from.
-  Every box in the group is as wide as the others.
+- **Value's settings.** Required and Default show only for Input, and Unique shows under every way that takes it, as a
+  sequence's number or a computed value may be unique. They sit under the way the value comes from. Every box in the group
+  is as wide as the others.
 - **Search and privacy** folds, closed at first, and its settings show after its title, so a privacy setting is
   never out of sight unseen.
 - **Validations** lists the validations whose `field` is this field, each a link that opens its panel. Add validation
@@ -164,12 +163,12 @@ These settings take a control of their own:
 | `expression`        | The expression editor                                                                                                                                                                     |
 | `min` and `max`     | A number input on integer, decimal and money fields, a date picker that writes `yyyy-MM-dd` on date fields, and a date-time picker that writes an RFC 3339 UTC string on date-time fields |
 | `minLength` and `maxLength` | A number input, on text fields                                                                                                                                                    |
-| `searchable`        | _(planned, #5049)_ A checkbox with its label on the right and its help under the label, on text fields                                                                                          |
+| `searchable`        | A checkbox with its label on the right and its help under the label, on text fields                                                                                          |
 | `maxSize`, `accept` | On a `file` field, the largest size in bytes and a list of media types                                                                                                                    |
 | Currency            | On a `money` field, a choice between a fixed `currency` code and a `currencyField`, picked from the entity's `enum` and `text` fields, through `AxisChoiceField`                           |
 | `valueLabels`       | On an `enum` field, rows of a value and its label, each label typed as [label texts](studio.md#label-texts) under "Label of {value}"                                                      |
 
-- **The Type list** _(planned, #5049)_. Each type shows its name in words, with a short line of help under it, such as
+- **The Type list**. Each type shows its name in words, with a short line of help under it, such as
   "Whole numbers, for counting." under Whole number and "Links to one record of another entity." under Reference.
   The list is in this order: Text, Whole number, Decimal, Money, Yes or no, Date, Date and time, Enum, Person,
   Reference, References, Child collection and File. It can be searched by name. The types include every
@@ -177,13 +176,14 @@ These settings take a control of their own:
   child entity's fields may be `reference`. A `references` field has the same target picker as a `reference` field.
   A test compares the field types and settings of the designer with `entity.schema.json`, so a setting added to the
   schema cannot be left out of the designer by mistake.
-- **Person** _(planned, #5049)_. Person is "Someone who uses the application, picked by name". It writes a `text` field with
+- **Person**. Person is "Someone who uses the application, picked by name". It writes a `text` field with
   `userId: true` and no `maxLength`, `minLength` or `searchable`, and the panel has no Text settings for it. Choosing
-  another type drops `userId`.
-- **Source** _(planned, #5049)_. The Source select has a line of help under each way: Input, Computed, Sequence, Creator and,
+  another type drops `userId` and `creator`. A `text` field with `creator` is a Person too, so its Source never shows a
+  way that its type does not offer.
+- **Source**. The Source choice has a line of help under each way: Input, Computed, Sequence, Creator and,
   for a reference, Matched. The compiler refuses two ways together (`AXC0013`), so one way is chosen, and only its
   settings follow, at full width. Input shows Required, Unique and `default`. Computed shows the `expression`, Sequence
-  the `sequence`, and Matched Find by and From, see below. A Person's Source offers Input and Creator, and a text
+  the `sequence`, and Matched Find by and From, see below, and each of them shows Unique after its own settings. A Person's Source offers Input and Creator, and a text
   field does not offer Creator. Creator writes `creator: true`, and it drops `userId` as the compiler takes either but
   not both. Choosing a way rewrites the field once, dropping the other ways' keys and those only an entered value may
   have, and writing an empty key for the chosen way: `expression`, `sequence`, `creator: true` or a `match` with an
@@ -227,7 +227,7 @@ which cannot be emptied.
 - **A validation's names and texts.** The name of a validation is typed in its panel and shows the required mark, as
   do its expression and its message. A validation's `field` is optional, so it shows no mark.
 - **Index names and fields.** The name of an index is typed in its panel and shows the required mark, as does an index's fields.
-- **A field's label** _(planned, #5049)_. A field's label shows the required mark. A field's name and type, which the
+- **A field's label**. A field's label shows the required mark. A field's name and type, which the
   schema requires, show it in the [field panel](#field-drawer).
 
 ## Indexes
@@ -295,7 +295,7 @@ opens at its input, or at the row when the row does not show the setting.
 
 - **In a field.** A diagnostic at a setting inside a field, such as `/fields/2/maxLength`, opens that field's
   [drawer](#field-drawer) with focus at the setting. When the drawer does not show the setting, focus goes to the drawer.
-- **In Search and privacy** _(planned, #5049)_. A focus path inside the folded Search and privacy opens that group first.
+- **In Search and privacy**. A focus path inside the folded Search and privacy opens that group first.
 - **In a validation.** A diagnostic inside `/validations/{i}`, such as `/validations/1/expression`, opens that
   validation's [panel](#validations) at the setting with the focus there, as a field's diagnostic opens its drawer. The
   address of a panel is the validation's name, which cannot tell two validations of one name apart, so `AXC0343` at the

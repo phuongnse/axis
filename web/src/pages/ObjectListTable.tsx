@@ -133,7 +133,7 @@ export function ObjectListTable({
   )
 
   const addButton = (
-    <AxisButton role="main" onClick={openAdd}>
+    <AxisButton role="main" onClick={() => openAdd()}>
       {named(t('shell.studio.list.add'))}
     </AxisButton>
   )

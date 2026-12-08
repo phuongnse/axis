@@ -17,7 +17,7 @@ function renderRow() {
       <ConfigProvider theme={{ token: { motion: false } }}>
         <TextProvider catalogs={catalogs} development={false}>
           <Form layout="vertical" requiredMark={requiredMark}>
-            <AxisFieldRow title="Length" help="The fewest and the most characters.">
+            <AxisFieldRow title="Characters" help="The fewest and the most characters.">
               <AxisField label="Minimum" help="At least." name="min">
                 <Input />
               </AxisField>
@@ -30,7 +30,7 @@ function renderRow() {
       </ConfigProvider>
     </ThemeModeProvider>,
   )
-  const group = screen.getByRole('group', { name: 'Length' })
+  const group = screen.getByRole('group', { name: 'Characters' })
   const row = screen.getByRole('textbox', { name: 'Minimum' }).closest('div[style*="flex-direction"]') as HTMLElement
   return { group, row }
 }
@@ -67,7 +67,7 @@ describe('AxisFieldRow', () => {
         <ConfigProvider theme={{ token: { motion: false } }}>
           <TextProvider catalogs={catalogs} development={false}>
             <Form layout="vertical" requiredMark={requiredMark}>
-              <AxisFieldRow title="Length" help="The fewest and the most characters.">
+              <AxisFieldRow title="Characters" help="The fewest and the most characters.">
                 <AxisField label="Minimum" help="" name="min">
                   <Input />
                 </AxisField>
@@ -83,7 +83,7 @@ describe('AxisFieldRow', () => {
 
     expect(screen.getByRole('textbox', { name: 'Minimum' })).not.toHaveAccessibleDescription()
     expect(screen.getByRole('textbox', { name: 'Maximum' })).not.toHaveAccessibleDescription()
-    expect(screen.getByRole('group', { name: 'Length' })).toHaveAccessibleDescription(
+    expect(screen.getByRole('group', { name: 'Characters' })).toHaveAccessibleDescription(
       'The fewest and the most characters.',
     )
   })
@@ -91,7 +91,7 @@ describe('AxisFieldRow', () => {
   it('requires help', () => {
     expect(
       // @ts-expect-error Every platform field group has help.
-      <AxisFieldRow title="Length">
+      <AxisFieldRow title="Characters">
         <Input />
       </AxisFieldRow>,
     ).toBeDefined()

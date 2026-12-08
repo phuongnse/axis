@@ -23,6 +23,9 @@ import {
   openNewEntityIndex,
   openProblemsIfAny,
   writeLabel,
+  openSearchPrivacy,
+  pickEntityFieldType,
+  type EntityFieldType,
 } from "../studio-resources";
 import { text } from "../texts";
 
@@ -94,7 +97,7 @@ test.describe("Studio creates a resource from a starter", () => {
     page: Page,
     index: number,
     name: string,
-    type: string,
+    type: EntityFieldType,
   ) {
     await addEntityField(page, index);
     // Add field in the panel needs a label with words, and the name typed after it stays as it is.
@@ -106,7 +109,7 @@ test.describe("Studio creates a resource from a starter", () => {
       .getByTestId(`studio-field-/fields/${index}/name`)
       .getByRole("textbox")
       .fill(name);
-    await pick(page, `studio-field-/fields/${index}/type`, type);
+    await pickEntityFieldType(page, index, type);
   }
 
   test("an author creates an entity and a page, and each opens in the editor", async ({
@@ -404,13 +407,14 @@ test.describe("Studio creates a resource from a starter", () => {
       .fill("0");
 
     await addField(page, 3, "code", "text");
+    await openSearchPrivacy(page);
     await page
       .getByTestId("studio-field-/fields/3/searchable")
-      .getByRole("switch", {
+      .getByRole("checkbox", {
         name: text("shell.studio.field.entity.fields.searchable"),
         exact: true,
       })
-      .click();
+      .check();
 
     await addEntityIndex(page, "index1", ["stage", "count"], true);
 

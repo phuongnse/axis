@@ -54,7 +54,6 @@
     {
       "name": "requester",
       "type": "text",
-      "maxLength": 100,
       "creator": true,
       "label": {
         "textKey": "ticket.requester"

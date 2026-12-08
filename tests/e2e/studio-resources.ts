@@ -443,6 +443,59 @@ export async function addEntityField(
 }
 
 /**
+ * Opens the group Search and privacy of the open field panel, which starts folded, and waits until it shows as open, see
+ * docs/reference/entity-designer.md#the-drawer-and-its-groups.
+ */
+export async function openSearchPrivacy(page: Page) {
+  const title = text("shell.studio.field.entity.fields.group.searchPrivacy");
+  await fieldDrawer(page)
+    .getByRole("button", {
+      name: text("shell.section.show", { title }),
+      exact: true,
+    })
+    .click();
+  await expect(
+    fieldDrawer(page).getByRole("button", {
+      name: text("shell.section.hide", { title }),
+      exact: true,
+    }),
+  ).toBeVisible();
+}
+
+/** The types of the Type list that a journey picks, by the name in `shell.studio.entity.type.<type>`. */
+export type EntityFieldType =
+  | "text"
+  | "integer"
+  | "decimal"
+  | "money"
+  | "boolean"
+  | "date"
+  | "date-time"
+  | "enum"
+  | "person"
+  | "reference"
+  | "references"
+  | "child-collection"
+  | "file";
+
+/**
+ * Picks the type of field `index` in the open field panel's Type list, by the type's name in words, such as Whole number
+ * for `integer`, see docs/reference/entity-designer.md#settings.
+ */
+export async function pickEntityFieldType(
+  page: Page,
+  index: number,
+  type: EntityFieldType,
+) {
+  await pickOption(
+    page
+      .getByTestId(`studio-field-/fields/${index}/type`)
+      .getByRole("combobox"),
+    text(`shell.studio.entity.type.${type}`),
+  );
+}
+
+/**
  * Chooses where the open field's value comes from, by the key of its option in the drawer's Value group, such as
  * `shell.studio.field.entity.fields.valueSource.sequence`, and waits until the choice shows as made, see
  * docs/reference/entity-designer.md#settings. The field's other ways and the settings of an entered value go with the

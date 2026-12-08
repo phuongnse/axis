@@ -250,3 +250,94 @@ export function nameProblem(name: string, others: readonly string[], pattern: Re
   const lower = name.toLowerCase()
   return others.some((other) => other.toLowerCase() === lower) ? 'nameTaken' : null
 }
+
+/**
+ * The choices of the Type list, in the docs' order: every field type, and Person after Enum, see
+ * docs/reference/entity-designer.md#settings. Person is no type of its own: it is a `text` field with `userId` or `creator`.
+ */
+export const fieldTypeChoices = [
+  'text',
+  'integer',
+  'decimal',
+  'money',
+  'boolean',
+  'date',
+  'date-time',
+  'enum',
+  'person',
+  'reference',
+  'references',
+  'child-collection',
+  'file',
+] as const
+
+/** Whether a field is a Person: a `text` field that holds a user, with `userId` or `creator`, see docs/reference/entity-designer.md#fields. */
+export function isPerson(field: unknown): boolean {
+  if (typeof field !== 'object' || field === null || Array.isArray(field)) {
+    return false
+  }
+  const content = field as Record<string, unknown>
+  return content.type === 'text' && (content.userId === true || content.creator === true)
+}
+
+/** The field's choice in the Type list: `person` for a Person, else its type, or `undefined` while it has none. */
+export function typeChoiceOf(field: Record<string, unknown>): string | undefined {
+  return isPerson(field) ? 'person' : typeof field.type === 'string' && field.type !== '' ? field.type : undefined
+}
+
+/** The settings a Person does not take: its value is a user, which has no length, and it cannot be searched. */
+const personHides: FieldSetting[] = ['maxLength', 'minLength', 'searchable']
+
+/**
+ * The field with a choice of the Type list. Person writes a `text` field with `userId: true` and drops `maxLength`,
+ * `minLength` and `searchable`, and its value is entered. Any other choice is a type, and `text` drops `userId` and
+ * `creator`. Choosing the choice the field has changes nothing, see docs/reference/entity-designer.md#settings.
+ */
+export function withTypeChoice(field: Record<string, unknown>, choice: string): Record<string, unknown> {
+  if (typeChoiceOf(field) === choice) {
+    return field
+  }
+  const typed = changeFieldType(field, choice === 'person' ? 'text' : choice)
+  if (choice !== 'person' && choice !== 'text') {
+    return typed
+  }
+  const next: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(choice === 'person' ? withValueSource(typed, 'entered') : typed)) {
+    if (choice === 'person' ? !personHides.includes(key as FieldSetting) : key !== 'userId' && key !== 'creator') {
+      setOwn(next, key, value)
+    }
+  }
+  if (choice === 'person') {
+    setOwn(next, 'userId', true)
+  }
+  return next
+}
+
+/**
+ * The ways a field's value may come from: a Person's are Input and Creator, and a plain `text` field does not offer
+ * Creator. Every other type takes the ways of its type, see docs/reference/entity-designer.md#settings.
+ */
+export function valueSourcesOfField(field: Record<string, unknown>): ValueSource[] {
+  const type = typeof field.type === 'string' ? field.type : ''
+  return isPerson(field)
+    ? ['entered', 'creator']
+    : valueSourcesOf(type).filter((source) => type !== 'text' || source !== 'creator')
+}
+
+/**
+ * The field with a new way for its value, as `withValueSource` does, except that a Person who goes back to Input holds
+ * its user again, as Creator dropped `userId`, so the field stays a Person.
+ */
+export function withFieldValueSource(field: Record<string, unknown>, source: ValueSource): Record<string, unknown> {
+  const next = withValueSource(field, source)
+  return isPerson(field) && source === 'entered' && next.userId !== true ? { ...next, userId: true } : next
+}
+
+/**
+ * The settings the designer draws for a field: `editableSettings` less what a Person does not take, and less `userId`,
+ * which the Person choice writes and no box shows.
+ */
+export function drawnSettings(field: Record<string, unknown>): FieldSetting[] {
+  const hidden: FieldSetting[] = isPerson(field) ? [...personHides, 'userId'] : ['userId']
+  return editableSettings(field).filter((setting) => !hidden.includes(setting))
+}
