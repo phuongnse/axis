@@ -949,6 +949,7 @@
   "shell.inspector.taskStates.expired": "Expired",
   "shell.inspector.runStates.done": "Done",
   "shell.inspector.runStates.running": "Running",
+  "shell.inspector.runStates.waiting": "Waiting",
   "shell.inspector.runStates.waitingForEvent": "Waiting for an event",
   "shell.inspector.runStates.waitingForPerson": "Waiting for a person",
   "shell.inspector.runStates.failed": "Failed",

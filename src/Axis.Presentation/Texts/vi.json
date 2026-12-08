@@ -949,6 +949,7 @@
   "shell.inspector.taskStates.expired": "Đã hết hạn",
   "shell.inspector.runStates.done": "Đã xong",
   "shell.inspector.runStates.running": "Đang chạy",
+  "shell.inspector.runStates.waiting": "Đang chờ",
   "shell.inspector.runStates.waitingForEvent": "Đang chờ sự kiện",
   "shell.inspector.runStates.waitingForPerson": "Đang chờ người xử lý",
   "shell.inspector.runStates.failed": "Thất bại",

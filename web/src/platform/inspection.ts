@@ -49,7 +49,15 @@ export function stateText(t: (key: string) => string, state: string): string {
  * The run states of a step, the vocabulary of its state on the graph, see
  * docs/reference/process-inspector-widget.md#process-graph. A step not reached has none.
  */
-export const runStates = ['done', 'running', 'waitingForEvent', 'waitingForPerson', 'failed', 'cancelled'] as const
+export const runStates = [
+  'done',
+  'running',
+  'waiting',
+  'waitingForEvent',
+  'waitingForPerson',
+  'failed',
+  'cancelled',
+] as const
 
 /** The run state of a step. */
 export type RunState = (typeof runStates)[number]
@@ -57,6 +65,7 @@ export type RunState = (typeof runStates)[number]
 const runTones: Record<RunState, StatusTone> = {
   done: 'success',
   running: 'neutral',
+  waiting: 'neutral',
   waitingForEvent: 'neutral',
   waitingForPerson: 'attention',
   failed: 'danger',
@@ -190,6 +199,7 @@ export function historyStateRank(state: RunState): number {
   switch (state) {
     case 'failed':
       return 0
+    case 'waiting':
     case 'waitingForPerson':
     case 'waitingForEvent':
       return 1
@@ -603,7 +613,7 @@ const isActivePathState = (state: string): boolean => state === 'running' || sta
 
 /** Whether a step run state has not ended yet. */
 const isOpenRunState = (state: RunState): boolean =>
-  state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
+  state === 'running' || state === 'waiting' || state === 'waitingForEvent' || state === 'waitingForPerson'
 
 /**
  * Proposed (#4408, D155): the active steps an instance is currently running or waiting at. When a block has active
@@ -685,8 +695,12 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     switch (pathState) {
       case 'running':
         return 'running'
-      case 'waiting':
-        return types.get(step) === 'task' ? 'waitingForPerson' : 'waitingForEvent'
+      case 'waiting': {
+        const type = types.get(step)
+        if (type === 'task') return 'waitingForPerson'
+        if (type === 'parallel' || type === 'repeat') return 'waiting'
+        return 'waitingForEvent'
+      }
       case 'failed':
         return 'failed'
       case 'cancelled':

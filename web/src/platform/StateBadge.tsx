@@ -16,6 +16,7 @@ import { useDesignTokens } from './themeMode'
 const icons: Record<RunState, ComponentType> = {
   done: CheckOutlined,
   running: ClockCircleOutlined,
+  waiting: ClockCircleOutlined,
   waitingForEvent: ClockCircleOutlined,
   waitingForPerson: ExclamationOutlined,
   failed: CloseOutlined,
