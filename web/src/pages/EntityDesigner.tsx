@@ -485,7 +485,7 @@ const Fields = memo(function Fields({
   const dropHeldTexts = heldTexts.drop
   const entries = useMemo(() => (fields ?? []).map((field) => (isContent(field) ? field : {})), [fields])
   /**
-   * Whether a new field's label has words in some language, the held texts over the draft's. Where no label texts are kept,
+   * Whether a field's label has words in some language, the held texts over the draft's. Where no label texts are kept,
    * as in the module editor, or while the names load, a key stands for its words.
    */
   const labelHasWords = (copy: Content) => {
@@ -500,14 +500,11 @@ const Fields = memo(function Fields({
     items: entries,
     newItem: () => ({ name: '', type: 'text' }),
     problems: (copy, index): FieldProblem[] => {
-      if (index !== null) {
-        // An open field's name is checked, its label is not yet, see docs/reference/entity-designer.md#field-drawer. The
-        // field's own row, where it is now, never counts as taken, so a rename by letter case passes.
-        const problem = nameProblem(text(copy.name), otherNames(entries, shown), namePattern)
-        return problem === null ? [] : [problem]
-      }
+      // Done and Add field check the label, then the name, so the focus goes to Label first, see
+      // docs/reference/entity-designer.md#field-drawer. An open field's own row, where it is now, never counts as taken,
+      // so a rename by letter case passes.
       const found: FieldProblem[] = labelHasWords(copy) ? [] : ['labelNeeded']
-      const problem = nameProblem(text(copy.name), otherNames(entries, null), namePattern)
+      const problem = nameProblem(text(copy.name), otherNames(entries, index === null ? null : shown), namePattern)
       return problem === null ? found : [...found, problem]
     },
     put: (index, copy) => {

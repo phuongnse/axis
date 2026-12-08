@@ -90,7 +90,7 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
   main action puts it into the draft: Done for an open field, Add field for a new one. Cancel, Close and opening
   another item drop what is held, so the page shows none of it. Cancel and Close ask first when that would drop typed
   text, as [A side panel's actions](shell.md#layout) says. Done and Add field put the edits in the draft, and Save writes them.
-- **Checks** _(planned, #5049)_. Done and Add field check the label and the name before anything goes into the draft.
+- **Checks**. Done and Add field check the label and the name before anything goes into the draft.
   The label needs words in at least one language, or the panel shows "Enter a label." under its boxes. The name must
   be there, or "Enter a name." shows. It starts with a letter and has only letters and digits, or "A name starts with
   a letter and has only letters and digits." shows. No other field of the entity may have it, ignoring letter case,

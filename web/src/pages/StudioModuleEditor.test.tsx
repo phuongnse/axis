@@ -128,6 +128,37 @@ describe('StudioModuleEditor', () => {
     expect(within(name).getByRole('textbox')).toBeEnabled()
   })
 
+  it('puts a field into the draft on Done when its label is only a key, as the module editor keeps no label texts', async () => {
+    let written = false
+    const { fetchMock } = renderEditor((_url, init) => {
+      if (init?.method === 'PUT') {
+        written = true
+        return new Response(
+          JSON.stringify({ file: 'customizations/organization/Department.json', version: 'v1', diagnostics: [] }),
+        )
+      }
+      return read(written ? layer : null)
+    })
+    await screen.findByTestId('studio-entity-designer')
+
+    await rename()
+
+    expect(screen.queryByTestId('studio-field-drawer')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.entity.labelNeeded'))).toBeNull()
+    expect(within(screen.getByTestId('studio-field-/fields')).getByText('heading')).toBeVisible()
+    expect(screen.getByTestId('studio-save')).toBeEnabled()
+
+    await userEvent.click(screen.getByTestId('studio-save'))
+
+    expect(await screen.findByTestId('studio-saved')).toBeInTheDocument()
+    const [[, init]] = calls(fetchMock, 'PUT')
+    expect(JSON.parse(init.body as string).fields[0]).toEqual({
+      name: 'heading',
+      type: 'string',
+      label: { textKey: 'department.title' },
+    })
+  })
+
   it('saves with If-None-Match: * and no If-Match when the entity has no layer', async () => {
     let written = false
     const { fetchMock, onWritten } = renderEditor((_url, init) => {
