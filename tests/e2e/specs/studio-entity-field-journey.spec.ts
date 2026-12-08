@@ -22,7 +22,9 @@ import {
 } from "../studio-resources";
 
 // A throwaway application with the entity Order, whose `reference` text field is the second field, a sequence
-// OrderNumber and its English and Vietnamese texts. The journeys do not publish, so the committed samples are not changed.
+// OrderNumber and its English and Vietnamese texts. Its fields have labels with words in both locales, because Done
+// checks a field's label, see docs/reference/entity-designer.md#field-drawer. The journeys do not publish, so the
+// committed samples are not changed.
 async function createApp(testInfo: TestInfo) {
   const name = `FieldJourney${Date.now().toString(36)}`;
   const folder = testInfo.outputPath(name);
@@ -49,12 +51,23 @@ async function createApp(testInfo: TestInfo) {
       name: "Order",
       formatVersion: 1,
       fields: [
-        { name: "title", type: "text" },
-        { name: "reference", type: "text", maxLength: 20, default: "NEW" },
+        { name: "title", type: "text", label: { textKey: "order.title" } },
+        {
+          name: "reference",
+          type: "text",
+          maxLength: 20,
+          default: "NEW",
+          label: { textKey: "order.reference" },
+        },
       ],
     }),
   );
-  // The label texts of a new field need the languages of the application, which its texts folder holds.
+  // The label texts of a new field need the languages of the application, which its texts folder holds. Each field's
+  // label has its words in both locales.
+  const labelTexts: Record<string, Record<string, string>> = {
+    en: { "order.title": "Title", "order.reference": "Reference" },
+    vi: { "order.title": "Tiêu đề", "order.reference": "Mã tham chiếu" },
+  };
   for (const locale of ["en", "vi"]) {
     await writeFile(
       path.join(folder, "texts", `${locale}.json`),
@@ -64,7 +77,7 @@ async function createApp(testInfo: TestInfo) {
         name: `Texts${locale}`,
         formatVersion: 1,
         locale,
-        texts: {},
+        texts: labelTexts[locale],
       }),
     );
   }
@@ -133,6 +146,7 @@ test("an author opens a field by its address, changes its value source, stays wh
       type: "text",
       maxLength: 20,
       sequence: "OrderNumber",
+      label: { textKey: "order.reference" },
     });
 
     // The sequence's Used by tab lists the entity that now refers to it.
