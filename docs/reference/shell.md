@@ -538,6 +538,10 @@ to the frame shows in every state. How previews work is in
   operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.
+- **Cell console tenant state** _(planned, #6035)_. The `shell` preview gains Cell console tenant, the cell
+  console's `/tenants/acme`, over fixtures of `GET /api/cell/tenants/{id}`, `GET /api/cell/tenants/{id}/usage-days`
+  and `GET /api/cell/jobs`, which follow the answers in `src/Axis.Server/Cell/CellEndpoints.cs`. It shows the
+  Tenant view's Quotas and daily usage tables, whose columns are all fixed.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,

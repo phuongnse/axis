@@ -146,9 +146,18 @@ be kept right.
   routes are in [table views and columns](frontend.md#table-views-and-columns).
 - **Columns.** A column whose values have a fixed form, such as a number, a date, a date and time, a
   status tag or the row's icon actions, is as wide as its content and never wraps. The columns of free
-  text share the width left in equal parts, and their text wraps. A table with no free text gives the
-  width left to its last column. Every cell keeps `spacing-lg` on each side. Numbers sit on the right
-  in tabular figures.
+  text share the width left in equal parts, and their text wraps. Every cell keeps `spacing-lg` on each side.
+  Numbers sit on the right in tabular figures.
+- **A table with no free text shares the width left** _(planned, #6035)_. When every data column that stays
+  in the row is fixed, the width left is shared so those columns are of equal width. A column whose content
+  needs more than the equal share keeps its own width. The other columns share what is left equally, and a
+  column that still needs more than that share keeps its own width too, until no column does. The checkbox
+  column, the drag handle column and the row's actions column keep their own width and take no share. A table
+  whose free-text columns have all moved under their row shares its width the same way.
+- **A measure fills the width left** _(planned, #6035)_. A column that shows a measure as a bar, such as a
+  quota's share of its limit, is of kind `fill`. It shares the width left in equal parts with the free-text
+  columns and the other `fill` columns, and it never wraps. It keeps at least 120 px before it moves under its
+  row, so the fixed columns beside it stay as wide as their content.
 - **A table fills its part**. A table fills the width of the part that holds it. Nothing around
   it shrinks it to its content.
 - **Rows.** Every row and the header are of the `tableRow` height, whatever they hold, icon buttons
@@ -196,6 +205,10 @@ be kept right.
   column that fits still shows its dash. Only when what stays does not fit does the table scroll sideways,
   with the first column fixed. So the data stays in sight, and every table gains with no setting, as SAP
   Fiori's pop-in has it.
+- **Columns keep their own width when room comes back** _(planned, #6035)_. While no column that shows is
+  free text or `fill`, the table measures each column at the width its content needs, with nothing stretched.
+  So a column that took a share of the width left never keeps that share as its own width when the table
+  widens again.
 - **Bulk actions**. Selecting rows is for bulk actions alone: a table shows checkboxes only when it has a
   bulk action. Selecting rows of the page shows an "N selected" bar above the rows that holds the bulk
   actions, and running one clears the selection. An action on one row stays on the row.
