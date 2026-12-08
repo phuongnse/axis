@@ -93,6 +93,10 @@ state to a widget adds that state to the widget's preview in the same change.
 | Studio | `studioPageDesign`, `studioFormDesign`, `studioProcessDesign` | "Typical" | Each opens a page, a form or a process in its designer, over the fixtures of `studio`'s Typical state. |
 | Sign-up | `signUp` | "Typical" | The [sign-up page](sign-up.md#the-page) over fixtures, in a frame that fills the window down to the canvas's padding and is never shorter than the state's height. |
 
+**Filter dialog in `studio`.** _(planned, #6024)_ The `studio` preview gains a Filter dialog state,
+`&state=filter-dialog`, on Studio's Entities list (`/studio?app=DesignSystemSample&kind=entity&filter=...`). It opens
+the table's filter dialog with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
+
 ## The spec
 
 `tests/e2e/ui/design-system.spec.ts` mounts each preview from the bundle in the harness, in both
