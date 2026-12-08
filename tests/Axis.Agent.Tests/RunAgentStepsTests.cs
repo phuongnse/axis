@@ -25,6 +25,15 @@ public sealed class RunAgentStepsTests
         Assert.Null(step.Messages);
     }
 
+    [Fact]
+    public void A_step_holds_the_model_messages_of_its_session()
+    {
+        const string messages = """[{"role":"user","content":[{"type":"text","text":"Plan it."}]}]""";
+
+        Assert.Equal(messages, RunAgentSteps.StepOf("plan", Answer(output: new JsonObject(), plan: new JsonObject(), title: "A title", messages: messages)).Messages);
+        Assert.Null(RunAgentSteps.StepOf("plan", Answer(output: null, timedOut: true)).Messages);
+    }
+
     [Theory]
     [InlineData("runAgent", "plan", "plan")]
     [InlineData("runAgent", "implement", "work")]
@@ -158,7 +167,8 @@ public sealed class RunAgentStepsTests
 
     private static JsonObject Review(string outcome) => new() { ["outcome"] = outcome, ["summary"] = "Reviewed.", ["open"] = new JsonArray() };
 
-    private static EngineRunnerAnswer Answer(JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null) =>
+    private static EngineRunnerAnswer Answer(
+        JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null, string? messages = null) =>
         new(
             new JsonObject
             {
@@ -169,5 +179,6 @@ public sealed class RunAgentStepsTests
             },
             plan,
             title,
-            review);
+            review,
+            messages);
 }

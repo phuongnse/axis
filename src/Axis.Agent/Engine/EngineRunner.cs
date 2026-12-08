@@ -40,7 +40,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var given = Text(action["changeVersion"]);
         var counter = new Counter();
         var outcome = await RunStageAsync(action, context, counter, given, started, cancellationToken);
-        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review);
+        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review, outcome.Messages);
     }
 
     private async Task<Outcome> RunStageAsync(
@@ -175,22 +175,20 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var last = loop.End == ModelLoopEnd.EndTurn
             ? string.Concat(loop.Last!.Content.OfType<ModelText>().Select(part => part.Text)).Trim()
             : "";
-        switch (stage)
+        var outcome = stage switch
         {
-            case "plan":
-                return proposal is { Plan: { } plan, Title: { } title }
-                    ? Outcome.Done(EngineResultShapes.Plan(plan), given) with { Plan = plan, Title = title }
-                    : Outcome.NoResult();
-            case "review":
-                return last.Length > 0 && ReviewShape.TryRead(last, checks, out var review, out _)
-                    ? Outcome.Done(EngineResultShapes.Review(review!), given) with { Review = review }
-                    : Outcome.NoResult();
-            default:
-                return last.Length == 0
-                    ? Outcome.NoResult()
-                    : await DoneAsync(
-                        context, application, draft, stage == "fix" ? EngineResultShapes.Fix(last) : EngineResultShapes.Implement(last), cancellationToken);
-        }
+            "plan" => proposal is { Plan: { } plan, Title: { } title }
+                ? Outcome.Done(EngineResultShapes.Plan(plan), given) with { Plan = plan, Title = title }
+                : Outcome.NoResult(),
+            "review" => last.Length > 0 && ReviewShape.TryRead(last, checks, out var review, out _)
+                ? Outcome.Done(EngineResultShapes.Review(review!), given) with { Review = review }
+                : Outcome.NoResult(),
+            _ => last.Length == 0
+                ? Outcome.NoResult()
+                : await DoneAsync(context, application, draft, stage == "fix" ? EngineResultShapes.Fix(last) : EngineResultShapes.Implement(last), cancellationToken),
+        };
+        // The session's messages are kept whatever it answered, so a step that gave no output still shows what the model did, see docs/reference/authoring-requests.md#durable-requests.
+        return outcome with { Messages = loop.Messages };
     }
 
     // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.
@@ -297,7 +295,8 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         string? ErrorText,
         JsonObject? Plan = null,
         string? Title = null,
-        JsonObject? Review = null)
+        JsonObject? Review = null,
+        string? Messages = null)
     {
         public static Outcome Done(JsonNode? output, string? changeVersion) => new(output, changeVersion, null, false, false, false, null);
 

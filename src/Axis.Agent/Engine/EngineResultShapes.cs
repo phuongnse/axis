@@ -101,6 +101,7 @@ internal static class EngineResultShapes
 /// <summary>
 /// What <see cref="EngineRunner.RunAsync"/> gives back: the <paramref name="Result"/> of protocol 1.1 for the engine, and Axis's own <paramref name="Plan"/> and
 /// <paramref name="Title"/> of a plan session and <paramref name="Review"/> of a review session, as the request's <c>plan</c> column and <c>checks.review</c> hold them.
-/// They are <see langword="null"/> when the session gave no such output.
+/// They are <see langword="null"/> when the session gave no such output. <paramref name="Messages"/> is the session's model messages as JSON text, which the session's step
+/// row keeps, see <c>docs/reference/authoring-requests.md#durable-requests</c>. It is <see langword="null"/> when the session ended by an exception, such as a usage limit or a time-out.
 /// </summary>
-internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review);
+internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review, string? Messages = null);

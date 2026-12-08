@@ -1,19 +1,21 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Agent.Engine;
 using Axis.Agent.Models;
 using Axis.Configuration.Tests;
 using Axis.Data.Naming;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The messages that a planning step sends to the adapter hold only what <c>docs/reference/authoring-requests.md#what-reaches-the-model</c> lists. The
+/// The messages that a plan session sends to the adapter hold only what <c>docs/reference/authoring-requests.md#what-reaches-the-model</c> lists. The
 /// tenant holds a Supplier record, a <c>secret</c> and a <c>url</c> binding, and the author's first and last name, each with a marker of 13 digits. The
 /// scripted model calls every read tool and reads every resource that <c>list_resources</c> lists, so the test fails when anything of the four reaches
-/// the adapter in the system text, a message, a tool call, a tool result or a tool definition. The model is the scripted adapter, so no test calls a paid model.
+/// the adapter in the system text, a message, a tool call, a tool result or a tool definition. The session runs on the engine turn of the real engine, whose
+/// <c>prompt</c> is its first message, see <c>docs/reference/authoring-request-engine.md#actions</c>. The model is the scripted adapter, so no test calls a paid model.
 /// </summary>
 public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -53,7 +55,7 @@ public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, Postg
 
         Assert.Equal(1L, await PostgreSqlServer.AdminScalarAsync(_realm.SchemaConnection, $"SELECT count(*) FROM {table} WHERE f_code = '{_recordCode}'", CancellationToken));
 
-        var id = await AgentPlanningTests.SendForOldLoopAsync(client, _realm);
+        var id = await AgentPlanningTests.SendAsync(client);
         var ids = ResourceIds();
         var script = new ScriptedModelAdapter(
         [
@@ -77,10 +79,11 @@ public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, Postg
                 new ModelTokens(1, 1)),
             AgentPlanningTests.Plan("A plan."),
         ]);
-        await using var host = AgentPlanningTests.BuildAgent(_realm, script, new AgentPlanningTests.RecordingHandler(_realm.Factory.Server.CreateHandler()));
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
-        await host.StopAsync(CancellationToken);
+        // The plan session runs on the engine turn, so the prompt the engine writes is its first message, see docs/reference/authoring-request-engine.md#actions.
+        var settings = new Dictionary<string, string?> { ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString() };
+        await using var host = AgentPlanningTests.BuildAgent(_realm, script, new AgentPlanningTests.RecordingHandler(_realm.Factory.Server.CreateHandler()), settings);
+        await AgentPlanningTests.RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+        Assert.Equal("awaitingApproval", await StateAsync(id));
 
         // The scripted model read every resource that the server lists, and no tool answered an error.
         Assert.Equal(3, script.Calls.Count);
