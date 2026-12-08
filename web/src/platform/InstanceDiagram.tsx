@@ -41,20 +41,43 @@ interface InstanceDiagramProps {
 /** Proposed (#4408, D155): the stable frame id of a branch inside a `parallel` block. */
 const branchFrameId = (block: string, branch: string) => `${block}/${branch}`
 
-/** Proposed (#4408, D155): short completion rule text beside a `parallel` block's title. */
-function completionNote(completion: BlockCompletion | null | undefined, t: (key: string) => string): string | undefined {
-  if (!completion) {
-    return undefined
+/**
+ * Proposed (#4408, D155): completion rule and progress right-aligned on a `parallel` block's header.
+ * Branches skipped by `when` have no path row and do not count toward `total`, see docs/reference/process-blocks.md.
+ */
+function completionNote(
+  completion: BlockCompletion | null | undefined,
+  paths: readonly InstancePath[],
+  t: (key: string) => string,
+): string {
+  const rule = completion?.rule ?? 'all'
+  const total = paths.length
+  const done = paths.filter((path) => path.state === 'completed').length
+  if (total === 0) {
+    switch (rule) {
+      case 'all':
+        return t('shell.inspector.graph.completionAll')
+      case 'any':
+        return t('shell.inspector.graph.completionAny')
+      case 'count':
+        return fillText(t('shell.inspector.graph.completionCount'), { count: completion?.count ?? 1 })
+      case 'condition':
+        return t('shell.inspector.graph.completionCondition')
+    }
   }
-  switch (completion.rule) {
+  switch (rule) {
     case 'all':
-      return t('shell.inspector.graph.completionAll')
+      return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
     case 'any':
-      return t('shell.inspector.graph.completionAny')
+      return fillText(t('shell.inspector.graph.completionAnyProgress'), { done, total })
     case 'count':
-      return fillText(t('shell.inspector.graph.completionCount'), { count: completion.count ?? 1 })
+      return fillText(t('shell.inspector.graph.completionCountProgress'), {
+        count: Math.min(completion?.count ?? 1, total),
+        total,
+        done,
+      })
     case 'condition':
-      return t('shell.inspector.graph.completionCondition')
+      return fillText(t('shell.inspector.graph.completionConditionProgress'), { done, total })
   }
 }
 
@@ -102,12 +125,13 @@ export default function InstanceDiagram({
     for (const step of instance.graph.steps) {
       if (step.type === 'parallel') {
         const blockState = runStates.get(step.name)
+        const blockPaths = (instance.paths ?? []).filter((path) => path.block === step.name && path.branch !== null)
         nextFrames.push({
           id: step.name,
           label: stepLabel(step.name),
           kind: 'block',
           stepType: step.type,
-          note: completionNote(step.completion, t),
+          note: completionNote(step.completion, blockPaths, t),
           parent: parentFrame(step),
           runState: blockState,
           muted: blockState === undefined || blockState === 'cancelled',

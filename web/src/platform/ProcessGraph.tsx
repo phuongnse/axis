@@ -407,6 +407,8 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
       {frame.note && (
         <span
           style={{
+            marginInlineStart: 'auto',
+            paddingInlineEnd: instance && frame.runState !== undefined ? spacing.xs : 0,
             fontSize: 12,
             color: colour.textMuted,
             whiteSpace: 'nowrap',
