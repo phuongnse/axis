@@ -100,7 +100,53 @@ describe('TableFilter', () => {
     })
   })
 
-  it('frames each nested group, alternating fillSubtle and surface by depth, and gives a one-row group no Match picker', async () => {
+  it('offers Add group at the root only, so a nested group has Add condition and no Add group', async () => {
+    renderButton()
+    await openDialog()
+    expect(within(dialog()).getAllByRole('button', { name: text('shell.table.filterAddGroup') })).toHaveLength(1)
+    await clickInDialog(text('shell.table.filterAddGroup'))
+
+    const frame = within(dialog()).getByTestId('table-filter-group')
+    expect(within(frame).getByRole('button', { name: text('shell.table.filterAddCondition') })).toBeInTheDocument()
+    expect(within(frame).queryByRole('button', { name: text('shell.table.filterAddGroup') })).not.toBeInTheDocument()
+  })
+
+  it('renders a filter nested two levels deep from the filter prop, frames it, edits it and applies the edit', async () => {
+    const onApply = renderButton({
+      all: [
+        { field: 'name', op: 'contains', value: 'pa' },
+        {
+          any: [{ field: 'amount', op: 'gt', value: 10 }, { all: [{ field: 'name', op: 'eq', value: 'x' }] }],
+        },
+      ],
+    })
+    // The Filter button names the three conditions in force, so its name ends with that count.
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.table.filter')} 3` }))
+
+    const frames = () => within(dialog()).getAllByTestId('table-filter-group')
+    expect(frames()).toHaveLength(2)
+    expect(frames()[0]).toHaveStyle({ background: colour.fillSubtle })
+    expect(frames()[1]).toHaveStyle({ background: colour.surface })
+    for (const frame of frames()) {
+      expect(within(frame).queryByRole('button', { name: text('shell.table.filterAddGroup') })).not.toBeInTheDocument()
+    }
+
+    const deepValue = within(frames()[1]).getByRole('textbox', { name: text('shell.table.filterValue') })
+    await userEvent.clear(deepValue)
+    await userEvent.type(deepValue, 'y')
+    await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.filterApply') }))
+
+    expect(onApply).toHaveBeenCalledWith({
+      all: [
+        { field: 'name', op: 'contains', value: 'pa' },
+        {
+          any: [{ field: 'amount', op: 'gt', value: 10 }, { all: [{ field: 'name', op: 'eq', value: 'y' }] }],
+        },
+      ],
+    })
+  })
+
+  it('gives a one-row nested group no Match picker and frames it in fillSubtle', async () => {
     renderButton()
     await openDialog()
     await clickInDialog(text('shell.table.filterAddGroup'))
@@ -111,11 +157,18 @@ describe('TableFilter', () => {
     expect(
       within(frames()[0]).queryByRole('combobox', { name: text('shell.table.filterJoin') }),
     ).not.toBeInTheDocument()
+  })
 
-    // The nested group's own Add group is the first one in its frame.
-    await userEvent.click(within(frames()[0]).getByRole('button', { name: text('shell.table.filterAddGroup') }))
-    expect(frames()).toHaveLength(2)
-    expect(frames()[1]).toHaveStyle({ background: colour.surface })
+  it('wraps a condition onto a second line through flex wrap, with column and operator at least 120 px and value 140 px', async () => {
+    renderButton()
+    await openDialog()
+
+    const condition = rows()[0].children[1] as HTMLElement
+    expect(condition).toHaveStyle({ display: 'flex', flexWrap: 'wrap' })
+    const [column, operator, value] = Array.from(condition.children) as HTMLElement[]
+    expect(column).toHaveStyle({ minWidth: '120px', flexGrow: '1.1' })
+    expect(operator).toHaveStyle({ minWidth: '120px', flexGrow: '1' })
+    expect(value).toHaveStyle({ minWidth: '140px', flexGrow: '1.3' })
   })
 
   it('removes a condition with Remove and a nested group with Remove group, both with the trash icon', async () => {
@@ -143,11 +196,13 @@ describe('TableFilter', () => {
     await openDialog()
     await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.empty'))
 
-    // The spacer is the last cell of the condition's grid, after the two selects and Ant Design's live note.
+    // The spacer is the last track of the condition's row, after the column and operator tracks.
     const condition = rows()[0].children[1] as HTMLElement
     const spacer = condition.lastElementChild as HTMLElement
     expect(spacer).toHaveAttribute('aria-hidden', 'true')
     expect(spacer).toBeEmptyDOMElement()
+    expect(spacer).toHaveStyle({ minWidth: '0' })
+    expect(condition.children).toHaveLength(3)
   })
 
   it('names a chip of a nested group Remove group and a chip of a condition Remove', () => {
