@@ -128,7 +128,6 @@ export default function InstanceDiagram({
     const addedBranches = new Set<string>()
     for (const step of instance.graph.steps) {
       if (step.type === 'parallel') {
-        const blockState = runStates.get(step.name)
         const blockPaths = (instance.paths ?? []).filter((path) => path.block === step.name && path.branch !== null)
         nextFrames.push({
           id: step.name,
@@ -137,8 +136,6 @@ export default function InstanceDiagram({
           stepType: step.type,
           note: completionNote(step.completion, blockPaths, t),
           parent: parentFrame(step),
-          runState: blockState,
-          muted: blockState === undefined || blockState === 'cancelled',
         })
       }
     }
@@ -160,7 +157,6 @@ export default function InstanceDiagram({
             kind: 'branch',
             parent: step.block,
             status,
-            muted: path === undefined || path.state === 'cancelled',
           })
         }
       }

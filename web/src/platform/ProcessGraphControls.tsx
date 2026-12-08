@@ -37,7 +37,6 @@ export function ProcessGraphControls({
   cardWidth,
   chosen,
   onChoose,
-  current,
   currents,
   runStates,
   fullScreen,
@@ -52,8 +51,7 @@ export function ProcessGraphControls({
   cardWidth: number
   chosen?: string
   onChoose?: (id: string) => void
-  current?: string
-  /** Proposed (#4408, D155): active steps offered as a menu when more than one path is active at once. */
+  /** Proposed (#4408, D155): resolved current/active step(s) for Go to the current step (menu when two or more). */
   currents?: readonly GraphCurrentStep[]
   runStates?: ReadonlyMap<string, RunState>
   fullScreen: boolean
@@ -77,18 +75,19 @@ export function ProcessGraphControls({
     <AxisButton role="subtle" nameKey={nameKey} icon={icon} aria-keyshortcuts={key} onClick={onClick} />
   )
   // Proposed (#4408, D155): when an instance is at several steps at once, Go to the current step opens an AxisMenuButton.
+  // Qualifying branch names sit in parentheses per docs/reference/actions-and-controls.md#text.
   const activeActions: AxisAction[] =
     currents !== undefined && currents.length > 1
       ? currents.map((item) => ({
           key: item.id,
-          label: item.branch ? `${item.label} · ${item.branch}` : item.label,
+          label: item.branch ? `${item.label} (${item.branch})` : item.label,
           onClick: () => {
             moves.goTo(item.id)
             onChoose?.(item.id)
           },
         }))
       : []
-  const singleCurrent = currents?.length === 1 ? currents[0]!.id : current
+  const singleCurrent = currents?.length === 1 ? currents[0]!.id : undefined
   return (
     <>
       <Panel position="top-left">

@@ -116,8 +116,6 @@ export interface GraphFrame {
   note?: string
   status?: { label: string; tone: StatusTone }
   parent?: string
-  muted?: boolean
-  runState?: RunState
 }
 
 /** Proposed (#4408, D155): one active step offered by the Go to the current step control when several paths are active. */
@@ -156,6 +154,8 @@ type FrameCardData = {
   chosen: boolean
   testIdPrefix: string
   onChoose?: (id: string) => void
+  /** The block's run state in instance mode, read from `runStates` in `flowElements` as `StepNode` does. */
+  runState?: RunState
   instance: boolean
 }
 
@@ -169,19 +169,78 @@ type RouteEdge = Edge<RouteData, 'route'>
 
 const anchorStyle: CSSProperties = { display: 'none' }
 
+/** Whether a step or block looks muted in instance mode: not reached yet, or cancelled. */
+const isMutedRun = (instance: boolean, runState: RunState | undefined): boolean =>
+  instance && (runState === undefined || runState === 'cancelled')
+
+/** Shared step-type icon tile used by both `StepCard` and `FrameCard` so icon lookup, tooltip and muting stay one mechanism. */
+function StepTypeIcon({
+  type,
+  runState,
+  instance,
+  compact = false,
+}: {
+  type: string
+  runState: RunState | undefined
+  instance: boolean
+  compact?: boolean
+}) {
+  const t = useText()
+  const { colour, radius, spacing } = useDesignTokens()
+  const Icon = typeIcons[type] ?? QuestionOutlined
+  const typeWords = stepTypeText(t, type)
+  const tileSize = compact ? spacing.lg : spacing.xl + spacing.xs
+  return (
+    <Tooltip title={typeWords}>
+      <span
+        role="img"
+        aria-label={typeWords}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flex: 'none',
+          width: tileSize,
+          height: tileSize,
+          borderRadius: radius.base,
+          background: colour.fillSubtle,
+          color: instance ? (isMutedRun(instance, runState) ? colour.textMuted : colour.successText) : colour.text,
+          fontSize: compact ? 14 : spacing.md + 2,
+        }}
+      >
+        <Icon />
+      </span>
+    </Tooltip>
+  )
+}
+
+/** Shared top-right `StateBadge` overlay used by both `StepCard` and `FrameCard`. */
+function CornerStateBadge({ state }: { state: RunState | undefined }) {
+  return (
+    <span
+      style={{
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        transform: 'translate(50%, -50%)',
+        display: 'flex',
+        pointerEvents: 'all',
+      }}
+    >
+      <StateBadge state={state} />
+    </span>
+  )
+}
+
 /**
  * A step as a card, see docs/reference/process-inspector-widget.md#process-graph. It is a button when the graph
  * chooses a step, and a group otherwise. The state badge is a sibling of the card, not inside the button, so the
  * button's name stays the step's label.
  */
 function StepCard({ data }: NodeProps<StepNode>) {
-  const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
   const { step, chosen, connectable, testIdPrefix, onChoose, runState, instance } = data
-  const reached = runState !== undefined
-  const muted = instance && (!reached || runState === 'cancelled')
-  const Icon = typeIcons[step.type] ?? QuestionOutlined
-  const typeWords = stepTypeText(t, step.type)
+  const muted = isMutedRun(instance, runState)
   const style: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -200,26 +259,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
   }
   const content = (
     <>
-      <Tooltip title={typeWords}>
-        <span
-          role="img"
-          aria-label={typeWords}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 'none',
-            width: spacing.xl + spacing.xs,
-            height: spacing.xl + spacing.xs,
-            borderRadius: radius.base,
-            background: colour.fillSubtle,
-            color: instance ? (reached && runState !== 'cancelled' ? colour.successText : colour.textMuted) : colour.text,
-            fontSize: spacing.md + 2,
-          }}
-        >
-          <Icon />
-        </span>
-      </Tooltip>
+      <StepTypeIcon type={step.type} runState={runState} instance={instance} />
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <Tooltip title={step.label}>
           <strong
@@ -282,11 +322,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
           {content}
         </div>
       )}
-      {instance && (
-        <span style={{ position: 'absolute', top: 0, right: 0, transform: 'translate(50%, -50%)', display: 'flex' }}>
-          <StateBadge state={runState} />
-        </span>
-      )}
+      {instance && <CornerStateBadge state={runState} />}
       {connectable ? (
         <Handle
           type="source"
@@ -315,13 +351,11 @@ function StepCard({ data }: NodeProps<StepNode>) {
  * header button selects the block step.
  */
 function FrameCard({ data }: NodeProps<FrameNode>) {
-  const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
-  const { frame, width, height, chosen, testIdPrefix, onChoose, instance } = data
-  const reached = frame.runState !== undefined
-  const muted = frame.muted === true || (instance && frame.kind === 'block' && !reached)
+  const { frame, width, height, chosen, testIdPrefix, onChoose, runState, instance } = data
 
   if (frame.kind === 'branch') {
+    const branchMuted = instance && (frame.status === undefined || frame.status.tone === 'muted')
     return (
       <div
         role="group"
@@ -351,7 +385,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
             style={{
               fontSize: 12,
               fontWeight: 600,
-              color: muted ? colour.textMuted : colour.text,
+              color: branchMuted ? colour.textMuted : colour.text,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -369,34 +403,14 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
     )
   }
 
-  const Icon = (frame.stepType ? typeIcons[frame.stepType] : undefined) ?? ForkOutlined
-  const typeWords = frame.stepType ? stepTypeText(t, frame.stepType) : ''
+  const blockMuted = isMutedRun(instance, runState)
   const headerContent = (
     <>
-      <Tooltip title={typeWords}>
-        <span
-          role="img"
-          aria-label={typeWords}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 'none',
-            width: spacing.lg,
-            height: spacing.lg,
-            borderRadius: radius.base,
-            background: colour.fillSubtle,
-            color: instance ? (reached ? colour.successText : colour.textMuted) : colour.text,
-            fontSize: 14,
-          }}
-        >
-          <Icon />
-        </span>
-      </Tooltip>
+      <StepTypeIcon type={frame.stepType ?? 'parallel'} runState={runState} instance={instance} compact />
       <strong
         style={{
           fontSize: 13,
-          color: muted ? colour.textMuted : colour.text,
+          color: blockMuted ? colour.textMuted : colour.text,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
@@ -408,7 +422,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
         <span
           style={{
             marginInlineStart: 'auto',
-            paddingInlineEnd: instance && frame.runState !== undefined ? spacing.xs : 0,
+            paddingInlineEnd: instance && runState !== undefined ? spacing.xs : 0,
             fontSize: 12,
             color: colour.textMuted,
             whiteSpace: 'nowrap',
@@ -466,20 +480,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
           {headerContent}
         </div>
       )}
-      {instance && (
-        <span
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            transform: 'translate(50%, -50%)',
-            display: 'flex',
-            pointerEvents: 'all',
-          }}
-        >
-          <StateBadge state={frame.runState} />
-        </span>
-      )}
+      {instance && <CornerStateBadge state={runState} />}
       <Handle type="source" position={Position.Right} isConnectable={false} style={anchorStyle} aria-hidden />
     </div>
   )
@@ -599,6 +600,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
           chosen: frame.kind === 'block' && frame.id === chosen,
           testIdPrefix,
           onChoose: frame.kind === 'block' ? onChoose : undefined,
+          runState: frame.kind === 'block' ? runStates?.get(frame.id) : undefined,
           instance,
         },
       }
@@ -815,11 +817,15 @@ function GraphImage({
     () => steps.map((step): GraphStep => ({ ...step, marked: false, mark: undefined, name: undefined })),
     [steps],
   )
+  const plainFrames = useMemo(
+    () => frames?.map((frame): GraphFrame => ({ ...frame, status: undefined })),
+    [frames],
+  )
   // The cards and frames have the sizes the layout gave them, so they count as measured as soon as React Flow has them.
   const flow = useMemo(() => {
     const { nodes, edges } = flowElements(
       layout,
-      { steps: plain, frames, transitions, testIdPrefix: `${testIdPrefix}-image` },
+      { steps: plain, frames: plainFrames, transitions, testIdPrefix: `${testIdPrefix}-image` },
       colour,
     )
     return {
@@ -829,7 +835,7 @@ function GraphImage({
       })),
       edges,
     }
-  }, [layout, plain, frames, transitions, testIdPrefix, colour])
+  }, [layout, plain, plainFrames, transitions, testIdPrefix, colour])
   return (
     <ThemeModeContext.Provider value={light}>
       <ReactFlowProvider>
@@ -905,23 +911,61 @@ function Canvas({
     edges: transitions.map(({ id, source, target }) => ({ id, source, target })),
   })
   const moves = useGraphMoves()
-  // An instance's graph opens on its active block (when several paths are active inside it) or its current step.
-  const fitViewOptions = useMemo(() => {
-    const frameIds = new Set(frames?.map((frame) => frame.id) ?? [])
-    const nodeIds = new Set([...steps.map((step) => step.id), ...frameIds])
-    const active = currents?.filter((item) => nodeIds.has(item.id)) ?? []
-    if (active.length > 1) {
-      if (current !== undefined && frameIds.has(current)) {
-        return { maxZoom: 1, padding: 0.18, nodes: [{ id: current }] }
-      }
-      return { maxZoom: 1, padding: 0.2, nodes: active.map(({ id }) => ({ id })) }
+  // Resolve the active step list once for both `fitViewOptions` and `ProcessGraphControls`.
+  const resolvedCurrents = useMemo((): GraphCurrentStep[] => {
+    const labels = new Map<string, string>([
+      ...steps.map((step): [string, string] => [step.id, step.label]),
+      ...(frames?.filter((frame) => frame.kind === 'block').map((frame): [string, string] => [frame.id, frame.label]) ??
+        []),
+    ])
+    const active = currents?.filter((item) => labels.has(item.id)) ?? []
+    if (active.length > 0) {
+      return active
     }
-    const target = active[0]?.id ?? current
+    if (current !== undefined && labels.has(current)) {
+      return [{ id: current, label: labels.get(current)! }]
+    }
+    return []
+  }, [steps, frames, current, currents])
+
+  // An instance's graph opens on the enclosing block frame when several active steps share one, else on its active step(s).
+  const fitViewOptions = useMemo(() => {
+    if (resolvedCurrents.length > 1) {
+      const parentOf = new Map<string, string | undefined>([
+        ...steps.map((step): [string, string | undefined] => [step.id, step.parent]),
+        ...(frames?.map((frame): [string, string | undefined] => [frame.id, frame.parent]) ?? []),
+      ])
+      const blockFrames = new Set(frames?.filter((frame) => frame.kind === 'block').map((frame) => frame.id) ?? [])
+      const blockChain = (id: string): string[] => {
+        const chain: string[] = []
+        let cur = parentOf.get(id)
+        while (cur !== undefined) {
+          if (blockFrames.has(cur)) chain.unshift(cur)
+          cur = parentOf.get(cur)
+        }
+        return chain
+      }
+      const chains = resolvedCurrents.map((item) => blockChain(item.id))
+      let sharedBlock: string | undefined
+      for (let i = 0; i < (chains[0]?.length ?? 0); i++) {
+        const candidate = chains[0]![i]!
+        if (chains.every((chain) => chain[i] === candidate)) {
+          sharedBlock = candidate
+        } else {
+          break
+        }
+      }
+      if (sharedBlock !== undefined) {
+        return { maxZoom: 1, padding: 0.18, nodes: [{ id: sharedBlock }] }
+      }
+      return { maxZoom: 1, padding: 0.2, nodes: resolvedCurrents.map(({ id }) => ({ id })) }
+    }
+    const target = resolvedCurrents[0]?.id
     return {
       maxZoom: 1,
-      ...(target !== undefined && nodeIds.has(target) && { nodes: [{ id: target }] }),
+      ...(target !== undefined && { nodes: [{ id: target }] }),
     }
-  }, [current, currents, steps, frames])
+  }, [resolvedCurrents, steps, frames])
   const [fullScreen, setFullScreen] = useState(false)
   const [imaging, setImaging] = useState<'svg' | 'png' | null>(null)
   const [failed, setFailed] = useState(false)
@@ -1090,8 +1134,7 @@ function Canvas({
               cardWidth={cardWidth}
               chosen={chosen}
               onChoose={onChoose}
-              current={current}
-              currents={currents}
+              currents={resolvedCurrents}
               runStates={runStates}
               fullScreen={fullScreen}
               onFullScreen={toggleFullScreen}

@@ -598,6 +598,13 @@ export function transitionId(step: string, index: number): string {
   return `${step}|${index}`
 }
 
+/** Whether an instance or path state is still live (running or waiting). */
+const isActivePathState = (state: string): boolean => state === 'running' || state === 'waiting'
+
+/** Whether a step run state has not ended yet. */
+const isOpenRunState = (state: RunState): boolean =>
+  state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
+
 /**
  * Proposed (#4408, D155): the active steps an instance is currently running or waiting at. When a block has active
  * child paths, those leaf steps are returned in path order; otherwise the root step is returned while the instance is
@@ -605,12 +612,8 @@ export function transitionId(step: string, index: number): string {
  */
 export function activePathSteps(instance: InstanceDetail): { id: string; branch?: string }[] {
   const paths = instance.paths ?? []
-  const activeParents = new Set(
-    paths.filter((path) => path.state === 'running' || path.state === 'waiting').map((path) => path.parentPathId),
-  )
-  const leaves = paths.filter(
-    (path) => (path.state === 'running' || path.state === 'waiting') && !activeParents.has(path.id),
-  )
+  const activeParents = new Set(paths.filter((path) => isActivePathState(path.state)).map((path) => path.parentPathId))
+  const leaves = paths.filter((path) => isActivePathState(path.state) && !activeParents.has(path.id))
   if (leaves.length > 0) {
     const seen = new Set<string>()
     const result: { id: string; branch?: string }[] = []
@@ -622,10 +625,35 @@ export function activePathSteps(instance: InstanceDetail): { id: string; branch?
     }
     return result
   }
-  if (instance.state === 'running' || instance.state === 'waiting') {
+  if (isActivePathState(instance.state)) {
     return [{ id: instance.step }]
   }
   return []
+}
+
+/**
+ * Proposed (#4408, D155): the runs immediately before and after `run` along its own path (`pathId`). For the first run
+ * on a child path, `before` falls back to the enclosing block's run so "Came from" points to the block that started it.
+ */
+export function adjacentRuns(
+  instance: InstanceDetail,
+  runs: readonly StepRun[],
+  run: StepRun,
+): { before: StepRun | undefined; after: StepRun | undefined } {
+  const pathKey = run.pathId ?? null
+  const along = runs.filter((candidate) => (candidate.pathId ?? null) === pathKey)
+  const place = along.indexOf(run)
+  if (place === -1) {
+    return { before: undefined, after: undefined }
+  }
+  const pathMeta = pathKey === null ? undefined : instance.paths?.find((candidate) => candidate.id === pathKey)
+  const before =
+    place > 0
+      ? along[place - 1]
+      : pathMeta
+        ? runs.findLast((candidate) => candidate.step === pathMeta.block)
+        : undefined
+  return { before, after: along[place + 1] }
 }
 
 /**
@@ -691,14 +719,13 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     const head = pathHeads.get(key)
     const isHead = head !== undefined && index === lastIndexByPath.get(key) && step === head.step
     const state: RunState = isHead ? stateFor(step, head.state) : last.error ? 'failed' : 'done'
-    const waiting = state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
     return {
       step,
       number,
       state,
       entries: group.entries,
       startedAt: group.entries[0]!.startedAt,
-      finishedAt: waiting ? null : (isHead && head.endedAt ? head.endedAt : last.finishedAt),
+      finishedAt: isOpenRunState(state) ? null : (isHead && head.endedAt ? head.endedAt : last.finishedAt),
       pathId: group.pathId,
     }
   })
@@ -708,7 +735,6 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     const lastRun = lastIndex === undefined ? undefined : runs[lastIndex]
     if (lastRun?.step !== head.step) {
       const state = stateFor(head.step, head.state)
-      const waiting = state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
       const number = (counts.get(head.step) ?? 0) + 1
       counts.set(head.step, number)
       runs.push({
@@ -717,7 +743,7 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
         state,
         entries: [],
         startedAt: head.createdAt,
-        finishedAt: waiting ? null : head.endedAt,
+        finishedAt: isOpenRunState(state) ? null : head.endedAt,
         pathId: key === '' ? null : key,
       })
     }
@@ -725,24 +751,14 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
 
   const runStates = new Map(runs.map((run) => [run.step, run.state]))
   const taken = new Set<string>()
-  const runsByPath = new Map<string, StepRun[]>()
   for (const run of runs) {
-    const key = run.pathId ?? ''
-    const list = runsByPath.get(key)
-    if (list) {
-      list.push(run)
-    } else {
-      runsByPath.set(key, [run])
-    }
-  }
-  for (const pathRuns of runsByPath.values()) {
-    pathRuns.slice(1).forEach((run, index) => {
-      const from = pathRuns[index]!
-      const place = takenPlace(instance, from, run.step)
+    const { after } = adjacentRuns(instance, runs, run)
+    if (after !== undefined) {
+      const place = takenPlace(instance, run, after.step)
       if (place !== undefined) {
-        taken.add(transitionId(from.step, place))
+        taken.add(transitionId(run.step, place))
       }
-    })
+    }
   }
   return { runs, runStates, taken }
 }

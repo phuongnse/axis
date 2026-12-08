@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { fillText } from './fillText'
 import { formatValue } from './formatValue'
 import {
+  adjacentRuns,
   eventText,
   problemText,
   processTitle,
@@ -138,7 +139,7 @@ export function useRunWords(
         return say('changed')
       }
 
-      const after = runs[runs.indexOf(item) + 1]
+      const { after } = adjacentRuns(instance, runs, item)
       const transition = after === undefined ? undefined : takenTransition(instance, item, after.step)
       const waiting = item.finishedAt === null
       switch (step?.type) {
