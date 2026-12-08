@@ -101,8 +101,8 @@ export function SectionPart({
   message,
   children,
 }: SectionPartName & {
-  /** The heading, and its line when it has one. None for the last section of unnamed properties. */
-  heading?: { title: ReactNode; line?: string }
+  /** The heading, its optional status tags beside the title, and its line when it has one. None for the last section of unnamed properties. */
+  heading?: { title: ReactNode; tags?: ReactNode; line?: string }
   /**
    * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
    * before the heading, named by `title`, and a body that is drawn only while `open`. Needs a `heading`.
@@ -138,12 +138,22 @@ export function SectionPart({
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
   const body = fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
+  const titleElement = (
+    /* Level two for the outline, at the 16px and 24px that a level-five heading has. */
+    <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
+      {heading?.title}
+    </Typography.Title>
+  )
   const headingBlock = (
     <div>
-      {/* Level two for the outline, at the 16px and 24px that a level-five heading has. */}
-      <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
-        {heading?.title}
-      </Typography.Title>
+      {heading?.tags !== undefined ? (
+        <Flex gap="small" align="center">
+          {titleElement}
+          {heading.tags}
+        </Flex>
+      ) : (
+        titleElement
+      )}
       {heading?.line !== undefined && <Typography.Text type="secondary">{heading.line}</Typography.Text>}
     </div>
   )

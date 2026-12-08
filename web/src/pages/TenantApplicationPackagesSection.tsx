@@ -1,8 +1,9 @@
-import { Flex, Modal, Typography } from 'antd'
+import { Modal, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { SectionPart } from '../platform/SectionParts'
+import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import {
@@ -70,26 +71,32 @@ export function TenantApplicationPackagesSection() {
     }
   }
 
+  // Proposed (#5392): show status next to the heading, explain the effect in the heading line, and place Turn on/off in the heading action slot.
   return (
     <SectionPart
       testName="tenant-application-packages"
-      heading={{ title: t('shell.users.applicationPackages.title') }}
+      heading={{
+        title: t('shell.users.applicationPackages.title'),
+        tags: (
+          <StatusTag tone={packages.on ? 'neutral' : 'muted'}>
+            {t(`shell.users.applicationPackages.state.${packages.on ? 'on' : 'off'}`)}
+          </StatusTag>
+        ),
+        line: t('shell.users.applicationPackages.line'),
+      }}
+      action={
+        <AxisButton
+          role="secondary"
+          onClick={() => {
+            setFailure(undefined)
+            setConfirming(true)
+          }}
+        >
+          {t(`shell.users.applicationPackages.${next}`)}
+        </AxisButton>
+      }
       message={failure && <AxisAlert data-testid="tenant-application-packages-notice" kind="error" message={failure} />}
     >
-      <Flex vertical gap="small">
-        <Typography.Text>{t(`shell.users.applicationPackages.${packages.on ? 'on' : 'off'}`)}</Typography.Text>
-        <Flex gap="small">
-          <AxisButton
-            role="secondary"
-            onClick={() => {
-              setFailure(undefined)
-              setConfirming(true)
-            }}
-          >
-            {t(`shell.users.applicationPackages.${next}`)}
-          </AxisButton>
-        </Flex>
-      </Flex>
       <Modal
         open={confirming}
         width={size.dialog.small}
