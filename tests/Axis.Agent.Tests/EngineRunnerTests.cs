@@ -97,6 +97,10 @@ public sealed class EngineRunnerTests : IDisposable
         Assert.Equal("Purchases get a cost centre.", (string?)answer.Plan!["summary"]);
         Assert.Equal(8, answer.Plan.Count);
         Assert.Null(answer.Review);
+        // The session's messages go back with the answer, so its step row keeps the propose_plan call and its result.
+        var messages = JsonNode.Parse(answer.Messages!)!.AsArray().SelectMany(message => message!["content"]!.AsArray()).OfType<JsonObject>().ToList();
+        Assert.Contains(messages, part => part["name"]?.GetValue<string>() == "propose_plan");
+        Assert.Contains(messages, part => part["type"]?.GetValue<string>() == "toolResult");
     }
 
     [Fact]
