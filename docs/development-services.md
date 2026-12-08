@@ -241,7 +241,7 @@ Each sample uses development users of the `axis` realm, in a site of its own, an
   Service desk sign-in is refused with `/?signIn=failed`.
 - **Department budgets.** `tests/e2e/specs/department-budgets-journey.spec.ts` signs in as `manager` to
   create and submit a budget, as `manager-2` to approve it, and as `employee` to be refused.
-- **Platform roles.** The `administrator` user holds `tenant-administrator`, so it sees "Users" in the
+- **Platform roles.** The `administrator` user holds `tenant-administrator`, so it sees the users page in the
   shell, and the E2E shell journey uses it. The `platform-operator` user holds `platform-operator`, so
   it sees the [operator console](reference/operator-console.md) in the shell, and the E2E operator
   console journey uses it. The [users page](reference/user-administration.md) lists the development

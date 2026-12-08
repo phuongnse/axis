@@ -362,7 +362,7 @@ on the tenant host with no port in the address. No redirect address is added by 
 
 **The package runners spec** creates the tenant `runners-made` and serves it from a directory server on the port offset
 17, so that its sign-in and runner clients live in a realm of their own and not in the main E2E tenant's. The first administrator
-adds a runner on the People tab of `/users`, reads the one-time secret from the dialog, copies it and checks the
+adds a runner on `/users`, reads the one-time secret from the dialog, copies it and checks the
 clipboard holds the same text, and closes the dialog, after which the secret is gone from the page. The administrator
 then revokes the runner from its row and the row leaves the list. The browser context is granted the clipboard
 permissions.
