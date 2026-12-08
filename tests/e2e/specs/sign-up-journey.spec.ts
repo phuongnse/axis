@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { openNewRequest, submitRequest } from '../approvals'
 import { addOperatorClient, startCell } from '../cell'
-import { confirmDialog, waitForDialog } from '../dialogs'
 import { startControlPlane, startTokenProxy } from '../control-plane'
 import { tenantHttpsPort } from '../directory-server'
 import { psql } from '../postgres'
@@ -111,10 +110,8 @@ test('the trial ends, the tenant is read-only, a save is refused and the adminis
 
   // Exports stay open in a read-only tenant, so the administrator starts one and downloads the ZIP.
   await page.goto(`${origin}/users`)
-  const exportSection = page.getByRole('region', { name: text('shell.users.export.title'), exact: true })
+  const exportSection = page.getByRole('region', { name: text('shell.users.export.sectionTitle'), exact: true })
   await exportSection.getByRole('button', { name: text('shell.users.export.start'), exact: true }).click()
-  await waitForDialog(page, text('shell.users.export.confirm'))
-  await confirmDialog(page, text('shell.users.export.ok'))
   const download = page.getByRole('button', { name: text('shell.users.export.download'), exact: true })
   await expect(download).toBeVisible({ timeout: 180_000 })
   const downloading = page.waitForEvent('download')

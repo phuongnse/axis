@@ -63,8 +63,8 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await memberPage.waitForURL(`https://${host}/`)
     await memberPage.goto(`https://${host}/users`)
     await expect(memberPage.getByTestId('users-forbidden')).toBeVisible()
-    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })).toHaveCount(0)
-    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.title'), exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.plan'), exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.quotasTitle'), exact: true })).toHaveCount(0)
     const answer = await memberPage.goto(`https://${host}/api/tenant/usage`)
     expect(answer?.status()).toBe(403)
 
@@ -76,15 +76,16 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await adminPage.waitForURL(`https://${host}/`)
     await adminPage.goto(`https://${host}/users`)
 
-    const usage = adminPage.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })
-    await expect(usage.getByRole('heading', { name: text('shell.users.usage.titleWithPlan'), exact: true })).toBeVisible()
-    const plan = usage.getByTestId('tenant-usage-plan')
+    const planPart = adminPage.getByRole('region', { name: text('shell.users.usage.plan'), exact: true })
+    await expect(planPart.getByRole('heading', { name: text('shell.users.usage.plan'), exact: true })).toBeVisible()
+    const plan = planPart.getByTestId('tenant-usage-plan')
     await expect(plan).toContainText(text('shell.users.usage.plan'))
     await expect(plan).toContainText(planName)
     await expect(plan.locator('[data-tone="neutral"]')).toHaveText(text('shell.users.usage.state.trialing'))
     await expect(plan).toContainText(text('shell.users.usage.next.trialing'))
     await expect(plan).toContainText('12/16/2026')
-    const quotas = usage.getByTestId('tenant-usage-quotas')
+    const quotasPart = adminPage.getByRole('region', { name: text('shell.users.usage.quotasTitle'), exact: true })
+    const quotas = quotasPart.getByTestId('tenant-usage-quotas')
     for (const key of [
       'storage',
       'users',
@@ -110,7 +111,7 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await adminContext.route('https://billing.localhost/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<title>Billing</title>' }),
     )
-    await usage.getByRole('link', { name: text('shell.users.usage.billing'), exact: true }).click()
+    await planPart.getByRole('link', { name: text('shell.users.usage.billing'), exact: true }).click()
     await adminPage.waitForURL(billing)
   } finally {
     await browser.close()

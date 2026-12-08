@@ -1,16 +1,14 @@
-import { Flex, Modal, Typography } from 'antd'
+import { Flex, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
-import { fetchCurrentUser } from '../platform/currentUser'
+import { useCurrentUser } from '../platform/currentUser'
 import { saveFile } from '../platform/exports'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
 import { downloadTenantExport, readTenantExport, startTenantExport, type TenantExport } from '../platform/tenantExports'
 import { useFollowJob } from '../platform/useFollowJob'
 import { usePlatform } from './context'
-import { DialogFooter } from '../platform/DialogFooter'
 
 /** The local storage key that holds the id of the last export, so a reload shows it again. */
 const storageKey = 'axis.tenantExport'
@@ -38,36 +36,23 @@ function remember(id: string | null): void {
 }
 
 /**
- * The "Export data" section of the users page for an administrator in a cell tenant, which `tenantExports` of
- * `GET /api/me` says. It renders nothing without it. It warns that the file holds every value in clear, and a
- * confirmation repeats the warning before the Start button sends the start. It follows the export every 2 seconds while
- * it is queued or running, and offers the ZIP for download once it has succeeded. The id of the last export stays in
- * local storage, so a reload shows the same export. An export that has expired or is gone is forgotten.
+ * The Tenant export part of the users page for an administrator in a cell tenant, which `tenantExports` of the current user
+ * says, read through `useCurrentUser`. It renders nothing without it. It warns that the file holds every value in clear,
+ * directly above the Start export button, which starts the export at once with no confirmation, see
+ * docs/reference/platform-pages.md#export-data-and-usage. It follows the export every 2 seconds while it is queued or
+ * running, and offers the ZIP for download once it has succeeded. The id of the last export stays in local storage, so a
+ * reload shows the same export. An export that has expired or is gone is forgotten.
  */
 export function TenantExportSection() {
   const t = useText()
-  const { size } = useDesignTokens()
   const { locale } = usePlatform().current
-  const [enabled, setEnabled] = useState(false)
+  const user = useCurrentUser()
+  const enabled = user?.tenantExports === true
   const [exported, setExported] = useState<TenantExport>()
   // The export to follow. Setting it again to the same id does not restart the check, so a start sets it once.
   const [following, setFollowing] = useState<string | null>(storedId)
-  const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>()
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchCurrentUser(controller.signal).then(
-      (user) => setEnabled(user?.tenantExports === true),
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the current user failed', error)
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [])
 
   useFollowJob(enabled ? following : null, {
     read: (signal) => readTenantExport(following!, signal),
@@ -110,7 +95,6 @@ export function TenantExportSection() {
       setNotice('startFailed')
     } finally {
       setBusy(false)
-      setConfirming(false)
     }
   }
 
@@ -143,22 +127,23 @@ export function TenantExportSection() {
   return (
     <SectionPart
       testName="tenant-export"
-      heading={{ title: t('shell.users.export.title') }}
+      heading={{ title: t('shell.users.export.sectionTitle'), line: t('shell.users.export.line') }}
       message={
         <>
-          <AxisAlert kind="warning" message={t('shell.users.export.warning')} />
           {notice && (
             <AxisAlert data-testid="tenant-export-notice" kind="error" message={t(`shell.users.export.${notice}`)} />
           )}
+          {exported?.state === 'failed' && (
+            <AxisAlert data-testid="tenant-export-failed" kind="error" message={t('shell.users.export.failed')} />
+          )}
+          {/* Last, so it sits directly above Start export. */}
+          <AxisAlert kind="warning" message={t('shell.users.export.warning')} />
         </>
       }
     >
       <Flex vertical gap="small">
         {running && (
           <Typography.Text data-testid="tenant-export-running">{t('shell.users.export.running')}</Typography.Text>
-        )}
-        {exported?.state === 'failed' && (
-          <AxisAlert data-testid="tenant-export-failed" kind="error" message={t('shell.users.export.failed')} />
         )}
         {exported?.state === 'succeeded' && (
           <Flex vertical gap="small" align="flex-start">
@@ -177,35 +162,12 @@ export function TenantExportSection() {
         )}
         {offerStart && (
           <div>
-            <AxisButton
-              role="secondary"
-              onClick={() => {
-                setNotice(undefined)
-                setConfirming(true)
-              }}
-            >
+            <AxisButton role="main" loading={busy} onClick={() => void start()}>
               {t('shell.users.export.start')}
             </AxisButton>
           </div>
         )}
       </Flex>
-      <Modal
-        open={confirming}
-        width={size.dialog.small}
-        title={t('shell.users.export.confirm')}
-        footer={
-          <DialogFooter
-            finishText={t('shell.users.export.ok')}
-            cancelText={t('shell.users.roles.cancel')}
-            finishing={busy}
-            onFinish={() => void start()}
-            onCancel={() => setConfirming(false)}
-          />
-        }
-        onCancel={() => setConfirming(false)}
-      >
-        <Typography.Text>{t('shell.users.export.warning')}</Typography.Text>
-      </Modal>
     </SectionPart>
   )
 }

@@ -174,11 +174,12 @@ test('the billing system sets the plan and the paid-through date, and the tenant
     .toBe(25)
 
   // The cell reads the tenant directory every 2 seconds, so the section shows the plan within a few seconds.
-  const usage = page.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })
+  const plan = page.getByRole('region', { name: text('shell.users.usage.plan'), exact: true })
+  const quotas = page.getByRole('region', { name: text('shell.users.usage.quotasTitle'), exact: true })
   await expect(async () => {
     await page.goto(`${origin}/users`)
-    await expect(usage.getByTestId('tenant-usage-plan')).toContainText('Team', { timeout: 5_000 })
-    await expect(usage.getByTestId('tenant-usage-quotas').locator('tr[data-row-key="users"]')).toContainText('25', { timeout: 5_000 })
+    await expect(plan.getByTestId('tenant-usage-plan')).toContainText('Team', { timeout: 5_000 })
+    await expect(quotas.getByTestId('tenant-usage-quotas').locator('tr[data-row-key="users"]')).toContainText('25', { timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
 
   // The record of the trial is kept.
