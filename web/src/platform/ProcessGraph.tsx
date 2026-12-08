@@ -497,10 +497,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
           </div>
         )}
         {frame.headerControl && (
-          <div
-            className="nodrag nopan"
-            style={{ pointerEvents: 'all', flexShrink: 0, paddingInlineEnd: rightPad }}
-          >
+          <div className="nodrag nopan" style={{ pointerEvents: 'all', flexShrink: 0, paddingInlineEnd: rightPad }}>
             {frame.headerControl}
           </div>
         )}
@@ -617,8 +614,17 @@ function parentMap(steps: readonly GraphStep[], frames?: readonly GraphFrame[]):
  * these, so a card, a frame and a route are drawn one way.
  */
 function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignTokens['colour']) {
-  const { steps, frames = [], transitions, chosen, onChoose, runStates, taken, chosenTransition, onChooseTransition } =
-    options
+  const {
+    steps,
+    frames = [],
+    transitions,
+    chosen,
+    onChoose,
+    runStates,
+    taken,
+    chosenTransition,
+    onChooseTransition,
+  } = options
   const { onConnect, transitionExtra, testIdPrefix } = options
   const instance = runStates !== undefined
   // React Flow requires parent frame nodes before their children, and deeper nested frames need a higher zIndex than
@@ -990,15 +996,13 @@ function Canvas({
   const { colour } = useDesignTokens()
   const layout = useGraphLayout({
     nodes: steps.map((step) => ({ id: step.id, width: cardWidth, height: cardHeight, parent: step.parent })),
-    frames: frames?.map(
-      (frame): GraphFrameInput => ({
-        id: frame.id,
-        parent: frame.parent,
-        padding: frame.kind === 'block' ? blockPadding : branchPadding,
-        componentGap: frame.kind === 'block' && frame.stepType === 'parallel' ? branchGap : undefined,
-        minWidth: frame.kind === 'block' ? (frame.headerControl ? 420 : frame.note ? 300 : undefined) : undefined,
-      }),
-    ),
+    frames: frames?.map((frame): GraphFrameInput => ({
+      id: frame.id,
+      parent: frame.parent,
+      padding: frame.kind === 'block' ? blockPadding : branchPadding,
+      componentGap: frame.kind === 'block' && frame.stepType === 'parallel' ? branchGap : undefined,
+      minWidth: frame.kind === 'block' ? (frame.headerControl ? 420 : frame.note ? 300 : undefined) : undefined,
+    })),
     edges: transitions.map(({ id, source, target }) => ({ id, source, target })),
   })
   const moves = useGraphMoves()

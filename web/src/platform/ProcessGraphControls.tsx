@@ -120,11 +120,7 @@ export function ProcessGraphControls({
           {button('shell.inspector.graph.showAll', <ExpandOutlined />, '0', moves.showAll)}
           {runStates !== undefined &&
             (activeActions.length > 1 ? (
-              <AxisMenuButton
-                actions={activeActions}
-                nameKey="shell.inspector.graph.current"
-                icon={<AimOutlined />}
-              />
+              <AxisMenuButton actions={activeActions} nameKey="shell.inspector.graph.current" icon={<AimOutlined />} />
             ) : (
               singleCurrent !== undefined &&
               button('shell.inspector.graph.current', <AimOutlined />, undefined, () => {
