@@ -622,6 +622,21 @@ const runStatePriority: Record<RunState, number> = {
   cancelled: 6,
 }
 
+/** Known `onError` kinds from docs/reference/processes.md#error-paths. */
+export const errorPathKinds = ['call', 'record', 'expression', 'limit', 'any'] as const
+
+/** Proposed (#4408, D155): the `onError` kind carried by a transition's `on` (`error:<kind>`), or `null` otherwise. */
+export function errorPathKind(on: string | null | undefined): string | null {
+  return on?.startsWith('error:') ? on.slice('error:'.length) : null
+}
+
+/** Proposed (#4408, D155): plain-language label for an `onError` transition kind in the reader's language. */
+export function errorPathText(t: (key: string) => string, kind: string): string {
+  return (errorPathKinds as readonly string[]).includes(kind)
+    ? t(`shell.inspector.graph.error.${kind}`)
+    : t('shell.inspector.graph.error.any')
+}
+
 export function aggregateRunState(states: readonly RunState[]): RunState | undefined {
   let best: RunState | undefined
   for (const state of states) {
@@ -630,6 +645,32 @@ export function aggregateRunState(states: readonly RunState[]): RunState | undef
     }
   }
   return best
+}
+
+/**
+ * Proposed (#4408, D155): effective run state per step across `scopedRuns`. Takes the latest run state per
+ * `(step, pathId)` first so a retry on the same path replaces an earlier failure, then aggregates across distinct
+ * paths of the same step by severity. Shared by `stepRuns` and `InstanceDiagram`'s per-pass filter.
+ */
+export function runStatesForRuns(scopedRuns: readonly StepRun[]): Map<string, RunState> {
+  const latestByStepAndPath = new Map<string, { step: string; state: RunState }>()
+  for (const run of scopedRuns) {
+    latestByStepAndPath.set(`${run.step}\0${run.pathId ?? ''}`, { step: run.step, state: run.state })
+  }
+  const statesByStep = new Map<string, RunState[]>()
+  for (const { step, state } of latestByStepAndPath.values()) {
+    const list = statesByStep.get(step)
+    if (list) list.push(state)
+    else statesByStep.set(step, [state])
+  }
+  const runStates = new Map<string, RunState>()
+  for (const [step, list] of statesByStep.entries()) {
+    const state = aggregateRunState(list)
+    if (state !== undefined) {
+      runStates.set(step, state)
+    }
+  }
+  return runStates
 }
 
 /**
@@ -650,7 +691,7 @@ export function takenForRuns(instance: InstanceDetail, scopedRuns: readonly Step
   return taken
 }
 /** Whether an instance or path state is still live (running or waiting). */
-const isActivePathState = (state: string): boolean => state === 'running' || state === 'waiting'
+export const isActivePathState = (state: string): boolean => state === 'running' || state === 'waiting'
 
 /** Whether a step run state has not ended yet. */
 const isOpenRunState = (state: RunState): boolean =>
@@ -804,30 +845,15 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     }
   }
 
-  const statesByStep = new Map<string, RunState[]>()
-  for (const run of runs) {
-    const list = statesByStep.get(run.step)
-    if (list) {
-      list.push(run.state)
-    } else {
-      statesByStep.set(run.step, [run.state])
-    }
-  }
-  const runStates = new Map<string, RunState>()
-  for (const [step, list] of statesByStep.entries()) {
-    const state = aggregateRunState(list)
-    if (state !== undefined) {
-      runStates.set(step, state)
-    }
-  }
+  const runStates = runStatesForRuns(runs)
   const taken = takenForRuns(instance, runs)
   return { runs, runStates, taken }
 }
 
 /**
  * The place among its step's transitions of the one `run` took to the step `next`: the only one to that target, else
- * the one whose `on` matches the run's last `decision` or `error:<kind>` output, else the first. `undefined` when the
- * step has none to `next`.
+ * the one whose `on` matches the run's `error:<kind>` (falling back to `error:any`), or its last `decision`, else the
+ * first. `undefined` when the step has none to `next`.
  */
 function takenPlace(instance: InstanceDetail, run: StepRun, next: string): number | undefined {
   const transitions = instance.graph.steps.find((step) => step.name === run.step)?.transitions ?? []
@@ -844,10 +870,17 @@ function takenPlace(instance: InstanceDetail, run: StepRun, next: string): numbe
     typeof (last.output as { error?: unknown }).error === 'string'
       ? `error:${(last.output as { error: string }).error}`
       : null
-  return (
-    leading.find((candidate) => transitions[candidate]!.on === (errorKind ?? decision)) ??
-    leading[0]
-  )
+  if (errorKind !== null) {
+    return (
+      leading.find((candidate) => transitions[candidate]!.on === errorKind) ??
+      leading.find((candidate) => transitions[candidate]!.on === 'error:any') ??
+      leading[0]
+    )
+  }
+  if (run.state === 'failed') {
+    return leading.find((candidate) => errorPathKind(transitions[candidate]!.on) !== null) ?? leading[0]
+  }
+  return leading.find((candidate) => transitions[candidate]!.on === decision) ?? leading[0]
 }
 
 /** The transition `run` took to the step `next`, chosen as {@link stepRuns} chooses the transitions taken. */

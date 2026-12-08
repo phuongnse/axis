@@ -17,6 +17,8 @@ export interface GraphFrameInput {
   padding: { top: number; right: number; bottom: number; left: number }
   /** Vertical gap between disconnected children inside the frame, such as branches of a parallel block. */
   componentGap?: number
+  /** Minimum width in px so a block header with progress and controls never overflows a single-step body. */
+  minWidth?: number
 }
 
 /** The nodes, optional compound frames, and edges of a graph to lay out. Each node has the size it is drawn at. */
@@ -105,6 +107,10 @@ export async function layoutGraph(input: GraphInput): Promise<GraphLayout> {
         layoutOptions: {
           ...spacingOptions,
           'elk.padding': `[top=${top},left=${left},bottom=${bottom},right=${right}]`,
+          ...(frame.minWidth !== undefined && {
+            'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+            'elk.nodeSize.minimum': `(${frame.minWidth}, 0)`,
+          }),
         },
         children: [],
       })

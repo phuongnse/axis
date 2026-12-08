@@ -604,6 +604,14 @@ interface FlowOptions {
   testIdPrefix: string
 }
 
+/** Shared parent lookup across both steps and frames, used by `flowElements` and `fitViewOptions`. */
+function parentMap(steps: readonly GraphStep[], frames?: readonly GraphFrame[]): Map<string, string | undefined> {
+  return new Map<string, string | undefined>([
+    ...steps.map((step): [string, string | undefined] => [step.id, step.parent]),
+    ...(frames?.map((frame): [string, string | undefined] => [frame.id, frame.parent]) ?? []),
+  ])
+}
+
 /**
  * The cards, frames and routes of a laid-out process, in `colour`. The live canvas and the image of it both draw from
  * these, so a card, a frame and a route are drawn one way.
@@ -613,8 +621,33 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
     options
   const { onConnect, transitionExtra, testIdPrefix } = options
   const instance = runStates !== undefined
-  // React Flow requires parent frame nodes before their children, so frames come first in parent-before-child order.
-  const frameNodes: FrameNode[] = frames
+  // React Flow requires parent frame nodes before their children, and deeper nested frames need a higher zIndex than
+  // their ancestors while staying below step cards (0).
+  const framesById = new Map(frames.map((frame) => [frame.id, frame]))
+  const depthOf = (id: string): number => {
+    let depth = 0
+    let cur = framesById.get(id)?.parent
+    while (cur !== undefined && framesById.has(cur) && depth < 16) {
+      depth++
+      cur = framesById.get(cur)?.parent
+    }
+    return depth
+  }
+  const orderedFrames: GraphFrame[] = []
+  const visited = new Set<string>()
+  const emitFrame = (frame: GraphFrame) => {
+    if (visited.has(frame.id)) return
+    visited.add(frame.id)
+    if (frame.parent !== undefined) {
+      const parent = framesById.get(frame.parent)
+      if (parent !== undefined) emitFrame(parent)
+    }
+    orderedFrames.push(frame)
+  }
+  for (const frame of frames) {
+    emitFrame(frame)
+  }
+  const frameNodes: FrameNode[] = orderedFrames
     .filter((frame) => layout.positions.has(frame.id))
     .map((frame): FrameNode => {
       const size = layout.sizes?.get(frame.id) ?? { width: cardWidth, height: cardHeight }
@@ -625,7 +658,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
         parentId: frame.parent,
         width: size.width,
         height: size.height,
-        zIndex: frame.kind === 'block' ? -2 : -1,
+        zIndex: -100 + depthOf(frame.id),
         selectable: false,
         focusable: false,
         handles:
@@ -682,8 +715,8 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
     }
   })
   const nodes: GraphNode[] = [...frameNodes, ...stepNodes]
-  const stepParents = new Map(steps.map((step) => [step.id, step.parent]))
-  const frameKinds = new Map((frames ?? []).map((frame) => [frame.id, frame.kind]))
+  const parentOf = parentMap(steps, frames)
+  const frameKinds = new Map(frames.map((frame) => [frame.id, frame.kind]))
   const edges = transitions
     .filter((transition) => layout.positions.has(transition.source) && layout.positions.has(transition.target))
     .map((transition): RouteEdge => {
@@ -696,10 +729,10 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
             ? colour.dangerText
             : colour.successText
           : colour.textMuted
-      const sourceParent = stepParents.get(transition.source)
+      const sourceParent = parentOf.get(transition.source)
       const labelBg =
         sourceParent !== undefined &&
-        sourceParent === stepParents.get(transition.target) &&
+        sourceParent === parentOf.get(transition.target) &&
         frameKinds.get(sourceParent) === 'block'
           ? colour.surface
           : colour.fillSubtle
@@ -962,7 +995,8 @@ function Canvas({
         id: frame.id,
         parent: frame.parent,
         padding: frame.kind === 'block' ? blockPadding : branchPadding,
-        componentGap: frame.kind === 'block' ? branchGap : undefined,
+        componentGap: frame.kind === 'block' && frame.stepType === 'parallel' ? branchGap : undefined,
+        minWidth: frame.kind === 'block' ? (frame.headerControl ? 420 : frame.note ? 300 : undefined) : undefined,
       }),
     ),
     edges: transitions.map(({ id, source, target }) => ({ id, source, target })),
@@ -988,10 +1022,7 @@ function Canvas({
   // An instance's graph opens on the enclosing block frame when several active steps share one, else on its active step(s).
   const fitViewOptions = useMemo(() => {
     if (resolvedCurrents.length > 1) {
-      const parentOf = new Map<string, string | undefined>([
-        ...steps.map((step): [string, string | undefined] => [step.id, step.parent]),
-        ...(frames?.map((frame): [string, string | undefined] => [frame.id, frame.parent]) ?? []),
-      ])
+      const parentOf = parentMap(steps, frames)
       const blockFrames = new Set(frames?.filter((frame) => frame.kind === 'block').map((frame) => frame.id) ?? [])
       const blockChain = (id: string): string[] => {
         const chain: string[] = []
