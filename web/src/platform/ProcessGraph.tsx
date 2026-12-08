@@ -2,9 +2,9 @@ import {
   BellOutlined,
   BranchesOutlined,
   FieldTimeOutlined,
+  FlagOutlined,
   PartitionOutlined,
   QuestionOutlined,
-  StopOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -71,7 +71,7 @@ const typeIcons: Record<string, ComponentType> = {
   subProcess: PartitionOutlined,
   timer: FieldTimeOutlined,
   waitEvent: BellOutlined,
-  end: StopOutlined,
+  end: FlagOutlined,
 }
 
 /** The size of a card's connect handle, in px. */
