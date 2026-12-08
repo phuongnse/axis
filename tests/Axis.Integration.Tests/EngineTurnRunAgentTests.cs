@@ -29,7 +29,9 @@ namespace Axis.Integration.Tests;
 /// holds the request with a <c>wait</c> until the reset, which no turn claims before it is due, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The host
 /// is built and not started, so only the test's turns run. After the publisher accepted a request, the next turn settles its document as <c>accepted</c> without calling
 /// <c>accept_draft</c> again, for the author's accept and for the agent's accept whose lease lapsed, and an author's accept that fails changes nothing, see
-/// <c>docs/reference/authoring-requests.md#accepting</c>.
+/// <c>docs/reference/authoring-requests.md#accepting</c>. One request runs the whole loop, from send to <c>accepted</c> and through two failed checks, a diagnosis round, a conflicted
+/// accept and the author's retry, with every turn on a newly built host, and a second request is dropped and never claimed again, see
+/// <c>docs/reference/authoring-request-engine.md#actions</c>.
 /// </summary>
 public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -673,6 +675,131 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         await AssertColumnsMatchDocumentAsync(store, id);
     }
 
+    [Fact]
+    public async Task A_full_request_runs_from_send_to_accepted_across_agent_host_restarts_and_a_second_request_is_dropped_and_never_claimed_again()
+    {
+        using var client = await _realm.SignInAsync();
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+
+        // The send route stores the started document, and each turn below runs on a new host that runs the move of open requests, as production does.
+        var first = await SendAsync(client);
+        await AssertConsistentOnNewHostAsync(first);
+        Assert.True(await TurnOnNewHostAsync([first], Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)));
+        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(first));
+        await ApproveAsync(client, first);
+
+        // The approval leaves the cancel of the plan session. Then the work session reads the supplier and writes a layer that does not compile.
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.True(await TurnOnNewHostAsync(
+            [first],
+            ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
+            ToolUse("layer-1", "write_layer", LayerInput(), 100, 20),
+            Answer("Done.", 30, 10)));
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.Equal("fixing|fixing", await RowAndDocumentAsync(first));
+        Assert.Empty((await DocumentAsync(first))["pending"]!.AsArray().OfType<JsonObject>().Single(action => IsFix(action))["diagnose"]!.AsArray());
+
+        // The first fix round writes the same layer with its outcomes in another order, which gives the draft a new tip and the same compile error.
+        Assert.True(await TurnOnNewHostAsync(
+            [first],
+            ToolUse("layer-2", "write_layer", LayerInput(ReverseOutcomes), 100, 20),
+            Answer("Tried.", 30, 10)));
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.True(await TurnOnNewHostAsync([first]));
+        var diagnosing = NextAction(await DocumentAsync(first))!;
+        Assert.True(IsFix(diagnosing));
+        Assert.Equal(["compile"], diagnosing["diagnose"]!.AsArray().Select(check => check!.GetValue<string>()));
+
+        // The fix round that diagnoses the compile error writes the module's own steps again, so the layer compiles and the module's scenarios pass.
+        var scriptOfDiagnosis = new[]
+        {
+            ToolUse("layer-3", "write_layer", LayerInput(RemoveAddedStep), 100, 20),
+            Answer("Fixed.", 30, 10),
+        };
+        var (_, diagnosis) = await TurnOnNewHostWithScriptAsync([first], scriptOfDiagnosis);
+        var opening = Assert.IsType<ModelText>(Assert.Single(diagnosis.Calls[0].Messages[0].Content)).Text;
+        Assert.StartsWith("Diagnose these failed checks before you change the draft:\n- compile", opening, StringComparison.Ordinal);
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.True(await TurnOnNewHostAsync([first]));
+        Assert.True(await TurnOnNewHostAsync([first], ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7)));
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(first));
+        // The two failed checks and the passed one, the fix rounds and the review, in order. A session's write step comes before the session's own row.
+        const string FirstRound = "plan:-:120,write:saved:0,work:-:195,check:failed:0,write:saved:0,fix:-:160,check:failed:0,write:saved:0,fix:-:160,check:passed:0,review:passed:57";
+        Assert.Equal(FirstRound, await StepsAsync(first));
+        Assert.Equal(["failed", "failed", "passed"], (await ScalarAsync($"SELECT string_agg(outcome, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{first}' AND kind = 'check'")).Split(','));
+
+        // The supplier's file changes on main, so the publisher refuses the author's accept with a conflict, which changes nothing and starts no turn.
+        File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
+        await AcceptAsync(client, "failed");
+        Assert.Equal(DiagnosticCodes.AcceptConflict, await ScalarAsync("SELECT diagnostics->0->>'code' FROM axis.publish_requests WHERE kind = 'accept' AND status = 'failed'"));
+        var held = await HeldStateAsync(first);
+        Assert.False(await TurnOnNewHostAsync([first]));
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(first));
+        Assert.Equal(held, await HeldStateAsync(first));
+        var conflicted = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'");
+
+        // The author's retry starts a new round, which cancels the refused accept's session and asks for a new draft.
+        using (var retried = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{first}/retry", Host))
+        {
+            Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        }
+
+        await AssertConsistentOnNewHostAsync(first);
+        Assert.Equal("working|working", await RowAndDocumentAsync(first));
+        Assert.Equal(FirstRound + ",retry:-:0", await StepsAsync(first));
+        Assert.Equal(conflicted, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'"));
+        Assert.Equal("cancel,replaceChange", await PendingKindsAsync(first));
+
+        // The new round: each turn runs on a new host and is scripted by the action that the engine asks for, until the request is ready again. The author's earlier approval
+        // stands for the new change, so the engine asks the agent for the accept after the review. The request did not ask for auto-accept, so the agent's accept is refused, and the
+        // request stays ready with a notice for the author, who accepts it.
+        var round = new List<string>();
+        while (await RowAndDocumentAsync(first) != "ready|ready")
+        {
+            Assert.True(round.Count < MostTurns, "The new round did not end in ready.");
+            var action = NextAction(await DocumentAsync(first))!;
+            round.Add(ActionName(action));
+            Assert.True(await TurnOnNewHostAsync([first], AnswersFor(action)));
+        }
+
+        Assert.Equal("cancel,replaceChange,runAgent:implement,publish:implement,runChecks,runAgent:review,accept", string.Join(',', round));
+        Assert.NotEqual(conflicted, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'"));
+        Assert.Equal(
+            FirstRound + ",retry:-:0,write:saved:0,work:-:57,check:passed:0,review:passed:57,accept:refused:0",
+            await StepsAsync(first));
+        Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
+
+        // The author accepts again. The publisher moves the row only, so the next turn, on a new host, settles the document as accepted with no model call. No consistency
+        // check fits between the two, as the settle test says.
+        await AcceptAsync(client, "succeeded");
+        Assert.Equal("accepted|ready", await RowAndDocumentAsync(first));
+        Assert.True(await TurnOnNewHostAsync([]));
+        await AssertConsistentOnNewHostAsync(first);
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(first));
+        Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (finished_at IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{first}'"));
+        Assert.Equal("failed,succeeded", await ScalarAsync("SELECT string_agg(status, ',' ORDER BY requested_at) FROM axis.publish_requests WHERE kind = 'accept'"));
+        Assert.False(await TurnOnNewHostAsync([first]));
+
+        // A second request is sent, planned and dropped. It ends dropped in row and document, and no later turn claims it.
+        var second = await SendAsync(client);
+        await AssertConsistentOnNewHostAsync(second);
+        Assert.True(await TurnOnNewHostAsync([first, second], Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)));
+        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(second));
+        using (var dropped = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{second}/drop", Host))
+        {
+            Assert.Equal(HttpStatusCode.OK, dropped.StatusCode);
+        }
+
+        await AssertConsistentOnNewHostAsync(second);
+        Assert.Equal("dropped|dropped", await RowAndDocumentAsync(second));
+        Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (finished_at IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{second}'"));
+        var heldDropped = await HeldStateAsync(second);
+        Assert.False(await TurnOnNewHostAsync([first, second]));
+        Assert.Equal(heldDropped, await HeldStateAsync(second));
+        Assert.Equal("plan:-:120", await StepsAsync(second));
+    }
+
     public async ValueTask InitializeAsync()
     {
         _engineAddress = await engine.BaseAddressAsync();
@@ -705,6 +832,77 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         builder.UseSetting("Ai:EngineUrl", _engineAddress.ToString());
     }
 
+    // Runs one turn on a new agent host that runs the move of open requests, as production does, with only the model answers that the turn needs, and checks every request that
+    // is given before the host is disposed, because a disposed host's store is unusable. It answers whether the turn claimed a request.
+    private async Task<bool> TurnOnNewHostAsync(Guid[] check, params ModelAnswer[] answers)
+    {
+        var (claimed, _) = await TurnOnNewHostWithScriptAsync(check, answers);
+        return claimed;
+    }
+
+    private async Task<(bool Claimed, ScriptedModelAdapter Script)> TurnOnNewHostWithScriptAsync(Guid[] check, ModelAnswer[] answers)
+    {
+        var script = new ScriptedModelAdapter([.. answers]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
+            moveOpenRequests: true);
+        var claimed = await host.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, CancellationToken);
+        Assert.Equal(answers.Length, script.Calls.Count);
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        foreach (var id in check)
+        {
+            await AssertConsistentAsync(store, id);
+        }
+
+        return (claimed, script);
+    }
+
+    // The same checks after a route call, on a host that runs no turn.
+    private async Task AssertConsistentOnNewHostAsync(Guid id)
+    {
+        await using var host = BuildAgent(_realm, null, new RecordingHandler(_realm.Factory.Server.CreateHandler()), new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        await AssertConsistentAsync(host.Services.GetRequiredService<AuthoringRequestStore>(), id);
+    }
+
+    // The columns are those that the document derives, the tokens are the step rows' sum, no step row is unfinished and no claim is live.
+    private async Task AssertConsistentAsync(AuthoringRequestStore store, Guid id)
+    {
+        await AssertColumnsMatchDocumentAsync(store, id);
+        Assert.Equal(
+            "true",
+            await ScalarAsync(
+                $"SELECT (tokens = (SELECT coalesce(sum(tokens), 0) FROM axis.authoring_request_steps WHERE request_id = '{id}'))::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND finished_at IS NULL"));
+        Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
+    }
+
+    private async Task ApproveAsync(HttpClient client, Guid id)
+    {
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        await AssertConsistentOnNewHostAsync(id);
+    }
+
+    private async Task<JsonObject> DocumentAsync(Guid id) =>
+        JsonNode.Parse(await ScalarAsync($"SELECT engine_state::text FROM axis.authoring_requests WHERE id = '{id}'"))!.AsObject();
+
+    private async Task<string> PendingKindsAsync(Guid id) =>
+        string.Join(',', (await DocumentAsync(id))["pending"]!.AsArray().OfType<JsonObject>().Where(action => action["kind"]!.GetValue<string>() is not ("show" or "needPerson")).Select(ActionName));
+
+    // The kind of an action, with its stage when it is a model session.
+    private static string ActionName(JsonObject action) => action["kind"]!.GetValue<string>() + (action["stage"] is { } stage ? ":" + stage.GetValue<string>() : "");
+
+    // The model answers that the engine's next action needs: a work session writes a scenario, a review passes, and every other action calls no model.
+    private static ModelAnswer[] AnswersFor(JsonObject action) => ActionName(action) switch
+    {
+        "runAgent:implement" => [ToolUse("write-2", "write_resource", ScenarioInput(), 40, 6), Answer("Done.", 10, 1)],
+        "runAgent:review" => [ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7)],
+        _ => [],
+    };
+
     private static JsonObject? NextAction(JsonObject document) =>
         document["pending"]!.AsArray().OfType<JsonObject>().FirstOrDefault(action => action["kind"]!.GetValue<string>() is not ("show" or "needPerson"));
 
@@ -720,6 +918,13 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(HttpStatusCode.OK, diff.StatusCode);
         using var read = await StudioPublishTests.ReadAsync(diff);
         return read.RootElement.GetProperty("tip").GetString()!;
+    }
+
+    // Takes the added step out, so the layer holds the module's own steps and compiles.
+    private static void RemoveAddedStep(JsonNode layer)
+    {
+        var steps = (JsonArray)layer["steps"]!;
+        steps.Remove(steps.OfType<JsonObject>().Single(step => step["name"]!.GetValue<string>() == "financeReview"));
     }
 
     // Puts the outcomes of the added step in the other order: the layer's content changes and its compile error stays.
