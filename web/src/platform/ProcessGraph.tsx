@@ -81,7 +81,7 @@ const typeIcons: Record<string, ComponentType> = {
 }
 
 /** Proposed (#4408, D155): padding of block and branch frames, leaving room for headers and card state badges. */
-const blockPadding = { top: 44, right: 16, bottom: 14, left: 16 }
+const blockPadding = { top: 52, right: 16, bottom: 14, left: 16 }
 const branchPadding = { top: 36, right: 16, bottom: 12, left: 14 }
 const branchGap = 12
 
@@ -179,23 +179,21 @@ const anchorStyle: CSSProperties = { display: 'none' }
 const isMutedRun = (instance: boolean, runState: RunState | undefined): boolean =>
   instance && (runState === undefined || runState === 'cancelled')
 
-/** Shared step-type icon tile used by both `StepCard` and `FrameCard` so icon lookup, tooltip and muting stay one mechanism. */
+/** Shared step-type icon tile used by both `StepCard` and `FrameCard` so icon lookup, size, tooltip and muting stay one mechanism. */
 function StepTypeIcon({
   type,
   runState,
   instance,
-  compact = false,
 }: {
   type: string
   runState: RunState | undefined
   instance: boolean
-  compact?: boolean
 }) {
   const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
   const Icon = typeIcons[type] ?? QuestionOutlined
   const typeWords = stepTypeText(t, type)
-  const tileSize = compact ? spacing.lg : spacing.xl + spacing.xs
+  const tileSize = spacing.xl + spacing.xs
   return (
     <Tooltip title={typeWords}>
       <span
@@ -211,7 +209,7 @@ function StepTypeIcon({
           borderRadius: radius.base,
           background: colour.fillSubtle,
           color: instance ? (isMutedRun(instance, runState) ? colour.textMuted : colour.successText) : colour.text,
-          fontSize: compact ? 14 : spacing.md + 2,
+          fontSize: spacing.md + 2,
         }}
       >
         <Icon />
@@ -413,10 +411,10 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
   const rightPad = instance && runState !== undefined ? spacing.xs : 0
   const headerContent = (
     <>
-      <StepTypeIcon type={frame.stepType ?? 'parallel'} runState={runState} instance={instance} compact />
+      <StepTypeIcon type={frame.stepType ?? 'parallel'} runState={runState} instance={instance} />
       <strong
         style={{
-          fontSize: 13,
+          fontSize: 14,
           color: blockMuted ? colour.textMuted : colour.text,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -448,7 +446,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
     padding: 0,
     display: 'flex',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
     background: 'transparent',
     border: 'none',
     font: 'inherit',
