@@ -1,11 +1,14 @@
-import { useMemo } from 'react'
+import { Select } from 'antd'
+import { useMemo, useState } from 'react'
 import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
   activePathSteps,
+  aggregateRunState,
   eventText,
   stateText,
   stateTone,
+  takenForRuns,
   transitionId,
   type BlockCompletion,
   type GraphStep as InstanceStep,
@@ -13,6 +16,8 @@ import {
   type InstanceDetail,
   type InstancePath,
   type InstanceRuns,
+  type RunState,
+  type StepRun,
 } from './inspection'
 import {
   ProcessGraphCanvas,
@@ -40,6 +45,12 @@ interface InstanceDiagramProps {
 
 /** Proposed (#4408, D155): the stable frame id of a branch inside a `parallel` block. */
 const branchFrameId = (block: string, branch: string) => `${block}/${branch}`
+
+/** Block step types drawn as compound frames on the graph. */
+const blockStepTypes = new Set(['parallel', 'repeat'])
+
+/** Known `onError` kinds from docs/reference/processes.md#error-paths, mapped to platform text keys. */
+const errorKinds = ['call', 'record', 'expression', 'limit', 'any'] as const
 
 /**
  * Proposed (#4408, D155): completion rule and progress right-aligned on a `parallel` block's header.
@@ -86,14 +97,76 @@ function completionNote(
 }
 
 /**
+ * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header, distinguishing concurrent
+ * (`atOnce`) passes from sequential passes.
+ */
+function repeatNote(
+  atOnce: number | null | undefined,
+  paths: readonly InstancePath[],
+  t: (key: string) => string,
+): string | undefined {
+  const total = paths.length
+  const done = paths.filter((path) => path.state === 'completed').length
+  if (total === 0) {
+    return atOnce ? fillText(t('shell.inspector.graph.repeatAtOnce'), { count: atOnce }) : undefined
+  }
+  if (atOnce) {
+    return fillText(t('shell.inspector.graph.repeatAtOnceProgress'), { count: atOnce, done, total })
+  }
+  return total === 1
+    ? fillText(t('shell.inspector.graph.repeatOnePassProgress'), { done })
+    : fillText(t('shell.inspector.graph.repeatPassesProgress'), { total, done })
+}
+
+/**
+ * Proposed (#4408, D155): secondary line on a step card, summarizing active/failed passes when viewing All passes of a
+ * `repeat` block and falling back to the standard run duration / count otherwise.
+ */
+function stepCardMark(
+  own: readonly StepRun[],
+  inRepeatOverview: boolean,
+  locale: string,
+  t: (key: string) => string,
+): string | undefined {
+  if (inRepeatOverview && own.length > 1) {
+    const waiting = own.filter((run) => run.state === 'waitingForPerson' || run.state === 'waitingForEvent').length
+    const running = own.filter((run) => run.state === 'running').length
+    const failed = own.filter((run) => run.state === 'failed').length
+    if (waiting > 1) {
+      return fillText(t('shell.inspector.graph.passesWaiting'), { count: waiting })
+    }
+    if (running > 1) {
+      return fillText(t('shell.inspector.graph.passesRunning'), { count: running })
+    }
+    if (failed > 0) {
+      return failed === 1
+        ? fillText(t('shell.inspector.graph.runsWithOneFailed'), { count: own.length })
+        : fillText(t('shell.inspector.graph.runsWithFailed'), { count: own.length, failed })
+    }
+  }
+  const last = own.at(-1)
+  const duration =
+    last?.startedAt && last.finishedAt
+      ? formatDuration(Date.parse(last.finishedAt) - Date.parse(last.startedAt), locale, t)
+      : undefined
+  return own.length < 2
+    ? duration
+    : duration === undefined
+      ? fillText(t('shell.inspector.graph.runCount'), { count: own.length })
+      : fillText(t('shell.inspector.graph.runs'), { count: own.length, duration })
+}
+
+/**
  * The Diagram tab of an instance: the graph of the release it is pinned to, drawn by `ProcessGraphCanvas` with the run
  * state of each step reached, the transitions taken and the labels of the transitions, see
  * docs/reference/process-inspector-widget.md#process-graph. A `parallel` block is drawn as a compound frame holding a
- * lane frame for each branch, with its completion rule and each branch's path state. A card shows the duration of its
- * step's last run, and the count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run
- * has no duration. The page chooses the step, so it can open that step's run in the side panel. The step (or active
- * steps across parallel branches) is in view when the page opens. It fills the frame that holds it, and the page loads
- * it in its own chunk, so React Flow stays out of the first load.
+ * lane frame for each branch, with its completion rule and each branch's path state. A `repeat` block is drawn as a
+ * compound frame holding its body steps with pass progress and a pass switcher (`All passes` or one specific pass).
+ * Error paths (`onError`) draw in `dangerText` when taken with plain-language error labels. A card shows the duration
+ * of its step's last run, and the count of its runs where there are two or more, such as "2 runs, last 2 sec". An open
+ * run has no duration. The page chooses the step, so it can open that step's run in the side panel. The step (or
+ * enclosing block when several paths are active) is in view when the page opens. It fills the frame that holds it, and
+ * the page loads it in its own chunk, so React Flow stays out of the first load.
  */
 export default function InstanceDiagram({
   instance,
@@ -105,25 +178,90 @@ export default function InstanceDiagram({
   locale,
 }: InstanceDiagramProps) {
   const t = useText()
+  // Proposed (#4408, D155): per-repeat pass filter (`'all'` or a path id), defaulting to `'all'`.
+  const [selectedPasses, setSelectedPasses] = useState<Record<string, string>>({})
 
-  const { steps, frames } = useMemo(() => {
-    const parallelBlocks = new Set(
-      instance.graph.steps.filter((step) => step.type === 'parallel').map((step) => step.name),
+  const { steps, frames, visibleRunStates, visibleTaken } = useMemo(() => {
+    const blockSteps = new Map(
+      instance.graph.steps.filter((step) => blockStepTypes.has(step.type)).map((step) => [step.name, step]),
     )
     const pathByBranch = new Map<string, InstancePath>()
+    const repeatPathsByBlock = new Map<string, InstancePath[]>()
     for (const path of instance.paths ?? []) {
       if (path.branch !== null) {
         pathByBranch.set(branchFrameId(path.block, path.branch), path)
       }
-    }
-    const parentFrame = (step: InstanceStep): string | undefined => {
-      if (!step.block || !parallelBlocks.has(step.block)) {
-        return undefined
+      if (path.pass !== null) {
+        const list = repeatPathsByBlock.get(path.block)
+        if (list) {
+          list.push(path)
+        } else {
+          repeatPathsByBlock.set(path.block, [path])
+        }
       }
-      return step.branch ? branchFrameId(step.block, step.branch) : step.block
+    }
+    for (const list of repeatPathsByBlock.values()) {
+      list.sort((left, right) => (left.pass ?? 0) - (right.pass ?? 0))
     }
 
-    // Proposed (#4408, D155): emit each parallel block frame followed by its branch lane frames in declaration order.
+    // Map each step to its nearest enclosing `repeat` block (if any) so per-pass filtering applies inside that block.
+    const enclosingRepeatOf = (step: InstanceStep): string | undefined => {
+      let blockName = step.block ?? undefined
+      while (blockName !== undefined) {
+        const block = blockSteps.get(blockName)
+        if (block?.type === 'repeat') return block.name
+        blockName = block?.block ?? undefined
+      }
+      return undefined
+    }
+
+    const activePassForRepeat = (blockName: string): string | undefined => {
+      const picked = selectedPasses[blockName]
+      if (!picked || picked === 'all') return undefined
+      const paths = repeatPathsByBlock.get(blockName) ?? []
+      return paths.some((path) => path.id === picked) ? picked : undefined
+    }
+
+    const parentFrame = (step: InstanceStep): string | undefined => {
+      const block = step.block ? blockSteps.get(step.block) : undefined
+      if (!block) return undefined
+      return block.type === 'parallel' && step.branch ? branchFrameId(block.name, step.branch) : block.name
+    }
+
+    // Compute per-pass filtered run states and taken transitions for any `repeat` block viewing a single pass.
+    const nextRunStates = new Map<string, RunState>(runStates)
+    const nextTaken = new Set<string>(taken)
+    const filteredRepeatBlocks = new Set<string>()
+    for (const [blockName, block] of blockSteps.entries()) {
+      if (block.type !== 'repeat') continue
+      const selectedPathId = activePassForRepeat(blockName)
+      if (selectedPathId === undefined) continue
+      filteredRepeatBlocks.add(blockName)
+      const memberSteps = instance.graph.steps.filter((step) => enclosingRepeatOf(step) === blockName)
+      const memberNames = new Set(memberSteps.map((step) => step.name))
+      for (const name of memberNames) {
+        nextRunStates.delete(name)
+      }
+      for (const step of memberSteps) {
+        step.transitions.forEach((_, index) => nextTaken.delete(transitionId(step.name, index)))
+      }
+      const passRuns = runs.filter((run) => run.pathId === selectedPathId && memberNames.has(run.step))
+      const statesByStep = new Map<string, RunState[]>()
+      for (const run of passRuns) {
+        const list = statesByStep.get(run.step)
+        if (list) list.push(run.state)
+        else statesByStep.set(run.step, [run.state])
+      }
+      for (const [name, list] of statesByStep.entries()) {
+        const state = aggregateRunState(list)
+        if (state !== undefined) nextRunStates.set(name, state)
+      }
+      for (const edgeId of takenForRuns(instance, passRuns)) {
+        nextTaken.add(edgeId)
+      }
+    }
+
+    // Proposed (#4408, D155): emit block frames (`parallel` and `repeat`) followed by branch lane frames in declaration order.
     const nextFrames: GraphFrame[] = []
     const addedBranches = new Set<string>()
     for (const step of instance.graph.steps) {
@@ -137,15 +275,49 @@ export default function InstanceDiagram({
           note: completionNote(step.completion, blockPaths, t),
           parent: parentFrame(step),
         })
+      } else if (step.type === 'repeat') {
+        const repeatPaths = repeatPathsByBlock.get(step.name) ?? []
+        const selected = activePassForRepeat(step.name) ?? 'all'
+        const headerControl =
+          repeatPaths.length > 0 ? (
+            <Select
+              size="small"
+              popupMatchSelectWidth={false}
+              aria-label={t('shell.inspector.graph.choosePass')}
+              value={selected}
+              style={{ minWidth: 112 }}
+              options={[
+                { value: 'all', label: t('shell.inspector.graph.allPasses') },
+                ...repeatPaths.map((path) => ({
+                  value: path.id,
+                  label: fillText(t('shell.inspector.graph.passOption'), {
+                    pass: path.pass ?? 0,
+                    state: stateText(t, path.state),
+                  }),
+                })),
+              ]}
+              onChange={(value) => setSelectedPasses((current) => ({ ...current, [step.name]: value }))}
+            />
+          ) : undefined
+        nextFrames.push({
+          id: step.name,
+          label: stepLabel(step.name),
+          kind: 'block',
+          stepType: step.type,
+          note: repeatNote(step.atOnce, repeatPaths, t),
+          headerControl,
+          parent: parentFrame(step),
+        })
       }
     }
     for (const step of instance.graph.steps) {
-      if (step.block && parallelBlocks.has(step.block) && step.branch) {
-        const id = branchFrameId(step.block, step.branch)
+      const block = step.block ? blockSteps.get(step.block) : undefined
+      if (block?.type === 'parallel' && step.branch) {
+        const id = branchFrameId(block.name, step.branch)
         if (!addedBranches.has(id)) {
           addedBranches.add(id)
           const path = pathByBranch.get(id)
-          const blockReached = runStates.has(step.block)
+          const blockReached = runStates.has(block.name)
           const status = path
             ? { label: stateText(t, path.state), tone: stateTone(path.state) }
             : blockReached
@@ -155,7 +327,7 @@ export default function InstanceDiagram({
             id,
             label: step.branch,
             kind: 'branch',
-            parent: step.block,
+            parent: block.name,
             status,
           })
         }
@@ -163,20 +335,14 @@ export default function InstanceDiagram({
     }
 
     const nextSteps = instance.graph.steps
-      .filter((step) => step.type !== 'parallel')
+      .filter((step) => !blockStepTypes.has(step.type))
       .map((step): GraphStep => {
-        const own = runs.filter((run) => run.step === step.name)
-        const last = own.at(-1)
-        const duration =
-          last?.startedAt && last.finishedAt
-            ? formatDuration(Date.parse(last.finishedAt) - Date.parse(last.startedAt), locale, t)
-            : undefined
-        const mark =
-          own.length < 2
-            ? duration
-            : duration === undefined
-              ? fillText(t('shell.inspector.graph.runCount'), { count: own.length })
-              : fillText(t('shell.inspector.graph.runs'), { count: own.length, duration })
+        const repeatName = enclosingRepeatOf(step)
+        const selectedPathId = repeatName ? activePassForRepeat(repeatName) : undefined
+        const own = runs.filter(
+          (run) => run.step === step.name && (selectedPathId === undefined || run.pathId === selectedPathId),
+        )
+        const mark = stepCardMark(own, repeatName !== undefined && !filteredRepeatBlocks.has(repeatName), locale, t)
         return {
           id: step.name,
           label: stepLabel(step.name),
@@ -186,8 +352,8 @@ export default function InstanceDiagram({
         }
       })
 
-    return { steps: nextSteps, frames: nextFrames }
-  }, [instance.graph.steps, instance.paths, runs, runStates, stepLabel, locale, t])
+    return { steps: nextSteps, frames: nextFrames, visibleRunStates: nextRunStates, visibleTaken: nextTaken }
+  }, [instance, runs, runStates, taken, selectedPasses, stepLabel, locale, t])
 
   const currents = useMemo(
     (): GraphCurrentStep[] =>
@@ -209,6 +375,7 @@ export default function InstanceDiagram({
           target: transition.next,
           name: fillText(edgeText, { source: stepLabel(step.name), target: stepLabel(transition.next) }),
           label: transitionLabel(step, transition, stepNames, locale, t),
+          error: transition.on?.startsWith('error:') === true,
         })),
       ),
     [instance.graph.steps, edgeText, stepLabel, stepNames, locale, t],
@@ -225,8 +392,8 @@ export default function InstanceDiagram({
       onChoose={onChoose}
       current={instance.step}
       currents={currents}
-      runStates={runStates}
-      taken={taken}
+      runStates={visibleRunStates}
+      taken={visibleTaken}
     />
   )
 }
@@ -234,8 +401,9 @@ export default function InstanceDiagram({
 /**
  * The words on a transition, see docs/reference/process-inspector-widget.md#process-graph: the author's label of a branch
  * or an outcome where the release has its text, else a decision branch's name or a task outcome's name. The fallback
- * reads Otherwise, a wait's next line its event's label or its name where it has none, and a timeout "After {duration}".
- * A transition with none of these has no label. With `names`, the author's label is left out, as the page has no release texts.
+ * reads Otherwise, a wait's next line its event's label or its name where it has none, a timeout "After {duration}",
+ * and an `onError` entry (`error:<kind>`) its plain-language error label. A transition with none of these has no label.
+ * With `names`, the author's label is left out, as the page has no release texts.
  */
 function transitionLabel(
   step: InstanceStep,
@@ -244,6 +412,12 @@ function transitionLabel(
   locale: string,
   t: (key: string) => string,
 ): string | undefined {
+  if (transition.on?.startsWith('error:')) {
+    const kind = transition.on.slice('error:'.length)
+    return (errorKinds as readonly string[]).includes(kind)
+      ? t(`shell.inspector.graph.error.${kind}`)
+      : t('shell.inspector.graph.error.any')
+  }
   if (transition.on === 'otherwise') {
     return t('shell.inspector.graph.otherwise')
   }

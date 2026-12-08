@@ -5,6 +5,7 @@ import {
   ForkOutlined,
   PartitionOutlined,
   QuestionOutlined,
+  RetweetOutlined,
   StopOutlined,
   ThunderboltOutlined,
   UserOutlined,
@@ -75,6 +76,7 @@ const typeIcons: Record<string, ComponentType> = {
   timer: FieldTimeOutlined,
   waitEvent: BellOutlined,
   parallel: ForkOutlined,
+  repeat: RetweetOutlined,
   end: StopOutlined,
 }
 
@@ -114,6 +116,8 @@ export interface GraphFrame {
   kind: 'block' | 'branch'
   stepType?: string
   note?: string
+  /** Proposed (#4408, D155): optional interactive control right-aligned in a block frame's header, such as a repeat pass switcher. */
+  headerControl?: ReactNode
   status?: { label: string; tone: StatusTone }
   parent?: string
 }
@@ -132,6 +136,8 @@ export interface GraphTransition {
   target: string
   name: string
   label?: string
+  /** Proposed (#4408, D155): marks an `onError` transition so a taken error path draws in `dangerText` rather than `successText`. */
+  error?: boolean
 }
 
 type StepCardData = {
@@ -404,6 +410,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
   }
 
   const blockMuted = isMutedRun(instance, runState)
+  const rightPad = instance && runState !== undefined ? spacing.xs : 0
   const headerContent = (
     <>
       <StepTypeIcon type={frame.stepType ?? 'parallel'} runState={runState} instance={instance} compact />
@@ -422,7 +429,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
         <span
           style={{
             marginInlineStart: 'auto',
-            paddingInlineEnd: instance && runState !== undefined ? spacing.xs : 0,
+            paddingInlineEnd: frame.headerControl ? 0 : rightPad,
             fontSize: 12,
             color: colour.textMuted,
             whiteSpace: 'nowrap',
@@ -434,11 +441,11 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
       )}
     </>
   )
-  const headerStyle: CSSProperties = {
-    height: blockPadding.top,
-    width: '100%',
-    padding: `0 ${spacing.md}px`,
-    boxSizing: 'border-box',
+  const triggerStyle: CSSProperties = {
+    flex: '1 1 auto',
+    minWidth: 0,
+    height: '100%',
+    padding: 0,
     display: 'flex',
     alignItems: 'center',
     gap: spacing.xs,
@@ -464,22 +471,42 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
       }}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} style={anchorStyle} aria-hidden />
-      {onChoose ? (
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-node-${frame.id}`}
-          aria-label={frame.label}
-          aria-current={chosen ? 'true' : undefined}
-          onClick={() => onChoose(frame.id)}
-          style={{ ...headerStyle, pointerEvents: 'all', cursor: 'pointer' }}
-        >
-          {headerContent}
-        </button>
-      ) : (
-        <div role="group" aria-label={frame.label} style={headerStyle}>
-          {headerContent}
-        </div>
-      )}
+      <div
+        style={{
+          height: blockPadding.top,
+          width: '100%',
+          padding: `0 ${spacing.md}px`,
+          boxSizing: 'border-box',
+          display: 'flex',
+          alignItems: 'center',
+          gap: spacing.sm,
+        }}
+      >
+        {onChoose ? (
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-node-${frame.id}`}
+            aria-label={frame.label}
+            aria-current={chosen ? 'true' : undefined}
+            onClick={() => onChoose(frame.id)}
+            style={{ ...triggerStyle, pointerEvents: 'all', cursor: 'pointer' }}
+          >
+            {headerContent}
+          </button>
+        ) : (
+          <div role="group" aria-label={frame.label} style={triggerStyle}>
+            {headerContent}
+          </div>
+        )}
+        {frame.headerControl && (
+          <div
+            className="nodrag nopan"
+            style={{ pointerEvents: 'all', flexShrink: 0, paddingInlineEnd: rightPad }}
+          >
+            {frame.headerControl}
+          </div>
+        )}
+      </div>
       {instance && <CornerStateBadge state={runState} />}
       <Handle type="source" position={Position.Right} isConnectable={false} style={anchorStyle} aria-hidden />
     </div>
@@ -488,8 +515,25 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
 
 const nodeTypes = { step: StepCard, frame: FrameCard }
 
-/** The midpoint of the middle segment of a route, where its label sits. */
+/**
+ * Where a route's label sits: the midpoint of its longest horizontal segment when wide enough for a label, so a dogleg
+ * does not pin horizontal text against a card's corner badge, falling back to the midpoint of the middle segment.
+ */
 function labelPoint(route: GraphPoint[]): GraphPoint {
+  let best: { from: GraphPoint; to: GraphPoint; width: number } | undefined
+  for (let i = 0; i < route.length - 1; i++) {
+    const from = route[i]!
+    const to = route[i + 1]!
+    if (Math.abs(from.y - to.y) < 1) {
+      const width = Math.abs(to.x - from.x)
+      if (width >= 40 && (best === undefined || width > best.width)) {
+        best = { from, to, width }
+      }
+    }
+  }
+  if (best !== undefined) {
+    return { x: (best.from.x + best.to.x) / 2, y: (best.from.y + best.to.y) / 2 }
+  }
   const index = Math.floor((route.length - 1) / 2)
   const from = route[index]!
   const to = route[index + 1] ?? from
@@ -640,12 +684,27 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
     }
   })
   const nodes: GraphNode[] = [...frameNodes, ...stepNodes]
+  const stepParents = new Map(steps.map((step) => [step.id, step.parent]))
+  const frameKinds = new Map((frames ?? []).map((frame) => [frame.id, frame.kind]))
   const edges = transitions
     .filter((transition) => layout.positions.has(transition.source) && layout.positions.has(transition.target))
     .map((transition): RouteEdge => {
       const current = transition.id === chosenTransition
       const dimmed = instance && !taken?.has(transition.id)
-      const stroke = current ? colour.primary : instance && !dimmed ? colour.successText : colour.textMuted
+      const stroke = current
+        ? colour.primary
+        : instance && !dimmed
+          ? transition.error
+            ? colour.dangerText
+            : colour.successText
+          : colour.textMuted
+      const sourceParent = stepParents.get(transition.source)
+      const labelBg =
+        sourceParent !== undefined &&
+        sourceParent === stepParents.get(transition.target) &&
+        frameKinds.get(sourceParent) === 'block'
+          ? colour.surface
+          : colour.fillSubtle
       return {
         id: transition.id,
         source: transition.source,
@@ -661,7 +720,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
         ...(transition.label !== undefined && {
           label: transition.label,
           labelStyle: { fill: colour.text },
-          labelBgStyle: { fill: colour.fillSubtle },
+          labelBgStyle: { fill: labelBg },
         }),
         style: {
           stroke,
@@ -818,7 +877,7 @@ function GraphImage({
     [steps],
   )
   const plainFrames = useMemo(
-    () => frames?.map((frame): GraphFrame => ({ ...frame, status: undefined })),
+    () => frames?.map((frame): GraphFrame => ({ ...frame, status: undefined, headerControl: undefined })),
     [frames],
   )
   // The cards and frames have the sizes the layout gave them, so they count as measured as soon as React Flow has them.

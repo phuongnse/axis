@@ -327,6 +327,8 @@ export interface GraphStep {
   branch?: string | null
   /** Proposed (#4408, D155): completion rule of a `parallel` block step. */
   completion?: BlockCompletion | null
+  /** Proposed (#4408, D155): concurrency limit of a `repeat` block step (`null` when passes run in order). */
+  atOnce?: number | null
 }
 
 /**
@@ -608,6 +610,47 @@ export function transitionId(step: string, index: number): string {
   return `${step}|${index}`
 }
 
+/**
+ * Proposed (#4408, D155): picks the most actionable run state when a step ran across several passes of a `repeat`
+ * block: `failed` > `waitingForPerson` > `waitingForEvent` > `waiting` > `running` > `done` > `cancelled`.
+ */
+const runStatePriority: Record<RunState, number> = {
+  failed: 0,
+  waitingForPerson: 1,
+  waitingForEvent: 2,
+  waiting: 3,
+  running: 4,
+  done: 5,
+  cancelled: 6,
+}
+
+export function aggregateRunState(states: readonly RunState[]): RunState | undefined {
+  let best: RunState | undefined
+  for (const state of states) {
+    if (best === undefined || runStatePriority[state] < runStatePriority[best]) {
+      best = state
+    }
+  }
+  return best
+}
+
+/**
+ * Proposed (#4408, D155): transition ids taken across `scopedRuns` (shared by `stepRuns` and `InstanceDiagram`'s
+ * per-pass filter so taken edges always follow one mechanism).
+ */
+export function takenForRuns(instance: InstanceDetail, scopedRuns: readonly StepRun[]): Set<string> {
+  const taken = new Set<string>()
+  for (const run of scopedRuns) {
+    const { after } = adjacentRuns(instance, scopedRuns, run)
+    if (after !== undefined) {
+      const place = takenPlace(instance, run, after.step)
+      if (place !== undefined) {
+        taken.add(transitionId(run.step, place))
+      }
+    }
+  }
+  return taken
+}
 /** Whether an instance or path state is still live (running or waiting). */
 const isActivePathState = (state: string): boolean => state === 'running' || state === 'waiting'
 
@@ -682,7 +725,7 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     const key = pathId ?? ''
     const last = lastByPath.get(key)
     const before = last?.entries.at(-1)
-    if (last && before && before.step === entry.step && !before.error) {
+    if (last && before && before.step === entry.step && !before.error && !before.problem) {
       last.entries.push(entry)
     } else {
       const group = { pathId, entries: [entry] }
@@ -732,7 +775,7 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     const last = group.entries.at(-1)!
     const head = pathHeads.get(key)
     const isHead = head !== undefined && index === lastIndexByPath.get(key) && step === head.step
-    const state: RunState = isHead ? stateFor(step, head.state) : last.error ? 'failed' : 'done'
+    const state: RunState = isHead ? stateFor(step, head.state) : last.error || last.problem ? 'failed' : 'done'
     return {
       step,
       number,
@@ -763,31 +806,50 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
     }
   }
 
-  const runStates = new Map(runs.map((run) => [run.step, run.state]))
-  const taken = new Set<string>()
+  const statesByStep = new Map<string, RunState[]>()
   for (const run of runs) {
-    const { after } = adjacentRuns(instance, runs, run)
-    if (after !== undefined) {
-      const place = takenPlace(instance, run, after.step)
-      if (place !== undefined) {
-        taken.add(transitionId(run.step, place))
-      }
+    const list = statesByStep.get(run.step)
+    if (list) {
+      list.push(run.state)
+    } else {
+      statesByStep.set(run.step, [run.state])
     }
   }
+  const runStates = new Map<string, RunState>()
+  for (const [step, list] of statesByStep.entries()) {
+    const state = aggregateRunState(list)
+    if (state !== undefined) {
+      runStates.set(step, state)
+    }
+  }
+  const taken = takenForRuns(instance, runs)
   return { runs, runStates, taken }
 }
 
 /**
- * The place among its step's transitions of the one `run` took to the step `next`: the only one to that target, else the
- * one whose `on` is the run's last `decision`, else the first. `undefined` when the step has none to `next`.
+ * The place among its step's transitions of the one `run` took to the step `next`: the only one to that target, else
+ * the one whose `on` matches the run's last `decision` or `error:<kind>` output, else the first. `undefined` when the
+ * step has none to `next`.
  */
 function takenPlace(instance: InstanceDetail, run: StepRun, next: string): number | undefined {
   const transitions = instance.graph.steps.find((step) => step.name === run.step)?.transitions ?? []
   const leading = transitions.flatMap((transition, place) => (transition.next === next ? [place] : []))
-  const decision = run.entries.at(-1)?.decision
-  return leading.length === 1
-    ? leading[0]
-    : (leading.find((candidate) => transitions[candidate]!.on === decision) ?? leading[0])
+  if (leading.length === 1) {
+    return leading[0]
+  }
+  const last = run.entries.at(-1)
+  const decision = last?.decision
+  const errorKind =
+    last?.output !== null &&
+    typeof last?.output === 'object' &&
+    'error' in last.output &&
+    typeof (last.output as { error?: unknown }).error === 'string'
+      ? `error:${(last.output as { error: string }).error}`
+      : null
+  return (
+    leading.find((candidate) => transitions[candidate]!.on === (errorKind ?? decision)) ??
+    leading[0]
+  )
 }
 
 /** The transition `run` took to the step `next`, chosen as {@link stepRuns} chooses the transitions taken. */
