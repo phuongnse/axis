@@ -496,8 +496,8 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
     terms.push({ key: 'goesOnAt', term: t('shell.inspector.run.goesOnAt'), value: time(instance.timerDueAt) })
   }
 
-  // Proposed (#4408): a failed run's error, worded as the Error part was, on a row of its own right above Came from, so
-  // the reason reads next to the error path it took.
+  // Proposed (#4408): how the run left reads first, each fact on a row of its own: a failed run's Error, worded as the
+  // Error part was, then the Error path, Branch or Outcome it took. Came from always sits beside Went to under them.
   if (run.state === 'failed') {
     terms.push({
       key: 'error',
@@ -526,20 +526,15 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
         ? t('shell.inspector.run.branch')
         : t('shell.inspector.outcome')
   const between = errorKind !== null ? errorPathText(t, errorKind) : (branch ?? outcome)
+  if (between !== undefined) {
+    terms.push({ key: 'between', term: betweenTerm, value: between })
+  }
   terms.push({
     key: 'cameFrom',
     term: t('shell.inspector.run.cameFrom'),
     value: before === undefined ? <NotSet /> : stepLink(before.step, before.number),
-    width: between === undefined ? 6 : 12,
+    width: 6,
   })
-  if (between !== undefined) {
-    terms.push({
-      key: 'between',
-      term: betweenTerm,
-      value: between,
-      width: 6,
-    })
-  }
   terms.push({
     key: 'wentTo',
     term: t('shell.inspector.run.wentTo'),
