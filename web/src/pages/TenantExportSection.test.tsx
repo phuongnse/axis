@@ -63,6 +63,18 @@ function renderSection() {
   )
 }
 
+/**
+ * Checks that the warning is the last message of the part and that Start export follows it with nothing between: the
+ * warning's alert is the last child of the message block, and the block's next sibling holds the button.
+ */
+function expectWarningDirectlyAbove(start: HTMLElement) {
+  const warning = screen.getByText(text('shell.users.export.warning')).closest<HTMLElement>('[role="alert"]')!
+  const block = warning.parentElement!
+  expect(block.lastElementChild).toBe(warning)
+  expect(block.nextElementSibling).toContainElement(start)
+  expect(block.nextElementSibling!.firstElementChild!.firstElementChild).toContainElement(start)
+}
+
 beforeEach(() => localStorage.clear())
 
 afterEach(() => {
@@ -75,38 +87,29 @@ describe('TenantExportSection', () => {
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
-    expect(screen.queryByRole('region', { name: text('shell.users.export.title') })).toBeNull()
-    expect(screen.queryByText(text('shell.users.export.title'))).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.export.sectionTitle') })).toBeNull()
+    expect(screen.queryByText(text('shell.users.export.sectionTitle'))).toBeNull()
   })
 
-  it('warns first, and sends the start only when the confirmation is confirmed', async () => {
+  it('shows the line, and the warning directly above Start export', async () => {
+    stubServer(true)
+    renderSection()
+
+    const section = await screen.findByRole('region', { name: text('shell.users.export.sectionTitle') })
+    expect(
+      within(section).getByRole('heading', { name: text('shell.users.export.sectionTitle'), level: 2 }),
+    ).toBeVisible()
+    expect(within(section).getByText(text('shell.users.export.line'))).toBeVisible()
+    expectWarningDirectlyAbove(within(section).getByRole('button', { name: text('shell.users.export.start') }))
+  })
+
+  it('sends the start at once on a click, with no dialog', async () => {
     const fetchMock = stubServer(true)
     renderSection()
 
-    const section = await screen.findByRole('region', { name: text('shell.users.export.title') })
-    expect(within(section).getByRole('heading', { name: text('shell.users.export.title'), level: 2 })).toBeVisible()
-    expect(within(section).getByText(text('shell.users.export.warning'))).toBeVisible()
-    expect(
-      within(section)
-        .getByText(text('shell.users.export.warning'))
-        .compareDocumentPosition(within(section).getByRole('button', { name: text('shell.users.export.start') })),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.export.start') }))
 
-    await userEvent.click(within(section).getByRole('button', { name: text('shell.users.export.start') }))
-    const dialog = (await screen.findByText(text('shell.users.export.confirm'))).closest<HTMLElement>(
-      '[role="dialog"]',
-    )!
-    expect(within(dialog).getByText(text('shell.users.export.warning'))).toBeInTheDocument()
-    expect(posts(fetchMock)).toHaveLength(0)
-
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
-    expect(posts(fetchMock)).toHaveLength(0)
-
-    await userEvent.click(within(section).getByRole('button', { name: text('shell.users.export.start') }))
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.users.export.ok') }),
-    )
-
+    expect(screen.queryByRole('dialog')).toBeNull()
     await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
     expect(posts(fetchMock)[0][0]).toBe('/api/tenant/exports')
   })
@@ -116,9 +119,6 @@ describe('TenantExportSection', () => {
     renderSection()
 
     await userEvent.click(await screen.findByRole('button', { name: text('shell.users.export.start') }))
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.users.export.ok') }),
-    )
 
     expect(await screen.findByRole('button', { name: text('shell.users.export.download') })).toBeVisible()
     expect(screen.getByTestId('tenant-export-ready')).toHaveTextContent(textPattern('shell.users.export.ready'))
@@ -176,12 +176,15 @@ describe('TenantExportSection', () => {
     )
   })
 
-  it('says a failed export failed and offers to start again', async () => {
+  it('says a failed export failed and offers to start again, with the warning still directly above Start', async () => {
     localStorage.setItem(storageKey, exportId)
     stubServer(true, () => json(tenantExport('failed')))
     renderSection()
 
-    expect(await screen.findByText(text('shell.users.export.failed'))).toBeVisible()
-    expect(screen.getByRole('button', { name: text('shell.users.export.start') })).toBeVisible()
+    const failed = await screen.findByText(text('shell.users.export.failed'))
+    expect(failed).toBeVisible()
+    const start = screen.getByRole('button', { name: text('shell.users.export.start') })
+    expect(failed.compareDocumentPosition(start)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expectWarningDirectlyAbove(start)
   })
 })

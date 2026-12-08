@@ -77,8 +77,11 @@ describe('TenantHostsSection', () => {
     stubServer(json({ items }))
     renderSection()
 
-    const section = await screen.findByRole('region', { name: text('shell.users.hosts.title') })
-    expect(within(section).getByRole('heading', { name: text('shell.users.hosts.title'), level: 2 })).toBeVisible()
+    const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    expect(
+      within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 }),
+    ).toBeVisible()
+    expect(within(section).getByText(text('shell.users.hosts.line'))).toBeVisible()
     const rows = within(screen.getByTestId('tenant-hosts')).getAllByRole('row')
     expect(rows).toHaveLength(4)
     expect(within(rows[1]).getByText('a.example.com')).toBeVisible()
@@ -94,8 +97,8 @@ describe('TenantHostsSection', () => {
     stubServer(json({ items: [{ host: 'a.example.com', state: 'pending', expiresAt }] }))
     renderSection()
 
-    const section = await screen.findByRole('region', { name: text('shell.users.hosts.title') })
-    const heading = within(section).getByRole('heading', { name: text('shell.users.hosts.title'), level: 2 })
+    const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    const heading = within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 })
     const add = within(section).getByRole('button', { name: text('shell.users.hosts.addHost') })
     // The heading's block and the action sit side by side in the heading row, above the table.
     const row = heading.parentElement!.parentElement!

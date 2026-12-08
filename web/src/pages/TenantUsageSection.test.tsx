@@ -329,8 +329,8 @@ describe('TenantUsageSection', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
 
     await expectNothingHappened(() => {
-      expect(screen.queryByRole('region', { name: text('shell.users.usage.title') })).toBeNull()
-      expect(screen.queryByText(text('shell.users.usage.title'))).toBeNull()
+      expect(screen.queryByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeNull()
+      expect(screen.queryByText(text('shell.users.usage.quotasTitle'))).toBeNull()
     })
   })
 
@@ -341,7 +341,7 @@ describe('TenantUsageSection', () => {
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Reading the usage failed with status 503.'))
-    expect(screen.queryByRole('region', { name: text('shell.users.usage.title') })).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeNull()
   })
 
   it.each([
@@ -355,7 +355,7 @@ describe('TenantUsageSection', () => {
     stubServer(() => json({ ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } }))
     renderSection()
 
-    expect(await screen.findByRole('heading', { name: text('shell.users.usage.titleWithPlan') })).toBeVisible()
+    expect(await screen.findByRole('region', { name: text('shell.users.usage.plan') })).toBeVisible()
     const plan = await screen.findByTestId('tenant-usage-plan')
     expect(within(plan).getByText(text('shell.users.usage.plan'))).toBeVisible()
     expect(within(plan).getByText('Business')).toBeVisible()
@@ -373,15 +373,41 @@ describe('TenantUsageSection', () => {
     expect(within(plan).getByText(text('shell.users.usage.state.readOnly'))).toHaveAttribute('data-tone', 'danger')
   })
 
-  it('heads the section Usage with no plan and no billing link for a tenant with no subscription', async () => {
+  it('shows no Plan part and no billing link for a tenant with no subscription, and keeps Quotas and Daily usage', async () => {
     stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
     renderSection()
 
-    expect(await screen.findByRole('heading', { name: text('shell.users.usage.title') })).toBeVisible()
+    expect(await screen.findByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeVisible()
+    expect(screen.getByRole('region', { name: text('shell.users.usage.days.title') })).toBeVisible()
     await quotaRow('storage')
+    expect(screen.queryByRole('region', { name: text('shell.users.usage.plan') })).toBeNull()
     expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
     expect(screen.queryByText(text('shell.users.usage.plan'))).toBeNull()
     expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
+  })
+
+  it('draws Plan, Quotas and Daily usage as parts, each with its heading and line and its action on the heading row', async () => {
+    stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
+    renderSection()
+
+    const parts = [
+      ['shell.users.usage.plan', 'shell.users.usage.planLine'],
+      ['shell.users.usage.quotasTitle', 'shell.users.usage.quotasLine'],
+      ['shell.users.usage.days.title', 'shell.users.usage.days.line'],
+    ] as const
+    const regions = await Promise.all(parts.map(([title]) => screen.findByRole('region', { name: text(title) })))
+    parts.forEach(([title, line], index) => {
+      expect(within(regions[index]).getByRole('heading', { name: text(title), level: 2 })).toBeVisible()
+      expect(within(regions[index]).getByText(text(line))).toBeVisible()
+    })
+    const headingRow = (region: HTMLElement, title: (typeof parts)[number][0]) =>
+      within(region).getByRole('heading', { name: text(title), level: 2 }).parentElement!.parentElement!
+    const billing = await within(regions[0]).findByRole('link', { name: text('shell.users.usage.billing') })
+    expect(headingRow(regions[0], parts[0][0])).toContainElement(billing)
+    expect(within(regions[1]).queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
+    const picker = within(regions[2]).getByRole('group', { name: text('shell.timeRange.label') })
+    expect(headingRow(regions[2], parts[2][0])).toContainElement(picker)
+    expect(within(regions[0]).queryByRole('group', { name: text('shell.timeRange.label') })).toBeNull()
   })
 
   it('shows Open billing page with the billing address when there is a subscription and a billing address', async () => {

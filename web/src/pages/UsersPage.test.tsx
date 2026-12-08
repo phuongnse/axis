@@ -298,7 +298,7 @@ describe('UsersPage', () => {
     expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
   })
 
-  it('shows Export data, Usage, Hosts, Model key, AI authoring, Application packages and Package runners as parts under the table, each with a rule above', async () => {
+  it('shows Tenant export, Quotas, Daily usage, Custom hosts, Model key, AI authoring, Application packages and Package runners as parts under the table, each with a rule above', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -328,9 +328,10 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
     for (const name of [
-      text('shell.users.export.title'),
-      text('shell.users.usage.title'),
-      text('shell.users.hosts.title'),
+      text('shell.users.export.sectionTitle'),
+      text('shell.users.usage.quotasTitle'),
+      text('shell.users.usage.days.title'),
+      text('shell.users.hosts.sectionTitle'),
       text('shell.users.modelKey.title'),
       text('shell.users.aiAuthoring.title'),
       text('shell.users.applicationPackages.title'),
@@ -339,7 +340,7 @@ describe('UsersPage', () => {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    expect(screen.getAllByRole('separator')).toHaveLength(7)
+    expect(screen.getAllByRole('separator')).toHaveLength(8)
   })
 
   it('shows none of the seven parts and no rule when their routes refuse', async () => {
