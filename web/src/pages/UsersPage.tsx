@@ -148,38 +148,50 @@ export function UsersPage() {
   const [outsideClients, setOutsideClients] = useState<TenantOutsideClients | null>(null)
   const [usage, setUsage] = useState<TenantUsage | null>(null)
   const [hasHosts, setHasHosts] = useState(false)
-  const [hasAiAndPackages, setHasAiAndPackages] = useState(false)
+  const [aiAndPackages, setAiAndPackages] = useState({
+    modelKey: false,
+    aiAuthoring: false,
+    applicationPackages: false,
+    packageRunners: false,
+  })
   const [probed, setProbed] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const quiet = <T,>(promise: Promise<T>): Promise<T | null> =>
-      promise.catch((error: unknown) => {
-        if (!signal.aborted) {
-          console.warn('Probing a tenant administration section failed', error)
-        }
-        return null
-      })
+    const probe = <T,>(promise: Promise<T | null>): Promise<{ available: boolean; value: T | null }> =>
+      promise.then(
+        (value) => ({ available: value !== null, value }),
+        (error: unknown) => {
+          if (!signal.aborted) {
+            console.warn('Probing a tenant administration section failed', error)
+          }
+          // Keep the section reachable on an unexpected load error so its own error alert can show.
+          return { available: true, value: null }
+        },
+      )
     // Proposed (#5392): probe tenant administration routes once so the sidebar lists only sections available on this tenant.
     void Promise.all([
-      quiet(fetchTenantUsage(signal)),
-      quiet(fetchTenantHosts(signal)),
-      quiet(fetchTenantModelKey(signal)),
-      quiet(fetchTenantAiAuthoring(signal)),
-      quiet(fetchTenantApplicationPackages(signal)),
-      quiet(fetchPackageRunners(signal)),
-      quiet(fetchTenantOutsideClients(signal)),
-    ]).then(([usageAnswer, hostsAnswer, modelKeyAnswer, aiAnswer, packagesAnswer, runnersAnswer, clientsAnswer]) => {
+      probe(fetchTenantUsage(signal)),
+      probe(fetchTenantHosts(signal)),
+      probe(fetchTenantModelKey(signal)),
+      probe(fetchTenantAiAuthoring(signal)),
+      probe(fetchTenantApplicationPackages(signal)),
+      probe(fetchPackageRunners(signal)),
+      probe(fetchTenantOutsideClients(signal)),
+    ]).then(([usageResult, hostsResult, modelKeyResult, aiResult, packagesResult, runnersResult, clientsResult]) => {
       if (signal.aborted) {
         return
       }
-      setUsage(usageAnswer)
-      setHasHosts(hostsAnswer !== null)
-      setHasAiAndPackages(
-        modelKeyAnswer !== null || aiAnswer !== null || packagesAnswer !== null || runnersAnswer !== null,
-      )
-      setOutsideClients(clientsAnswer)
+      setUsage(usageResult.value)
+      setHasHosts(hostsResult.available)
+      setAiAndPackages({
+        modelKey: modelKeyResult.available,
+        aiAuthoring: aiResult.available,
+        applicationPackages: packagesResult.available,
+        packageRunners: runnersResult.available,
+      })
+      setOutsideClients(clientsResult.value)
       setProbed(true)
     })
     return () => controller.abort()
@@ -306,6 +318,11 @@ export function UsersPage() {
   }
 
   const hasExport = currentUser?.tenantExports === true
+  const hasAiAndPackages =
+    aiAndPackages.modelKey ||
+    aiAndPackages.aiAuthoring ||
+    aiAndPackages.applicationPackages ||
+    aiAndPackages.packageRunners
   const usageTitle = t(usage?.subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title')
   const entries: ShellNavigationEntry[] = [
     { key: 'people', path: '/users', label: t('shell.users.people'), icon: 'people' },
@@ -441,10 +458,10 @@ export function UsersPage() {
         {!refusal && activeSection === 'hosts' && <TenantHostsSection standalone />}
         {!refusal && activeSection === 'ai-and-packages' && (
           <SectionParts>
-            <TenantModelKeySection />
-            <TenantAiAuthoringSection />
-            <TenantApplicationPackagesSection />
-            <TenantPackageRunnersSection />
+            {aiAndPackages.modelKey && <TenantModelKeySection />}
+            {aiAndPackages.aiAuthoring && <TenantAiAuthoringSection />}
+            {aiAndPackages.applicationPackages && <TenantApplicationPackagesSection />}
+            {aiAndPackages.packageRunners && <TenantPackageRunnersSection />}
           </SectionParts>
         )}
         {!refusal && activeSection === 'connected-apps' && outsideClients && (
