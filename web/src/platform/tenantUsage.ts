@@ -1,4 +1,4 @@
-import { apiFetch } from './api'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 import type { StatusTone } from './statusTones'
 
 /** A quota's `limit`, `null` for no limit, and what the tenant `used` now, `null` when nothing counts it. */
@@ -108,20 +108,18 @@ export function formatQuotaAmount(key: string, value: number, locale: string): s
 
 /**
  * Reads the usage. With `range`, the route answers the days from `range.from` to `range.to`, both included, as
- * `YYYY-MM-DD`. Without it, the route answers the default days. Any status but `200` gives `null`, and a status other
- * than `404` or `403` is logged.
+ * `YYYY-MM-DD`. Without it, the route answers the default days. It reads through {@link readTenantRoute}, so a `403` or
+ * `404` is `unavailable` and any other failure is `failed`.
  */
-export async function fetchTenantUsage(
+export function fetchTenantUsage(
   signal?: AbortSignal,
   range?: { from: string; to: string },
-): Promise<TenantUsage | null> {
+): Promise<TenantRead<TenantUsage>> {
   const query = range ? `?from=${range.from}&to=${range.to}` : ''
-  const response = await apiFetch(`/api/tenant/usage${query}`, { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status !== 404 && response.status !== 403) {
-      console.warn(`Reading the usage failed with status ${response.status}.`)
-    }
-    return null
-  }
-  return (await response.json()) as TenantUsage
+  return readTenantRoute(
+    `/api/tenant/usage${query}`,
+    signal,
+    async (response) => (await response.json()) as TenantUsage,
+    'Reading the usage',
+  )
 }

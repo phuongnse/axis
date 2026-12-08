@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 
 /** A customer-hosted runner as `GET /api/tenant/package-runners` serves it, see docs/reference/user-administration.md#package-runners. */
 export interface PackageRunner {
@@ -19,16 +20,14 @@ export interface CreatedPackageRunner {
 
 const path = '/api/tenant/package-runners'
 
-/** Reads the tenant's active runners. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
-export async function fetchPackageRunners(signal?: AbortSignal): Promise<PackageRunner[] | null> {
-  const response = await apiFetch(path, { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status !== 404 && response.status !== 403) {
-      console.warn(`Reading the package runners failed with status ${response.status}.`)
-    }
-    return null
-  }
-  return ((await response.json()) as { items: PackageRunner[] }).items
+/** Reads the tenant's active runners through {@link readTenantRoute}, so a `403` or `404` is `unavailable` and any other failure is `failed`. */
+export function fetchPackageRunners(signal?: AbortSignal): Promise<TenantRead<PackageRunner[]>> {
+  return readTenantRoute(
+    path,
+    signal,
+    async (response) => ((await response.json()) as { items: PackageRunner[] }).items,
+    'Reading the package runners',
+  )
 }
 
 /** What adding a runner came to: the runner, a need to sign in again, or any other failure. */

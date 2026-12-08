@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
-import { expectNothingHappened } from '../test/nothingHappened'
+import type { TenantApplicationPackages } from '../platform/tenantApplicationPackages'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSection'
@@ -27,7 +28,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-/** Answers the read with each of `reads` in turn, then the last one again, and every change with `change`. */
+/** Answers each read after the first, which only a change causes, with each of `reads` in turn, then the last one again, and every change with `change`. */
 function stubServer(reads: Response[], change = new Response(null, { status: 204 })) {
   let read = 0
   const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
@@ -48,22 +49,14 @@ function reads(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method !== 'PUT')
 }
 
-function renderSection() {
+function renderSection(initial: TenantAnswer<TenantApplicationPackages> = { kind: 'ok', value: { on: false } }) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantApplicationPackagesSection />
+        <TenantApplicationPackagesSection initial={initial} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
-}
-
-async function expectHidden(fetchMock: ReturnType<typeof stubServer>) {
-  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(path, expect.anything()))
-  await expectNothingHappened(() => {
-    expect(screen.queryByRole('region', { name: text('shell.users.applicationPackages.title') })).toBeNull()
-    expect(screen.queryByText(text('shell.users.applicationPackages.title'))).toBeNull()
-  })
 }
 
 afterEach(() => {
@@ -72,29 +65,32 @@ afterEach(() => {
 })
 
 describe('TenantApplicationPackagesSection', () => {
-  it.each([403, 404])('renders nothing and logs nothing when the route answers %i', async (status) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer([new Response(null, { status })])
-    renderSection()
+  it('renders from an ok answer with no GET on mount', async () => {
+    const fetchMock = stubServer([json({ on: true })])
+    renderSection({ kind: 'ok', value: { on: true } })
 
-    await expectHidden(fetchMock)
-    expect(warn).not.toHaveBeenCalled()
+    expect(await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })).toBeVisible()
+    expect(reads(fetchMock)).toHaveLength(0)
   })
 
-  it('renders nothing and logs a warning when the route answers 503', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer([new Response(null, { status: 503 })])
-    renderSection()
+  it('shows the load error under the heading, with no tag and no button, for a failed answer', async () => {
+    const fetchMock = stubServer([json({ on: true })])
+    renderSection({ kind: 'failed' })
 
-    await expectHidden(fetchMock)
-    expect(warn).toHaveBeenCalledWith('Reading the application packages switch failed with status 503.')
+    const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
+    expect(within(section).getByText(text('shell.users.applicationPackages.line'))).toBeVisible()
+    expect(within(section).getByTestId('tenant-application-packages-load-failed')).toHaveTextContent(
+      text('shell.users.applicationPackages.loadFailed'),
+    )
+    expect(within(section).queryByRole('button')).toBeNull()
+    expect(within(section).queryByText(text('shell.users.applicationPackages.state.on'))).toBeNull()
+    expect(within(section).queryByText(text('shell.users.applicationPackages.state.off'))).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('says that packages are off with a muted tag outside the heading, and offers Turn on on the heading row', async () => {
     stubServer([json({ on: false })])
-    renderSection()
+    renderSection({ kind: 'ok', value: { on: false } })
 
     const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
     expect(section).toHaveAccessibleName(text('shell.users.applicationPackages.title'))
@@ -115,7 +111,7 @@ describe('TenantApplicationPackagesSection', () => {
 
   it('says that packages are on with a neutral tag, and offers Turn off on the heading row', async () => {
     stubServer([json({ on: true })])
-    renderSection()
+    renderSection({ kind: 'ok', value: { on: true } })
 
     const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
     expect(within(section).getByText(text('shell.users.applicationPackages.state.on'))).toHaveAttribute(
@@ -129,8 +125,8 @@ describe('TenantApplicationPackagesSection', () => {
 
   it('sends the PUT only from the confirmation, then reads the switch again', async () => {
     const user = userEvent.setup()
-    const fetchMock = stubServer([json({ on: false }), json({ on: true })])
-    renderSection()
+    const fetchMock = stubServer([json({ on: true })])
+    renderSection({ kind: 'ok', value: { on: false } })
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
     const dialog = await screen.findByRole('dialog', {
@@ -144,14 +140,14 @@ describe('TenantApplicationPackagesSection', () => {
     const [input, init] = changes(fetchMock)[0]
     expect(input).toBe(path)
     expect(JSON.parse(init?.body as string)).toEqual({ on: true })
-    expect(reads(fetchMock)).toHaveLength(2)
+    expect(reads(fetchMock)).toHaveLength(1)
     expect(screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeVisible()
   })
 
   it('opens the confirmation from Turn off without a PUT, and only the confirmation sends it', async () => {
     const user = userEvent.setup()
-    const fetchMock = stubServer([json({ on: true }), json({ on: false })])
-    renderSection()
+    const fetchMock = stubServer([json({ on: false })])
+    renderSection({ kind: 'ok', value: { on: true } })
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOff') }))
     const dialog = await screen.findByRole('dialog', {
@@ -168,7 +164,7 @@ describe('TenantApplicationPackagesSection', () => {
   it('sends nothing on Cancel', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer([json({ on: false })])
-    renderSection()
+    renderSection({ kind: 'ok', value: { on: false } })
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
     const dialog = await screen.findByRole('dialog', {
@@ -177,7 +173,7 @@ describe('TenantApplicationPackagesSection', () => {
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
 
     expect(changes(fetchMock)).toHaveLength(0)
-    expect(reads(fetchMock)).toHaveLength(1)
+    expect(reads(fetchMock)).toHaveLength(0)
   })
 
   it("shows a quota refusal's title and keeps the state", async () => {
@@ -229,5 +225,22 @@ describe('TenantApplicationPackagesSection', () => {
         .getByRole('button', { name: text('shell.users.applicationPackages.turnOn') })
         .compareDocumentPosition(notice),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('keeps what was on screen when the read after a change fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const user = userEvent.setup()
+    const fetchMock = stubServer([new Response(null, { status: 500 })])
+    renderSection({ kind: 'ok', value: { on: false } })
+
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOnConfirm'),
+    })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
+
+    await vi.waitFor(() => expect(reads(fetchMock)).toHaveLength(1))
+    expect(screen.getByText(text('shell.users.applicationPackages.state.off'))).toBeVisible()
+    expect(screen.queryByTestId('tenant-application-packages-load-failed')).toBeNull()
   })
 })

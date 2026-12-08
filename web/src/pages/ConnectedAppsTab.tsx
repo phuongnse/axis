@@ -18,6 +18,7 @@ import {
   type TenantConnectedApp,
   type TenantOutsideClients,
 } from '../platform/tenantOutsideClients'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { useDesignTokens } from '../platform/themeMode'
 import { usePlatform } from './context'
 
@@ -59,16 +60,19 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
  * Each row has a Revoke button that asks for a confirmation naming the client, then sends
  * `POST /api/tenant/connected-apps/{clientId}/revoke` and reads the list again. A failed revoke keeps the row, and a
  * `502` says that revoking again finishes it. A list that does not load shows a message and leaves the choice working.
- * The users page shows the tab only when the outside clients route answers `200`.
+ * The users page reads `GET /api/tenant/outside-clients` once and shows the tab with that answer, for `200` or a failure
+ * and not for a `403` or `404`, see docs/reference/platform-pages.md#users-page. A failed answer shows the load error in
+ * place of the choice, and the list of apps with consent still loads.
  * See docs/reference/platform-pages.md#connected-apps.
  */
-export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients }) {
+export function ConnectedAppsTab({ initial }: { initial: TenantAnswer<TenantOutsideClients> }) {
   const t = useText()
   const { size } = useDesignTokens()
   const { locale } = usePlatform().current
-  const [mode, setMode] = useState(initial.outsideClients)
-  const [clients, setClients] = useState(initial.allowedClients)
-  const [domains, setDomains] = useState(initial.clientDocumentDomains)
+  const loaded = initial.kind === 'ok' ? initial.value : null
+  const [mode, setMode] = useState<TenantOutsideClients['outsideClients']>(loaded?.outsideClients ?? 'none')
+  const [clients, setClients] = useState(loaded?.allowedClients ?? [])
+  const [domains, setDomains] = useState(loaded?.clientDocumentDomains ?? [])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>()
   const [apps, setApps] = useState<TenantConnectedApp[]>()
@@ -131,10 +135,10 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
       })
       if (result === 'ok') {
         const stored = await fetchTenantOutsideClients()
-        if (stored) {
-          setMode(stored.outsideClients)
-          setClients(stored.allowedClients)
-          setDomains(stored.clientDocumentDomains)
+        if (stored.kind === 'ok') {
+          setMode(stored.value.outsideClients)
+          setClients(stored.value.allowedClients)
+          setDomains(stored.value.clientDocumentDomains)
         }
         setNotice('saved')
       } else {
@@ -155,56 +159,64 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
           testName="connected-apps-mode"
           heading={{ title: t('shell.users.connectedApps.mode'), line: t('shell.users.connectedApps.modeHelp') }}
         >
-          <AxisForm
-            message={
-              notice && (
-                <AxisAlert
-                  data-testid="connected-apps-notice"
-                  kind={notice === 'saved' ? 'success' : 'error'}
-                  message={t(`shell.users.connectedApps.${notice}`)}
-                />
-              )
-            }
-          >
-            <AxisChoiceField
-              label={t('shell.users.connectedApps.mode')}
-              hideLabel
-              help=""
-              value={mode}
-              onChange={(value) => {
-                const next = modes.find((candidate) => candidate === value)
-                if (next) {
-                  setMode(next)
-                }
-              }}
-              options={modes.map((value) => ({
-                value,
-                label: t(`shell.users.connectedApps.${value}`),
-                help: t(`shell.users.connectedApps.${value}Help`),
-              }))}
+          {initial.kind === 'failed' ? (
+            <AxisAlert
+              data-testid="connected-apps-mode-load-failed"
+              kind="error"
+              message={t('shell.users.connectedApps.modeLoadFailed')}
             />
-            {mode === 'allowList' && (
-              <AxisField
-                label={t('shell.users.connectedApps.clients')}
-                help={t('shell.users.connectedApps.clientsHelp')}
-              >
-                {tagsSelect(clients, setClients)}
-              </AxisField>
-            )}
-            {mode === 'all' && (
-              <AxisField
-                label={t('shell.users.connectedApps.domains')}
-                help={t('shell.users.connectedApps.domainsHelp')}
-              >
-                {tagsSelect(domains, setDomains)}
-              </AxisField>
-            )}
-            <div>
-              <AxisButton role="finish" loading={busy} onClick={() => void save()}>
-                {t('shell.users.connectedApps.save')}
-              </AxisButton>
-            </div>
-          </AxisForm>
+          ) : (
+            <AxisForm
+              message={
+                notice && (
+                  <AxisAlert
+                    data-testid="connected-apps-notice"
+                    kind={notice === 'saved' ? 'success' : 'error'}
+                    message={t(`shell.users.connectedApps.${notice}`)}
+                  />
+                )
+              }
+            >
+              <AxisChoiceField
+                label={t('shell.users.connectedApps.mode')}
+                hideLabel
+                help=""
+                value={mode}
+                onChange={(value) => {
+                  const next = modes.find((candidate) => candidate === value)
+                  if (next) {
+                    setMode(next)
+                  }
+                }}
+                options={modes.map((value) => ({
+                  value,
+                  label: t(`shell.users.connectedApps.${value}`),
+                  help: t(`shell.users.connectedApps.${value}Help`),
+                }))}
+              />
+              {mode === 'allowList' && (
+                <AxisField
+                  label={t('shell.users.connectedApps.clients')}
+                  help={t('shell.users.connectedApps.clientsHelp')}
+                >
+                  {tagsSelect(clients, setClients)}
+                </AxisField>
+              )}
+              {mode === 'all' && (
+                <AxisField
+                  label={t('shell.users.connectedApps.domains')}
+                  help={t('shell.users.connectedApps.domainsHelp')}
+                >
+                  {tagsSelect(domains, setDomains)}
+                </AxisField>
+              )}
+              <div>
+                <AxisButton role="finish" loading={busy} onClick={() => void save()}>
+                  {t('shell.users.connectedApps.save')}
+                </AxisButton>
+              </div>
+            </AxisForm>
+          )}
         </SectionPart>
         <SectionPart
           testId="connected-apps-list"

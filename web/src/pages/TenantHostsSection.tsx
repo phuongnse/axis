@@ -1,46 +1,50 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import type { CellHostRequestState } from '../platform/cell'
 import { HostRequestDialog } from '../platform/HostRequestDialog'
 import { HostRequestTable } from '../platform/HostRequestTable'
 import { SectionPart } from '../platform/SectionParts'
 import { fetchTenantHosts, requestTenantHost } from '../platform/tenantHosts'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { useText } from '../platform/texts'
 import { usePlatform } from './context'
 
 /**
  * The Custom hosts part of the users page for an administrator in a cell tenant, with its line and Add a host… as its main
- * action on the heading row, see docs/reference/platform-pages.md#export-data-and-usage. It renders nothing unless
- * `GET /api/tenant/hosts` answers `200`, so it stays hidden outside a cell, in a preview tenant and for a non-administrator.
- * Add a host opens the shared dialog, and once a host is requested the section loads its list again, so the new host shows
- * as pending.
+ * action on the heading row, see docs/reference/platform-pages.md#export-data-and-usage. The page reads
+ * `GET /api/tenant/hosts` once and mounts the part with that answer, for `200` or a failure and not for a `403` or `404`,
+ * see docs/reference/platform-pages.md#users-page. A failed answer shows the load error under the heading, with no Add a
+ * host. Add a host opens the shared dialog, and once a host is requested the section loads its list again, so the new host
+ * shows as pending. A failed reload keeps the list on screen.
  */
-export function TenantHostsSection() {
+export function TenantHostsSection({ initial }: { initial: TenantAnswer<CellHostRequestState[]> }) {
   const t = useText()
   const { locale } = usePlatform().current
-  const [hosts, setHosts] = useState<CellHostRequestState[] | null>(null)
-  const [reload, setReload] = useState(0)
+  const [hosts, setHosts] = useState<CellHostRequestState[] | null>(initial.kind === 'ok' ? initial.value : null)
   const [adding, setAdding] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchTenantHosts(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setHosts(answer)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the hosts failed', error)
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [reload])
+  /** Reads the list again. Only an answer replaces the list, so a failed read never clears it. */
+  async function reload() {
+    try {
+      const answer = await fetchTenantHosts()
+      if (answer.kind === 'ok') {
+        setHosts(answer.value)
+      }
+    } catch (error: unknown) {
+      console.warn('Reloading the hosts failed', error)
+    }
+  }
 
   if (!hosts) {
-    return null
+    return (
+      <SectionPart
+        testName="tenant-hosts"
+        heading={{ title: t('shell.users.hosts.sectionTitle'), line: t('shell.users.hosts.line') }}
+      >
+        <AxisAlert data-testid="tenant-hosts-load-failed" kind="error" message={t('shell.users.hosts.loadFailed')} />
+      </SectionPart>
+    )
   }
 
   function refusal({ status }: { status: number }) {
@@ -67,7 +71,7 @@ export function TenantHostsSection() {
           testId="tenant-hosts"
           request={requestTenantHost}
           refusal={refusal}
-          onAdded={() => setReload((count) => count + 1)}
+          onAdded={() => void reload()}
           onClose={() => setAdding(false)}
         />
       )}

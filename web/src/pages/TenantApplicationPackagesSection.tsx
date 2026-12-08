@@ -1,11 +1,12 @@
 import { Modal, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { SectionPart } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
+import type { TenantAnswer } from '../platform/tenantRead'
 import {
   fetchTenantApplicationPackages,
   setTenantApplicationPackages,
@@ -14,40 +15,40 @@ import {
 import { DialogFooter } from '../platform/DialogFooter'
 
 /**
- * The "Application packages" section of the users page. It renders nothing unless
- * `GET /api/tenant/application-packages` answers `200`, so it stays hidden from a non-administrator and for a tenant with no
- * directory row or a preview tenant. Its heading shows an On or Off tag beside the title, and a line that says what the
- * feature does. Its one button sits on the heading row and opens a confirmation, and only the confirmation's button sends
- * the `PUT`. After a change the section reads the switch again, so it shows what the server stored. A refusal past the
- * quota shows the problem's title. See docs/reference/platform-pages.md#application-packages.
+ * The "Application packages" section of the users page. The page reads `GET /api/tenant/application-packages` once and
+ * mounts the section with that answer, for `200` or a failure and not for a `403` or `404`, see
+ * docs/reference/platform-pages.md#users-page. A failed answer shows the heading and the load error, with no tag and no
+ * button. Its heading shows an On or Off tag beside the title, and a line that says what the feature does. Its one button
+ * sits on the heading row and opens a confirmation, and only the confirmation's button sends the `PUT`. After a change the
+ * section reads the switch again, so it shows what the server stored, and a failed read keeps what was on screen. A refusal
+ * past the quota shows the problem's title. See docs/reference/platform-pages.md#application-packages.
  */
-export function TenantApplicationPackagesSection() {
+export function TenantApplicationPackagesSection({ initial }: { initial: TenantAnswer<TenantApplicationPackages> }) {
   const t = useText()
   const { size } = useDesignTokens()
-  const [packages, setPackages] = useState<TenantApplicationPackages | null>(null)
+  const [packages, setPackages] = useState<TenantApplicationPackages | null>(
+    initial.kind === 'ok' ? initial.value : null,
+  )
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchTenantApplicationPackages(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setPackages(answer)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the application packages switch failed', error)
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [])
-
   if (!packages) {
-    return null
+    return (
+      <SectionPart
+        testName="tenant-application-packages"
+        heading={{
+          title: t('shell.users.applicationPackages.title'),
+          line: t('shell.users.applicationPackages.line'),
+        }}
+      >
+        <AxisAlert
+          data-testid="tenant-application-packages-load-failed"
+          kind="error"
+          message={t('shell.users.applicationPackages.loadFailed')}
+        />
+      </SectionPart>
+    )
   }
 
   const next = packages.on ? 'turnOff' : 'turnOn'
@@ -58,7 +59,10 @@ export function TenantApplicationPackagesSection() {
     try {
       const result = await setTenantApplicationPackages(on)
       if (result.ok) {
-        setPackages(await fetchTenantApplicationPackages())
+        const stored = await fetchTenantApplicationPackages()
+        if (stored.kind === 'ok') {
+          setPackages(stored.value)
+        }
       } else {
         setFailure(result.title ?? t('shell.users.applicationPackages.changeFailed'))
       }

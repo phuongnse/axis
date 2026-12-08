@@ -1,19 +1,18 @@
 import { apiFetch } from './api'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 import { cellWriteAnswer, type CellHostRequest, type CellHostRequestState, type CellWriteResult } from './cell'
 
 /**
- * Reads the hosts that the tenant asked for, sorted by host. Any status but `200` gives `null`, and a status other than
- * `404` or `403` is logged. See docs/reference/tenant-lifecycle.md#hosts-by-a-tenant-administrator.
+ * Reads the hosts that the tenant asked for, sorted by host, through {@link readTenantRoute}, so a `403` or `404` is
+ * `unavailable` and any other failure is `failed`. See docs/reference/tenant-lifecycle.md#hosts-by-a-tenant-administrator.
  */
-export async function fetchTenantHosts(signal?: AbortSignal): Promise<CellHostRequestState[] | null> {
-  const response = await apiFetch('/api/tenant/hosts', { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status !== 404 && response.status !== 403) {
-      console.warn(`Reading the hosts failed with status ${response.status}.`)
-    }
-    return null
-  }
-  return ((await response.json()) as { items: CellHostRequestState[] }).items
+export function fetchTenantHosts(signal?: AbortSignal): Promise<TenantRead<CellHostRequestState[]>> {
+  return readTenantRoute(
+    '/api/tenant/hosts',
+    signal,
+    async (response) => ((await response.json()) as { items: CellHostRequestState[] }).items,
+    'Reading the hosts',
+  )
 }
 
 /**

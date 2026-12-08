@@ -1,45 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Announcement } from '../platform/Announcement'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { SectionPart } from '../platform/SectionParts'
-import { fetchTenantAiAuthoring, setTenantAiAuthoring } from '../platform/tenantAiAuthoring'
+import { setTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { useText } from '../platform/texts'
 
 /**
  * The "AI authoring" section of the users page, where an administrator turns AI authoring on or off for the tenant, see
- * docs/reference/platform-pages.md#ai-authoring. It renders nothing until `GET /api/tenant/ai-authoring` answers, and
- * nothing for a `403` or `404`, so it stays hidden from a non-administrator, in a preview tenant and for a tenant with no
- * directory row. Any other load failure shows an alert in the section. Turning the switch saves at once with no Save
- * button: the switch is busy while it saves, a `204` is announced, and any other answer puts the last value back and shows
- * an alert.
+ * docs/reference/platform-pages.md#ai-authoring. The page reads `GET /api/tenant/ai-authoring` once and mounts the section
+ * with that answer, for `200` or a failure and not for a `403` or `404`, see docs/reference/platform-pages.md#users-page.
+ * A failed answer shows an alert in the section. Turning the switch saves at once with no Save button: the switch is busy
+ * while it saves, a `204` is announced, and any other answer puts the last value back and shows an alert.
  */
-export function TenantAiAuthoringSection() {
+export function TenantAiAuthoringSection({ initial }: { initial: TenantAnswer<TenantAiAuthoring> }) {
   const t = useText()
-  // `undefined` until the load answers, `null` when the section stays out.
-  const [on, setOn] = useState<boolean | null>()
-  const [loadFailed, setLoadFailed] = useState(false)
+  const [on, setOn] = useState(initial.kind === 'ok' && initial.value.on)
   const [saving, setSaving] = useState(false)
   const [refused, setRefused] = useState(false)
   const [saved, setSaved] = useState<string>()
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchTenantAiAuthoring(controller.signal).then(
-      (answer) => setOn(answer ? answer.on : null),
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the AI authoring setting failed', error)
-          setLoadFailed(true)
-          setOn(null)
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [])
-
   const change = (next: boolean) => {
-    const previous = on === true
+    const previous = on
     setOn(next)
     setRefused(false)
     setSaved(undefined)
@@ -65,10 +48,6 @@ export function TenantAiAuthoringSection() {
       .finally(() => setSaving(false))
   }
 
-  if (on === undefined || (on === null && !loadFailed)) {
-    return null
-  }
-
   return (
     <SectionPart
       testName="tenant-ai-authoring"
@@ -84,7 +63,7 @@ export function TenantAiAuthoringSection() {
       }
     >
       <Announcement>{saved}</Announcement>
-      {loadFailed ? (
+      {initial.kind === 'failed' ? (
         <AxisAlert
           data-testid="tenant-ai-authoring-error"
           kind="error"
@@ -95,7 +74,7 @@ export function TenantAiAuthoringSection() {
           kind="switch"
           label={t('shell.users.aiAuthoring.switch')}
           help={t('shell.users.aiAuthoring.help')}
-          checked={on === true}
+          checked={on}
           loading={saving}
           onChange={change}
         />

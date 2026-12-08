@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 
 /** Whether the tenant has its own model key, and the last four characters of it, as `GET /api/tenant/model-key` serves it. */
 export interface TenantModelKey {
@@ -7,19 +8,16 @@ export interface TenantModelKey {
 }
 
 /**
- * Reads the model key. A `404` or `403` gives `null`: the part does not apply or is not allowed, and nothing is logged.
- * Any other status but `200` is logged and gives `'failed'`.
+ * Reads the model key through {@link readTenantRoute}. A `404` or `403` is `unavailable`: the part does not apply or is not
+ * allowed. Any other failure is `failed`.
  */
-export async function fetchTenantModelKey(signal?: AbortSignal): Promise<TenantModelKey | 'failed' | null> {
-  const response = await apiFetch('/api/tenant/model-key', { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status === 404 || response.status === 403) {
-      return null
-    }
-    console.warn(`Reading the model key failed with status ${response.status}.`)
-    return 'failed'
-  }
-  return (await response.json()) as TenantModelKey
+export function fetchTenantModelKey(signal?: AbortSignal): Promise<TenantRead<TenantModelKey>> {
+  return readTenantRoute(
+    '/api/tenant/model-key',
+    signal,
+    async (response) => (await response.json()) as TenantModelKey,
+    'Reading the model key',
+  )
 }
 
 /** Sets or changes the model key. `true` when the server answers `204`. */
