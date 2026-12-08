@@ -714,8 +714,6 @@
   "shell.table.viewsDeleteFailed": "The view could not be deleted.",
   "shell.table.filter": "Filter",
   "shell.table.filterApply": "Apply",
-  "shell.table.filterAll": "All",
-  "shell.table.filterAny": "Any",
   "shell.table.filterWhere": "Where",
   "shell.table.filterAnd": "and",
   "shell.table.filterOr": "or",

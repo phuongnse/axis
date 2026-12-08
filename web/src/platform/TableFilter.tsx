@@ -1,10 +1,12 @@
-import { DeleteOutlined, FilterOutlined } from '@ant-design/icons'
+import { FilterOutlined } from '@ant-design/icons'
 import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Select, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { useState, type CSSProperties } from 'react'
 import { datePickerChevrons } from './datePickerChevrons'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
+import { fillText } from './fillText'
+import { meaningLooks } from './menuActions'
 import {
   countConditions,
   filterOps,
@@ -38,7 +40,7 @@ const conjunctionWidth = 84
 
 /** A group of all its conditions with one blank condition on the first column. */
 function blankFilter(columns: readonly FilterColumn[]): FilterGroup {
-  return { all: [blankCondition(columns[0])] }
+  return makeGroup('all', [blankCondition(columns[0])])
 }
 
 function blankCondition(column: FilterColumn): FilterCondition {
@@ -226,10 +228,10 @@ function GroupEditor({
             )}
             <AxisButton
               role="subtle"
-              destructive
+              destructive={meaningLooks.remove.destructive}
               // Proposed (#5061): distinguish removing a group from removing a condition on hover and for screen readers.
               nameKey={nested ? 'shell.table.filterRemoveGroup' : 'shell.table.filterRemove'}
-              icon={<DeleteOutlined />}
+              icon={meaningLooks.remove.icon}
               style={nested ? nestedOffset : undefined}
               onClick={() => remove(index)}
             />
@@ -375,10 +377,9 @@ export function TableFilterChips({
   const number = new Intl.NumberFormat(locale)
   const text = (node: FilterNode): string => {
     if (isGroup(node)) {
-      return t(groupMode(node) === 'all' ? 'shell.table.filterGroupAll' : 'shell.table.filterGroupAny').replace(
-        '{count}',
-        String(countConditions(node)),
-      )
+      return fillText(t(groupMode(node) === 'all' ? 'shell.table.filterGroupAll' : 'shell.table.filterGroupAny'), {
+        count: String(countConditions(node)),
+      })
     }
     const column = columns.find((candidate) => candidate.key === node.field)
     const operator = t(`shell.table.filterOp.${node.op}`)
@@ -396,7 +397,7 @@ export function TableFilterChips({
         // oxlint-disable-next-line axis/no-antd-tag -- A removable filter chip is a control, not a tag, see docs/reference/actions-and-controls.md#text.
         <Tag
           key={index}
-          closable={{ 'aria-label': t('shell.table.filterRemove') }}
+          closable={{ 'aria-label': t(isGroup(node) ? 'shell.table.filterRemoveGroup' : 'shell.table.filterRemove') }}
           onClose={(event) => {
             // The chip leaves with the filter, so Ant Design need not hide it.
             event.preventDefault()

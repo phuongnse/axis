@@ -714,8 +714,6 @@
   "shell.table.viewsDeleteFailed": "Không xóa được dạng xem.",
   "shell.table.filter": "Lọc",
   "shell.table.filterApply": "Áp dụng",
-  "shell.table.filterAll": "Tất cả",
-  "shell.table.filterAny": "Bất kỳ",
   "shell.table.filterWhere": "Khi",
   "shell.table.filterAnd": "và",
   "shell.table.filterOr": "hoặc",

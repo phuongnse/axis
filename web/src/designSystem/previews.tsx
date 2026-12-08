@@ -13,6 +13,7 @@ import { ProcessInspectorWidget } from '../platform/ProcessInspectorWidget'
 import { SignInPromptDialog } from '../platform/SignInPrompt'
 import type { EntityWidgetMetadata, WidgetMetadata } from '../platform/site'
 import { studioRequestAddress } from '../platform/studioAddress'
+import type { FilterGroup } from '../platform/tableFilterModel'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
 import type { TenantUsage } from '../platform/tenantUsage'
@@ -759,7 +760,7 @@ export const previews: Record<string, readonly PreviewState[]> = {
               ],
             },
           ],
-        }),
+        } satisfies FilterGroup),
       )}`,
       click: 'button[aria-label^="Filter"]',
     },
