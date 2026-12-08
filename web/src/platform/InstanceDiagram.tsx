@@ -78,6 +78,8 @@ function completionNote(
       }
       case 'condition':
         return t('shell.inspector.graph.completionCondition')
+      default:
+        return t('shell.inspector.graph.completionAll')
     }
   }
   switch (rule) {
@@ -93,6 +95,8 @@ function completionNote(
     }
     case 'condition':
       return fillText(t('shell.inspector.graph.completionConditionProgress'), { done, total })
+    default:
+      return fillText(t('shell.inspector.graph.completionAllProgress'), { done, total })
   }
 }
 

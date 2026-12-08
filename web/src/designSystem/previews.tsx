@@ -493,6 +493,16 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: { pathname: `/sample/instances/${repeatInstanceId}`, state: { from: '/sample/instances' } },
       frameHeight: shellFrameHeight,
     },
+    {
+      caption: 'Process instance multi-person task',
+      draw: () => <ShellPreview />,
+      entry: {
+        pathname: `/sample/instances/${parallelInstanceId}`,
+        search: '?step=financeApproval',
+        state: { from: '/sample/instances' },
+      },
+      frameHeight: shellFrameHeight,
+    },
     { caption: 'Platform site', draw: () => <ShellPreview />, entry: '/', frameHeight: shellFrameHeight },
     {
       caption: 'App switcher',

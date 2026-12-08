@@ -1,6 +1,7 @@
 import { Flex, Select, Tabs } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { AxisTable, type AxisColumn } from './AxisTable'
 import { CopyableId } from './CopyableId'
 import { EventTime } from './EventTime'
 import { NotSet } from './EmptyValue'
@@ -8,7 +9,11 @@ import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
 import {
   adjacentRuns,
+  errorPathKind,
+  errorPathText,
   eventText,
+  outcomeLabel,
+  pathLabel,
   processTitle,
   runParts,
   runProblem,
@@ -17,7 +22,11 @@ import {
   stateText,
   stateTone,
   takenTransition,
+  taskStateText,
+  taskStateTone,
+  type BlockCompletion,
   type InstanceDetail,
+  type InstanceTask,
   type StepRun,
 } from './inspection'
 import { inspectorPath } from './inspectorPages'
@@ -65,6 +74,54 @@ function runTabs(instance: InstanceDetail, runs: readonly StepRun[], run: StepRu
     ...(runParts(instance, runs, run).calls.length > 0 ? ['attempts'] : []),
     ...(run.state === 'failed' ? ['error'] : []),
   ]
+}
+
+/**
+ * Proposed (#4408, D155): completion rule and answered count for a multi-person task step inside `StepRunPanel`.
+ */
+function taskCompletionNote(
+  completion: BlockCompletion | null | undefined,
+  tasks: readonly InstanceTask[],
+  t: (key: string) => string,
+): string {
+  const rule = completion?.rule ?? 'all'
+  const total = tasks.length
+  const answered = tasks.filter((task) => task.state === 'completed').length
+  switch (rule) {
+    case 'any':
+      return fillText(t('shell.inspector.run.taskCompletionAny'), { answered })
+    case 'majority':
+      return fillText(t('shell.inspector.run.taskCompletionMajority'), { answered, total })
+    case 'count': {
+      const count = Math.min(completion?.count ?? 1, total)
+      return count === 1
+        ? fillText(t('shell.inspector.run.taskCompletionCountOne'), { answered })
+        : fillText(t('shell.inspector.run.taskCompletionCount'), { count, answered })
+    }
+    default:
+      return fillText(t('shell.inspector.run.taskCompletionAll'), { answered, total })
+  }
+}
+
+/**
+ * Proposed (#4408, D155): label of one run in `StepRunPanel`'s run/pass chooser, naming its branch or repeat pass and
+ * state when the run sits on a child path, and keeping `Run {number}` on the root path.
+ */
+function runOptionLabel(
+  instance: InstanceDetail,
+  own: readonly StepRun[],
+  candidate: StepRun,
+  t: (key: string) => string,
+): string {
+  const path = pathLabel(instance, candidate.pathId, t)
+  if (path === null) {
+    return fillText(t('shell.inspector.run.option'), { number: candidate.number })
+  }
+  const samePathRuns = own.filter((item) => (item.pathId ?? null) === (candidate.pathId ?? null)).length
+  const state = runStateText(t, candidate.state)
+  return samePathRuns > 1
+    ? fillText(t('shell.inspector.run.runPathOption'), { number: candidate.number, path, state })
+    : fillText(t('shell.inspector.run.pathOption'), { path, state })
 }
 
 /**
@@ -151,12 +208,15 @@ export function StepRunPanel({
       <Flex vertical gap={spacing.sm}>
         {run !== undefined && own.length > 1 && (
           <Select
-            style={{ alignSelf: 'flex-start', minWidth: 120 }}
+            showSearch
+            optionFilterProp="label"
+            popupMatchSelectWidth={false}
+            style={{ alignSelf: 'flex-start', minWidth: 140 }}
             aria-label={t('shell.inspector.run.choose')}
             value={run.number}
             options={own.map((candidate) => ({
               value: candidate.number,
-              label: fillText(t('shell.inspector.run.option'), { number: candidate.number }),
+              label: runOptionLabel(instance, own, candidate, t),
             }))}
             onChange={onChooseRun}
           />
@@ -181,11 +241,13 @@ interface RunOverviewProps {
 /** The Overview tab: the run's facts as the Overview rule gives them, each a term above its value. */
 function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, locale, search }: RunOverviewProps) {
   const t = useText()
+  const { spacing } = useDesignTokens()
   // When the panel opened, to tell an open task that is past its due time.
   const [now] = useState(() => Date.now())
   const graphStep = instance.graph.steps.find((candidate) => candidate.name === run.step)
   const { tasks, calls, subProcesses } = runParts(instance, runs, run)
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
+  const runPath = pathLabel(instance, run.pathId, t)
 
   // A step the instance reached is a link to its run, with its number where it ran more than once.
   const stepLink = (name: string, number?: number): ReactNode => {
@@ -203,6 +265,15 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   }
 
   const terms: Term[] = [
+    ...(runPath === null
+      ? []
+      : [
+          {
+            key: 'path',
+            term: t('shell.inspector.run.path'),
+            value: runPath,
+          },
+        ]),
     {
       key: 'startedAt',
       term: t('shell.inspector.startedAt'),
@@ -227,7 +298,8 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
     },
   ]
 
-  for (const task of tasks) {
+  if (tasks.length === 1) {
+    const task = tasks[0]!
     const open = task.state === 'open'
     terms.push({
       key: `assignedTo-${task.id}`,
@@ -261,6 +333,99 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
           <NotSet />
         ),
     })
+  } else if (tasks.length > 1) {
+    // Proposed (#4408, D155): multi-person tasks show their completion rule with progress and a compact table of each
+    // person's task row, expanding for due time, completed-by and completion timestamp.
+    const taskColumns: AxisColumn<InstanceTask>[] = [
+      {
+        key: 'assignee',
+        title: t('shell.inspector.run.assignedTo'),
+        kind: 'freeText',
+        render: (_value, task) =>
+          task.assigneeKind === 'user' && task.assigneeId !== null ? (
+            <PersonName id={task.assigneeId} name={task.assignee} />
+          ) : (
+            task.assignee
+          ),
+      },
+      {
+        key: 'state',
+        title: t('shell.inspector.state'),
+        kind: 'fixed',
+        priority: 'high',
+        render: (_value, task) => {
+          const overdue = task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
+          return (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' }}>
+              <StatusTag tone={taskStateTone(task.state)}>{taskStateText(t, task.state)}</StatusTag>
+              {overdue && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
+            </span>
+          )
+        },
+      },
+      {
+        key: 'outcome',
+        title: t('shell.inspector.outcome'),
+        kind: 'fixed',
+        priority: 'low',
+        render: (_value, task) => outcomeLabel(graphStep, task.outcome, t),
+      },
+    ]
+    terms.push(
+      {
+        key: 'taskCompletion',
+        term: t('shell.inspector.run.completion'),
+        value: taskCompletionNote(graphStep?.completion, tasks, t),
+      },
+      {
+        key: 'tasks',
+        term: t('shell.inspector.run.tasks'),
+        value: (
+          <AxisTable<InstanceTask>
+            compact
+            testId="inspector-run-tasks"
+            columns={taskColumns}
+            rowKey={(task) => task.id}
+            dataSource={tasks}
+            details={(task) => {
+              const overdue = task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
+              const detailTerms: Term[] = [
+                ...(task.dueAt === null
+                  ? []
+                  : [
+                      {
+                        key: 'dueAt',
+                        term: t('shell.tasks.dueAt'),
+                        value: (
+                          <Flex gap="small" align="center">
+                            {time(task.dueAt)}
+                            {overdue && <StatusTag tone="attention">{t('shell.tasks.overdue')}</StatusTag>}
+                          </Flex>
+                        ),
+                      },
+                    ]),
+                {
+                  key: 'completedBy',
+                  term: t('shell.inspector.completedBy'),
+                  value:
+                    task.completedById !== null && task.completedBy !== null ? (
+                      <PersonName id={task.completedById} name={task.completedBy} />
+                    ) : (
+                      <NotSet />
+                    ),
+                },
+                {
+                  key: 'completedAt',
+                  term: t('shell.inspector.endedAt'),
+                  value: task.completedAt === null ? <NotSet /> : <EventTime value={task.completedAt} />,
+                },
+              ]
+              return <TermList terms={detailTerms} />
+            }}
+          />
+        ),
+      },
+    )
   }
 
   for (const call of calls) {
@@ -329,12 +494,23 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   // Came from and Went to follow the runs on the same path, via the shared path-adjacency helper.
   const { before, after } = adjacentRuns(instance, runs, run)
   const transition = after === undefined ? undefined : takenTransition(instance, run, after.step)
+  const errorKind = errorPathKind(transition?.on)
   // The catalog answers a key it does not hold with the key itself, so a branch without the author's label has no text.
   const labelKey = transition?.labelKey ?? null
   const labelled = labelKey === null ? undefined : t(labelKey)
   const branch = graphStep?.type === 'decision' && labelled !== labelKey ? labelled : undefined
-  const outcome = tasks.findLast((task) => task.outcome !== null)?.outcome ?? undefined
-  const between = branch ?? outcome
+  const rawOutcome =
+    graphStep?.type === 'task'
+      ? (run.entries.at(-1)?.decision ?? (tasks.length === 1 ? tasks[0]!.outcome : null))
+      : null
+  const outcome = outcomeLabel(graphStep, rawOutcome, t) ?? undefined
+  const betweenTerm =
+    errorKind !== null
+      ? t('shell.inspector.run.errorPath')
+      : branch !== undefined
+        ? t('shell.inspector.run.branch')
+        : t('shell.inspector.outcome')
+  const between = errorKind !== null ? errorPathText(t, errorKind) : (branch ?? outcome)
   terms.push({
     key: 'cameFrom',
     term: t('shell.inspector.run.cameFrom'),
@@ -344,7 +520,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   if (between !== undefined) {
     terms.push({
       key: 'between',
-      term: branch === undefined ? t('shell.inspector.outcome') : t('shell.inspector.run.branch'),
+      term: betweenTerm,
       value: between,
       width: 6,
     })

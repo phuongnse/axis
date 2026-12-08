@@ -9,7 +9,7 @@ import type { StatusTone } from './statusTones'
 export const instanceStates = ['running', 'waiting', 'completed', 'failed', 'cancelled'] as const
 
 /** The states of a task, see docs/reference/process-states.md#task-states. */
-export const taskStates = ['open', 'completed', 'cancelled', 'expired'] as const
+export const taskStates = ['open', 'completed', 'closed', 'cancelled', 'expired'] as const
 
 /** The kinds of a call's attempt, see docs/reference/process-inspection.md#attempts. */
 export const attemptKinds = ['attempt', 'lookup'] as const
@@ -177,6 +177,7 @@ export function callStateText(t: (key: string) => string, state: string): string
 const taskTones: Record<(typeof taskStates)[number], StatusTone> = {
   open: 'attention',
   completed: 'success',
+  closed: 'muted',
   cancelled: 'muted',
   expired: 'muted',
 }
@@ -300,11 +301,11 @@ export interface GraphTransition {
 }
 
 /**
- * Proposed (#4408, D155): the completion rule of a `parallel` block step on the inspection graph so the diagram can
- * show how the block joins its branches.
+ * Proposed (#4408, D155): the completion rule of a `parallel` block step (`all` | `any` | `count` | `condition`) or a
+ * multi-person `task` step (`all` | `any` | `majority` | `count`) on the inspection graph.
  */
 export interface BlockCompletion {
-  rule: 'all' | 'any' | 'count' | 'condition'
+  rule: 'all' | 'any' | 'majority' | 'count' | 'condition'
   count?: number
 }
 
@@ -899,13 +900,68 @@ export interface RunParts {
 }
 
 /**
+ * Proposed (#4408, D155): human-readable label for a child path (`pathId`), walking `parentPathId` from outer to inner
+ * (e.g. `finance`, `Pass 2`, or `finance / Pass 2`). Returns `null` for the root path or an unknown id.
+ */
+export function pathLabel(
+  instance: InstanceDetail,
+  pathId: string | null | undefined,
+  t: (key: string) => string,
+): string | null {
+  if (!pathId) {
+    return null
+  }
+  const byId = new Map((instance.paths ?? []).map((path) => [path.id, path]))
+  const parts: string[] = []
+  let cur: string | null = pathId
+  let guard = 0
+  while (cur !== null && guard < 16) {
+    guard++
+    const path = byId.get(cur)
+    if (path === undefined) break
+    if (path.branch !== null) {
+      parts.unshift(path.branch)
+    } else if (path.pass !== null) {
+      parts.unshift(fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass }))
+    }
+    cur = path.parentPathId
+  }
+  return parts.length > 0 ? parts.join(' / ') : null
+}
+
+/**
+ * The author's label of a task outcome in the reader's language when the release has it, else the outcome's name.
+ */
+export function outcomeLabel(
+  step: GraphStep | undefined,
+  outcome: string | null | undefined,
+  t: (key: string) => string,
+): string | null {
+  if (!outcome) {
+    return null
+  }
+  const labelKey = step?.transitions.find((transition) => transition.on === outcome)?.labelKey ?? null
+  if (labelKey !== null) {
+    const labelled = t(labelKey)
+    if (labelled !== labelKey) {
+      return labelled
+    }
+  }
+  return outcome
+}
+
+/**
  * The tasks, calls and sub-processes that belong to `run`, see docs/reference/process-inspector-widget.md#instance-page.
- * The detail does not link them to a path row, so each is matched by its step and its time: it belongs to the run of its
- * step that began before it and after the step's previous run ended, both ends exclusive. A task or a sub-process uses
- * its `createdAt`, and a call its first attempt's start. A call with no attempts yet belongs to the step's last run.
+ * When `pathId` is present (M38), rows are scoped to the same path first so concurrent passes never mix; within a path,
+ * each is matched by its step and its time: it belongs to the run of its step that began before it and after the step's
+ * previous run ended, both ends exclusive. A task or a sub-process uses its `createdAt`, and a call its first attempt's
+ * start. A call with no attempts yet belongs to the step's last run.
  */
 export function runParts(instance: InstanceDetail, runs: readonly StepRun[], run: StepRun): RunParts {
-  const own = runs.filter((candidate) => candidate.step === run.step)
+  const runPathId = run.pathId ?? null
+  const samePath = (itemPathId: string | null | undefined): boolean =>
+    itemPathId === undefined || (itemPathId ?? null) === runPathId
+  const own = runs.filter((candidate) => candidate.step === run.step && (candidate.pathId ?? null) === runPathId)
   const place = own.indexOf(run)
   const after = own[place - 1]?.finishedAt ?? null
   const before = own[place + 1]?.startedAt ?? null
@@ -917,8 +973,10 @@ export function runParts(instance: InstanceDetail, runs: readonly StepRun[], run
     return (after === null || at > Date.parse(after)) && (before === null || at < Date.parse(before))
   }
   return {
-    tasks: instance.tasks.filter((task) => task.step === run.step && inside(task.createdAt)),
-    calls: instance.calls.filter((call) => call.step === run.step && inside(call.attempts[0]?.startedAt)),
+    tasks: instance.tasks.filter((task) => task.step === run.step && samePath(task.pathId) && inside(task.createdAt)),
+    calls: instance.calls.filter(
+      (call) => call.step === run.step && samePath(call.pathId) && inside(call.attempts[0]?.startedAt),
+    ),
     subProcesses: instance.subProcesses.filter((child) => child.step === run.step && inside(child.createdAt)),
   }
 }
