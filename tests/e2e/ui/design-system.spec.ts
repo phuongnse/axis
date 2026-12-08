@@ -978,6 +978,7 @@ const framedPreviews: Record<
       "Ask AI",
       "Publish page",
       "Problems panel with many problems",
+      "Filter dialog",
     ],
     pickedInState: true,
   },
@@ -1626,6 +1627,20 @@ for (const mode of modes) {
   });
 }
 
+// The text colour and the first ancestor with an opaque background, which is the surface the text sits on.
+const colours = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const alpha = (colour: string) => Number(colour.match(/[\d.]+/g)?.[3] ?? 1);
+    let surface: Element | null = element;
+    while (surface && alpha(getComputedStyle(surface).backgroundColor) < 1) {
+      surface = surface.parentElement;
+    }
+    return {
+      foreground: getComputedStyle(element).color,
+      background: surface ? getComputedStyle(surface).backgroundColor : "",
+    };
+  });
+
 test("the dark table draws the Delete icon and the current page at 4.5:1 or more against their surface", async ({
   page,
 }) => {
@@ -1638,27 +1653,41 @@ test("the dark table draws the Delete icon and the current page at 4.5:1 or more
   await expect(deleteIcon).toBeVisible();
   await expect(currentPage).toBeVisible();
 
-  // The text colour and the first ancestor with an opaque background, which is the surface the text sits on.
-  const colours = (locator: Locator) =>
-    locator.evaluate((element) => {
-      const alpha = (colour: string) =>
-        Number(colour.match(/[\d.]+/g)?.[3] ?? 1);
-      let surface: Element | null = element;
-      while (surface && alpha(getComputedStyle(surface).backgroundColor) < 1) {
-        surface = surface.parentElement;
-      }
-      return {
-        foreground: getComputedStyle(element).color,
-        background: surface ? getComputedStyle(surface).backgroundColor : "",
-      };
-    });
-
   for (const element of [deleteIcon, currentPage]) {
     const { foreground, background } = await colours(element);
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   }
   expect(recording.errors).toEqual([]);
 });
+
+for (const mode of modes) {
+  test(`the filter dialog's nested group draws its muted or and its Remove icon at 4.5:1 or more in ${mode} mode`, async ({
+    page,
+  }) => {
+    const recording = await openHarness(
+      page,
+      `?preview=studio&mode=${mode}&state=filter-dialog`,
+    );
+    const group = page.getByTestId("table-filter-group").first();
+    await expect(group).toBeVisible();
+    // The nested group's third row repeats its word as static text, in the muted line of its first cell.
+    const conjunction = group
+      .getByTestId("table-filter-row")
+      .nth(2)
+      .locator(":scope > :first-child > :first-child");
+    const removeIcon = group
+      .getByRole("button", { name: text("shell.table.filterRemove"), exact: true })
+      .first();
+    await expect(conjunction).toHaveText(text("shell.table.filterOr"));
+    await expect(removeIcon).toBeVisible();
+
+    for (const element of [conjunction, removeIcon]) {
+      const { foreground, background } = await colours(element);
+      expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(recording.errors).toEqual([]);
+  });
+}
 
 test("the bundle sets window.Axis with one mount for each preview", async ({
   page,

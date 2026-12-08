@@ -182,12 +182,6 @@ describe('useTableView', () => {
     await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
     await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'pa')
     await clickInDialog(text('shell.table.filterAddGroup'))
-    // The root group's switch comes first, so the nested group's is the last.
-    await userEvent.click(
-      within(dialog())
-        .getAllByRole('radio', { name: text('shell.table.filterAny') })
-        .at(-1)!,
-    )
     await pick(text('shell.table.filterColumn'), 1, 'Amount')
     await pick(text('shell.table.filterOperator'), 1, text('shell.table.filterOp.gt'))
     await userEvent.type(within(dialog()).getByRole('spinbutton', { name: text('shell.table.filterValue') }), '10')
@@ -195,6 +189,8 @@ describe('useTableView', () => {
     await clickInDialog(text('shell.table.filterAddCondition'), 0)
     await pick(text('shell.table.filterColumn'), 2, 'Amount')
     await pick(text('shell.table.filterOperator'), 2, text('shell.table.filterOp.empty'))
+    // The root group's Match comes first, so the nested group's is the second one.
+    await pick(text('shell.table.filterJoin'), 1, text('shell.table.filterOr'))
     await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.filterApply') }))
 
     await waitFor(() => expect(names()).toEqual(['Paste', 'Parsley']))
