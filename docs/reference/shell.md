@@ -253,11 +253,11 @@ theme.
   users page at `/users`, see [the administrator role](user-administration.md#the-administrator-role).
   An administrator in a cell also sees Billing after the administrator's tool, a link to `billingUrl`, the billing page,
   that opens in the same tab, see [the current user](security.md#roles-and-the-current-user). Outside a cell there is no such entry.
-- **Administration** _(planned, #6045)_. The administrator's tool reads Administration / Quản trị and links to `/users`,
-  and Billing follows it.
   The entry of the current page, a site or a tool, is drawn selected, as the language and theme menu
   draws its current choices, and marked `aria-current="page"`. With nobody signed in the app switcher
   is not shown. On a site's own host it lists only that site and no tools.
+- **Administration** _(planned, #6045)_. The administrator's tool reads Administration / Quản trị and links to `/users`,
+  and Billing follows it.
 - **Inset as Ant Design draws it.** Menu items keep the inset that Ant Design draws, with no spacing
   of Axis's own round them.
 - **Language and theme.** An icon button with a settings gear, named "Language and theme", opens one
@@ -556,7 +556,7 @@ to the frame shows in every state. How previews work is in
   `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. Users page answers all six tenant routes of its views, `GET /api/tenant/outside-clients`,
   `usage`, `hosts`, `model-key`, `application-packages` and `package-runners`, with fixtures, so every view shows.
-- **Usage states.** The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
+- **Usage states** _(planned, #6045)_. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
   states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Usage
   and those five answer `GET /api/tenant/usage` with a fixture of `usageState`: every quota, and 30 days from
   2026-11-01 to 2026-11-30, newest first. `usageDaysBetween` generates those days, so every Usage state uses one
@@ -571,11 +571,11 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
-  - **Usage custom range and Usage empty.** Usage custom range opens `/users?section=usage` with a Custom span in the address, from
+  - **Usage custom range and Usage empty** _(planned, #6045)_. Usage custom range opens `/users?section=usage` with a Custom span in the address, from
     59 days before today to 15 days before it. Its route reads that span from the request's address with
     `tenantUsageFor`, so its days follow the span. Usage empty answers no days, so both charts give way to
     `EmptyState`. One generator of fixture days serves every Usage state.
-- **Package runners states.** The `shell` preview gains five states of the platform's `/users?section=ai-and-packages`
+- **Package runners states** _(planned, #6045)_. The `shell` preview gains five states of the platform's `/users?section=ai-and-packages`
   with its Package runners section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
   and a last call, and one with no packages and no call, so its cells show `—`. The other tenant sections still answer
   `404`.
@@ -586,7 +586,7 @@ to the frame shows in every state. How previews work is in
   - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
     `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
     shows the client ID and the secret.
-- **AI authoring states.** The `shell` preview gains AI authoring and AI authoring off on
+- **AI authoring states** _(planned, #6045)_. The `shell` preview gains AI authoring and AI authoring off on
   `/users?section=ai-and-packages`.
   Each state's `GET /api/tenant/ai-authoring` answers `{ "on": true }` and `{ "on": false }`, and `PUT` answers `204`,
   so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so the AI authoring part

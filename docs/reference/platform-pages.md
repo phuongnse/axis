@@ -371,8 +371,8 @@ are `shell.users.usage.*`.
   the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
   `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
   at its limit, so Used, Limit and the bar's level say it.
-- **Daily usage**. Its `TimeRangePicker` sits in the part's `action`, and its heading is "Daily usage" /
-  "Mức sử dụng theo ngày" (`shell.users.usage.days.title`). Its presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
+- **Daily usage**. Its heading is "Daily usage" / "Mức sử dụng theo ngày" (`shell.users.usage.days.title`). Its
+  `TimeRangePicker` presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
   retention of [usage](tenant-quotas.md#usage), through today in UTC. The span is kept in the address as
   [routing](frontend.md#routing) says. A new span reloads the days for both charts, while the plan strip and the quotas
   table stay in place.
