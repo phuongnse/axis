@@ -237,7 +237,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script: null,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            BindingSettings(keyFile),
+            BindingSettings(_engineAddress, keyFile),
             configure: services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
@@ -602,6 +602,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(held, await HeldStateAsync(id));
         var steps = await StepsAsync(id);
         var draft = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'");
+        var since = (await DocumentAsync(store, id))["used"]!["since"]!.GetValue<string>();
 
         using var retried = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/retry", Host);
 
@@ -611,6 +612,8 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept'"));
         Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
         var document = await DocumentAsync(store, id);
+        // The retry keeps the request's time limit, which the engine counts from the approval or the newest request for changes, see docs/reference/authoring-requests.md#budgets.
+        Assert.Equal(since, document["used"]!["since"]!.GetValue<string>());
         // The engine first cancels the action of the refused accept's session, then asks for the new draft, as after the agent's own conflict.
         Assert.Equal(
             ["cancel", "replaceChange"],
@@ -952,19 +955,8 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             await ScalarAsync($"SELECT state || '|' || round || '|' || tokens FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
-    // A real anthropic binding whose key is in a file, so the turn's session calls the provider through the model client of the test.
-    private Dictionary<string, string?> BindingSettings(string keyFile) => new()
-    {
-        ["Ai:EngineUrl"] = _engineAddress.ToString(),
-        ["Ai:Bindings:main:Kind"] = "anthropic",
-        ["Ai:Bindings:main:Endpoint"] = "http://models.example",
-        ["Ai:Bindings:main:Model"] = "model-1",
-        ["Ai:Bindings:main:KeyFile"] = keyFile,
-        ["Ai:DefaultBinding"] = "main",
-    };
-
     // The model's answers for a request that is planned, worked and reviewed to ready, in the order the turns ask for them.
-    private static ScriptedModelAdapter ReadyScript() => new(
+    internal static ScriptedModelAdapter ReadyScript() => new(
     [
         Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title),
         ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
@@ -1082,19 +1074,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             }
 
             return await inner.SendAsync(callName, requestJson, cancellationToken);
-        }
-    }
-
-    // A model endpoint that takes the call and never answers, so a host that sends it stops in the middle of its action.
-    private sealed class BlockingHandler : HttpMessageHandler
-    {
-        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Reached.TrySetResult();
-            await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
         }
     }
 }

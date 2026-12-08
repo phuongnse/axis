@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Agent;
@@ -444,6 +445,18 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             });
     }
 
+    // A real anthropic binding whose key is in a file, so the turn's session calls the provider through the model client of the test, which the test reaches by giving
+    // ModelAdapters.HttpClientName its own handler. The engine is the one at the address.
+    internal static Dictionary<string, string?> BindingSettings(Uri engineAddress, string keyFile) => new()
+    {
+        ["Ai:EngineUrl"] = engineAddress.ToString(),
+        ["Ai:Bindings:main:Kind"] = "anthropic",
+        ["Ai:Bindings:main:Endpoint"] = "http://models.example",
+        ["Ai:Bindings:main:Model"] = "model-1",
+        ["Ai:Bindings:main:KeyFile"] = keyFile,
+        ["Ai:DefaultBinding"] = "main",
+    };
+
     // The host of a test whose plan session runs on the real engine. The host is built and not started, so only the test's turns run, see RunTurnsAsync.
     private async Task<WebApplication> BuildEngineAgentAsync(ScriptedModelAdapter script, RecordingHandler server) =>
         BuildAgent(_realm, script, server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString() });
@@ -459,6 +472,19 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         ScalarAsync(
             $"SELECT string_agg(ordinal || ':' || kind || ':' || coalesce(outcome, '-') || ':' || tokens || ':' || (finished_at IS NOT NULL), ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"
             + (kind is null ? "" : $" AND kind = '{kind}'"));
+
+    // A model endpoint that takes the call and never answers, so a host that sends it stops in the middle of its action.
+    internal sealed class BlockingHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Reached.TrySetResult();
+            await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        }
+    }
 
     // Passes every call to the server and records the name of each tools/call.
     internal sealed class RecordingHandler(HttpMessageHandler inner) : DelegatingHandler(inner)

@@ -46,7 +46,7 @@ The agent host reads these settings:
 | `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The server and the agent host read it      |
 | `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets). The server reads it too, for the policies it sends the engine |
 | `Ai:RequestTokenBudget`              | Tokens per request, 2,000,000 by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
-| `Ai:RequestTimeout`                  | Time per request after the plan's approval, 30 minutes by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
+| `Ai:RequestTimeout`                  | Time per request, 30 minutes by default, which the engine counts from the plan's approval or the newest request for changes, see [budgets](authoring-requests.md#budgets). The server reads it too, and the engine gives each session the time that is left under the policies of the event that asked for it |
 | `Ai:EngineUrl`                       | The address of NexKit's engine, `nexkit-engine serve`, `http://engine:8080` by default, see [authoring requests on NexKit's engine](authoring-request-engine.md#the-calls). The server reads it too, and in Helm both pods set `http://127.0.0.1:8080` |
 | `Ai:ScriptedAnswersFile`             | A JSON file of recorded answers, each shaped as a Messages API response. With it, every binding replays them in order. Development and Testing only |
 | `Ai:HostKeyFile`                     | A file that holds the agent host's own private key, an EC P-256 key in PEM form, or with `KeyService:Kind` set the wrapped key that `platform key wrap --purpose agent-host-key` prints. Optional, and read only with `Ai:DefaultBinding` set. See [AI settings](host-settings.md#ai-settings) |
@@ -100,7 +100,8 @@ the engine's runner contract, so the engine never sees a key.
   failed in them, and the prompt follows. The model has written nothing at that point.
 - **How a session ends.** The budget's time used up is `timedOut`. The budget's model calls or tokens used up, an
   answer cut off at the output limit, no valid output, a missing draft and an application the author can no longer
-  list are `noResult`. A provider that cannot be reached, a status of 500 or more and an MCP server that did not
+  list are `noResult`. The agent host writes the step of a stop by the tokens as `overBudget`, see [budgets](authoring-requests.md#budgets), and
+  the step of a session that ended without a result for another reason as `unfinished`, or `noPlan` for a plan. A provider that cannot be reached, a status of 500 or more and an MCP server that did not
   answer as expected are `transient`. A 429 or a 529 after the [retries](#bindings) is `limit`. Any other failure of
   the provider or the binding, an unknown stage and an access that does not match the stage are `error`, and the
   last two call no model.

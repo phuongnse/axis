@@ -474,11 +474,16 @@ Each request has limits on its rounds, tokens and time, so the cost of one reque
 - **Tokens.** At most `Ai:RequestTokenBudget` tokens, input and output together, across every model
   call of the request, review included, 2,000,000 by default. A call is not made when the tokens used so
   far, the last call's input in the step and the binding's `MaxOutputTokens` together would pass the
-  budget. The request then stops as `failed` with the outcome `overBudget` and keeps its draft.
-- **Time.** At most `Ai:RequestTimeout` from the plan's approval or from the newest `changeRequest` or `retry` step, whichever is
-  later, 30 minutes by default. A request past
-  it stops as `failed` with the outcome `timedOut` before its next step, and a step still running at that
-  time is cancelled and stops the request the same way. The draft is kept.
+  budget. The session then ends with the outcome `overBudget`, in the plan stage as in any other, and the agent host
+  answers the engine `noResult`, see [the runner](model-bindings.md#the-runner). The engine fails the request as `failed`,
+  which keeps its draft and erases its refresh token.
+- **Time.** At most `Ai:RequestTimeout`, 30 minutes by default, which the engine counts from the plan's approval or from the
+  newest request for changes, whichever is later. A retry of a conflict does not start the time again. The engine checks
+  it where it would ask for a session after the plan and where a session ended without a result. A request past it then stops as `failed`, the engine asks for no further session, and the draft is kept.
+  A request whose time ran out between two sessions has no step for that stop. The engine gives each session the time
+  that is left when it asks for it, and the agent host cancels a session still running at that time. That session's step
+  ends `timedOut` and the engine fails the request. A session that the engine asked for before the limit passed still
+  runs when the agent host takes it up later.
 - **Quota** _(planned for M35)_. A request counts toward no quota, because the author's own key pays for it,
   see [a person's own key](model-bindings.md#a-persons-own-key).
 

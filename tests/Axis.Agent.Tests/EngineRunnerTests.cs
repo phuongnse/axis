@@ -270,9 +270,22 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded("implement");
         action["budget"] = new JsonObject { ["tokens"] = 10, ["seconds"] = null, ["modelCalls"] = null };
 
-        var result = (await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken)).Result;
+        var answer = await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken);
 
-        Assert.True((bool)result["noResult"]!);
+        Assert.True((bool)answer.Result["noResult"]!);
+        Assert.True(answer.OverBudget);
+        Assert.Empty(script.Calls);
+    }
+
+    [Fact]
+    public async Task A_session_that_would_pass_the_requests_token_budget_is_no_result_and_over_budget_before_the_call()
+    {
+        var (runner, script, mcp) = Rig([End("never")]);
+
+        var answer = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null, tokenBudget: 10), CancellationToken);
+
+        Assert.True((bool)answer.Result["noResult"]!);
+        Assert.True(answer.OverBudget);
         Assert.Empty(script.Calls);
     }
 
@@ -283,9 +296,11 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded("implement");
         action["budget"] = new JsonObject { ["tokens"] = null, ["seconds"] = null, ["modelCalls"] = 2 };
 
-        var result = (await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken)).Result;
+        var answer = await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken);
+        var result = answer.Result;
 
         Assert.True((bool)result["noResult"]!);
+        Assert.False(answer.OverBudget);
         Assert.Equal(2, script.Calls.Count);
         Assert.Equal(40, (long)result["tokens"]!["output"]!);
     }
@@ -469,11 +484,11 @@ public sealed class EngineRunnerTests : IDisposable
         ["checklist"] = new JsonArray([.. PlanShape.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["outcome"] = "met", ["note"] = null })]),
     }.ToJsonString();
 
-    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null)
+    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null, long tokenBudget = long.MaxValue)
     {
         var request = new AuthoringRequestToWork(
             Guid.NewGuid(), "working", DateTimeOffset.UtcNow, _applicationId, "Add a review", "{\"checks\":[]}", null, [], draft, checks, 0, null);
-        return new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, mcp, long.MaxValue);
+        return new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, mcp, tokenBudget);
     }
 
     // A runner on a scripted model that answers in order, and the fake MCP server it works with.
