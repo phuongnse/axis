@@ -13,7 +13,7 @@ like the author and the operator roles.
   [users settings](host-settings.md#users-settings).
 - **One tenant.** The users page is a platform route, `/users`, on each tenant's hosts, and shows only that tenant. A
   site's own host does not serve it. A preview tenant has no users page, and `GET /api/me` answers `users: false` there.
-- **In the shell.** The app switcher and the home page's tools offer "Users" ("Invite people and give them roles.") to
+- **In the shell.** The app switcher and the home page's tools offer the users page to
   a person who holds the role, after Studio and the operator console, see
   [app switcher and preferences](shell.md#app-switcher-and-preferences). `GET /api/me` adds a boolean `users`.
 - **Application policies play no part.** The role gives the users page and nothing in an application.
@@ -239,7 +239,7 @@ An administrator reads and replaces the tenant's switch for outside MCP clients,
 `Ai:AllowedClients` and `Ai:ClientDocumentDomains`, see [client registration](mcp-server.md#client-registration) for what each mode means, and reads the
 outside clients that people consented to, and revokes everyone's consent to one outside client. The routes answer to an administrator with a browser session only, as the
 command routes do.
-The Connected apps tab of the [users page](platform-pages.md#connected-apps) reads and replaces the three values through the
+The users page's [Connected apps](platform-pages.md#connected-apps) reads and replaces the three values through the
 switch routes, and lists and revokes the consents through the connected apps routes.
 
 | Route                             | Body                                                                   | Answer                                                                            |

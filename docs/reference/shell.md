@@ -180,6 +180,9 @@ their own controls where they expect them.
   and no version. App shells such as Gmail, Slack or Jira show no footer, and a footer at the end of the page's scroll
   would span only the page's column. The legal links are in the [account button](#account-button) for a signed-in
   person, see the [legal line](legal.md#legal-line).
+- **A part's heading row** _(planned, #6045)_. A `SectionPart` heading may carry tags beside its h2 at regular weight,
+  outside the heading's accessible name, as `PageHeading` does. The heading block shrinks and wraps, while the action
+  slot keeps its width, `spacing-lg` apart.
 
 ## Navigation icons
 
@@ -206,6 +209,8 @@ below it. It says what the page is.
   `heading4`, as the page's level-one heading, such as "Users" or "Account": the account, users, user, licences,
   console and console instance pages. It has `spacing-md` padding above and below the title, so the title sits evenly,
   and `spacing-lg` at its sides, where the title lines up with the content below. `PageLayout`'s `band` switches it on.
+- **Title alone in a page's views** _(planned, #6045)_. On a page with views of its own, such as the users page, the band
+  holds the view's title alone, never an action or a help line.
 - **No breadcrumb.** No page of any site draws a breadcrumb. The header's mark leads to the site's first
   page, and the browser goes back, as **No link back** in [layout](#layout) says. The user page and the console instance
   page have no step back to their list, because the browser leads back to it. `PageLayout` takes no breadcrumb, and no
@@ -244,10 +249,12 @@ theme.
 
 - **App switcher.** An icon button named "Switch to" opens a menu of the person's sites, by title,
   under the heading "Sites", then the tools of their roles under the heading "Tools": Studio for an
-  author, the operator console for an operator and Users for an administrator, which links to the
+  author, the operator console for an operator and the administrator's tool for an administrator, which links to the
   users page at `/users`, see [the administrator role](user-administration.md#the-administrator-role).
-  An administrator in a cell also sees Billing after Users, a link to `billingUrl`, the billing page, that opens in the same tab, see
-  [the current user](security.md#roles-and-the-current-user). Outside a cell there is no such entry.
+  An administrator in a cell also sees Billing after the administrator's tool, a link to `billingUrl`, the billing page,
+  that opens in the same tab, see [the current user](security.md#roles-and-the-current-user). Outside a cell there is no such entry.
+- **Administration** _(planned, #6045)_. The administrator's tool reads Administration / Quản trị and links to `/users`,
+  and Billing follows it.
   The entry of the current page, a site or a tool, is drawn selected, as the language and theme menu
   draws its current choices, and marked `aria-current="page"`. With nobody signed in the app switcher
   is not shown. On a site's own host it lists only that site and no tools.
@@ -331,9 +338,12 @@ The page has two parts, each under a `heading5` title with no count beside it: "
   sites does not push the others down, because it has the whole row to itself.
 - **The tools** of the person's roles follow as tiles: Studio for an author ("Build and publish
   applications."), the operator console for an operator ("See what failed and run the commands that
-  fix it.") and Users for an administrator ("Invite people and give them roles."). Each tile is its
+  fix it.") and the administrator's tile, described below. Each tile is its
   icon, white on a `primary` square, its title and its description, aligned to the top. The whole tile
   is the link.
+- **The Administration tile** _(planned, #6045)_. The tile for an administrator reads Administration, with "People, plan,
+  hosts and settings." under it. In Vietnamese it reads Quản trị, with "Người dùng, gói dịch vụ, tên miền và cài đặt."
+  under it.
 - **A tile** is a panel on `surface` with a `borderSubtle` border, `radius-base` corners and
   `spacing-md` padding, its mark and its text `spacing-sm` apart. A title with no description under it
   is centred on its mark. Applications are `spacing-md` apart.
@@ -542,11 +552,11 @@ to the frame shows in every state. How previews work is in
   console's `/tenants/acme`, over fixtures of `GET /api/cell/tenants/{id}`, `GET /api/cell/tenants/{id}/usage-days`
   and `GET /api/cell/jobs`, which follow the answers in `src/Axis.Server/Cell/CellEndpoints.cs`. It shows the
   Tenant view's Quotas and daily usage tables, whose columns are all fixed.
-- **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
-  first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
-  `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
-  `hosts`, `model-key`, `application-packages` and `package-runners`, answer `404`, so the page shows only its people.
-- **Usage states.** The `shell` preview gains Usage, the platform's `/users` with its Usage section, and five more
+- **Users states** _(planned, #6045)_. The `shell` preview gains Users page, the platform's `/users`, and User page,
+  `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
+  `GET /api/me/tables/users`. Users page answers all six tenant routes of its views, `GET /api/tenant/outside-clients`,
+  `usage`, `hosts`, `model-key`, `application-packages` and `package-runners`, with fixtures, so every view shows.
+- **Usage states.** The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
   states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Usage
   and those five answer `GET /api/tenant/usage` with a fixture of `usageState`: every quota, and 30 days from
   2026-11-01 to 2026-11-30, newest first. `usageDaysBetween` generates those days, so every Usage state uses one
@@ -561,12 +571,12 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
-  - **Usage custom range and Usage empty.** Usage custom range opens `/users` with a Custom span in the address, from
+  - **Usage custom range and Usage empty.** Usage custom range opens `/users?section=usage` with a Custom span in the address, from
     59 days before today to 15 days before it. Its route reads that span from the request's address with
     `tenantUsageFor`, so its days follow the span. Usage empty answers no days, so both charts give way to
     `EmptyState`. One generator of fixture days serves every Usage state.
-- **Package runners states.** The `shell` preview gains five states of the platform's `/users` with its Package runners
-  section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
+- **Package runners states.** The `shell` preview gains five states of the platform's `/users?section=ai-and-packages`
+  with its Package runners section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
   and a last call, and one with no packages and no call, so its cells show `—`. The other tenant sections still answer
   `404`.
   - **Package runners** shows the two runners. **Package runners empty** answers no runner, so the table shows its
@@ -576,10 +586,11 @@ to the frame shows in every state. How previews work is in
   - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
     `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
     shows the client ID and the secret.
-- **AI authoring states.** The `shell` preview gains AI authoring and AI authoring off on `/users`.
+- **AI authoring states.** The `shell` preview gains AI authoring and AI authoring off on
+  `/users?section=ai-and-packages`.
   Each state's `GET /api/tenant/ai-authoring` answers `{ "on": true }` and `{ "on": false }`, and `PUT` answers `204`,
-  so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so Users page still shows
-  only its people.
+  so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so the AI authoring part
+  is left out of Users page.
 - **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
   terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
   `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads
