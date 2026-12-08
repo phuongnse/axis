@@ -939,25 +939,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         }
     }
 
-    // Runs turns until one claims nothing, and answers what each turn answered. A request that no turn leaves would fail the test by the cap.
-    internal static async Task<List<bool>> RunTurnsAsync(EngineTurn turn, int most = MostTurns)
-    {
-        var claimed = new List<bool>();
-        while (claimed.Count < most)
-        {
-            var did = await turn.RunTurnAsync(Tenant, CancellationToken);
-            if (!did)
-            {
-                break;
-            }
-
-            claimed.Add(true);
-        }
-
-        Assert.True(claimed.Count < most, "The turns did not end.");
-        return claimed;
-    }
-
     internal static async Task<JsonObject> DocumentAsync(AuthoringRequestStore store, Guid id) =>
         JsonNode.Parse((await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Document!)!.AsObject();
 
