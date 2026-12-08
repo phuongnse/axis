@@ -21,7 +21,7 @@ import { fetchTenantHosts } from '../platform/tenantHosts'
 import { fetchTenantModelKey } from '../platform/tenantModelKey'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { fetchPackageRunners } from '../platform/tenantPackageRunners'
-import { fetchTenantUsage, type TenantUsage } from '../platform/tenantUsage'
+import { fetchTenantUsage, formatQuotaAmount, type TenantUsage } from '../platform/tenantUsage'
 import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
@@ -87,19 +87,6 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
   reset: 'reset-authenticator',
 }
 
-/**
- * The tenant's users for an administrator: a table that the server searches, filters, sorts and pages. It has Search, which
- * looks in the name and the email, Filter, Columns, a sort on every column, and a pager with a page size. All of them live in
- * the address, so reload and Back keep them, and a new search, filter or sort goes back to page 1, see
- * docs/reference/platform-pages.md#the-list and docs/reference/tables.md#tables. The display name is drawn by `PersonName`: a link
- * to the person's page, which shows their roles, followed by (you) on the administrator's own row. The Invite button opens the form that invites a person. A row's commands
- * are icon buttons named by their tooltips, see docs/reference/tables.md#tables. An invited account has Resend invitation. A row that is not disabled has Disable,
- * a disabled row has Enable, and an account has Reset authenticator. Each of these asks for a confirmation, then reloads
- * the list, because a resend gives the person a new id. Refresh, in the People table's toolbar, loads the list again. The page has two tabs. People holds the list and, below it, the
- * Export data and Usage sections for an administrator in a cell tenant and the Model key section where the installation
- * allows tenant keys. Connected apps holds the outside MCP clients switch and the apps with consent, and shows only when
- * `GET /api/tenant/outside-clients` answers `200`. See docs/reference/platform-pages.md#connected-apps.
- */
 type AdminSection = 'people' | 'usage' | 'hosts' | 'ai-and-packages' | 'connected-apps' | 'export'
 
 function adminSectionOf(value: string | null): AdminSection {
@@ -125,6 +112,13 @@ function UsersSidebar({ entries, activeKey }: { entries: readonly ShellNavigatio
   )
 }
 
+/**
+ * Tenant administration for an administrator at `/users`. People is the default view: a table that the server searches,
+ * filters, sorts and pages, see docs/reference/platform-pages.md#the-list and docs/reference/tables.md#tables, with a
+ * compact Users quota strip above it when usage is available. Proposed (#5392): when more than People is available on the
+ * tenant, the page claims the shell's left sidebar (`ShellSidebar` + `ShellNavigation`) with URL-addressed views
+ * (`?section=usage`, `hosts`, `ai-and-packages`, `connected-apps`, `export`), keeping every page header band title-only.
+ */
 export function UsersPage() {
   const t = useText()
   const { size } = useDesignTokens()
@@ -354,8 +348,9 @@ export function UsersPage() {
       ? [{ key: 'export', path: '/users?section=export', label: t('shell.users.export.title'), icon: 'document' }]
       : []),
   ]
+  const waitingForSection = !probed || (requestedSection === 'export' && currentUser === undefined)
   const activeSection: AdminSection =
-    !probed || entries.some((entry) => entry.key === requestedSection) ? requestedSection : 'people'
+    waitingForSection || entries.some((entry) => entry.key === requestedSection) ? requestedSection : 'people'
   const pageTitle =
     {
       people: t('shell.users.people'),
@@ -367,29 +362,32 @@ export function UsersPage() {
     }[activeSection] ?? t('shell.users.people')
 
   const usersQuota = usage?.quotas.users
+  const usersQuotaLabel =
+    usersQuota && usersQuota.used !== null
+      ? usersQuota.limit === null
+        ? fillText(t('shell.users.quota.usedUnlimited'), { used: formatQuotaAmount('users', usersQuota.used, locale) })
+        : fillText(t('shell.users.quota.usedOfLimit'), {
+            used: formatQuotaAmount('users', usersQuota.used, locale),
+            limit: formatQuotaAmount('users', usersQuota.limit, locale),
+          })
+      : null
   const usersQuotaTerms =
-    usage && usersQuota && usersQuota.used !== null
+    usage && usersQuotaLabel !== null
       ? [
           {
             key: 'users',
             term: t('shell.users.usage.quota.users'),
-            value:
-              usersQuota.limit === null
-                ? fillText(t('shell.users.quota.usedUnlimited'), { used: usersQuota.used.toLocaleString(locale) })
-                : fillText(t('shell.users.quota.usedOfLimit'), {
-                    used: usersQuota.used.toLocaleString(locale),
-                    limit: usersQuota.limit.toLocaleString(locale),
-                  }),
+            value: usage.subscription ? usersQuotaLabel : <Link to="/users?section=usage">{usersQuotaLabel}</Link>,
           },
-          {
-            key: 'plan',
-            term: usage.subscription ? t('shell.users.usage.plan') : t('shell.users.usage.title'),
-            value: (
-              <Link to="/users?section=usage">
-                {usage.subscription ? localized(usage.subscription.planName, locale) : t('shell.users.usage.title')}
-              </Link>
-            ),
-          },
+          ...(usage.subscription
+            ? [
+                {
+                  key: 'plan',
+                  term: t('shell.users.usage.plan'),
+                  value: <Link to="/users?section=usage">{localized(usage.subscription.planName, locale)}</Link>,
+                },
+              ]
+            : []),
         ]
       : null
 
@@ -465,7 +463,7 @@ export function UsersPage() {
           </SectionParts>
         )}
         {!refusal && activeSection === 'connected-apps' && outsideClients && (
-          <ConnectedAppsTab initial={outsideClients} />
+          <ConnectedAppsTab initial={outsideClients} onSaved={setOutsideClients} />
         )}
         {!refusal && activeSection === 'export' && <TenantExportSection />}
         {inviting && (

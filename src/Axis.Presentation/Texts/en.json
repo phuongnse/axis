@@ -287,7 +287,7 @@
   "shell.timeRange.preset.3m": "3 months",
   "shell.users.hosts.title": "Hosts",
   "shell.users.hosts.sectionTitle": "Custom hosts",
-  "shell.users.hosts.line": "Domain names routed to this tenant. Add a host and verify its DNS records before it goes live.",
+  "shell.users.hosts.line": "Domain names routed to your sites. Add a host and verify its DNS records before it goes live.",
   "shell.users.hosts.addHost": "Add a host…",
   "shell.users.hosts.addHostTitle": "Add a host",
   "shell.users.hosts.addHostField": "Host",

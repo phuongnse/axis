@@ -36,11 +36,11 @@ function remember(id: string | null): void {
 }
 
 /**
- * The "Export data" section of the users page for an administrator in a cell tenant, which `tenantExports` of
- * `GET /api/me` says. It renders nothing without it. It warns that the file holds every value in clear, and a
- * confirmation repeats the warning before the Start button sends the start. It follows the export every 2 seconds while
- * it is queued or running, and offers the ZIP for download once it has succeeded. The id of the last export stays in
- * local storage, so a reload shows the same export. An export that has expired or is gone is forgotten.
+ * The "Export data" section of tenant administration for an administrator in a cell tenant, which `tenantExports` of
+ * `GET /api/me` says. It renders nothing without it. It warns that the file holds every value in clear directly above the
+ * Start export button, which starts the export at once (Proposed #5392). It follows the export every 2 seconds while it is
+ * queued or running, and offers the ZIP for download once it has succeeded. The id of the last export stays in local
+ * storage, so a reload shows the same export. An export that has expired or is gone is forgotten.
  */
 export function TenantExportSection() {
   const t = useText()

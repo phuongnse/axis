@@ -101,7 +101,10 @@ export function SectionPart({
   message,
   children,
 }: SectionPartName & {
-  /** The heading, its optional status tags beside the title, and its line when it has one. None for the last section of unnamed properties. */
+  /**
+   * Proposed (#5392): The heading, its optional status tags beside the level-two title (mirroring PageHeading), and its
+   * line when it has one. None for the last section of unnamed properties.
+   */
   heading?: { title: ReactNode; tags?: ReactNode; line?: string }
   /**
    * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
@@ -179,6 +182,7 @@ export function SectionPart({
     <>
       {rule}
       <section aria-labelledby={headingId} data-testid={dataTestId} aria-busy={busy}>
+        {/* Proposed (#5392): keep spacing.lg between wrapping heading lines and right-aligned actions. */}
         <Flex justify="space-between" align="flex-start" gap={spacing.lg} style={{ marginBottom: spacing.sm }}>
           {fold ? (
             <Flex align="center" gap="small" style={{ minWidth: 0 }}>

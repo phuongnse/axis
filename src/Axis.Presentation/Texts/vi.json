@@ -287,7 +287,7 @@
   "shell.timeRange.preset.3m": "3 tháng",
   "shell.users.hosts.title": "Tên miền",
   "shell.users.hosts.sectionTitle": "Tên miền tùy chỉnh",
-  "shell.users.hosts.line": "Các tên miền được trỏ về tenant này. Thêm tên miền và xác minh bản ghi DNS trước khi sử dụng.",
+  "shell.users.hosts.line": "Các tên miền được trỏ về trang của bạn. Thêm tên miền và xác minh bản ghi DNS trước khi sử dụng.",
   "shell.users.hosts.addHost": "Thêm tên miền…",
   "shell.users.hosts.addHostTitle": "Thêm tên miền",
   "shell.users.hosts.addHostField": "Tên miền",

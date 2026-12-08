@@ -61,7 +61,14 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
  * The users page shows the tab only when the outside clients route answers `200`.
  * See docs/reference/platform-pages.md#connected-apps.
  */
-export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients }) {
+export function ConnectedAppsTab({
+  initial,
+  onSaved,
+}: {
+  initial: TenantOutsideClients
+  /** Proposed (#5392): notifies UsersPage after save so switching sections and back keeps the stored setting. */
+  onSaved?: (stored: TenantOutsideClients) => void
+}) {
   const t = useText()
   const { size } = useDesignTokens()
   const { locale } = usePlatform().current
@@ -134,6 +141,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
           setMode(stored.outsideClients)
           setClients(stored.allowedClients)
           setDomains(stored.clientDocumentDomains)
+          onSaved?.(stored)
         }
         setNotice('saved')
       } else {
@@ -208,6 +216,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
         </SectionPart>
         <SectionPart
           testId="connected-apps-list"
+          // Proposed (#5392): add a descriptive heading line matching the other Administration parts.
           heading={{ title: t('shell.users.connectedApps.apps'), line: t('shell.users.connectedApps.appsLine') }}
         >
           <AxisTable<TenantConnectedApp>
