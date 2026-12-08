@@ -16,7 +16,7 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   null), `plan` (`jsonb`, null, of [the plan's shape](authoring-requests.md#states)), `draft_id` (`uuid`, null), `round` (`integer`) and `tokens` (`bigint`), both 0 at first,
   `auto_accept` (`boolean`, false at first), `sent_at` (`timestamptz`), and `approved_at`,
   `finished_at` and `claimed_until` (`timestamptz`, null), and `refresh_token` (`bytea`, null). The
-  `round` counts the request's moves to `fixing`, its fix rounds, see [fix rounds](authoring-requests.md#budgets). The
+  `round` is the engine's count of rounds started, 1 for the first work and 1 more for each fix round, see [fix rounds](authoring-requests.md#budgets). The
   `refresh_token` holds the agent host's refresh token, encrypted with the tenant data key in the
   [sensitive value format](data-encryption.md#sensitive-field-values) and bound to the tenant and the
   request. No route answers it, and a drop, an accept or a failure sets it to null. Indexes on
