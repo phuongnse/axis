@@ -15,7 +15,8 @@ namespace Axis.Agent.Engine;
 /// The answer's <see cref="EngineRunnerAnswer.Result"/> holds <c>output</c>, <c>tokens</c>, <c>seconds</c>, <c>changeVersion</c>, <c>session</c> and at most one of
 /// <c>limit</c>, <c>transient</c>, <c>timedOut</c>, <c>noResult</c> or <c>error</c>. It never holds <c>upToDate</c> or a key. Its <c>output</c> is in the result schema that
 /// the action names, built by <see cref="EngineResultShapes"/>, so the engine reads it. Axis's own plan, title and review come back beside it, for the request's plan
-/// and the review's checks. An author's token that ended and a claim that was lost are not answers: they pass through to the caller.
+/// and the review's checks. An author's token that ended and a claim that was lost are not answers: they pass through to the caller. A session that would pass the request's token budget makes no further call and answers
+/// <c>noResult</c> with <see cref="EngineRunnerAnswer.OverBudget"/> set beside it, see <c>docs/reference/authoring-requests.md#budgets</c>.
 /// </summary>
 internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time)
 {
@@ -40,7 +41,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var given = Text(action["changeVersion"]);
         var counter = new Counter();
         var outcome = await RunStageAsync(action, context, counter, given, started, cancellationToken);
-        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review, outcome.Messages);
+        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review, outcome.Messages, outcome.OverBudget);
     }
 
     private async Task<Outcome> RunStageAsync(
@@ -90,7 +91,8 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         }
         catch (AuthoringOverBudgetException)
         {
-            return Outcome.NoResult();
+            // The protocol has no such result, so the engine gets noResult, see docs/reference/model-bindings.md#the-runner, and the flag lets the turn write the step as overBudget.
+            return Outcome.NoResult() with { OverBudget = true };
         }
         catch (InvalidOperationException)
         {
@@ -296,7 +298,8 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         JsonObject? Plan = null,
         string? Title = null,
         JsonObject? Review = null,
-        string? Messages = null)
+        string? Messages = null,
+        bool OverBudget = false)
     {
         public static Outcome Done(JsonNode? output, string? changeVersion) => new(output, changeVersion, null, false, false, false, null);
 
