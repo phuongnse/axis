@@ -76,7 +76,7 @@ nothing:
   refused request evaluates nothing and writes nothing, not even an audit record. It writes a log
   event `quota.refused` with the tenant and the quota.
 - **What a person sees.** The SPA shows the title.
-- **The usage page.** An administrator sees which quota was reached in the users page's "Usage" section, see
+- **The usage page.** An administrator sees which quota was reached on the users page's usage, see
   [readers](#usage).
 
 **What each quota refuses.**
@@ -355,7 +355,7 @@ user name.
   no copy. The control plane writes the copy through [the provisioning API](tenant-lifecycle.md#routes).
 - **Plans.** The [plans](plans.md) read the usage, so that a downgrade is refused while the tenant's use is over the smaller plan.
 - **The tenant's own usage.** A tenant administrator sees the tenant's own quotas and its daily usage
-  in the users page's "Usage" section, see [platform pages](platform-pages.md#export-data-and-usage).
+  on the users page's usage, see [platform pages](platform-pages.md#export-data-and-usage).
 - **The operator's billing system.** Axis sends each tenant's daily usage to the operator's billing
   system as a signed event, see [daily usage](billing-api.md#daily-usage).
 
