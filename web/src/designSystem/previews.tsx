@@ -237,6 +237,27 @@ const daysBeforeToday = (days: number) => dayjs(utcToday()).subtract(days, 'day'
 const customUsageEntry = `/users?${new URLSearchParams({ from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
 
 /**
+ * The filter of the Filter dialog state: an enum, a text, a date and an is not empty condition, and a nested group
+ * joined by or with a third row, so the dialog shows each kind of row, a framed group and a repeated or.
+ * See docs/reference/tables.md#tables.
+ */
+const filterDialogFilter = {
+  all: [
+    { field: 'status', op: 'eq', value: 'changed' },
+    { field: 'name', op: 'contains', value: 'order' },
+    { field: 'modifiedAt', op: 'gte', value: '2026-11-01' },
+    { field: 'description', op: 'notEmpty' },
+    {
+      any: [
+        { field: 'modifiedBy', op: 'contains', value: 'an' },
+        { field: 'status', op: 'eq', value: 'new' },
+        { field: 'modifiedBy', op: 'notEmpty' },
+      ],
+    },
+  ],
+}
+
+/**
  * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
  * holds a billing page. `answer` is that usage, or a route that answers it from the request's address, such as the span
  * that `entry` names. The state shows the section's heading, plan strip and billing link for that subscription, see
@@ -742,6 +763,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.manyProblems,
       entry: `/studio?app=${application}&kind=entity`,
       click: '[data-testid="studio-problems"]',
+    },
+    {
+      caption: 'Filter dialog',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&kind=entity&filter=${encodeURIComponent(JSON.stringify(filterDialogFilter))}`,
+      click: '[data-testid="axis-table-filter"]',
     },
   ].map(({ click, ...state }) => ({
     ...state,
