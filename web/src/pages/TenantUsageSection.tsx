@@ -105,9 +105,14 @@ export function TenantUsageSection({ initial }: { initial: TenantAnswer<TenantUs
         <SectionPart
           testName="tenant-quotas"
           heading={{ title: t('shell.users.usage.quotasTitle'), line: t('shell.users.usage.quotasLine') }}
-        >
-          <AxisAlert data-testid="tenant-usage-load-failed" kind="error" message={t('shell.users.usage.loadFailed')} />
-        </SectionPart>
+          message={
+            <AxisAlert
+              data-testid="tenant-usage-load-failed"
+              kind="error"
+              message={t('shell.users.usage.loadFailed')}
+            />
+          }
+        />
       </SectionParts>
     )
   }

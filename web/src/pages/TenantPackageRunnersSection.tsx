@@ -57,13 +57,14 @@ export function TenantPackageRunnersSection({ initial }: { initial: TenantAnswer
       <SectionPart
         testName="tenant-package-runners"
         heading={{ title: t('shell.users.packageRunners.title'), line: t('shell.users.packageRunners.line') }}
-      >
-        <AxisAlert
-          data-testid="tenant-package-runners-load-failed"
-          kind="error"
-          message={t('shell.users.packageRunners.loadFailed')}
-        />
-      </SectionPart>
+        message={
+          <AxisAlert
+            data-testid="tenant-package-runners-load-failed"
+            kind="error"
+            message={t('shell.users.packageRunners.loadFailed')}
+          />
+        }
+      />
     )
   }
 

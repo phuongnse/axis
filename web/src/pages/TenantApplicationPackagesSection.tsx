@@ -41,13 +41,14 @@ export function TenantApplicationPackagesSection({ initial }: { initial: TenantA
           title: t('shell.users.applicationPackages.title'),
           line: t('shell.users.applicationPackages.line'),
         }}
-      >
-        <AxisAlert
-          data-testid="tenant-application-packages-load-failed"
-          kind="error"
-          message={t('shell.users.applicationPackages.loadFailed')}
-        />
-      </SectionPart>
+        message={
+          <AxisAlert
+            data-testid="tenant-application-packages-load-failed"
+            kind="error"
+            message={t('shell.users.applicationPackages.loadFailed')}
+          />
+        }
+      />
     )
   }
 

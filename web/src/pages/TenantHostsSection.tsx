@@ -41,9 +41,10 @@ export function TenantHostsSection({ initial }: { initial: TenantAnswer<CellHost
       <SectionPart
         testName="tenant-hosts"
         heading={{ title: t('shell.users.hosts.sectionTitle'), line: t('shell.users.hosts.line') }}
-      >
-        <AxisAlert data-testid="tenant-hosts-load-failed" kind="error" message={t('shell.users.hosts.loadFailed')} />
-      </SectionPart>
+        message={
+          <AxisAlert data-testid="tenant-hosts-load-failed" kind="error" message={t('shell.users.hosts.loadFailed')} />
+        }
+      />
     )
   }
 
