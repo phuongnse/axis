@@ -26,7 +26,7 @@ const entity = {
   id: 'department-id',
   kind: 'entity',
   name: 'Department',
-  fields: [{ name: 'title', type: 'string' }],
+  fields: [{ name: 'title', type: 'string', label: { textKey: 'department.title' } }],
 }
 const layer = { id: 'layer-id', file: 'customizations/organization/Department.json', version: 'v1' }
 const readPath = '/api/studio/apps/Leave%20Requests/modules/organization/resources/department-id'

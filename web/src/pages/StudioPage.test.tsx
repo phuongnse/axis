@@ -179,7 +179,11 @@ const applicationNames = {
   pages: [],
   policies: [],
   contracts: [],
-  texts: [{ key: 'entity.purchaseRequest', texts: { en: 'Purchase request' }, usedBy: 1 }],
+  texts: [
+    { key: 'entity.purchaseRequest', texts: { en: 'Purchase request' }, usedBy: 1 },
+    { key: 'field.number', texts: { en: 'Number' }, usedBy: 1 },
+    { key: 'field.title', texts: { en: 'Title' }, usedBy: 1 },
+  ],
   seeds: [],
   triggers: [],
   scenarios: [],
