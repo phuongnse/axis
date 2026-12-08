@@ -55,6 +55,17 @@ describe('useItemEditing', () => {
     expect(onTextsChange).not.toHaveBeenCalled()
   })
 
+  it('stages a new item that starts as the item it is given, which has not been edited', () => {
+    const { result } = renderList(vi.fn<ChangeHandler>(), vi.fn<TextsChange>())
+
+    act(() => result.current.editing.openAdd({ name: '', title: 'Started' }))
+
+    expect(result.current.editing.editing).toMatchObject({ index: null, copy: { title: 'Started' }, changed: false })
+    act(() => result.current.editing.cancel())
+    act(() => result.current.editing.openAdd())
+    expect(result.current.editing.editing?.copy).toEqual({ name: '', title: '' })
+  })
+
   it('holds the edits of an open item and puts the whole item at its pointer on done', () => {
     const onChange = vi.fn<ChangeHandler>()
     const { result } = renderList(onChange, vi.fn<TextsChange>())

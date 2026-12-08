@@ -31,6 +31,7 @@ import {
   processStepAction,
   widgetRowAction,
   writeLabel,
+  pickEntityFieldType,
 } from '../studio-resources'
 
 // Typing the sample one key at a time is slow, and the journey server is shared with other specs.
@@ -336,22 +337,23 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/2/maxLength').getByRole('spinbutton').fill('4000')
 
     await addField(3, 'category')
-    await pick(page, 'studio-field-/fields/3/type', 'reference')
+    await pickEntityFieldType(page, 3, 'reference')
     await pick(page, 'studio-field-/fields/3/target', 'Category')
 
     await addField(4, 'priority')
-    await pick(page, 'studio-field-/fields/4/type', 'enum')
+    await pickEntityFieldType(page, 4, 'enum')
     await addValues(4, ['low', 'normal', 'high', 'urgent'])
 
+    // A creator is a Person, which has no length, so the field takes none.
     await addField(5, 'requester')
-    await page.getByTestId('studio-field-/fields/5/maxLength').getByRole('spinbutton').fill('100')
+    await pickEntityFieldType(page, 5, 'person')
     await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.creator')
 
     await addField(6, 'assignedAgent')
     await page.getByTestId('studio-field-/fields/6/maxLength').getByRole('spinbutton').fill('100')
 
     await addField(7, 'status')
-    await pick(page, 'studio-field-/fields/7/type', 'enum')
+    await pickEntityFieldType(page, 7, 'enum')
     await addValues(7, ['draft', 'submitted', 'assigned', 'resolved', 'closed', 'rejected', 'reopened'])
 
     await addField(8, 'resolution')

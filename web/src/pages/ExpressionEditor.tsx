@@ -82,6 +82,8 @@ export default function ExpressionEditor({
   const tokens = useDesignTokens()
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  /** The texts the editor reported as edits and the value has not yet come back with, oldest first. */
+  const reported = useRef<string[]>([])
   // The editor's outer element, which holds the Expand button inside the box.
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const dialogView = useRef<EditorView | null>(null)
@@ -208,6 +210,7 @@ export default function ExpressionEditor({
             clearTimeout(timer)
             if (!update.transactions.some((transaction) => transaction.annotation(external))) {
               const text = update.state.doc.toString()
+              reported.current.push(text)
               latest.current.onChange(path, text === '' && !latest.current.required ? undefined : text)
             }
             timer = setTimeout(() => check(update.view), checkDelay)
@@ -240,6 +243,14 @@ export default function ExpressionEditor({
 
   useEffect(() => {
     const view = viewRef.current
+    // The value comes back as the text the editor reported, rendered some keystrokes late when the page is busy. Such an
+    // echo is not set again, or the keystrokes typed since would be lost. Any other value is the draft's own change.
+    const echo = reported.current.indexOf(value)
+    if (echo >= 0) {
+      reported.current.splice(0, echo + 1)
+      return
+    }
+    reported.current = []
     if (view && view.state.doc.toString() !== value) {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: value },

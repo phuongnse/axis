@@ -1,4 +1,4 @@
-import { ConfigProvider, Flex, Input, InputNumber, Select, Typography, DatePicker } from 'antd'
+import { ConfigProvider, Flex, Input, InputNumber, Select, DatePicker } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import dayjs from 'dayjs'
@@ -17,24 +17,28 @@ import { Link, useSearchParams } from 'react-router'
 import { ItemPanel } from '../platform/ItemPanel'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisChoiceField } from '../platform/AxisChoiceField'
-import { AxisField } from '../platform/AxisField'
+import { AxisField, FieldHelp } from '../platform/AxisField'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { AxisFieldRow } from '../platform/AxisFieldRow'
-import { AxisTable, RowActions, type AxisColumn } from '../platform/AxisTable'
+import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { datePickerChevrons } from '../platform/datePickerChevrons'
 import { EmptyDash } from '../platform/EmptyValue'
 import { fillText } from '../platform/fillText'
 import { FilledText } from '../platform/FilledText'
 import { booleanText } from '../platform/formatValue'
 import {
-  changeFieldType,
+  drawnSettings,
   editableSettings,
   fieldSettings,
+  fieldTypeChoices,
   fieldTypes,
+  isPerson,
   nameProblem,
+  typeChoiceOf,
   valueSourceOf,
-  valueSourcesOf,
-  withValueSource,
+  valueSourcesOfField,
+  withFieldValueSource,
+  withTypeChoice,
   type FieldSetting,
   type ValueSource,
 } from '../platform/entityFields'
@@ -55,10 +59,9 @@ import { LabelTextsContext, useHeldTexts, useLabelWords } from './labelTextsCont
 import { useItemEditing } from './useItemEditing'
 import { PartNameCell } from './PartNameCell'
 import { focusableInput, useFocusPath, useStudioPartAddress } from './useStudioPartAddress'
-import { type DesignerLayer, LayerMarkTag, RemovedRows } from './LayerMarkViews'
+import { type DesignerLayer, RemovedRows } from './LayerMarkViews'
 import { PlatformContext } from './context'
 import { Expression } from './ProcessFields'
-import { uniqueStepName } from './processPaletteModel'
 import { ReferencePicker } from './ReferencePicker'
 import { fieldElement } from './studioFieldElement'
 import type { ChangeHandler } from './SchemaForm'
@@ -67,22 +70,57 @@ import { setOwn } from '../platform/ownProperty'
 type Content = Record<string, unknown>
 
 /**
- * The groups of the field drawer after General, in the order it shows them, each with the settings it holds, see
- * docs/reference/entity-designer.md#the-drawer-and-its-groups. A pair shares one row. The type's group is titled by the
- * type, and a group with no setting the field's type takes is left out.
+ * What the Validations section lends to the Fields section, so a field's panel can open a validation's panel and add one at
+ * the field, see docs/reference/entity-designer.md#the-drawer-and-its-groups. A new validation has no address to follow,
+ * and the two sections are siblings, so `EntityDesigner` holds the opener and Validations sets it.
  */
-const drawerGroups: {
-  name: 'type' | 'value' | 'validation' | 'searchPrivacy'
-  settings: (FieldSetting | [FieldSetting, FieldSetting])[]
-}[] = [
-  { name: 'type', settings: ['target', 'values', 'valueLabels', 'currency', ['precision', 'scale'], 'maxLength'] },
-  { name: 'value', settings: ['default', 'userId', 'expression', 'sequence', 'match'] },
-  { name: 'validation', settings: ['required', 'unique', 'minLength', ['min', 'max'], 'maxSize', 'accept'] },
-  { name: 'searchPrivacy', settings: ['searchable', 'sensitive', 'exactLookup'] },
+interface ValidationOpeners {
+  /** Opens the panel of the validation at `index`. */
+  open: (index: number) => void
+  /** Opens a new validation already set to the field named `field`. */
+  addAt: (field: string) => void
+}
+
+/**
+ * The settings of the type's group of the field drawer, which is titled by the type, in the order it shows them, see
+ * docs/reference/entity-designer.md#the-drawer-and-its-groups. A pair shares one row under one title. The group holds
+ * every plain limit of a value, and a group with no setting the field's type takes is left out.
+ */
+const typeSettings: (FieldSetting | [FieldSetting, FieldSetting])[] = [
+  'target',
+  'values',
+  'valueLabels',
+  'currency',
+  ['precision', 'scale'],
+  ['minLength', 'maxLength'],
+  ['min', 'max'],
+  'maxSize',
+  'accept',
 ]
 
+/**
+ * The settings under each way of Value that the way shows when it is chosen, see
+ * docs/reference/entity-designer.md#settings. Required and Default are an entered value's alone. Unique holds for every
+ * way, as a sequence's number or a computed value may be unique, so it follows the chosen way's own settings.
+ */
+const waySettings: Record<ValueSource, FieldSetting[]> = {
+  entered: ['required', 'unique', 'default'],
+  computed: ['expression', 'unique'],
+  sequence: ['sequence', 'unique'],
+  matched: ['match', 'unique'],
+  creator: ['unique'],
+}
+
+/** The settings of Search and privacy, which starts folded. */
+const searchPrivacySettings: FieldSetting[] = ['searchable', 'sensitive', 'exactLookup']
+
 /** The titles of a pair's row, by the pair's first setting. */
-const pairTitles = { precision: 'fields.precisionScale', min: 'fields.limits' } as const
+const pairTitles = { precision: 'fields.precisionScale', minLength: 'fields.length', min: 'fields.limits' } as const
+
+/** Whether a focus path is inside Search and privacy, so the folded group opens before the focus moves to the setting. */
+function inSearchPrivacy(path: string | null): boolean {
+  return path !== null && /^\/fields\/\d+\/(searchable|sensitive|exactLookup)(\/|$)/.test(path)
+}
 
 /** Joins the field names into one text that tells whether the list changed. */
 const nameSeparator = '\u0000'
@@ -245,6 +283,7 @@ export function EntityDesigner({
     [schema],
   )
   const fields = Array.isArray(value.fields) ? value.fields : undefined
+  const validationOpeners = useRef<ValidationOpeners | null>(null)
   // The names, the same list while no name changes, so the rows that pick among them stay as they are on a key elsewhere.
   const joinedNames = (fields ?? [])
     .flatMap((field) => (isContent(field) && typeof field.name === 'string' && field.name !== '' ? [field.name] : []))
@@ -293,9 +332,11 @@ export function EntityDesigner({
           layer={layer}
           validations={value.validations}
           namePattern={fieldNamePattern}
+          validationOpeners={validationOpeners}
           onChange={onChange}
         />
         <Validations
+          openers={validationOpeners}
           validations={value.validations}
           fields={fields ?? []}
           path={path}
@@ -350,11 +391,6 @@ const fieldTableFields = [
 
 /** The ways a value comes from, in the order the Source column's filter lists them, see docs/reference/entity-designer.md#fields. */
 const valueWays: ValueSource[] = ['entered', 'computed', 'sequence', 'creator', 'matched']
-
-/** Whether a field is a Person: a `text` field with `userId`, see docs/reference/entity-designer.md#fields. */
-function isPerson(field: unknown): boolean {
-  return isContent(field) && field.type === 'text' && field.userId === true
-}
 
 /** Whether a field's type takes a yes-or-no setting, with its value, or `null` where the type does not take it. */
 function yesNoSetting(field: unknown, setting: 'required' | 'unique'): boolean | null {
@@ -430,6 +466,7 @@ const Fields = memo(function Fields({
   layer,
   validations,
   namePattern,
+  validationOpeners,
   onChange,
 }: {
   fields: unknown[] | undefined
@@ -442,6 +479,7 @@ const Fields = memo(function Fields({
   layer: DesignerLayer | undefined
   validations: unknown
   namePattern: RegExp | undefined
+  validationOpeners: React.RefObject<ValidationOpeners | null>
   onChange: ChangeHandler
 }) {
   const t = useText()
@@ -529,6 +567,7 @@ const Fields = memo(function Fields({
     shown,
     adding,
     edit,
+    validationOpeners,
   })
   useLayoutEffect(() => {
     latest.current = {
@@ -541,6 +580,7 @@ const Fields = memo(function Fields({
       shown,
       adding,
       edit,
+      validationOpeners,
     }
   })
   // The name `useItemEditing`'s Done has put and whose address entry replaces the old name before the panel closes.
@@ -660,6 +700,9 @@ const Fields = memo(function Fields({
   }, [])
 
   const clearFocusPath = useCallback(() => setFocusPath(null), [])
+  // A validation at the field opens in its own panel, which closes this one as the address gains `validation`.
+  const openValidation = useCallback((index: number) => latest.current.validationOpeners.current?.open(index), [])
+  const addValidation = useCallback((field: string) => latest.current.validationOpeners.current?.addAt(field), [])
 
   // The label texts of the panel. While a new field's name has not been typed by hand, each change of its label's texts
   // sets the name from the words, in the author's language, else English, see docs/reference/entity-designer.md#field-drawer.
@@ -926,13 +969,8 @@ const Fields = memo(function Fields({
       filter: {
         kind: 'enum',
         value: ({ field }) => (isPerson(field) ? 'person' : text(isContent(field) ? field.type : undefined)) || null,
-        options: [
-          ...fieldTypes.flatMap((option) => [
-            { value: option, label: option },
-            // Person is a choice of its own, right after Enum.
-            ...(option === 'enum' ? [{ value: 'person', label: t('shell.studio.entity.typeOf.person') }] : []),
-          ]),
-        ],
+        // The Type list's choices, Person among them, in the Type list's order.
+        options: fieldTypeChoices.map((option) => ({ value: option, label: t(`shell.studio.entity.type.${option}`) })),
       },
       render: (_, { field }) => <TypeCell application={application} field={field} />,
     },
@@ -1027,6 +1065,8 @@ const Fields = memo(function Fields({
           warning={shown === null ? undefined : warnings?.get(shown)}
           validations={validations}
           layer={layer}
+          onOpenValidation={openValidation}
+          onAddValidation={addValidation}
           heldTexts={panelTexts}
           edited={edit.editing.changed || heldTexts.holding}
           onChange={heldChange}
@@ -1062,6 +1102,9 @@ const LabelCell = memo(function LabelCell({ field }: { field: unknown }) {
  * the application does not have reads as written and is not a link. A type the designer does not know reads as written
  * too, see docs/reference/entity-designer.md#fields.
  */
+/** The types that read with the entity they point to, from `shell.studio.entity.typeOf.<type>`. */
+const linkedTypes = new Set(['reference', 'references', 'child-collection'])
+
 const TypeCell = memo(function TypeCell({ field, application }: { field: unknown; application: string }) {
   const t = useText()
   const names = useContext(StudioNamesContext)
@@ -1071,10 +1114,13 @@ const TypeCell = memo(function TypeCell({ field, application }: { field: unknown
     return <EmptyDash />
   }
   if (isPerson(field)) {
-    return t('shell.studio.entity.typeOf.person')
+    return t('shell.studio.entity.type.person')
   }
   if (!(fieldTypes as readonly string[]).includes(type)) {
     return type
+  }
+  if (!linkedTypes.has(type)) {
+    return t(`shell.studio.entity.type.${type}`)
   }
   const target = text(isContent(field) ? field.target : undefined)
   if (target === '') {
@@ -1140,6 +1186,8 @@ const FieldDrawer = memo(function FieldDrawer({
   warning,
   validations,
   layer,
+  onOpenValidation,
+  onAddValidation,
   heldTexts,
   edited,
   onChange,
@@ -1162,6 +1210,10 @@ const FieldDrawer = memo(function FieldDrawer({
   warning: FieldWarning | undefined
   validations: unknown
   layer: DesignerLayer | undefined
+  /** Opens the panel of the validation at an index of the draft's `validations`, which takes this panel's place. */
+  onOpenValidation: (index: number) => void
+  /** Opens a new validation already set to the field named so, which takes this panel's place. */
+  onAddValidation: (field: string) => void
   /** The label texts typed in the panel, held until Done, or `null` outside Studio's editor. */
   heldTexts: ContextType<typeof LabelTextsContext>
   /** Whether the panel holds typed changes, so Cancel and Close ask before they drop them. */
@@ -1173,7 +1225,6 @@ const FieldDrawer = memo(function FieldDrawer({
 }) {
   const t = useText()
   const name = text(field.name)
-  const type = text(field.type)
   const pointer = `/fields/${index}`
   // The panel's root, set once its content has drawn, so the focus effect below runs after the panel has opened.
   const [root, setRoot] = useState<HTMLElement | null>(null)
@@ -1218,6 +1269,7 @@ const FieldDrawer = memo(function FieldDrawer({
               <div data-testid={`studio-field-${pointer}/label`}>
                 <AxisFieldGroup
                   {...groupTexts(t, 'fields.label')}
+                  required
                   error={labelNeeded ? t('shell.studio.entity.labelNeeded') : undefined}
                 >
                   <LabelTexts
@@ -1243,13 +1295,29 @@ const FieldDrawer = memo(function FieldDrawer({
               </div>
               <div data-testid={`studio-field-${pointer}/type`}>
                 <AxisField {...fieldTexts(t, 'fields.type')} required>
+                  {/* Each type shows its name in words with a line of help under it, Person among them, and the list
+                      is searched by name, see docs/reference/entity-designer.md#settings. */}
                   <Select
                     showSearch
                     optionFilterProp="label"
                     virtual={false}
-                    value={type === '' ? undefined : type}
-                    options={fieldTypes.map((option) => ({ value: option, label: option }))}
-                    onChange={(next: string) => onChange(pointer, changeFieldType(field, next))}
+                    value={typeChoiceOf(field)}
+                    options={fieldTypeChoices.map((choice) => ({
+                      value: choice,
+                      label: t(`shell.studio.entity.type.${choice}`),
+                      help: t(`shell.studio.entity.type.${choice}.help`),
+                      // A list that is not virtual names an option by its whole content, the help included. The
+                      // option is named by the type alone, as a virtual list names it, and the help is read as its
+                      // description.
+                      'aria-label': t(`shell.studio.entity.type.${choice}`),
+                    }))}
+                    optionRender={(option) => (
+                      <>
+                        <div>{option.label}</div>
+                        <FieldHelp>{option.data.help}</FieldHelp>
+                      </>
+                    )}
+                    onChange={(next: string) => onChange(pointer, withTypeChoice(field, next))}
                   />
                 </AxisField>
               </div>
@@ -1270,6 +1338,9 @@ const FieldDrawer = memo(function FieldDrawer({
           readOnly={readOnly}
           validations={validations}
           layer={layer}
+          searchOpenAtStart={inSearchPrivacy(focusPath)}
+          onOpenValidation={onOpenValidation}
+          onAddValidation={onAddValidation}
           onChange={onChange}
         />
       </Flex>
@@ -1302,11 +1373,13 @@ const FieldDrawer = memo(function FieldDrawer({
 })
 
 /**
- * The settings of one field that its type takes, in the groups the type's settings, Value, Validation, and Search and
+ * The settings of one field that its type takes, in the groups the type's settings, Value, Validations, and Search and
  * privacy, each with its own input and id, see docs/reference/entity-designer.md#the-drawer-and-its-groups. A group with
- * nothing to show is left out, and a pair of settings shares one row. Value starts with one choice of the ways the type
- * takes, and only the chosen way's settings follow, see docs/reference/entity-designer.md#settings. A named field's Validation group also lists the
- * validations whose `field` is this field and adds one, by the name the draft has, see docs/reference/entity-designer.md#settings.
+ * nothing to show is left out, and a pair of settings shares one row. Value is one choice of the ways the type takes, and
+ * the chosen way's settings show under it, see docs/reference/entity-designer.md#settings. A Person has no Text
+ * settings, and offers Input and Creator. Validations lists the validations whose `field` is this field, each a link to its
+ * own panel, with Add validation on the title row, by the name the draft has. Search and privacy starts folded, with its
+ * summary after its title, and opens first when `searchOpenAtStart`, a focus path inside it.
  */
 function Settings({
   index,
@@ -1317,6 +1390,9 @@ function Settings({
   readOnly,
   validations,
   layer,
+  searchOpenAtStart,
+  onOpenValidation,
+  onAddValidation,
   onChange,
 }: {
   index: number
@@ -1328,13 +1404,17 @@ function Settings({
   readOnly: boolean
   validations: unknown
   layer: DesignerLayer | undefined
+  searchOpenAtStart: boolean
+  onOpenValidation: (index: number) => void
+  onAddValidation: (field: string) => void
   onChange: ChangeHandler
 }) {
   const t = useText()
   const pointer = `/fields/${index}`
-  const taken = editableSettings(field)
+  const taken = drawnSettings(field)
   const type = text(field.type)
-  const sources = valueSourcesOf(type)
+  const sources = valueSourcesOfField(field)
+  const [searchOpen, setSearchOpen] = useState(searchOpenAtStart)
   // A validation's `field` must name a field the draft has, so a field with no saved name has none and adds none. A name
   // held in the panel does not count until Done puts it.
   const name = savedName
@@ -1361,12 +1441,11 @@ function Settings({
     )
   }
 
-  /** The yes-or-no setting `setting`: a switch for searchable, a checkbox for the others. */
-  function flag(setting: 'required' | 'unique' | 'userId' | 'sensitive' | 'exactLookup' | 'searchable') {
+  /** The yes-or-no setting `setting`, a checkbox, as every yes-or-no setting of the drawer is. */
+  function flag(setting: 'required' | 'unique' | 'sensitive' | 'exactLookup' | 'searchable') {
     return (
       <AxisCheckboxField
         {...settingTexts(setting)}
-        kind={setting === 'searchable' ? 'switch' : 'checkbox'}
         checked={field[setting] === true}
         onChange={(checked) => {
           if (setting === 'sensitive' && !checked && Object.hasOwn(field, 'exactLookup')) {
@@ -1381,13 +1460,11 @@ function Settings({
             onChange(pointer, rebuilt)
             return
           }
-          // Even a false exactLookup is refused on a field that is not sensitive, and a false userId on a field that is
-          // not text, so unchecking removes them, as it does for searchable.
+          // Even a false exactLookup is refused on a field that is not sensitive, so unchecking removes it, as it does for
+          // searchable.
           onChange(
             `${pointer}/${setting}`,
-            (setting === 'exactLookup' || setting === 'userId' || setting === 'searchable') && !checked
-              ? undefined
-              : checked,
+            (setting === 'exactLookup' || setting === 'searchable') && !checked ? undefined : checked,
           )
         }}
       />
@@ -1506,7 +1583,6 @@ function Settings({
       <div key={setting} data-testid={`studio-field-${pointer}/${setting}`}>
         {setting === 'required' ||
         setting === 'unique' ||
-        setting === 'userId' ||
         setting === 'sensitive' ||
         setting === 'exactLookup' ||
         setting === 'searchable'
@@ -1531,71 +1607,96 @@ function Settings({
     ]
   }
 
+  const way = valueSourceOf(field)
+  const typeDrawn = typeSettings.flatMap(drawnEntry)
+  const wayDrawn = (source: ValueSource) =>
+    waySettings[source].filter((setting) => taken.includes(setting)).flatMap(drawnEntry)
+  const valueRows = wayDrawn(way)
+  const searchDrawn = searchPrivacySettings.filter((setting) => taken.includes(setting)).flatMap(drawnEntry)
+  // Search and privacy says which of its settings are on after its title, so a privacy setting is never out of sight
+  // unseen. Exact lookup shows only once the field is sensitive, so Sensitive covers it.
+  const privacyOn = (['searchable', 'sensitive'] as const).filter(
+    (setting) => taken.includes(setting) && field[setting] === true,
+  )
+  const searchTitle = groupTexts(t, 'fields.group.searchPrivacy')
+  const searchSummary =
+    privacyOn.length === 0
+      ? t('shell.studio.entity.searchPrivacyOff')
+      : privacyOn.map((setting) => settingTexts(setting).label).join(', ')
+  const stacked = (rows: React.ReactNode) => (
+    <Flex vertical gap="middle">
+      {rows}
+    </Flex>
+  )
+
   return (
     <>
-      {drawerGroups.map(({ name: group, settings }) => {
-        const drawnSettings = settings.flatMap(drawnEntry)
-        const choice = group === 'value' && sources.length > 1
-        const validationBoxes = group === 'validation' && (atField.length > 0 || canAdd)
-        if (drawnSettings.length === 0 && !choice && !validationBoxes) {
-          return null
-        }
-        const addValidation =
-          group === 'validation' && canAdd && list !== undefined ? (
-            <AxisButton
-              role="secondary"
-              onClick={() =>
-                onChange('/validations', [
-                  ...list,
-                  {
-                    name: uniqueStepName(list, 'validation'),
-                    expression: '',
-                    message: { textKey: '' },
-                    field: name,
-                  },
-                ])
-              }
-            >
-              {t('shell.studio.entity.addValidation')}
-            </AxisButton>
-          ) : undefined
-        return (
-          <AxisFieldGroup
-            key={group}
-            {...groupTexts(t, group === 'type' ? `fields.group.type.${type}` : `fields.group.${group}`)}
-            action={addValidation}
-          >
-            <Flex vertical gap="small" style={{ minWidth: 240 }}>
-              {choice && (
-                <AxisChoiceField
-                  {...fieldTexts(t, 'fields.valueSource')}
-                  value={valueSourceOf(field)}
-                  options={sources.map((source) => ({
-                    value: source,
-                    ...fieldTexts(t, `fields.valueSource.${source}`),
-                  }))}
-                  onChange={(next) => onChange(pointer, withValueSource(field, next as ValueSource))}
+      {typeDrawn.length > 0 && (
+        <AxisFieldGroup {...groupTexts(t, `fields.group.type.${type}`)}>{stacked(typeDrawn)}</AxisFieldGroup>
+      )}
+      {(sources.length > 1 || valueRows.length > 0) && (
+        <AxisFieldGroup {...groupTexts(t, 'fields.group.value')}>
+          {sources.length > 1 ? (
+            <AxisChoiceField
+              {...fieldTexts(t, 'fields.valueSource')}
+              hideLabel
+              value={way}
+              options={sources.map((source) => ({
+                value: source,
+                ...fieldTexts(t, `fields.valueSource.${source}`),
+                // Only the chosen way draws its settings, under its own option.
+                detail: source === way && valueRows.length > 0 ? stacked(valueRows) : undefined,
+              }))}
+              onChange={(next) => onChange(pointer, withFieldValueSource(field, next as ValueSource))}
+            />
+          ) : (
+            stacked(valueRows)
+          )}
+        </AxisFieldGroup>
+      )}
+      {name !== '' && list !== undefined && (
+        <AxisFieldGroup
+          {...groupTexts(t, 'fields.group.validation')}
+          action={
+            canAdd ? (
+              <AxisButton role="secondary" onClick={() => onAddValidation(name)}>
+                {t('shell.studio.entity.addValidation')}
+              </AxisButton>
+            ) : undefined
+          }
+        >
+          {atField.length === 0 ? (
+            <div>{t('shell.studio.entity.noValidationAtField')}</div>
+          ) : (
+            stacked(
+              atField.map(({ validation, position }) => (
+                <PartNameCell
+                  key={position}
+                  part="validation"
+                  list="/validations"
+                  index={position}
+                  name={text(isContent(validation) ? validation.name : undefined)}
+                  unnamed={t('shell.studio.entity.unnamedValidation')}
+                  layer={layer}
+                  onOpen={onOpenValidation}
                 />
-              )}
-              {drawnSettings}
-              {group === 'validation' && (
-                <>
-                  {atField.map(({ validation, position }) => (
-                    <ValidationRow
-                      key={position}
-                      index={position}
-                      validation={validation}
-                      readOnly={readOnly}
-                      layer={layer}
-                      onChange={onChange}
-                    />
-                  ))}
-                </>
-              )}
-            </Flex>
-          </AxisFieldGroup>
-        )
-      })}
+              )),
+            )
+          )}
+        </AxisFieldGroup>
+      )}
+      {searchDrawn.length > 0 && (
+        <AxisFieldGroup
+          {...searchTitle}
+          fold={{ open: searchOpen, onToggle: () => setSearchOpen((open) => !open) }}
+          heading={fillText(t('shell.studio.entity.searchPrivacyHeading'), {
+            title: searchTitle.title,
+            summary: searchSummary,
+          })}
+        >
+          {stacked(searchDrawn)}
+        </AxisFieldGroup>
+      )}
     </>
   )
 }
@@ -2286,6 +2387,7 @@ const newValidation = (): Content => ({ name: '', expression: '', message: { tex
  * the JSON view shows, see docs/reference/entity-designer.md#diagnostics.
  */
 const Validations = memo(function Validations({
+  openers,
   validations,
   fields,
   path,
@@ -2294,6 +2396,8 @@ const Validations = memo(function Validations({
   namePattern,
   onChange,
 }: {
+  /** Set to what a field's panel opens a validation with, see {@link ValidationOpeners}. */
+  openers: React.RefObject<ValidationOpeners | null>
   validations: unknown
   fields: unknown[]
   path: string | null | undefined
@@ -2375,15 +2479,24 @@ const Validations = memo(function Validations({
     openEdit(index)
     writeAddress(text(entries[index].name) || null, false)
   }
-  const add = () => {
+  /** A new validation, set to the field named `field` when a field's panel adds it, so the copy is not yet edited. */
+  const add = (field?: string) => {
     heldTexts.drop()
-    openAdd()
+    openAdd(field === undefined ? undefined : { ...newValidation(), field })
     writeAddress(null, false)
   }
   const close = () => {
     cancel()
     writeAddress(null, false)
   }
+  // A field's panel opens a validation, or adds one at its field, through these. Writing the address closes that panel,
+  // as the address then names no field.
+  useLayoutEffect(() => {
+    openers.current = { open, addAt: add }
+    return () => {
+      openers.current = null
+    }
+  })
 
   const moveRow = useCallback(
     (index: number, offset: number) => {
@@ -2469,7 +2582,7 @@ const Validations = memo(function Validations({
       heading={sectionHeading(t, 'validations')}
       action={
         readOnly ? undefined : (
-          <AxisButton role="main" onClick={add}>
+          <AxisButton role="main" onClick={() => add()}>
             {t('shell.studio.entity.addValidation')}
           </AxisButton>
         )
@@ -2683,68 +2796,3 @@ function ValidationPanel({
     </ItemPanel>
   )
 }
-
-/**
- * One validation of the entity at its field, in the field drawer's Validation group: its name, a Remove validation
- * button, its expression and its message as label texts, see docs/reference/entity-designer.md#settings. It draws again
- * only when its own validation changes.
- */
-const ValidationRow = memo(function ValidationRow({
-  index,
-  validation,
-  readOnly,
-  layer,
-  onChange,
-}: {
-  index: number
-  validation: unknown
-  readOnly: boolean
-  layer: DesignerLayer | undefined
-  onChange: ChangeHandler
-}) {
-  const t = useText()
-  const pointer = `/validations/${index}`
-  const content = isContent(validation) ? validation : {}
-  const expression = fieldTexts(t, 'validations.expression')
-  return (
-    <Flex vertical gap="small" data-testid={`studio-field-${pointer}`}>
-      <Flex gap="small" align="center" justify="space-between">
-        <Flex gap="small" align="center">
-          <Typography.Text code data-testid={`studio-field-${pointer}/name`}>
-            {text(content.name)}
-          </Typography.Text>
-          {layer && <LayerMarkTag layer={layer} list="/validations" index={index} name={text(content.name)} />}
-        </Flex>
-        {readOnly ? null : (
-          <RowActions
-            actions={[
-              {
-                key: 'remove',
-                labelKey: 'shell.studio.entity.removeValidation',
-                meaning: 'remove',
-                onClick: () => onChange(pointer, undefined),
-              },
-            ]}
-          />
-        )}
-      </Flex>
-      <div data-testid={`studio-field-${pointer}/expression`}>
-        <AxisField {...expression} required>
-          <Expression
-            pointer={`${pointer}/expression`}
-            name={expression.label}
-            value={text(content.expression)}
-            required
-            readOnly={readOnly}
-            onChange={onChange}
-          />
-        </AxisField>
-      </div>
-      <div data-testid={`studio-field-${pointer}/message`}>
-        <AxisFieldGroup {...groupTexts(t, 'validations.messageText')}>
-          <LabelTexts pointer={`${pointer}/message`} value={content.message} onChange={onChange} />
-        </AxisFieldGroup>
-      </div>
-    </Flex>
-  )
-})
