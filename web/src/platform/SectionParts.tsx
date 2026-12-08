@@ -145,7 +145,7 @@ export function SectionPart({
     </Typography.Title>
   )
   const headingBlock = (
-    <div>
+    <div style={{ minWidth: 0 }}>
       {heading?.tags !== undefined ? (
         <Flex gap="small" align="center">
           {titleElement}
@@ -179,9 +179,9 @@ export function SectionPart({
     <>
       {rule}
       <section aria-labelledby={headingId} data-testid={dataTestId} aria-busy={busy}>
-        <Flex justify="space-between" align="flex-start" gap="small" style={{ marginBottom: spacing.sm }}>
+        <Flex justify="space-between" align="flex-start" gap={spacing.lg} style={{ marginBottom: spacing.sm }}>
           {fold ? (
-            <Flex align="center" gap="small">
+            <Flex align="center" gap="small" style={{ minWidth: 0 }}>
               {/* Outside the heading, so the region's name from the heading holds no button name. */}
               <FoldButton
                 open={fold.open}
@@ -195,7 +195,13 @@ export function SectionPart({
           ) : (
             headingBlock
           )}
-          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} />}
+          {hasAction ? (
+            <div style={{ flexShrink: 0 }}>
+              <TitleRowActions>{action}</TitleRowActions>
+            </div>
+          ) : (
+            <div ref={setSlot} style={{ flexShrink: 0 }} />
+          )}
         </Flex>
         {body}
       </section>
