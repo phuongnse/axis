@@ -2262,9 +2262,9 @@ describe('StudioEditor for an entity', () => {
     formatVersion: 1,
     label: { textKey: 'entity.invoice' },
     fields: [
-      { name: 'total', type: 'decimal', unique: true, precision: 18, scale: 2 },
-      { name: 'code', type: 'text', maxLength: 20 },
-      { name: 'note', type: 'text' },
+      { name: 'total', type: 'decimal', unique: true, precision: 18, scale: 2, label: { textKey: 'invoice.total' } },
+      { name: 'code', type: 'text', maxLength: 20, label: { textKey: 'invoice.code' } },
+      { name: 'note', type: 'text', label: { textKey: 'invoice.note' } },
     ],
   }
 
