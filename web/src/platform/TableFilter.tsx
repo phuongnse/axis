@@ -1,7 +1,7 @@
-import { CloseOutlined, FilterOutlined } from '@ant-design/icons'
-import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Segmented, Select, Tag } from 'antd'
+import { DeleteOutlined, FilterOutlined } from '@ant-design/icons'
+import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Select, Tag } from 'antd'
 import dayjs from 'dayjs'
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { datePickerChevrons } from './datePickerChevrons'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
@@ -33,6 +33,8 @@ export interface FilterColumn {
 }
 
 const dateFormat = 'YYYY-MM-DD'
+// Proposed (#5061): fixed conjunction gutter wide enough for "Where"/"and"/"or" and Vietnamese "Khi"/"và"/"hoặc".
+const conjunctionWidth = 84
 
 /** A group of all its conditions with one blank condition on the first column. */
 function blankFilter(columns: readonly FilterColumn[]): FilterGroup {
@@ -78,7 +80,8 @@ export function TableFilterButton({
       </Badge>
       <Modal
         open={open}
-        width={size.dialog.medium}
+        // Proposed (#5061): large dialog so each condition and nested group stays on one horizontal row.
+        width={size.dialog.large}
         title={t('shell.table.filter')}
         footer={
           <DialogFooter
@@ -94,25 +97,79 @@ export function TableFilterButton({
         onCancel={() => setOpen(false)}
         destroyOnHidden
       >
-        <GroupEditor columns={columns} group={draft} onChange={setDraft} />
+        <GroupEditor columns={columns} group={draft} onChange={setDraft} depth={0} />
       </Modal>
     </>
   )
 }
 
-/** The builder of one group: its All or Any switch, its conditions and groups, and what adds more. */
+/**
+ * Proposed (#5061): leading conjunction for a row in a group — "Where" on the first row, a Select ("and" / "or") on
+ * the second row that governs the group's mode, and muted static "and" / "or" on every later row.
+ */
+function Conjunction({
+  index,
+  mode,
+  onModeChange,
+  style,
+}: {
+  index: number
+  mode: 'all' | 'any'
+  onModeChange: (next: 'all' | 'any') => void
+  style?: CSSProperties
+}) {
+  const t = useText()
+  const { colour } = useDesignTokens()
+  if (index === 1) {
+    return (
+      <Select<'all' | 'any'>
+        aria-label={t('shell.table.filterJoin')}
+        style={{ width: '100%', ...style }}
+        value={mode}
+        onChange={onModeChange}
+        options={[
+          { value: 'all', label: t('shell.table.filterAnd') },
+          { value: 'any', label: t('shell.table.filterOr') },
+        ]}
+      />
+    )
+  }
+  const label =
+    index === 0 ? t('shell.table.filterWhere') : t(mode === 'all' ? 'shell.table.filterAnd' : 'shell.table.filterOr')
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        minHeight: 32,
+        paddingInlineStart: 11,
+        color: colour.textMuted,
+        ...style,
+      }}
+    >
+      {label}
+    </span>
+  )
+}
+
+/**
+ * Proposed (#5061): one group of conditions and nested groups. Each item sits on one grid row with its leading
+ * conjunction, its controls (or framed inset group box) and its trash icon at the row's end; Add condition and Add
+ * group stand under the list.
+ */
 function GroupEditor({
   columns,
   group,
   onChange,
-  onRemove,
+  depth,
 }: {
   columns: readonly FilterColumn[]
   group: FilterGroup
   onChange: (next: FilterGroup) => void
-  onRemove?: () => void
+  depth: number
 }) {
   const t = useText()
+  const { colour, radius, spacing } = useDesignTokens()
   const nodes = groupNodes(group)
   const mode = groupMode(group)
   const replace = (index: number, node: FilterNode) =>
@@ -129,79 +186,96 @@ function GroupEditor({
         nodes.filter((_, at) => at !== index),
       ),
     )
+  const setMode = (next: 'all' | 'any') => onChange(makeGroup(next, nodes))
+  const nestedOffset: CSSProperties = { marginTop: spacing.sm + 1 }
+
   return (
-    <Flex vertical gap="small">
-      <Flex gap="small" align="center">
-        <Segmented<'all' | 'any'>
-          value={mode}
-          onChange={(next) => onChange(makeGroup(next, nodes))}
-          options={[
-            { value: 'all', label: t('shell.table.filterAll') },
-            { value: 'any', label: t('shell.table.filterAny') },
-          ]}
-        />
-        {onRemove && (
-          <AxisButton role="subtle" nameKey="shell.table.filterRemove" icon={<CloseOutlined />} onClick={onRemove} />
-        )}
-      </Flex>
-      <Flex vertical gap="small" style={{ paddingInlineStart: 16 }}>
-        {nodes.map((node, index) =>
-          isGroup(node) ? (
-            <GroupEditor
-              key={index}
-              columns={columns}
-              group={node}
-              onChange={(next) => replace(index, next)}
-              onRemove={() => remove(index)}
-            />
-          ) : (
-            <ConditionEditor
-              key={index}
-              columns={columns}
-              condition={node}
-              onChange={(next) => replace(index, next)}
-              onRemove={() => remove(index)}
-            />
-          ),
-        )}
-        <Flex gap="small">
-          <AxisButton
-            role="secondary"
-            onClick={() => onChange(makeGroup(mode, [...nodes, blankCondition(columns[0])]))}
+    <Flex vertical gap={spacing.xs}>
+      {nodes.map((node, index) => {
+        const nested = isGroup(node)
+        return (
+          <div
+            key={index}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: `${conjunctionWidth}px minmax(0, 1fr) auto`,
+              gap: spacing.xs,
+              alignItems: nested ? 'start' : 'center',
+            }}
           >
-            {t('shell.table.filterAddCondition')}
-          </AxisButton>
-          <AxisButton
-            role="secondary"
-            onClick={() => onChange(makeGroup(mode, [...nodes, makeGroup('all', [blankCondition(columns[0])])]))}
-          >
-            {t('shell.table.filterAddGroup')}
-          </AxisButton>
-        </Flex>
+            <Conjunction index={index} mode={mode} onModeChange={setMode} style={nested ? nestedOffset : undefined} />
+            {nested ? (
+              <div
+                // Proposed (#5061): nested groups sit in a framed, inset box alternating fillSubtle and surface.
+                style={{
+                  background: depth % 2 === 0 ? colour.fillSubtle : colour.surface,
+                  border: `1px solid ${colour.borderSubtle}`,
+                  borderRadius: radius.base,
+                  padding: spacing.sm,
+                }}
+              >
+                <GroupEditor
+                  columns={columns}
+                  group={node}
+                  onChange={(next) => replace(index, next)}
+                  depth={depth + 1}
+                />
+              </div>
+            ) : (
+              <ConditionFields columns={columns} condition={node} onChange={(next) => replace(index, next)} />
+            )}
+            <AxisButton
+              role="subtle"
+              destructive
+              // Proposed (#5061): distinguish removing a group from removing a condition on hover and for screen readers.
+              nameKey={nested ? 'shell.table.filterRemoveGroup' : 'shell.table.filterRemove'}
+              icon={<DeleteOutlined />}
+              style={nested ? nestedOffset : undefined}
+              onClick={() => remove(index)}
+            />
+          </div>
+        )
+      })}
+      <Flex gap={spacing.xs} style={{ marginTop: nodes.length > 0 ? spacing.xs / 2 : 0 }}>
+        <AxisButton role="secondary" onClick={() => onChange(makeGroup(mode, [...nodes, blankCondition(columns[0])]))}>
+          {t('shell.table.filterAddCondition')}
+        </AxisButton>
+        <AxisButton
+          role="secondary"
+          onClick={() => onChange(makeGroup(mode, [...nodes, makeGroup('all', [blankCondition(columns[0])])]))}
+        >
+          {t('shell.table.filterAddGroup')}
+        </AxisButton>
       </Flex>
     </Flex>
   )
 }
 
-/** One condition: a column, an operator that fits its kind and, unless the operator takes none, a value. */
-function ConditionEditor({
+/** One condition's column, operator and (unless unary) value inputs, aligned in three tracks. */
+function ConditionFields({
   columns,
   condition,
   onChange,
-  onRemove,
 }: {
   columns: readonly FilterColumn[]
   condition: FilterCondition
   onChange: (next: FilterCondition) => void
-  onRemove: () => void
 }) {
   const t = useText()
+  const { spacing } = useDesignTokens()
   const column = columns.find((candidate) => candidate.key === condition.field) ?? columns[0]
   return (
-    <Flex gap="small" align="center" wrap>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.3fr)',
+        gap: spacing.xs,
+        alignItems: 'center',
+      }}
+    >
       <Select
         aria-label={t('shell.table.filterColumn')}
-        style={{ minWidth: 140 }}
+        style={{ width: '100%' }}
         value={column.key}
         options={columns.map((candidate) => ({ value: candidate.key, label: candidate.title }))}
         onChange={(key) => {
@@ -213,16 +287,17 @@ function ConditionEditor({
       />
       <Select
         aria-label={t('shell.table.filterOperator')}
-        style={{ minWidth: 140 }}
+        style={{ width: '100%' }}
         value={condition.op}
         options={filterOps[column.kind].map((op) => ({ value: op, label: t(`shell.table.filterOp.${op}`) }))}
         onChange={(op) => onChange(isUnary(op) ? { field: condition.field, op } : { ...condition, op })}
       />
-      {!isUnary(condition.op) && (
+      {isUnary(condition.op) ? (
+        <span />
+      ) : (
         <ValueInput column={column} value={condition.value} onChange={(value) => onChange({ ...condition, value })} />
       )}
-      <AxisButton role="subtle" nameKey="shell.table.filterRemove" icon={<CloseOutlined />} onClick={onRemove} />
-    </Flex>
+    </div>
   )
 }
 
@@ -242,6 +317,7 @@ function ValueInput({
       return (
         <InputNumber
           aria-label={label}
+          style={{ width: '100%' }}
           value={typeof value === 'number' ? value : null}
           onChange={(next) => onChange(next ?? undefined)}
         />
@@ -251,6 +327,7 @@ function ValueInput({
         <DatePicker
           {...datePickerChevrons}
           aria-label={label}
+          style={{ width: '100%' }}
           format={dateFormat}
           value={typeof value === 'string' && value ? dayjs(value) : null}
           onChange={(_date, text) => onChange(typeof text === 'string' && text ? text : undefined)}
@@ -260,7 +337,7 @@ function ValueInput({
       return (
         <Select
           aria-label={label}
-          style={{ minWidth: 140 }}
+          style={{ width: '100%' }}
           value={typeof value === 'string' ? value : undefined}
           options={column.options ?? []}
           onChange={onChange}
@@ -270,6 +347,7 @@ function ValueInput({
       return (
         <Input
           aria-label={label}
+          style={{ width: '100%' }}
           value={typeof value === 'string' ? value : ''}
           onChange={(event) => onChange(event.target.value)}
         />

@@ -743,6 +743,26 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&kind=entity`,
       click: '[data-testid="studio-problems"]',
     },
+    {
+      // Proposed (#5061): opens the table filter dialog with conditions and a nested group.
+      caption: 'Filter dialog',
+      fixtures: studioFixtures.manyRows,
+      entry: `/studio?app=${application}&kind=entity&filter=${encodeURIComponent(
+        JSON.stringify({
+          all: [
+            { field: 'status', op: 'eq', value: 'changed' },
+            { field: 'name', op: 'contains', value: 'Order' },
+            {
+              any: [
+                { field: 'modifiedAt', op: 'gte', value: '2026-11-01' },
+                { field: 'description', op: 'notEmpty' },
+              ],
+            },
+          ],
+        }),
+      )}`,
+      click: 'button[aria-label^="Filter"]',
+    },
   ].map(({ click, ...state }) => ({
     ...state,
     draw: () =>
