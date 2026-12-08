@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect } from 'react'
 import type { Blocker } from 'react-router'
+import { studioItemParts } from './studioAddress'
 
 /** Counts an editor in, for the guard of `UnsavedChangesGuard`. The returned function counts it out. It keeps its identity, so an editor stays counted in. */
 export type Register = () => () => void
@@ -20,13 +21,13 @@ export function leavesWithoutAsking(state: unknown): boolean {
   )
 }
 
-const itemParameters = ['field', 'validation', 'index']
+const itemParameters: readonly string[] = studioItemParts
 const viewParameters = ['search', 'filter', 'sort', 'page', 'pageSize']
 
 /**
  * The address without an editor's view: a table's `search`, `filter`, `sort`, `page` and `pageSize`, also under the
- * table's prefix such as `fields.search`, see docs/reference/tables.md#tables, and the `field`, `validation` or
- * `index` whose side panel is open, see docs/reference/studio.md#editor. The columns a person keeps stay.
+ * table's prefix such as `fields.search`, see docs/reference/tables.md#tables, and the `field`, `validation`, `index` or
+ * `item` whose side panel is open, see docs/reference/studio.md#editor. The columns a person keeps stay.
  */
 export function withoutEditorView(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)

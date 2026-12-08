@@ -218,15 +218,35 @@ their roles. Who may open it, the rules of each command, its routes and its audi
 [user administration](user-administration.md#the-users-page). The page shows names, never translated
 labels, and never shows a field marked `sensitive` or record data. Its texts are `shell.users.*`.
 
-The page has two tabs, and People is open by default. People holds [the list](#the-list) and the
-[Export data and usage](#export-data-and-usage) (which includes Hosts) and [Model key](#model-key) sections. The [Connected apps](#connected-apps)
-tab shows only to an administrator of a tenant that has the setting.
+- **Views** _(planned, #6045)_. A left sidebar lists the page's views in order, and People is open by default. Each
+  view has its own address in `?section=`:
+  - **People**, `/users`, icon `people`: [the list](#the-list).
+  - **Plan and usage**, `?section=usage`, icon `chart`. It is titled **Usage** when there is no subscription. See
+    [export data and usage](#export-data-and-usage).
+  - **Hosts**, `?section=hosts`, icon `device`. See [export data and usage](#export-data-and-usage).
+  - **AI and packages**, `?section=ai-and-packages`, icon `tool`: [Model key](#model-key), [AI authoring](#ai-authoring),
+    [Application packages](#application-packages) and [Package runners](#package-runners), in one `SectionParts`. It
+    mounts only the parts that are available.
+  - **Connected apps**, `?section=connected-apps`, icon `settings`. See [connected apps](#connected-apps).
+  - **Export data**, `?section=export`, icon `document`. See [export data and usage](#export-data-and-usage).
+- **Sidebar only with views** _(planned, #6045)_. The page claims the sidebar only when more than one view is available
+  and nothing is refused. An administrator who has only People sees no sidebar.
+- **An unavailable view** _(planned, #6045)_. Once availability resolves, including `GET /api/me` for export, an
+  unavailable `?section=` shows People.
+- **Title alone in each view** _(planned, #6045)_. The band holds only the view's h1 title. Each part is a `SectionPart`
+  with its own h2, see [page header](shell.md#page-header).
 
 ### The list
 
 The page lists the tenant's users from `GET /api/users`, 20 to a page. The server searches, filters,
 sorts and pages them, see [the list route](user-administration.md#read-routes).
 
+- **Users quota** _(planned, #6045)_. When the usage has a counted `users` quota, a horizontal `TermList` (`row`) sits
+  directly above the table. Its Users term reads "{used} of {limit}" or "{used} (No limit)", written through
+  `formatQuotaAmount`. With a subscription, its Plan term is the plan's localized name, linking to `/users?section=usage`.
+  Without a subscription there is no Plan term, and the Users value itself links to `/users?section=usage`.
+- **Straight under the band** _(planned, #6045)_. The table sits straight under the title-only band, as every growing
+  list page does, with Invite on the table's toolbar.
 - **Columns.** Each row has the display name, drawn by `PersonName`: a link to [the user's page](#a-users-roles), followed by "(you)" on the administrator's own row, the email, how the person signs in (the provider's alias
   as the [list route](user-administration.md#read-routes) sends it, or "Account"), the status as a
   `StatusTag` (`invited` is `attention`, `active` is `neutral` and `disabled` is `muted`) and the last sign-in. A header sorts by its column. Columns, in the
@@ -307,21 +327,22 @@ one for the platform, where the administrator gives and removes them. Their text
 
 ### Export data and usage
 
-In a tenant of a cell, the People tab has three more sections for an administrator:
+In a tenant of a cell, an administrator also has Export data, Usage and Hosts, which sit where [the users page](#users-page)
+says:
 
 - **Export data.** Described below.
 - **Usage.** The tenant's quotas and its daily usage, see [usage](tenant-quotas.md#usage).
 - **Hosts.** The hosts that the tenant asked for, and a way to add one, see
   [hosts by a tenant administrator](tenant-lifecycle.md#hosts-by-a-tenant-administrator).
 
-The "Export data" section is a component of its own below the list. It loads `GET /api/me` and renders nothing unless
+The "Export data" section is a component of its own. It loads `GET /api/me` and renders nothing unless
 `tenantExports` is true, see [the current user](security.md#roles-and-the-current-user). Its texts are `shell.users.export.*`.
 
 - **Warning.** The section says that the file holds every value in clear, sensitive ones included, and must be kept
   safe, see [exports by a tenant administrator](tenant-lifecycle.md#exports-by-a-tenant-administrator).
-- **Start.** The "Start export…" button opens a confirmation titled "Start the export?" that repeats the warning. Only
-  the confirmation's "Start" button sends `POST /api/tenant/exports`. A failed start shows "The export could not be
-  started."
+- **Start** _(planned, #6045)_. The section is one part, headed Tenant export, with its line. The `warning` alert sits
+  directly above the "Start export" button, which is the part's main action, with no ellipsis. The button sends
+  `POST /api/tenant/exports` at once, with no confirmation. A failed start shows "The export could not be started."
 - **Following.** While the export is `queued` or `running`, the section says so and reads the export every 2 seconds.
   It leaves the page free to close. A `failed` export shows "The export failed. Start it again." with the Start button.
 - **Download.** A `succeeded` export shows when the file expires and a "Download ZIP" button. The button requests the
@@ -332,14 +353,15 @@ The "Export data" section is a component of its own below the list. It loads `GE
   does not show it. A `404` or `410` on reading forgets the id and offers Start again. A `404` or `410` on the
   download forgets it too and shows "The file was deleted after 7 days. Start a new export."
 
-The "Usage" section is a component of its own, below "Export data". It loads `GET /api/tenant/usage` and renders nothing
+The "Usage" section is a component of its own. It loads `GET /api/tenant/usage` and renders nothing
 unless the route answers `200`. That keeps it hidden outside a cell and from a user who is not an administrator. Its texts
 are `shell.users.usage.*`.
 
-- **Heading**. With a subscription, `SectionPart` heads the section "Plan and usage" / "Gói dịch vụ và mức sử dụng".
-  When `GET /api/me` also gives a `billingUrl`, read through `useCurrentUser`, the heading's action is **Open billing
-  page** / **Mở trang thanh toán**, a secondary `AxisButton` with `href`. Without a subscription the heading reads
-  "Usage" / "Mức sử dụng".
+- **Parts** _(planned, #6045)_. Three `SectionParts` make the view, each with its own heading and line. **Plan** /
+  **Gói dịch vụ** has its line, and **Open billing page** / **Mở trang thanh toán**, a secondary `AxisButton` with
+  `href`, sits in its `action` when there is a subscription and `GET /api/me` gives a `billingUrl`. **Quotas** has its
+  line. **Daily usage** has its line, with a `TimeRangePicker` in its `action`. Without a subscription the view is
+  titled "Usage" / "Mức sử dụng" and has no Plan part.
 - **The plan**. With a subscription, the plan strip comes first, see
   [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
 - **Quotas.** One `AxisTable` with no view lists every quota, in the order the API gives. **Quota** / **Hạn mức**
@@ -349,9 +371,8 @@ are `shell.users.usage.*`.
   the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
   `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
   at its limit, so Used, Limit and the bar's level say it.
-- **Daily usage**. Under the quotas, a row that wraps when the width is narrow holds "Daily usage" /
-  "Mức sử dụng theo ngày" (`shell.users.usage.days.title`), strong, on the left, and a `TimeRangePicker` on the right.
-  Its presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
+- **Daily usage**. Its heading is "Daily usage" / "Mức sử dụng theo ngày" (`shell.users.usage.days.title`). Its
+  `TimeRangePicker` presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
   retention of [usage](tenant-quotas.md#usage), through today in UTC. The span is kept in the address as
   [routing](frontend.md#routing) says. A new span reloads the days for both charts, while the plan strip and the quotas
   table stay in place.
@@ -363,15 +384,16 @@ are `shell.users.usage.*`.
   one unit, and the users and the applications are not charted. With no days, `EmptyState` reads "No usage recorded
   yet." / "Chưa ghi nhận mức sử dụng nào." The cell console's Tenant view keeps its day table.
 
-The "Hosts" section is a component of its own, below "Usage". It loads `GET /api/tenant/hosts` and renders nothing unless
+The "Hosts" section is a component of its own. It loads `GET /api/tenant/hosts` and renders nothing unless
 the route answers `200`. That keeps it hidden outside a cell, in a preview tenant and from a user who is not an
 administrator. Its texts are `shell.users.hosts.*`, and none of them names the tenant, the cell or the customer.
 
 - **List.** A table lists each host that the tenant asked for, sorted by host, with its state: Pending with the date the
   request expires, Verified or Expired. An empty list says that no host has been added yet. The cell console's Tenant
   view draws the same table as `HostRequestTable`, see [which widget](shared-widgets.md#which-widget).
-- **Add.** The "Add a host…" button, the section's main action, opens the `HostRequestDialog` that the cell console also
-  uses. Its "Add" button sends `POST /api/tenant/hosts` with `{ host }`. A click with the host empty shows what to
+- **Custom hosts** _(planned, #6045)_. One part, titled Custom hosts, has a help line that never names the tenant, the
+  cell or the customer. The "Add a host…" button, with role `main`, sits in the part's `action` and opens the `HostRequestDialog`
+  that the cell console also uses. Its "Add" button sends `POST /api/tenant/hosts` with `{ host }`. A click with the host empty shows what to
   enter under the field and sends nothing. The dialog then shows the TXT and CNAME records to add at the DNS provider and
   when the request expires, with a "Close" button.
 - **A refusal.** The dialog stays open with a message in the person's language, chosen by the status: `400` is a bad
@@ -382,8 +404,8 @@ administrator. Its texts are `shell.users.hosts.*`, and none of them names the t
 
 ### Model key
 
-Where `Ai:AllowTenantKeys` is on, the People tab has a "Model key" section below Hosts, where an administrator sets,
-changes and removes the tenant's own model key, see [the tenant's model key](user-administration.md#the-tenants-model-key).
+Where `Ai:AllowTenantKeys` is on, the "Model key" section lets an administrator set, change and remove the tenant's own
+model key, see [the tenant's model key](user-administration.md#the-tenants-model-key).
 The section is a component of its own. It loads `GET /api/tenant/model-key`. While it loads, the section shows its heading
 and says so. A `403` or `404` leaves the section out and is not logged. That keeps it hidden from a user who is not an
 administrator, where `Ai:AllowTenantKeys` is off, and for a tenant with no directory row or a preview tenant. Any other
@@ -399,8 +421,7 @@ failure shows "The model key could not be loaded." and is logged. Its texts are 
 - **After a change.** The section reads `GET /api/tenant/model-key` again, so it shows what the server stored.
 ### AI authoring
 
-The People tab has an "AI authoring" section below Model key, where an administrator turns AI authoring on or off
-for the tenant, see [AI authoring](user-administration.md#ai-authoring). The section is a `SectionPart` of its own, like
+The "AI authoring" section lets an administrator turn AI authoring on or off for the tenant, see [AI authoring](user-administration.md#ai-authoring). The section is a `SectionPart` of its own, like
 Model key. Its title is "AI authoring" ("Dùng AI trong Studio"), and its line reads "Authors set up their own AI
 connection in Account. Outside MCP clients keep their own setting under Connected apps." Its texts are
 `shell.users.aiAuthoring.*`.
@@ -421,21 +442,21 @@ connection in Account. Outside MCP clients keep their own setting under Connecte
 
 ### Application packages
 
-The People tab has an "Application packages" section below AI authoring, where
-an administrator turns the tenant's application packages on or off, see
+The "Application packages" section lets an administrator turn the tenant's application packages on or off, see
 [application packages](user-administration.md#application-packages). The section is a component of its own, like Model
 key. It loads `GET /api/tenant/application-packages` and renders nothing unless the route answers `200`, so a user who is
 not an administrator and a preview tenant do not see it. Its texts are `shell.users.applicationPackages.*`.
 
-- **State.** The section shows whether application packages are on.
-- **Change.** One button opens a confirmation. Only the confirmation's button sends the `PUT`, and the section then
-  reads `GET /api/tenant/application-packages` again, so it shows what the server stored.
+- **State and change** _(planned, #6045)_. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
+  `heading.tags`. The part's line explains the feature and what turning it off does. "Turn off…" or "Turn on…"
+  (role `secondary`) sits in the `action` and opens a small confirmation. Only the confirmation's button sends the
+  `PUT`, and the section then reads `GET /api/tenant/application-packages` again, so it shows what the server stored.
 - **A refusal.** A quota `403` shows the problem's title, see [refusals](tenant-quotas.md#refusals).
 
 ### Package runners
 
-The People tab has a "Package runners" section below Application packages, where an administrator adds a
-[customer-hosted runner](package-runners.md#customer-hosted-runners), sees the tenant's runners and revokes one. The
+The "Package runners" section lets an administrator add a
+[customer-hosted runner](package-runners.md#customer-hosted-runners), see the tenant's runners and revoke one. The
 section is a `SectionPart` of its own, like Model key. Its title is "Package runners" ("Trình chạy gói mở rộng"), and
 its line reads "Customer-hosted runners that run extension packages in the organization's own network." The routes and
 their answers are in [package runners](user-administration.md#package-runners).
@@ -458,9 +479,10 @@ client does not see it. A `403` or `404` is not logged. Any other failure is log
   100 characters, with the help "A name that identifies where this runner runs, up to 100 characters.", and Cancel and
   Create. Only Create, or Enter in Name once, sends `POST /api/tenant/package-runners`.
 - **A refusal.** A `403` whose problem type is `recent-sign-in-required` shows "Sign in again to add a package runner.",
-  with a "Sign in again" button that returns to `/users`. Any other refusal keeps the dialog open with an error in the
+  with a "Sign in again" button. Any other refusal keeps the dialog open with an error in the
   form. That covers a `400`, another `403`, a `502` and a network failure. The dialog never shows the server's English
   title.
+- **Back after signing in** _(planned, #6045)_. "Sign in again" returns to `/users?section=ai-and-packages`.
 - **The secret.** On `201`, the same dialog becomes "Package runner added". An outside click cannot close it. The
   dialog shows the warning "Copy the secret now. It is not shown again.", then "Use these credentials to start the
   runner in the organization's network. Its packages appear in the list once it connects." Client ID and Client secret
@@ -479,25 +501,28 @@ client does not see it. A `403` or `404` is not logged. Any other failure is log
 
 ### Connected apps
 
-The users page has a "Connected apps" tab where an administrator chooses which outside MCP clients may connect, sees the
+On the users page, "Connected apps" lets an administrator choose which outside MCP clients may connect, sees the
 apps that people consented to and revokes one, see [outside MCP clients](user-administration.md#outside-mcp-clients) and
-[client registration](mcp-server.md#client-registration). The tab reads `GET /api/tenant/outside-clients` and shows only
+[client registration](mcp-server.md#client-registration). Connected apps reads `GET /api/tenant/outside-clients` and shows only
 when the route answers `200`. That keeps it hidden from a user who is not an administrator, for a preview tenant and for a
 tenant with no directory row. A `403` or `404` is not logged, and any other failure is logged. Its texts are
 `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
-- **The parts.** The tab's form is a part with no heading. The table of apps with consent is a part headed "Apps with
-  consent", with a rule above it. The table has no view controls, no header sort and no paging, so it has no Filter.
-- **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The tab keeps
+- **The parts** _(planned, #6045)_. An "Outside MCP clients" part has its heading and line. Its mode choice has
+  `hideLabel` and no field help. Then "Apps with consent" is its own part, with its own line. The table has no view
+  controls, no header sort and no paging, so it has no Filter.
+- **Saved values hold** _(planned, #6045)_. After a save, going to another view and back shows the saved values, not
+  those of the first load.
+- **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The section keeps
   the list when another mode is chosen and sends it under every mode, because the server stores it under every mode.
 - **Trusted domains.** Under "All", an editable list of the domains from which the identity provider may read an MCP
-  client's metadata document shows. A typed domain is added with Enter. The tab keeps the list when another mode is chosen
+  client's metadata document shows. A typed domain is added with Enter. The section keeps the list when another mode is chosen
   and sends it under every mode, because the server stores it under every mode.
 - **Save.** The "Save" button sends the three values with `PUT /api/tenant/outside-clients`, then reads
-  `GET /api/tenant/outside-clients` again, so the tab shows what the server stored, with the IDs and the domains trimmed
+  `GET /api/tenant/outside-clients` again, so the section shows what the server stored, with the IDs and the domains trimmed
   and without repeats. It then says "The setting was saved." above the mode
-- **A failed save.** The tab says "The setting was not saved." above the mode and keeps the edited values on screen. A `502` says "The
+- **A failed save.** The section says "The setting was not saved." above the mode and keeps the edited values on screen. A `502` says "The
   setting was stored, but the identity provider did not apply it. Save again to apply it.", because the server keeps the
   stored change when the identity provider fails.
 - **Apps with consent.** Below the switch, a table headed "Apps with consent" lists each outside MCP client that people
@@ -510,9 +535,9 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
 - **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the
   client by its name, or by its client ID when it has no name: "Every person's consent to {client} is removed, and its
   tokens stop working at once. People must consent again to use it." Only the confirmation's "Revoke" button sends
-  `POST /api/tenant/connected-apps/{clientId}/revoke`. On `204` the tab reads `GET /api/tenant/connected-apps` again, so
+  `POST /api/tenant/connected-apps/{clientId}/revoke`. On `204` the section reads `GET /api/tenant/connected-apps` again, so
   the client drops out.
-- **A failed revoke.** The row stays as it was and the tab says "The consent was not revoked." A `502` says "The
+- **A failed revoke.** The row stays as it was and the section says "The consent was not revoked." A `502` says "The
   identity provider did not finish the revoke. Revoke again to finish it.", because the server keeps the stored revoke
   when the identity provider fails and revoking again finishes it.
 

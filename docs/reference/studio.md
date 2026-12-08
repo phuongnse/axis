@@ -179,7 +179,7 @@ what changed.
   asked about, and neither is the move that Studio makes after a delete, because the draft went with the resource.
   A move that only changes the `search`, `filter`, `sort`, `page` or `pageSize` of a
   [table](tables.md#tables), under the table's prefix too, such as `fields.filter`, or the
-  `field`, `validation` or `index` of an open [side panel](entity-designer.md#field-drawer), is not asked about either, because the editor stays on screen.
+  `field`, `validation`, `index` or `item` of an open [side panel](entity-designer.md#field-drawer), is not asked about either, because the editor stays on screen.
 
 ## References
 

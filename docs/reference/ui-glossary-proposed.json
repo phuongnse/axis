@@ -626,6 +626,13 @@
       "vi": "Dùng AI trong Studio",
       "status": "proposed",
       "note": "The tenant setting that lets authors send AI requests in Studio, on the users page."
+    },
+    {
+      "concept": "Administration",
+      "en": "Administration",
+      "vi": "Quản trị",
+      "status": "proposed",
+      "note": "The tool at /users where a tenant administrator manages people, the plan, hosts and the tenant's settings."
     }
   ]
 }

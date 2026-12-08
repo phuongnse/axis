@@ -514,7 +514,7 @@ realm's user signs in as in [the operator realm](../development-services.md#the-
 | `lead-2`            | `service-desk-lead`     | Service desk sample; E2E claim and reassign journey                                                                                           |
 | `asset-manager`     | `asset-manager`         | Asset management sample; E2E asset management journey                                                                                         |
 | `auditor`           | `auditor`               | Asset management sample; E2E asset management journey; the user whose roles the E2E users page journey gives and removes                      |
-| `administrator`     | `tenant-administrator`  | "Users" in the shell, E2E shell journey; E2E users page journey                                                                               |
+| `administrator`     | `tenant-administrator`  | The users page in the shell, E2E shell journey; E2E users page journey                                                                        |
 | `platform-operator` | `platform-operator`     | The operator console under `scripts/dev.sh`; E2E operator console journey; E2E module contract journey                                        |
 | `cell-operator`     | `cell-operator`         | The cell console, in the `axis-operators` realm; E2E cell console journey                                                                     |
 
