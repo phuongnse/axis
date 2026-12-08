@@ -68,11 +68,11 @@ test.describe('Settings in Studio', () => {
     await expect(relaxed.getByRole('textbox')).toHaveCount(0)
 
     // Edit module holds no relax field.
-    const dialog = await openListItem(page, '/modules', 1)
-    await expect(dialog.getByTestId('studio-field-/modules/1/version')).toBeVisible()
-    await expect(dialog.getByTestId('studio-field-/modules/1/relax')).toHaveCount(0)
-    await dialog.getByRole('button', { name: text('shell.studio.cancel'), exact: true }).click()
-    await expect(dialog).toHaveCount(0)
+    const panel = await openListItem(page, '/modules', 1)
+    await expect(panel.getByTestId('studio-field-/modules/1/version')).toBeVisible()
+    await expect(panel.getByTestId('studio-field-/modules/1/relax')).toHaveCount(0)
+    await panel.getByRole('button', { name: text('shell.sidePanel.cancel'), exact: true }).click()
+    await expect(panel).toHaveCount(0)
 
     await pickOption(
       page.getByTestId('studio-field-/timeZone').getByRole('combobox'),

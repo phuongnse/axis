@@ -537,7 +537,7 @@ test.describe('Studio on a copy of its own', () => {
       content.input[2].target = 'NoSuchEntity'
       await writeFile(file, `${JSON.stringify(content, null, 2)}\n`)
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${endpoint.id}`)
-      // The input is a list of objects, so the unknown reference shows in the dialog of its third row.
+      // The input is a list of objects, so the unknown reference shows in the panel of its third row.
       await openListItem(page, '/input', 2)
       await expect(
         page.getByTestId('studio-field-/input/2/target').getByTestId('studio-reference-unknown'),

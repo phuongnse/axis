@@ -630,8 +630,8 @@ const siteNames = {
 } as unknown as StudioNames
 
 async function openNavigationEntry() {
-  await userEvent.click(await screen.findByRole('button', { name: 'PurchaseRequests' }))
-  return screen.findByRole('dialog', {
+  await userEvent.click(await screen.findByRole('link', { name: 'PurchaseRequests' }))
+  return screen.findByRole('complementary', {
     name: text('shell.studio.list.editTitle', { name: text('shell.studio.item.site.navigation') }),
   })
 }
@@ -643,7 +643,7 @@ describe('StudioEditor for a site', () => {
 
     const dialog = await openNavigationEntry()
     await chooseOption('tasks', within(dialog).getByTestId('studio-field-/navigation/0/icon'))
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.done') }))
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
@@ -659,7 +659,7 @@ describe('StudioEditor for a site', () => {
     const en = within(dialog).getByRole('textbox', { name: languageName('en', 'en') })
     await userEvent.clear(en)
     await userEvent.type(en, 'Requests')
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.done') }))
 
     const list = screen.getByTestId('studio-field-/navigation')
     expect(within(list).getByText('Requests')).toBeVisible()
@@ -682,7 +682,8 @@ describe('StudioEditor for a site', () => {
 
     const dialog = await openNavigationEntry()
     await userEvent.type(within(dialog).getByRole('textbox', { name: languageName('en', 'en') }), ' list')
-    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.sidePanel.discard') }))
 
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
     expect(requests(fetchMock, 'PUT')).toBe(0)

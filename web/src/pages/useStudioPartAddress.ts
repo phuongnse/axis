@@ -3,8 +3,11 @@ import { useSearchParams } from 'react-router'
 import { studioItemParts, withStudioItem, type StudioItemPart } from '../platform/studioAddress'
 import { fieldElement } from './studioFieldElement'
 
+/** The parts of an entity's page, which the address names by `name`. A list's `item` is named by pointer, see ObjectListTable. */
+type EntityPart = Exclude<StudioItemPart, 'item'>
+
 /** The list of the entity's draft that each part's items are in, as a diagnostic's path names it. */
-const listOf: Record<StudioItemPart, string> = { field: 'fields', validation: 'validations', index: 'indexes' }
+const listOf: Record<EntityPart, string> = { field: 'fields', validation: 'validations', index: 'indexes' }
 
 /** The inputs that take focus in a panel's field, in the order a path's element is searched for one. */
 export const focusableInput = 'input, textarea, [contenteditable="true"]'
@@ -34,7 +37,7 @@ export function useStudioPartAddress({
   dismiss,
   opensPath,
 }: {
-  part: StudioItemPart
+  part: EntityPart
   entries: readonly Record<string, unknown>[] | undefined
   path: string | null | undefined
   follow: (index: number) => void

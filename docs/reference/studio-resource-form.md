@@ -77,13 +77,13 @@ away instead.
 
 A list of objects is a table with one column per property, named by its field text. A list of plain
 values and a map with marked keys are rows of inputs, with no box round a row, and spacing sets the
-rows apart. Add, or Add row in a dialog, of a list of plain values or a map sits on the list's title row, see
+rows apart. Add, or Add row in an item's panel, of a list of plain values or a map sits on the list's title row, see
 [buttons](actions-and-controls.md#buttons). Each row's Remove is its row action, see
 [tables](tables.md#tables). A field in `readOnlyNames` shows none of them.
 
 - **Where the Add sits.** A list of objects is a small table, so its Add… sits on the right of the heading row of the
   section or field group that holds it, in the main role, through `HeadingAction`. Outside any such heading, and inside
-  the item dialog, the Add… stays on the table's toolbar, see [tables](tables.md#tables).
+  the item panel, the Add… stays on the table's toolbar, see [tables](tables.md#tables).
 
 - **A cell shows content, never a bare count.** A cell shows the value, Yes or No, a label's text, a
   nested list's items one to a line, or a map's entries as `key: value`. A label shows its text in the
@@ -91,19 +91,20 @@ rows apart. Add, or Add row in a dialog, of a list of plain values or a map sits
 - **Columns.** A column that would be empty on every row, such as Connectors when no module has any, is
   left out, while the opened item shows every field. A column of a boolean, a number or a choice is as wide as
   its content, as [tables](tables.md#tables) says.
-- **Add… and the row** _(planned, #5059)_. Add…, such as Add module…, is the list's main action. The first cell is a link to
+- **Add… and the row.** Add…, such as Add module…, is the list's main action. The first cell is a link to
   `&item=<pointer>`, such as `&item=/modules/0`, which opens the item in the side panel. Each row keeps Remove alone,
   as an icon, see [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
-- **The panel edits a copy** _(planned, #5059)_. The item opens in the side panel, titled by the verb that opened it: "Add
+- **The panel edits a copy.** The item opens in the side panel, titled by the verb that opened it: "Add
   module", because it adds an installed module and creates none, or "Edit module". The item's name comes from the text
   `shell.studio.item.<kind>.<path>`, which every list of objects in a kind with field texts has. A list without one
   reads "item", as in Add item…. The panel's fields are the item's fields at their real pointers. Done, or Add for a
   new item, writes the copy to the list as one step to undo, and Cancel sits beside it in the panel's bar. A click on
   Done with a required field empty marks each such field in error, shows what to fill in under it and focuses the
-  first, as [fields](actions-and-controls.md#fields) says, and the panel stays open. Cancel leaves the list as it was,
-  so Add… adds no row until Done. Inside the panel a nested list is rows of inputs with Add row on its title row,
+  first, as [fields](actions-and-controls.md#fields) says, and the panel stays open. Cancel and Close leave the list as
+  it was, and ask first when the copy holds an edit, as [a part of the page in the side panel](shell.md#layout) says,
+  so Add… adds no row until the panel's Add. A new item has no address. Inside the panel a nested list is rows of inputs with Add row on its title row,
   because the panel never opens another.
-- **Labels in the panel** _(planned, #5059)_. The texts typed in a label's boxes in the panel are held with the copy. Done
+- **Labels in the panel.** The texts typed in a label's boxes in the panel are held with the copy. Done
   writes them with the item, in the same step to undo, and Cancel drops them, so the label's texts stay as they were.
 - **Layer marks.** In a module's resource, a row that the [customization layer](customization-layers.md#in-studio)
   added or changed shows its tag in the first cell, and the rows the layer removed show below the table.
@@ -139,7 +140,7 @@ The Modules table's Relaxed points cell lists each of a module's relaxed points 
 kind is left to the contract's page, to keep the cell short. The Modules section's line says that a point
 is relaxed or undone on its contract's page. A relax is a decision that needs the point's context, which
 the [contract page](module-contracts.md#in-studio) shows, so Add module and Edit module hold only Module,
-Version, Roles and Connectors, as [a dialog holds only what it edits](actions-and-controls.md#dialogs).
+Version, Roles and Connectors, as [a panel holds only what it edits](actions-and-controls.md#opening-things).
 
 ## Used by
 

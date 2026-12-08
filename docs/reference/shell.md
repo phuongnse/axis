@@ -88,7 +88,7 @@ their own controls where they expect them.
 - **A side panel's actions**. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
   stays in place under the body. The actions are outlined, with the main action last on the right, so Cancel stands
   before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar. At narrow width the panel has no scroll of its own, so the bar sits at the panel's end.
-- **A part of the page in the side panel** _(planned, #5059)_. A part of what the page edits, such as an entity's field while
+- **A part of the page in the side panel.** A part of what the page edits, such as an entity's field while
   the other fields show, is edited in the side panel rather than a dialog. The panel keeps what is typed until Done, or
   the main action of a new part, and Cancel stands beside that action in its bar. Cancel and Close drop what is typed, and the panel asks first when
   that would drop text.

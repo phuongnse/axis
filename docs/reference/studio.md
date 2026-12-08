@@ -34,11 +34,14 @@ opens the same view.
   closing add a history entry, a rename held in the panel replaces the name once Done puts it, and a name no field has opens
   nothing and is dropped.
 - **A validation.** `&validation=<name>` opens a validation's side panel on an entity's page, and follows the rules of
-  `&field`. The address names at most one open `field`, `validation` or `index`, so opening one closes another's panel.
+  `&field`. The address names at most one open `field`, `validation`, `index` or `item`, so opening one closes another's
+  panel.
 - **An index.** `&index=<name>` opens an index's [side panel](entity-designer.md#indexes) on an entity's page, and follows the
   rules of `&field`.
-- **A list's item** _(planned, #5059)_. `&item=<pointer>`, such as `&item=/modules/0`, opens that item of a
-  [list of objects](studio-resource-form.md#lists-of-objects) in the side panel, and follows the rules of `&field`.
+- **A list's item.** `&item=<pointer>`, such as `&item=/modules/0`, opens that item of a
+  [list of objects](studio-resource-form.md#lists-of-objects) in the side panel, and follows the rules of `&field`. An
+  `item` that no row of its list has opens nothing and is dropped, and an item being added has no address. Removing the
+  open item's row closes its panel, and removing a row above it moves the panel to the item's new index.
 - **A package file at its line.** `&view=packages&package=<id>&file=<path>&line=<n>` opens the file, with `<path>` its
   path in the package, in the [Packages entry](studio-packages.md#the-packages-entry). Its cursor sits at the start of
   that line, or on line 1 without `&line=`. It opens on load, reload, Back and a shared link, and following the same

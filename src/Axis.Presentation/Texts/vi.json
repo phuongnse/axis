@@ -2481,7 +2481,6 @@
   "shell.studio.list.add": "Thêm {name}…",
   "shell.studio.list.addTitle": "Thêm {name}",
   "shell.studio.list.editTitle": "Sửa {name}",
-  "shell.studio.list.done": "Xong",
   "shell.studio.list.required": "Hãy điền trường này.",
   "shell.studio.list.remove": "Gỡ",
   "shell.studio.list.addRow": "Thêm dòng",
