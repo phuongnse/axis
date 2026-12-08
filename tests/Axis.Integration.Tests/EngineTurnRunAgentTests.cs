@@ -318,10 +318,8 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
-    public async Task A_fix_round_that_diagnoses_starts_with_the_diagnose_checks_and_what_failed_in_them_before_the_text_that_the_engines_prompt_writes()
+    public async Task A_fix_round_that_wrote_and_failed_the_same_check_again_is_followed_by_a_fix_round_that_diagnoses_it_with_the_diagnose_checks_before_the_text_that_the_engines_prompt_writes()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var script = new ScriptedModelAdapter(
         [
@@ -329,6 +327,9 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             // The layer adds a step that nothing reaches, which does not compile.
             ToolUse("layer-1", "write_layer", LayerInput(), 100, 20),
             Answer("Done.", 30, 10),
+            // The first fix round writes the same layer with its outcomes in another order. The draft has a new tip and the same compile error.
+            ToolUse("layer-2", "write_layer", LayerInput(ReverseOutcomes), 100, 20),
+            Answer("Tried.", 30, 10),
             Answer("Found no cause.", 30, 10),
         ]);
         await using var host = BuildAgent(
@@ -338,47 +339,54 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
-        var id = await SendAsync(client);
-        await RunTurnsAsync(turn);
+        var id = await SendAndPlanAsync(client, turn);
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
 
-        // The turns work, publish and check the draft, whose compile fails, and stop when the engine asks for the first fix round, which has nothing to diagnose.
+        // The turns work, publish and check the draft, whose compile fails, run the first fix round, which has nothing to diagnose, publish what it wrote and check again.
+        // The document's change version after each publish is the draft's tip at that moment. No turn is written by the test.
         var document = await DocumentAsync(store, id);
-        for (var turns = 0; !IsFix(NextAction(document)); turns++)
+        var versions = new List<string>();
+        var firstFix = default(JsonObject);
+        var published = 0;
+        for (var turns = 0; !(IsFix(NextAction(document)) && NextAction(document)!["diagnose"]!.AsArray().Count > 0); turns++)
         {
-            Assert.True(turns < MostTurns, "The engine did not ask for a fix round.");
+            Assert.True(turns < MostTurns * 2, "The engine did not ask for a fix round that diagnoses.");
+            var before = NextAction(document)!;
+            if (IsFix(before) && firstFix is null)
+            {
+                firstFix = before;
+                Assert.Empty(before["diagnose"]!.AsArray());
+            }
+
             Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
             document = await DocumentAsync(store, id);
+            if (before["kind"]!.GetValue<string>() is "publish" or "updateChange")
+            {
+                // Its next action is the check. The tip is that of the draft now.
+                published++;
+                Assert.Equal("runChecks", NextAction(document)!["kind"]!.GetValue<string>());
+                var version = document["change"]!["version"]!.GetValue<string>();
+                Assert.Equal(await DiffTipAsync(client, id), version);
+                versions.Add(version);
+            }
         }
 
-        var firstFix = NextAction(document)!;
-        Assert.Empty(firstFix["diagnose"]!.AsArray());
-        var signature = document["rounds"]!["signatures"]![0]!.GetValue<string>();
-
-        // Axis's draft keeps one version, so the engine never sees a fix round that changed it. The first fix round is played on the engine as a round that did, and that
-        // the same check fails after, which makes the next fix round diagnose it.
-        var at = DateTimeOffset.UtcNow;
-        var revision = (await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Revision;
-        document = await StepAsync(engineClient, document, EngineEvents.ActionStarted(id, firstFix["id"]!.GetValue<string>(), at));
-        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, firstFix, FixResult, at));
-        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, NextAction(document)!, PublishResult(document, "v2"), at));
-        var checks = NextAction(document)!;
-        Assert.Equal("runChecks", checks["kind"]!.GetValue<string>());
-        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, checks, FailedChecks(signature), at));
-        var diagnosing = NextAction(document)!;
-        Assert.True(IsFix(diagnosing));
-        Assert.Equal(["compile"], diagnosing["diagnose"]!.AsArray().Select(check => check!.GetValue<string>()));
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, revision, document.ToJsonString(), [], cancellationToken: CancellationToken));
+        Assert.NotNull(firstFix);
+        Assert.Equal(2, published);
+        Assert.Equal(2, versions.Distinct().Count());
+        Assert.DoesNotContain("v1", versions);
+        Assert.Equal(["compile"], NextAction(document)!["diagnose"]!.AsArray().Select(check => check!.GetValue<string>()));
 
         Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
 
-        // A session's first call has one message: the plan, the work, then the fix round.
+        // A session's first call has one message: the plan, the work, the first fix round, then the fix round that diagnoses.
         var sessions = script.Calls.Where(call => call.Messages.Count == 1).Select(call => Assert.IsType<ModelText>(Assert.Single(call.Messages[0].Content)).Text).ToList();
-        Assert.Equal(3, sessions.Count);
+        Assert.Equal(4, sessions.Count);
         Assert.StartsWith("You are Axis's planning agent", sessions[0], StringComparison.Ordinal);
         Assert.StartsWith("You are Axis's implementation agent", sessions[1], StringComparison.Ordinal);
-        var diagnosed = sessions[2];
+        Assert.StartsWith("You are Axis's implementation agent", sessions[2], StringComparison.Ordinal);
+        var diagnosed = sessions[3];
         var heading = diagnosed.IndexOf("Diagnose these failed checks before you change the draft:\n- compile", StringComparison.Ordinal);
         var failed = diagnosed.IndexOf("What failed in them:", StringComparison.Ordinal);
         var compile = diagnosed.IndexOf("Compile diagnostics:", StringComparison.Ordinal);
@@ -389,6 +397,41 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.True(prompt > compile, "The engine's prompt follows what failed.");
         Assert.Contains("Add a cost centre to every purchase request.", diagnosed[prompt..], StringComparison.Ordinal);
         Assert.Contains("Diagnosis round", diagnosed[prompt..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_accept_of_a_draft_whose_version_is_its_tip_ends_accepted_in_row_and_document_with_one_accept_step()
+    {
+        using var client = await _realm.SignInAsync();
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        var script = ReadyScript();
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAndPlanAsync(client, turn, SendWithAutoAccept);
+        // The application allows auto-accept, so after the review the engine asks the agent for the accept.
+        await ScalarAsync(
+            $"INSERT INTO axis.application_settings (application_id, auto_accept) SELECT application_id, true FROM axis.authoring_requests WHERE id = '{id}' "
+            + "ON CONFLICT (application_id) DO UPDATE SET auto_accept = true");
+        await ApproveAndWorkAsync(client, turn, id, stopBeforeAccept: true);
+
+        // The publish answered the draft's tip, and the engine's accept of that version is the next action.
+        var document = await DocumentAsync(store, id);
+        var version = document["change"]!["version"]!.GetValue<string>();
+        Assert.NotEqual("v1", version);
+        Assert.Equal(await DiffTipAsync(client, id), version);
+        Assert.Equal("ready|accepting", await RowAndDocumentAsync(id));
+
+        await RunTurnsAsync(turn);
+
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(id));
+        Assert.Equal("accept:accepted:0", (await StepsAsync(id)).Split(',')[^1]);
+        Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
+        await AssertColumnsMatchDocumentAsync(store, id);
     }
 
     [Fact]
@@ -617,32 +660,26 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     private static Task<JsonObject> StepAsync(EngineClient engineClient, JsonObject document, JsonObject @event) =>
         EngineTestDocuments.StepAsync(engineClient, document, @event, CancellationToken);
 
-    private static JsonObject PublishResult(JsonObject document, string version)
+    // The tip of the request's draft, as the request's diff route answers it for the author.
+    private static async Task<string> DiffTipAsync(HttpClient client, Guid id)
     {
-        var change = document["change"]!["id"]!.GetValue<string>();
-        return new JsonObject
-        {
-            ["change"] = new JsonObject { ["id"] = change, ["version"] = version },
-            ["refused"] = null,
-            ["observed"] = new JsonObject { ["changeId"] = change, ["version"] = version, ["conflicts"] = false, ["merged"] = false, ["empty"] = false },
-        };
+        using var diff = await StudioPublishTests.SendAsync(client, HttpMethod.Get, $"{Url}/{id}/diff", Host);
+        Assert.Equal(HttpStatusCode.OK, diff.StatusCode);
+        using var read = await StudioPublishTests.ReadAsync(diff);
+        return read.RootElement.GetProperty("tip").GetString()!;
     }
 
-    private static JsonObject FailedChecks(string signature) => new()
+    // Puts the outcomes of the added step in the other order: the layer's content changes and its compile error stays.
+    private static void ReverseOutcomes(JsonNode layer)
     {
-        ["checks"] = new JsonArray(new JsonObject { ["name"] = "compile", ["passed"] = false, ["skipped"] = false, ["signature"] = signature, ["knownBaseFailure"] = false }),
-    };
-
-    private static JsonObject FixResult => JsonNode.Parse(
-        """
+        var outcomes = (JsonArray)((JsonArray)layer["steps"]!).OfType<JsonObject>().Single(step => step["name"]!.GetValue<string>() == "financeReview")["outcomes"]!;
+        var reversed = outcomes.OfType<JsonObject>().Reverse().Select(outcome => outcome.DeepClone()).ToArray();
+        outcomes.Clear();
+        foreach (var outcome in reversed)
         {
-          "changeVersion": "v2", "error": null, "limit": null, "noResult": false, "seconds": null, "session": null, "timedOut": false, "tokens": null, "transient": false,
-          "output": {
-            "status": "done", "summary": "Tried a scenario.", "blocker": "", "questions": [], "checks_run": [], "protected": [], "cause": "", "cause_outside": false,
-            "open_conflicts": []
-          }
+            outcomes.Add(outcome);
         }
-        """)!.AsObject();
+    }
 
     // Runs turns until one claims nothing, and answers what each turn answered. A request that no turn leaves would fail the test by the cap.
     private static async Task<List<bool>> RunTurnsAsync(EngineTurn turn, int most = MostTurns)

@@ -196,9 +196,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
     // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.
     private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, Guid draft, JsonObject output, CancellationToken cancellationToken)
     {
-        var diff = await context.Mcp.ReadToolAsync(
-            "diff_draft", new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") }, cancellationToken);
-        return !diff.IsError && Text(diff.StructuredContent?["tip"]) is { Length: > 0 } tip
+        return await RequestDraft.TipAsync(context, application, draft, cancellationToken) is { } tip
             ? Outcome.Done(output, tip)
             : Outcome.Transient("The draft's version could not be read.");
     }

@@ -16,7 +16,8 @@ public sealed record EngineActionOutcome(JsonObject? Finished, EngineStepRow? St
 /// <summary>
 /// Carries out the engine's actions that need no model, see <c>docs/reference/authoring-request-engine.md#actions</c>. <c>publish</c> and <c>updateChange</c> reuse
 /// the request's draft or make one, and <c>replaceChange</c> always makes a new draft of the folder as it is now, as a conflict does, see
-/// <c>docs/reference/authoring-requests.md#accepting</c>. <c>runChecks</c> runs <see cref="DraftChecks"/> and <c>accept</c> runs <see cref="DraftAccept"/>, which the checking
+/// <c>docs/reference/authoring-requests.md#accepting</c>. The three answer the draft's tip as the change version, see <c>docs/reference/model-bindings.md#the-runner</c>,
+/// and one whose tip cannot be read throws, so the lease lapses and a later turn runs it again. <c>runChecks</c> runs <see cref="DraftChecks"/> and <c>accept</c> runs <see cref="DraftAccept"/>, which the checking
 /// and accepting steps run too. <c>close</c> and <c>cancel</c> make no call and are finished at once, and <c>wait</c> is finished when its time has passed. An executor
 /// commits nothing: it answers the event, the step row and the draft, and the turn commits them with the engine's next document, see
 /// <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>. A <c>runChecks</c> that cannot finish answers a failed check and the step outcome <c>unfinished</c>, see
@@ -120,7 +121,10 @@ public sealed class EngineActions
             return Done(request, action, new JsonObject { ["change"] = null, ["observed"] = null, ["refused"] = "The draft could not be made." });
         }
 
-        var version = EngineStateDocument.DraftVersion;
+        // The draft's tip is its version, as the runner's write stages answer it, so a fix round that wrote gives the engine a new version, see docs/reference/model-bindings.md#the-runner.
+        // A tip that cannot be read is a transient failure, not a refusal: the exception passes on, the lease lapses and a later turn runs the action again.
+        var version = await RequestDraft.TipAsync(context, application!, held, cancellationToken)
+            ?? throw new InvalidOperationException("The draft's version could not be read.");
         var result = new JsonObject
         {
             ["change"] = new JsonObject { ["id"] = held.ToString("D"), ["version"] = version },
