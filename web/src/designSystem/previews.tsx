@@ -298,9 +298,15 @@ function aiAuthoringState(caption: string, on: boolean): PreviewState {
 
 /**
  * A `shell` state of the cell console. Its fixtures follow `src/Axis.Server/Cell/CellEndpoints.cs`: the session, the cell, and
- * a sign-out that answers `204` with `Clear-Site-Data`. `draw` wraps the shell to act on it.
+ * a sign-out that answers `204` with `Clear-Site-Data`. `draw` wraps the shell to act on it; extra `fixtures` and `entry`
+ * open a specific console view such as a tenant's page.
  */
-function cellConsoleState(caption: string, draw: (shell: ReactNode) => ReactNode = (shell) => shell): PreviewState {
+function cellConsoleState(
+  caption: string,
+  draw: (shell: ReactNode) => ReactNode = (shell) => shell,
+  fixtures: Record<string, FixtureRoute> = {},
+  entry = '/',
+): PreviewState {
   return {
     caption,
     draw: () => draw(<ShellPreview site={cellConsoleSite} />),
@@ -309,8 +315,9 @@ function cellConsoleState(caption: string, draw: (shell: ReactNode) => ReactNode
       '/api/cell': () => cellOverview,
       '/api/cell/auth/sign-out': () =>
         new Response(null, { status: 204, headers: { 'Clear-Site-Data': '"cache", "storage"' } }),
+      ...fixtures,
     },
-    entry: '/',
+    entry,
     frameHeight: shellFrameHeight,
   }
 }
@@ -487,22 +494,17 @@ export const previews: Record<string, readonly PreviewState[]> = {
     cellConsoleState('Cell console operator menu', (shell) => (
       <ClickOnMount selector='[data-testid="account-menu"]'>{shell}</ClickOnMount>
     )),
-    {
-      // Proposed (#5406): shows CellTenantPage's all-fixed Quotas and TenantUsageDayTable tables.
-      caption: 'Cell console tenant',
-      draw: () => <ShellPreview site={cellConsoleSite} />,
-      fixtures: {
-        '/api/cell/session': () => cellSession,
-        '/api/cell': () => cellOverview,
-        '/api/cell/auth/sign-out': () =>
-          new Response(null, { status: 204, headers: { 'Clear-Site-Data': '"cache", "storage"' } }),
+    // Proposed (#5406): shows CellTenantPage's all-fixed Quotas and TenantUsageDayTable tables.
+    cellConsoleState(
+      'Cell console tenant',
+      undefined,
+      {
         [`/api/cell/tenants/${cellTenantId}`]: () => cellTenantDetail,
         [`/api/cell/tenants/${cellTenantId}/usage-days`]: () => cellTenantUsageDayPage(),
         '/api/cell/jobs': () => cellTenantJobs,
       },
-      entry: `/tenants/${cellTenantId}`,
-      frameHeight: shellFrameHeight,
-    },
+      `/tenants/${cellTenantId}`,
+    ),
     { caption: 'Account page', draw: () => <ShellPreview />, entry: '/account', frameHeight: shellFrameHeight },
     {
       caption: 'Account notifications',

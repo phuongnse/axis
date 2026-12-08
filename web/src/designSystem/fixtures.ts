@@ -1,4 +1,4 @@
-import type { CellJob, CellTenantDetail } from '../platform/cell'
+import type { CellJobPage, CellTenantDetail, CellTenantUsageDayPage } from '../platform/cell'
 import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
@@ -850,13 +850,13 @@ export const cellTenantDetail: CellTenantDetail = {
 }
 
 /** Proposed (#5406): one page of a tenant's daily usage, matching `GET /api/cell/tenants/{id}/usage-days`. */
-export function cellTenantUsageDayPage() {
+export function cellTenantUsageDayPage(): CellTenantUsageDayPage {
   const items = usageDaysBetween('2026-12-01', '2026-12-07')
   return { items, page: 1, pageSize: 20, totalCount: items.length }
 }
 
 /** Proposed (#5406): the tenant's recent jobs, matching `GET /api/cell/jobs?tenant={id}`. */
-export const cellTenantJobs: { items: CellJob[]; page: number; pageSize: number; totalCount: number } = {
+export const cellTenantJobs: CellJobPage = {
   items: [
     {
       id: '7d8e9f0a-1b2c-4d3e-8f5a-6b7c8d9e0f1a',

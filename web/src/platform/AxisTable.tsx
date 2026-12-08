@@ -335,8 +335,9 @@ export function AxisTable<T extends object>({
   useLayoutEffect(() => {
     const measure = () => {
       const root = tableRef.current
+      const table = root?.querySelector<HTMLTableElement>('table') ?? null
       const heads = new Map<string, HTMLElement>()
-      root?.querySelectorAll<HTMLElement>('th[data-column-key]').forEach((head) => {
+      table?.tHead?.querySelectorAll<HTMLElement>('th[data-column-key]').forEach((head) => {
         heads.set(head.dataset.columnKey!, head)
       })
       if (!root || heads.size === 0) {
@@ -346,20 +347,24 @@ export function AxisTable<T extends object>({
       // The checkbox column is there only with a bulk action, and then it is as wide as the theme gives it.
       const selection = bulk ? selectionWidth : 0
       const widths = naturalWidths.current
-      // Proposed (#5406): for an all-fixed table, temporarily size the table to its content inside useLayoutEffect so
-      // every staying column (including the last) reports its true natural width without flicker.
-      const table = allFixed ? root.querySelector<HTMLTableElement>('table') : null
-      const prevTableWidth = table?.style.width ?? ''
-      const prevTableMinWidth = table?.style.minWidth ?? ''
+      // Proposed (#5406): whenever no currently rendered column is flexible (`freeText` or `fill`), temporarily size
+      // the table to `max-content` inside useLayoutEffect so every staying column (including the last) reports its
+      // true natural width without flicker or ratcheting when flexible columns move under their row.
+      const noRenderedFlex = !shown.some(
+        (column) => (column.kind === 'freeText' || column.kind === 'fill') && heads.has(column.key),
+      )
+      const measuredTable = noRenderedFlex ? table : null
+      const prevTableWidth = measuredTable?.style.width ?? ''
+      const prevTableMinWidth = measuredTable?.style.minWidth ?? ''
       const prevHeadWidths = new Map<HTMLElement, string>()
       let dragWidth = 0
       let actionsWidth = 0
       const sizes: { key: string; width: number; priority?: ColumnPriority }[] = []
       try {
-        if (table) {
+        if (measuredTable) {
           // `max-content` ignores percentage widths (`1%`) on any cell and yields exact intrinsic column widths.
-          table.style.width = 'max-content'
-          table.style.minWidth = '0px'
+          measuredTable.style.width = 'max-content'
+          measuredTable.style.minWidth = '0px'
           heads.forEach((head) => {
             prevHeadWidths.set(head, head.style.width)
             head.style.width = ''
@@ -383,9 +388,9 @@ export function AxisTable<T extends object>({
           sizes.push({ key: column.key, width: widths.get(column.key) ?? 0, priority: column.priority })
         }
       } finally {
-        if (table) {
-          table.style.width = prevTableWidth
-          table.style.minWidth = prevTableMinWidth
+        if (measuredTable) {
+          measuredTable.style.width = prevTableWidth
+          measuredTable.style.minWidth = prevTableMinWidth
           prevHeadWidths.forEach((value, head) => {
             head.style.width = value
           })
@@ -394,8 +399,10 @@ export function AxisTable<T extends object>({
       const others = selection + dragWidth + actionsWidth
       const { moved, scrolls } = makeRoom(available, others, sizes)
       const staying = sizes.filter((column) => !moved.includes(column.key))
+      const stayingAllFixed =
+        allFixed || staying.every((column) => shown.find((candidate) => candidate.key === column.key)?.kind === 'fixed')
       const fixedWidths =
-        allFixed && !scrolls ? shareFixedWidths(available, others, staying) : new Map<string, number>()
+        stayingAllFixed && !scrolls ? shareFixedWidths(available, others, staying) : new Map<string, number>()
       // The moved lines of a row are as wide as the row's content, which starts after the checkbox and its padding.
       const next = {
         moved,
@@ -524,7 +531,7 @@ export function AxisTable<T extends object>({
       ) => {
         const freeText = kind === 'freeText'
         const fill = kind === 'fill'
-        const equalWidth = allFixed ? room.fixedWidths.get(column.key) : undefined
+        const equalWidth = room.fixedWidths.get(column.key)
         const headerWidth =
           freeText || fill
             ? share
@@ -533,8 +540,9 @@ export function AxisTable<T extends object>({
               : allFixed && column.key === lastKey && room.fixedWidths.size === 0
                 ? undefined
                 : fitContent
-        // Body cells omit widths for fixed columns so the header controls column width and natural-width measurement is clean.
-        const cellWidth = freeText || fill ? share : undefined
+        // Body cells omit widths on headed all-fixed tables so the header controls equalized width and measurement stays clean;
+        // mixed and headless tables keep `fitContent` on fixed cells.
+        const cellWidth = freeText || fill ? share : allFixed && !headless ? undefined : fitContent
         const headerSizing: CSSProperties = {
           width: headerWidth,
           ...(freeText ? {} : { whiteSpace: 'nowrap' }),
