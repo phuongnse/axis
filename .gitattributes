@@ -1,0 +1,2 @@
+# Line endings are LF on every host, see docs/development.md#hosts.
+* text=auto eol=lf
