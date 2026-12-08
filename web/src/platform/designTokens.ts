@@ -12,9 +12,10 @@ export interface ColourValue {
  * Ant Design derives their dark shade from the light value, so antTheme.ts passes the light value as the seed. The
  * dark value is the shade that results, which components read through useDesignTokens. The tokens that end in Text
  * colour text in that state colour, and focusRing colours every control's keyboard focus. fillSubtle is a shade off
- * surface, under a process graph and a step's icon tile. Each text colour, and focusRing, reaches WCAG contrast on
- * surface and canvas in both modes. onPrimary colours text and icons on a `primary` or `danger` fill and reaches 4.5:1
- * on each in both modes. borderSubtle stands apart from surface about as much in light mode as in dark, see
+ * surface, under a process graph and a step's icon tile. It stands apart from surface about as much in light mode as in
+ * dark. Each text colour, and focusRing, reaches WCAG contrast on surface, canvas and fillSubtle in both modes.
+ * onPrimary colours text and icons on a `primary` or `danger` fill and reaches 4.5:1 on each in both modes.
+ * borderSubtle stands apart from surface about as much in light mode as in dark, see
  * docs/reference/frontend.md#design-tokens-and-previews.
  */
 export const colourTokens = {
@@ -30,7 +31,7 @@ export const colourTokens = {
   infoText: { light: '#0969da', dark: '#54a3e7' },
   canvas: { light: '#f5f5f5', dark: '#000000' },
   surface: { light: '#ffffff', dark: '#141414' },
-  fillSubtle: { light: '#fafafa', dark: '#1f1f1f' },
+  fillSubtle: { light: '#f2f2f2', dark: '#1f1f1f' },
   text: { light: 'rgba(0,0,0,0.88)', dark: 'rgba(255,255,255,0.85)' },
   textMuted: { light: 'rgba(0,0,0,0.58)', dark: 'rgba(255,255,255,0.55)' },
   border: { light: '#8c8c8c', dark: '#6e6e6e' },
