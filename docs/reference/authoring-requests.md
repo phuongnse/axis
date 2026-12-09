@@ -322,16 +322,18 @@ the checks, an independent review and fix rounds.
   diagnostics when the compile failed, the package tests that did not pass, with their diagnostics and the tests whose
   outcome is not `passed`, and the scenario items whose outcome is not `passed`. When the model ends
   its turn, the request moves to `checking`.
-- **Accepting by the agent.** The step makes no model call. It claims a `ready` request that asked for auto-accept,
-  once after each review, and calls `accept_draft` on the request's draft. It asks for the accept's status until it
-  ends. The step ends with one of four outcomes. `accepted` is a success, and the request is `accepted`. `refused` is a
-  refusal of `accept_draft`, such as the application's auto-accept being off: the request stays `ready`, the agent
-  does not ask again, and the author can still accept or drop it. `conflict` is a failure with the `AXC0377`
-  diagnostic: the request moves to `working` and its `draft_id` is cleared, so the working step makes a new draft
-  from the folder as it is now and the checks and the review run again, see [retrying a conflict](#accepting). Any
-  other failure, such as a draft that no longer compiles on the folder, a tool error, an application the author can no longer
-  list or an accept that does not end in time, stops the request as `failed` with the outcome `notAccepted` and keeps
-  its draft. The step stores no `checks`, and the accept's own diagnostics stay on its publish request.
+- **Accepting by the agent.** After a passing review, and when the application and the request allow auto-accept,
+  the engine asks for its `accept` action, once after each review, see [actions](authoring-request-engine.md#actions).
+  The agent host's turn carries it out with no model call. It calls `accept_draft` on the request's draft and polls
+  until the accept ends. The accept ends with one of four outcomes. `accepted` is a success, and the request is
+  `accepted`. `refused` is a refusal of `accept_draft`, such as the application's auto-accept being off: the request
+  stays `ready`, the agent does not ask again, and the author can still accept or drop it. `conflict` is a failure
+  with the `AXC0377` diagnostic: the engine moves the request to `working` and asks for a new draft (`replaceChange`)
+  from the folder as it is now, so the work, the checks and the review run again, see [retrying a conflict](#accepting).
+  Any other failure, such as a draft that no longer compiles on the folder, a tool error, an application the author
+  can no longer list or an accept that does not end in time, stops the request as `failed` with the outcome
+  `notAccepted` and keeps its draft. The accept step stores no `checks`, and the accept's own diagnostics stay on its
+  publish request.
 - **A new plan.** After a change of plan, the next planning step sees the request text, the earlier plan
   and every comment of the request, oldest first. Its plan replaces the earlier one.
 - **Plans need approval**. No request leaves `awaitingApproval` without the author, also when the
@@ -519,8 +521,8 @@ only [publishing](authoring-publishing.md#publishing) does.
   the request, or a request that is not `ready`.
 - **Outside apps** _(planned for M35)_. `accept_draft` from an outside app works under the rules of a Studio request:
   the application allows auto-accept, the request asked for it when its plan was proposed, and the newest check and
-  review passed. A `notReviewed` review never passes. The agent host's accept step claims an outside app's `ready`
-  request as it claims any other.
+  review passed. A `notReviewed` review never passes. The agent host's turn carries out the engine's `accept` for an
+  outside app's `ready` request as for any other.
 - **Through the publisher.** An accept is a [publish request](authoring-publishing.md#publishing) of the kind
   `accept`. The publisher runs the requests of one application one at a time, so two accepts never
   interleave. When an accept succeeds, the publisher moves the `ready` request of that draft to
