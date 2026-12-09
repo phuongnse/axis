@@ -55,6 +55,24 @@ public sealed class EnginePromptsTests
     }
 
     [Fact]
+    public void Every_stage_after_the_plan_carries_the_comments_as_notes_oldest_first_and_the_plan_stage_and_a_request_without_comments_carry_empty_notes()
+    {
+        const string expected = "The author asked for these changes, oldest first:\n- Make it blue.\n- Then make it green.";
+
+        foreach (var stage in new[] { "implement", "fix", "review" })
+        {
+            var request = Request(stage, Document(), Action(stage), ["Make it blue.", "Then make it green."]);
+
+            Assert.Equal(expected, request["inputs"]!["notes"]!.GetValue<string>());
+            Assert.Equal("", Request(stage, Document(), Action(stage), [])["inputs"]!["notes"]!.GetValue<string>());
+        }
+
+        var plan = Request("plan", Document(), Action("plan"), ["Not for the change comments."], planChanges: ["Plan it smaller."]);
+
+        Assert.Equal("", plan["inputs"]!["notes"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void A_fix_round_and_a_review_carry_the_diff_note_and_the_failed_checks_of_the_latest_check()
     {
         const string latest = """{"compile":{"outcome":"failed","diagnostics":[{"code":"AXC0001"}]},"packages":{"outcome":"notRun","items":[]},"scenarios":{"outcome":"passed","items":[]}}""";
