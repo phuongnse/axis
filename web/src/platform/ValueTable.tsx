@@ -10,8 +10,9 @@ const nameColumns = 5
 
 /**
  * Names and their values, such as a run's input, as a compact table of two columns with no header row, see
- * docs/reference/actions-and-controls.md#text. The names are in `textMuted` over 5 of 12 columns, and a word in place of a value,
- * such as `null`, Empty, a count or Hidden, takes the empty value's style. Shared widgets are in
+ * docs/reference/actions-and-controls.md#text. The names are in `textMuted` over 5 of 12 columns, a word in place of a value,
+ * such as Empty, a count or Hidden, takes the empty value's style, and a value that is not there, `null` or empty text,
+ * reads as the muted dash of a table cell. Shared widgets are in
  * docs/reference/shared-widgets.md#which-widget.
  */
 export function ValueTable({ value, testId }: { value: unknown; testId?: string }) {
@@ -19,7 +20,6 @@ export function ValueTable({ value, testId }: { value: unknown; testId?: string 
   const { colour } = useDesignTokens()
   const empty = useEmptyStyle()
   const words: Record<ValueWord, (count?: number) => string> = {
-    null: () => 'null',
     empty: () => t('shell.value.empty'),
     hidden: () => t('shell.value.hidden'),
     fields: (count) =>
@@ -38,7 +38,7 @@ export function ValueTable({ value, testId }: { value: unknown; testId?: string 
       kind: 'freeText',
       onCell: () => ({ style: { width: `${((12 - nameColumns) / 12) * 100}%` } }),
       render: (_value, row) =>
-        row.word ? <span style={empty}>{words[row.word](row.count)}</span> : row.text === '' ? null : row.text,
+        row.word ? <span style={empty}>{words[row.word](row.count)}</span> : row.text || null,
     },
   ]
   return (

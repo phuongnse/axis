@@ -10,9 +10,12 @@ export class JsonNumber {
 }
 
 /** A word written in place of a value, see docs/reference/actions-and-controls.md#text. */
-export type ValueWord = 'null' | 'empty' | 'hidden' | 'fields' | 'items'
+export type ValueWord = 'empty' | 'hidden' | 'fields' | 'items'
 
-/** One row of a {@link ValueTable}: a name, which is a path, and its value as text or as a word in its place. */
+/**
+ * One row of a {@link ValueTable}: a name, which is a path, and its value as text or as a word in its place. A row with
+ * neither has no value.
+ */
 export interface ValueRow {
   /** The row's place among the rows, so two paths that read the same stay two rows. */
   id: number
@@ -59,7 +62,9 @@ export function valueRows(value: unknown): ValueRow[] {
       )
       entries.forEach(([key, item]) => add(name === '' ? key : `${name}.${key}`, item))
     } else if (member === null) {
-      rows.push({ id, name, word: 'null' })
+      // Proposed (#4408): a `null` value is a value that is not there, so it reads as the muted dash of a table cell,
+      // see docs/reference/actions-and-controls.md#showing-what-is-empty.
+      rows.push({ id, name })
     } else if (member === secretPlaceholder || member === hiddenValue) {
       rows.push({ id, name, word: 'hidden' })
     } else {
