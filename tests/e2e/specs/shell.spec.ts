@@ -176,12 +176,12 @@ test('the home page opens a site in its own shell, in light and dark mode', asyn
   }
 })
 
-test('Users is in the app switcher and among the tools on the home page of an administrator only', async ({ page }) => {
+test('Administration is in the app switcher and among the tools on the home page of an administrator only', async ({ page }) => {
   await useSession(page, 'administrator')
   await page.goto('/')
 
   const main = page.getByRole('main')
-  const tile = main.getByRole('link', { name: /^Users/ })
+  const tile = main.getByRole('link', { name: new RegExp(`^${text('shell.appSwitcher.users')}`) })
   await expect(tile).toHaveAttribute('href', '/users')
   await expect(tile).toContainText(text('shell.home.users.description'))
   await page
@@ -194,7 +194,7 @@ test('Users is in the app switcher and among the tools on the home page of an ad
   await page.goto('/')
 
   await expect(main.getByRole('heading', { name: text('shell.home.applications.title'), exact: true })).toBeVisible()
-  await expect(main.getByRole('link', { name: /^Users/ })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: new RegExp(`^${text('shell.appSwitcher.users')}`) })).toHaveCount(0)
   await page
     .getByRole('banner')
     .getByRole('button', { name: text('shell.appSwitcher.label'), exact: true })

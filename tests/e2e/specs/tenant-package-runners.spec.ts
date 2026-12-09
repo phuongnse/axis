@@ -50,7 +50,7 @@ test("an administrator adds a package runner, copies its secret and revokes it",
     await submitPassword(page, firstAdmin.username, firstAdmin.password);
     await addAuthenticator(page);
     await page.waitForURL(`https://${host}/`);
-    await page.goto(`https://${host}/users`);
+    await page.goto(`https://${host}/users?section=ai-and-packages`);
 
     const section = page.getByRole("region", {
       name: text("shell.users.packageRunners.title"),

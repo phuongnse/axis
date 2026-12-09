@@ -14,7 +14,13 @@ import { useText } from '../platform/texts'
  * A failed answer shows an alert in the section. Turning the switch saves at once with no Save button: the switch is busy
  * while it saves, a `204` is announced, and any other answer puts the last value back and shows an alert.
  */
-export function TenantAiAuthoringSection({ initial }: { initial: TenantAnswer<TenantAiAuthoring> }) {
+export function TenantAiAuthoringSection({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<TenantAiAuthoring>
+  onSaved?: (stored: TenantAiAuthoring) => void
+}) {
   const t = useText()
   const [on, setOn] = useState(initial.kind === 'ok' && initial.value.on)
   const [saving, setSaving] = useState(false)
@@ -36,6 +42,7 @@ export function TenantAiAuthoringSection({ initial }: { initial: TenantAnswer<Te
         (status) => {
           if (status === 204) {
             setSaved(t('shell.users.aiAuthoring.saved'))
+            onSaved?.({ on: next })
           } else {
             putBack()
           }

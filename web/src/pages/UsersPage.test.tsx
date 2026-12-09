@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { UserList, UserRoles } from '../platform/users'
+import { ShellSidebarContext } from '../platform/shellSidebarContext'
 import { TextProvider } from '../platform/TextProvider'
 import {
   chooseRowAction,
@@ -137,6 +138,11 @@ function stubTenantRoutes(tenant: Record<string, () => Response>, list: () => Re
   return fetchMock
 }
 
+/** The requests that went to `path` with no body to write, whatever their query. */
+function readsOf(fetchMock: { mock: { calls: unknown[][] } }, path: string) {
+  return calledPaths(fetchMock, path).filter(([, init]) => (init as RequestInit | undefined)?.method === undefined)
+}
+
 /** The requests that went to `path`, whatever their query. */
 function calledPaths(fetchMock: { mock: { calls: unknown[][] } }, path: string) {
   return fetchMock.mock.calls.filter(([input]) => String(input).split('?')[0] === path)
@@ -230,29 +236,48 @@ function requested(fetchMock: ReturnType<typeof stubServer>) {
 }
 
 function LocationProbe() {
-  return <output data-testid="location">{useLocation().search}</output>
+  const { pathname, search } = useLocation()
+  return <output data-testid="location">{pathname + search}</output>
+}
+
+/** The element the page's sidebar draws into, as the shell gives it. */
+let sidebarTarget: HTMLElement | null = null
+
+/** The sidebar's entries, in order, or nothing when the page claimed no sidebar. */
+function sidebarLinks() {
+  return within(sidebarTarget!).queryAllByRole('link')
 }
 
 function renderPage(initialEntry = '/users', vietnamese = false) {
   const current: Platform = vietnamese
     ? { ...platform, current: { locale: 'vi', texts: platformVietnamese } }
     : platform
+  sidebarTarget = document.body.appendChild(document.createElement('div'))
   render(
     <PlatformContext.Provider value={current}>
       <TextProvider
         catalogs={[{ texts: vietnamese ? platformVietnamese : platformEnglish, fallbackTexts: platformEnglish }]}
         development={false}
       >
-        <MemoryRouter initialEntries={[initialEntry]}>
-          <UsersPage />
-          <LocationProbe />
-        </MemoryRouter>
+        <ShellSidebarContext.Provider value={{ target: sidebarTarget, collapsed: false, claim: () => () => {} }}>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <UsersPage />
+            <LocationProbe />
+          </MemoryRouter>
+        </ShellSidebarContext.Provider>
       </TextProvider>
     </PlatformContext.Provider>,
   )
 }
 
+/** Opens a view of the page through its link in the sidebar. */
+async function openView(name: string) {
+  await userEvent.click(await within(sidebarTarget!).findByRole('link', { name }))
+}
+
 afterEach(() => {
+  sidebarTarget?.remove()
+  sidebarTarget = null
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -264,7 +289,7 @@ describe('UsersPage', () => {
 
     await screen.findByText('Ann Invited')
 
-    expectTitleAloneInBand(text('shell.users.title'))
+    expectTitleAloneInBand(text('shell.users.people'))
   })
 
   it('shows the columns and a row of each kind', async () => {
@@ -272,7 +297,7 @@ describe('UsersPage', () => {
     renderPage()
 
     const row = (await screen.findByText('Ann Invited')).closest('tr')!
-    expect(screen.getAllByText(text('shell.users.title')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(text('shell.users.people')).length).toBeGreaterThan(0)
     for (const title of [
       text('shell.users.displayName'),
       text('shell.users.email'),
@@ -304,62 +329,165 @@ describe('UsersPage', () => {
     )
   })
 
-  it('shows the Connected apps tab next to People when the outside clients route answers 200', async () => {
+  it('lists only the views the tenant has in the sidebar, in order, and marks People', async () => {
+    stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 403 }) })
+    renderPage()
+
+    await screen.findByText('Ann Invited')
+    await vi.waitFor(() => expect(sidebarLinks().map((link) => link.textContent)).toHaveLength(4))
+    expect(sidebarLinks().map((link) => link.textContent)).toEqual([
+      text('shell.users.people'),
+      text('shell.users.usage.title'),
+      text('shell.users.nav.aiAndPackages'),
+      text('shell.users.connectedApps.title'),
+    ])
+    expect(sidebarLinks().map((link) => link.getAttribute('href'))).toEqual([
+      '/users',
+      '/users?section=usage',
+      '/users?section=ai-and-packages',
+      '/users?section=connected-apps',
+    ])
+    expect(within(sidebarTarget!).getByRole('link', { name: text('shell.users.people') })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(sidebarTarget!).queryByRole('link', { name: text('shell.users.hosts.title') })).toBeNull()
+  })
+
+  it('names the usage view for the plan when the tenant has a subscription', async () => {
     stubTenantRoutes({
-      [outsideClientsPath]: () =>
-        json({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] }),
+      ...tenantAnswers,
+      [usagePath]: () =>
+        json({
+          quotas: { users: { limit: 5, used: 2 } },
+          subscription: { planName: { en: 'Team' }, state: 'active', nextAt: '2027-01-01T00:00:00Z' },
+          days: [],
+        }),
     })
     renderPage()
 
-    expect(await screen.findByRole('tab', { name: text('shell.users.people'), selected: true })).toBeVisible()
-    expect(screen.getByText('Ann Invited')).toBeVisible()
-    await userEvent.click(await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') }))
-    expect(await screen.findByTestId('connected-apps')).toBeVisible()
     expect(
-      screen.getByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
-    ).toBeChecked()
-    expect(screen.getByText('claude')).toBeVisible()
+      await within(sidebarTarget!).findByRole('link', { name: text('shell.users.usage.titleWithPlan') }),
+    ).toBeVisible()
   })
 
-  it('shows no Connected apps tab when the outside clients route answers 403', async () => {
+  it('shows no sidebar when only People is available, and no tenant link when every route refuses', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubTenantRoutes({ [outsideClientsPath]: () => new Response(null, { status: 403 }) })
+    const fetchMock = stubTenantRoutes({
+      ...Object.fromEntries(tenantPaths.map((path) => [path, () => new Response(null, { status: 403 })])),
+    })
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(outsideClientsPath, expect.anything()))
     await expectNothingHappened(() => {
-      expect(screen.getByRole('tab', { name: text('shell.users.people') })).toBeVisible()
-      expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
+      expect(sidebarLinks()).toEqual([])
+      expect(screen.queryByRole('region')).toBeNull()
     })
   })
 
-  it('shows the Connected apps tab with its load error when the outside clients route answers 500', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    stubTenantRoutes({ [outsideClientsPath]: () => new Response(null, { status: 500 }) })
+  it('shows the Connected apps view with the saved mode when the outside clients route answers 200', async () => {
+    stubTenantRoutes({
+      ...tenantAnswers,
+      [outsideClientsPath]: () =>
+        json({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] }),
+    })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') }))
+    await openView(text('shell.users.connectedApps.title'))
+
+    expect(await screen.findByTestId('connected-apps')).toBeVisible()
+    expect(screen.getByTestId('location')).toHaveTextContent('/users?section=connected-apps')
+    expectTitleAloneInBand(text('shell.users.connectedApps.title'))
+    expect(
+      screen.getByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
+    ).toBeChecked()
+    expect(screen.getByText('claude')).toBeVisible()
+    expect(screen.queryByText('Ann Invited')).toBeNull()
+  })
+
+  it('keeps a mode saved in Connected apps after the administrator opens People and comes back', async () => {
+    let stored = { outsideClients: 'none', allowedClients: [] as string[], clientDocumentDomains: [] as string[] }
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/me') {
+        return json(administrator)
+      }
+      if (input === '/api/tenant/connected-apps') {
+        return json({ items: [] })
+      }
+      if (input === outsideClientsPath) {
+        if (init?.method === 'PUT') {
+          stored = JSON.parse(init.body as string) as typeof stored
+          return new Response(null, { status: 204 })
+        }
+        return json(stored)
+      }
+      if (input.startsWith('/api/tenant/')) {
+        return tenantAnswers[input]?.() ?? new Response(null, { status: 404 })
+      }
+      return json(users)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage('/users?section=connected-apps')
+
+    await userEvent.click(
+      await screen.findByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
+    await screen.findByTestId('connected-apps-notice')
+    const reads = () => readsOf(fetchMock, outsideClientsPath)
+    const readsBefore = reads().length
+
+    await openView(text('shell.users.people'))
+    expect(await screen.findByText('Ann Invited')).toBeVisible()
+    await openView(text('shell.users.connectedApps.title'))
+
+    expect(
+      await screen.findByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
+    ).toBeChecked()
+    expect(reads()).toHaveLength(readsBefore)
+  })
+
+  it('shows the Connected apps view with its load error when the outside clients route answers 500', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubTenantRoutes({ ...tenantAnswers, [outsideClientsPath]: () => new Response(null, { status: 500 }) })
+    renderPage()
+
+    await openView(text('shell.users.connectedApps.title'))
     expect(await screen.findByTestId('connected-apps-mode-load-failed')).toHaveTextContent(
       text('shell.users.connectedApps.modeLoadFailed'),
     )
     expect(screen.getByRole('region', { name: text('shell.users.connectedApps.apps') })).toBeVisible()
   })
 
-  it('requests each of the seven tenant routes once, also after the people are loaded again', async () => {
+  it('keeps its entry for a route that answers 500 and shows the section load error in the view', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 500 }) })
+    renderPage()
+
+    await openView(text('shell.users.hosts.title'))
+
+    const hosts = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    expect(within(hosts).getByTestId('tenant-hosts-load-failed')).toHaveTextContent(
+      text('shell.users.hosts.loadFailed'),
+    )
+    expectTitleAloneInBand(text('shell.users.hosts.title'))
+  })
+
+  it('requests each of the seven tenant routes once, also after the people are loaded again and views change', async () => {
     const fetchMock = stubTenantRoutes(tenantAnswers)
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
-    for (const name of [text('shell.users.hosts.sectionTitle'), text('shell.users.packageRunners.title')]) {
-      await screen.findByRole('region', { name })
-    }
-    await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') })
-    const people = within(screen.getByRole('tabpanel', { name: text('shell.users.people') }))
+    await vi.waitFor(() => expect(sidebarLinks()).toHaveLength(5))
 
-    await userEvent.click(people.getByRole('button', { name: text('shell.table.refresh') }))
-
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
     await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toEqual(['/api/users', '/api/users']))
+    await openView(text('shell.users.hosts.title'))
+    await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    await openView(text('shell.users.people'))
+    await screen.findByText('Ann Invited')
+
     for (const path of tenantPaths) {
       expect(calledPaths(fetchMock, path), path).toHaveLength(1)
     }
@@ -374,68 +502,94 @@ describe('UsersPage', () => {
 
     await expectNothingHappened(() => {
       expect(requested(fetchMock).filter((input) => input.startsWith('/api/tenant/'))).toEqual([])
+      expect(sidebarLinks()).toEqual([])
     })
   })
 
-  it('draws the Custom hosts part with its load error when the hosts route answers 500', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 500 }) })
-    renderPage()
-
-    const hosts = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
-    expect(within(hosts).getByTestId('tenant-hosts-load-failed')).toHaveTextContent(
-      text('shell.users.hosts.loadFailed'),
-    )
-    expect(await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })).toBeVisible()
-  })
-
-  it('draws no Custom hosts part when the hosts route answers 403', async () => {
+  it('asks no tenant route when it opens on a view and the people answer 403, and shows People instead', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 403 }) })
-    renderPage()
+    const fetchMock = stubTenantRoutes(tenantAnswers, () => new Response(null, { status: 403 }))
+    renderPage('/users?section=usage')
 
-    expect(await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })).toBeVisible()
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(hostsPath, expect.anything()))
+    expect(await screen.findByTestId('users-forbidden')).toBeVisible()
+    await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/users$/))
     await expectNothingHappened(() => {
-      expect(screen.queryByRole('region', { name: text('shell.users.hosts.sectionTitle') })).toBeNull()
-      expect(screen.queryByTestId('tenant-hosts-load-failed')).toBeNull()
+      expect(requested(fetchMock).filter((input) => input.startsWith('/api/tenant/'))).toEqual([])
     })
   })
 
-  it('shows Tenant export, Quotas, Daily usage, Custom hosts, Model key, AI authoring, Application packages and Package runners as parts under the table, each with a rule above', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        switch (input) {
-          case '/api/me':
-            return json({ ...administrator, tenantExports: true })
-          case '/api/tenant/usage':
-            return json({ quotas: { users: { limit: 5, used: 2 } }, days: [] })
-          case hostsPath:
-            return json({ items: [] })
-          case '/api/tenant/model-key':
-            return json({ set: false })
-          case aiAuthoringPath:
-            return json({ on: true })
-          case applicationPackagesPath:
-            return json({ on: false })
-          case packageRunnersPath:
-            return json({ items: [] })
-          case outsideClientsPath:
-            return new Response(null, { status: 404 })
-          default:
-            return json(users)
-        }
-      }),
-    )
-    renderPage()
+  it('replaces an address that names an unavailable view with /users and shows the people table', async () => {
+    stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 403 }) })
+    renderPage('/users?section=hosts')
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
+    await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/users$/))
+  })
+
+  it('replaces an address that names no view with /users', async () => {
+    stubTenantRoutes(tenantAnswers)
+    renderPage('/users?section=nothing')
+
+    expect(await screen.findByText('Ann Invited')).toBeVisible()
+    await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/users$/))
+  })
+
+  it('replaces ?section=export with /users when the current user has no tenant export,', async () => {
+    stubTenantRoutes(tenantAnswers)
+    renderPage('/users?section=export')
+
+    expect(await screen.findByText('Ann Invited')).toBeVisible()
+    await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/users$/))
+  })
+
+  it('opens the Export data view for a current user with tenant exports, with the band holding its title alone', async () => {
+    const fetchMock = stubTenantRoutes(tenantAnswers)
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input === '/api/me') {
+        return json({ ...administrator, tenantExports: true })
+      }
+      if (input === '/api/tenant/connected-apps') {
+        return json({ items: [] })
+      }
+      if (input.startsWith('/api/tenant/')) {
+        return tenantAnswers[input]?.() ?? new Response(null, { status: 404 })
+      }
+      return json(users)
+    })
+    renderPage('/users?section=export')
+
+    expect(await screen.findByRole('region', { name: text('shell.users.export.sectionTitle') })).toBeVisible()
+    expectTitleAloneInBand(text('shell.users.export.title'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/users?section=export')
+    expect(screen.queryByText('Ann Invited')).toBeNull()
+  })
+
+  it('shows no table request and no table address change in a view other than People', async () => {
+    const fetchMock = stubTenantRoutes(tenantAnswers)
+    renderPage('/users?section=usage')
+
+    expect(await screen.findByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeVisible()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/users\?section=usage$/)
+    // The page asked `/api/users` once for access, and the People view never mounted.
+    expect(requested(fetchMock).filter(isList)).toEqual(['/api/users'])
+  })
+
+  it('shows Daily usage and Quotas in the Usage view, with a rule between them', async () => {
+    stubTenantRoutes(tenantAnswers)
+    renderPage('/users?section=usage')
+
+    for (const name of [text('shell.users.usage.quotasTitle'), text('shell.users.usage.days.title')]) {
+      const region = await screen.findByRole('region', { name })
+      expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
+    }
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+  })
+
+  it('shows Model key, AI authoring, Application packages and Package runners as the parts of AI and packages, with a rule between each', async () => {
+    stubTenantRoutes(tenantAnswers)
+    renderPage('/users?section=ai-and-packages')
+
     for (const name of [
-      text('shell.users.export.sectionTitle'),
-      text('shell.users.usage.quotasTitle'),
-      text('shell.users.usage.days.title'),
-      text('shell.users.hosts.sectionTitle'),
       text('shell.users.modelKey.title'),
       text('shell.users.aiAuthoring.title'),
       text('shell.users.applicationPackages.title'),
@@ -444,50 +598,78 @@ describe('UsersPage', () => {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    expect(screen.getAllByRole('separator')).toHaveLength(8)
+    expectTitleAloneInBand(text('shell.users.nav.aiAndPackages'))
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
   })
 
-  it('shows none of the seven parts and no rule when their routes refuse', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = vi.fn(async (input: string) => {
-      switch (input) {
-        case '/api/me':
-          return json({ ...administrator, tenantExports: false })
-        case '/api/tenant/usage':
-        case hostsPath:
-        case '/api/tenant/model-key':
-        case aiAuthoringPath:
-        case applicationPackagesPath:
-        case packageRunnersPath:
-          return new Response(null, { status: 403 })
-        case outsideClientsPath:
-          return new Response(null, { status: 404 })
-        default:
-          return json(users)
+  it('mounts only the available parts of AI and packages', async () => {
+    stubTenantRoutes({
+      ...tenantAnswers,
+      [modelKeyPath]: () => new Response(null, { status: 403 }),
+      [packageRunnersPath]: () => new Response(null, { status: 404 }),
+    })
+    renderPage('/users?section=ai-and-packages')
+
+    for (const name of [text('shell.users.aiAuthoring.title'), text('shell.users.applicationPackages.title')]) {
+      await screen.findByRole('region', { name })
+    }
+    expect(screen.queryByRole('region', { name: text('shell.users.modelKey.title') })).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.packageRunners.title') })).toBeNull()
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+  })
+
+  it('keeps a change saved in Hosts when the administrator leaves the view and comes back', async () => {
+    let hosts: object[] = []
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/me') {
+        return json(administrator)
       }
+      if (input === '/api/tenant/connected-apps') {
+        return json({ items: [] })
+      }
+      if (input === hostsPath) {
+        if (init?.method === 'POST') {
+          hosts = [{ host: 'apps.example.com', state: 'pending', expiresAt: '2026-12-01T10:00:00Z' }]
+          return json(
+            {
+              host: 'apps.example.com',
+              token: 'token',
+              state: 'pending',
+              expiresAt: '2026-12-01T10:00:00Z',
+              txt: { name: '_axis-challenge.apps.example.com', value: 'axis-verify=abc' },
+              cname: { name: 'apps.example.com', target: 'cell.axis.example' },
+            },
+            201,
+          )
+        }
+        return json({ items: hosts })
+      }
+      if (input.startsWith('/api/tenant/')) {
+        return tenantAnswers[input]?.() ?? new Response(null, { status: 404 })
+      }
+      return json(users)
     })
     vi.stubGlobal('fetch', fetchMock)
-    renderPage()
+    renderPage('/users?section=hosts')
 
-    expect(await screen.findByText('Ann Invited')).toBeVisible()
-    await vi.waitFor(() => {
-      for (const path of [
-        '/api/me',
-        '/api/tenant/usage',
-        hostsPath,
-        '/api/tenant/model-key',
-        aiAuthoringPath,
-        applicationPackagesPath,
-        packageRunnersPath,
-      ]) {
-        expect(fetchMock).toHaveBeenCalledWith(path, expect.anything())
-      }
-    })
+    await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.users.hosts.addHost') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') }),
+      'apps.example.com',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
+    await screen.findByTestId('tenant-hosts-records')
+    await vi.waitFor(() => expect(calledPaths(fetchMock, hostsPath)).toHaveLength(3))
+    const readsBefore = readsOf(fetchMock, hostsPath).length
 
-    await expectNothingHappened(() => {
-      expect(screen.queryByRole('region')).toBeNull()
-      expect(screen.queryByRole('separator')).toBeNull()
-    })
+    await openView(text('shell.users.people'))
+    await screen.findByText('Ann Invited')
+    await openView(text('shell.users.hosts.title'))
+
+    expect(await screen.findByText('apps.example.com')).toBeVisible()
+    expect(readsOf(fetchMock, hostsPath)).toHaveLength(readsBefore)
   })
 
   it('searches from page 1 and pages from the server', async () => {
@@ -592,7 +774,9 @@ describe('UsersPage', () => {
       expect(query.get('filter')).toBe(filter)
       expect(query.get('page')).toBeNull()
     })
-    expect(new URLSearchParams(screen.getByTestId('location').textContent!).get('filter')).toBe(filter)
+    expect(new URLSearchParams(screen.getByTestId('location').textContent!.replace(/^[^?]*/, '')).get('filter')).toBe(
+      filter,
+    )
   })
 
   it('says the page is for administrators on a 403', async () => {
@@ -607,9 +791,8 @@ describe('UsersPage', () => {
     const fetchMock = stubServer(() => json(users))
     renderPage()
     await screen.findByText('Ann Invited')
-    const people = within(screen.getByRole('tabpanel', { name: text('shell.users.people') }))
 
-    await userEvent.click(people.getByRole('button', { name: text('shell.table.refresh') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toEqual(['/api/users', '/api/users']))
   })

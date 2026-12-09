@@ -206,10 +206,10 @@ A page with a band starts with a header band on `surface` across the page area, 
 below it. It says what the page is.
 
 - **Title alone in the band.** The band of a platform page that keeps one holds only the page title in
-  `heading4`, as the page's level-one heading, such as "Users" or "Account": the account, users, user, licences,
+  `heading4`, as the page's level-one heading, such as "People" or "Account": the account, users, user, licences,
   console and console instance pages. It has `spacing-md` padding above and below the title, so the title sits evenly,
   and `spacing-lg` at its sides, where the title lines up with the content below. `PageLayout`'s `band` switches it on.
-- **Title alone in a page's views** _(planned, #6045)_. On a page with views of its own, such as the users page, the band
+- **Title alone in a page's views**. On a page with views of its own, such as the users page, the band
   holds the view's title alone, never an action or a help line.
 - **No breadcrumb.** No page of any site draws a breadcrumb. The header's mark leads to the site's first
   page, and the browser goes back, as **No link back** in [layout](#layout) says. The user page and the console instance
@@ -256,7 +256,7 @@ theme.
   The entry of the current page, a site or a tool, is drawn selected, as the language and theme menu
   draws its current choices, and marked `aria-current="page"`. With nobody signed in the app switcher
   is not shown. On a site's own host it lists only that site and no tools.
-- **Administration** _(planned, #6045)_. The administrator's tool reads Administration / Quản trị and links to `/users`,
+- **Administration**. The administrator's tool reads Administration / Quản trị and links to `/users`,
   and Billing follows it.
 - **Inset as Ant Design draws it.** Menu items keep the inset that Ant Design draws, with no spacing
   of Axis's own round them.
@@ -341,7 +341,7 @@ The page has two parts, each under a `heading5` title with no count beside it: "
   fix it.") and the administrator's tile, described below. Each tile is its
   icon, white on a `primary` square, its title and its description, aligned to the top. The whole tile
   is the link.
-- **The Administration tile** _(planned, #6045)_. The tile for an administrator reads Administration, with "People, plan,
+- **The Administration tile**. The tile for an administrator reads Administration, with "People, plan,
   hosts and settings." under it. In Vietnamese it reads Quản trị, with "Người dùng, gói dịch vụ, tên miền và cài đặt."
   under it.
 - **A tile** is a panel on `surface` with a `borderSubtle` border, `radius-base` corners and
@@ -556,7 +556,7 @@ to the frame shows in every state. How previews work is in
   `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. Users page answers all six tenant routes of its views, `GET /api/tenant/outside-clients`,
   `usage`, `hosts`, `model-key`, `application-packages` and `package-runners`, with fixtures, so every view shows.
-- **Usage states** _(planned, #6045)_. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
+- **Usage states**. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
   states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Usage
   and those five answer `GET /api/tenant/usage` with a fixture of `usageState`: every quota, and 30 days from
   2026-11-01 to 2026-11-30, newest first. `usageDaysBetween` generates those days, so every Usage state uses one
@@ -571,11 +571,11 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
-  - **Usage custom range and Usage empty** _(planned, #6045)_. Usage custom range opens `/users?section=usage` with a Custom span in the address, from
+  - **Usage custom range and Usage empty**. Usage custom range opens `/users?section=usage` with a Custom span in the address, from
     59 days before today to 15 days before it. Its route reads that span from the request's address with
     `tenantUsageFor`, so its days follow the span. Usage empty answers no days, so both charts give way to
     `EmptyState`. One generator of fixture days serves every Usage state.
-- **Package runners states** _(planned, #6045)_. The `shell` preview gains five states of the platform's `/users?section=ai-and-packages`
+- **Package runners states**. The `shell` preview gains five states of the platform's `/users?section=ai-and-packages`
   with its Package runners section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
   and a last call, and one with no packages and no call, so its cells show `—`. The other tenant sections still answer
   `404`.
@@ -586,7 +586,7 @@ to the frame shows in every state. How previews work is in
   - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
     `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
     shows the client ID and the secret.
-- **AI authoring states** _(planned, #6045)_. The `shell` preview gains AI authoring and AI authoring off on
+- **AI authoring states**. The `shell` preview gains AI authoring and AI authoring off on
   `/users?section=ai-and-packages`.
   Each state's `GET /api/tenant/ai-authoring` answers `{ "on": true }` and `{ "on": false }`, and `PUT` answers `204`,
   so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so the AI authoring part

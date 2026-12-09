@@ -62,10 +62,18 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
  * `502` says that revoking again finishes it. A list that does not load shows a message and leaves the choice working.
  * The users page reads `GET /api/tenant/outside-clients` once and shows the tab with that answer, for `200` or a failure
  * and not for a `403` or `404`, see docs/reference/platform-pages.md#users-page. A failed answer shows the load error in
- * place of the choice, and the list of apps with consent still loads.
+ * place of the choice, and the list of apps with consent still loads. A saved change goes to the page through `onSaved`, so the
+ * tab shows it again when the administrator leaves its view and comes back, see
+ * docs/reference/platform-pages.md#users-page.
  * See docs/reference/platform-pages.md#connected-apps.
  */
-export function ConnectedAppsTab({ initial }: { initial: TenantAnswer<TenantOutsideClients> }) {
+export function ConnectedAppsTab({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<TenantOutsideClients>
+  onSaved?: (stored: TenantOutsideClients) => void
+}) {
   const t = useText()
   const { size } = useDesignTokens()
   const { locale } = usePlatform().current
@@ -139,6 +147,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantAnswer<TenantOuts
           setMode(stored.value.outsideClients)
           setClients(stored.value.allowedClients)
           setDomains(stored.value.clientDocumentDomains)
+          onSaved?.(stored.value)
         }
         setNotice('saved')
       } else {

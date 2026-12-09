@@ -49,11 +49,14 @@ function reads(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method !== 'PUT')
 }
 
-function renderSection(initial: TenantAnswer<TenantApplicationPackages> = { kind: 'ok', value: { on: false } }) {
+function renderSection(
+  initial: TenantAnswer<TenantApplicationPackages> = { kind: 'ok', value: { on: false } },
+  onSaved?: (stored: TenantApplicationPackages) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantApplicationPackagesSection initial={initial} />
+        <TenantApplicationPackagesSection initial={initial} onSaved={onSaved} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -126,7 +129,8 @@ describe('TenantApplicationPackagesSection', () => {
   it('sends the PUT only from the confirmation, then reads the switch again', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer([json({ on: true })])
-    renderSection({ kind: 'ok', value: { on: false } })
+    const onSaved = vi.fn()
+    renderSection({ kind: 'ok', value: { on: false } }, onSaved)
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
     const dialog = await screen.findByRole('dialog', {
@@ -141,6 +145,7 @@ describe('TenantApplicationPackagesSection', () => {
     expect(input).toBe(path)
     expect(JSON.parse(init?.body as string)).toEqual({ on: true })
     expect(reads(fetchMock)).toHaveLength(1)
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({ on: true })
     expect(screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeVisible()
   })
 

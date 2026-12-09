@@ -218,7 +218,7 @@ their roles. Who may open it, the rules of each command, its routes and its audi
 [user administration](user-administration.md#the-users-page). The page shows names, never translated
 labels, and never shows a field marked `sensitive` or record data. Its texts are `shell.users.*`.
 
-- **Views** _(planned, #6045)_. A left sidebar lists the page's views in order, and People is open by default. Each
+- **Views**. A left sidebar lists the page's views in order, and People is open by default. Each
   view has its own address in `?section=`:
   - **People**, `/users`, icon `people`: [the list](#the-list).
   - **Plan and usage**, `?section=usage`, icon `chart`. It is titled **Usage** when there is no subscription. See
@@ -229,11 +229,18 @@ labels, and never shows a field marked `sensitive` or record data. Its texts are
     mounts only the parts that are available.
   - **Connected apps**, `?section=connected-apps`, icon `settings`. See [connected apps](#connected-apps).
   - **Export data**, `?section=export`, icon `document`. See [export data and usage](#export-data-and-usage).
-- **Sidebar only with views** _(planned, #6045)_. The page claims the sidebar only when more than one view is available
+- **Sidebar only with views**. The page claims the sidebar only when more than one view is available
   and nothing is refused. An administrator who has only People sees no sidebar.
-- **An unavailable view** _(planned, #6045)_. Once availability resolves, including `GET /api/me` for export, an
-  unavailable `?section=` shows People.
-- **Title alone in each view** _(planned, #6045)_. The band holds only the view's h1 title. Each part is a `SectionPart`
+- **An unavailable view**. Once availability resolves, including `GET /api/me` for export, an
+  unavailable `?section=` is replaced by `/users`, with no new history entry, and the people table shows. A `403` or
+  `404` from a tenant route hides its view. A server error or a network failure keeps the view, which shows the
+  section's load error. Until availability resolves, a view's band shows with no parts.
+- **Only People loads the people**. The table and its loads run only in People, so no other view writes table
+  settings into its address. A page opened on another view asks `GET /api/users` once itself.
+- **A saved change holds across views**. Every view unmounts when the administrator leaves it. A change a section saved,
+  such as a Connected apps mode, a new host or a model key, is kept by the page, so the view shows it when the
+  administrator comes back, with no second read of its route.
+- **Title alone in each view**. The band holds only the view's h1 title. Each part is a `SectionPart`
   with its own h2, see [page header](shell.md#page-header).
 - **One read of each tenant route**. The page reads `usage`, `hosts`, `model-key`, `ai-authoring`,
   `application-packages`, `package-runners` and `outside-clients` under `/api/tenant/` once, after the first
@@ -498,7 +505,7 @@ with "The package runners could not be loaded." under them, and no Add runner. I
   with a "Sign in again" button. Any other refusal keeps the dialog open with an error in the
   form. That covers a `400`, another `403`, a `502` and a network failure. The dialog never shows the server's English
   title.
-- **Back after signing in** _(planned, #6045)_. "Sign in again" returns to `/users?section=ai-and-packages`.
+- **Back after signing in**. "Sign in again" returns to `/users?section=ai-and-packages`.
 - **The secret.** On `201`, the same dialog becomes "Package runner added". An outside click cannot close it. The
   dialog shows the warning "Copy the secret now. It is not shown again.", then "Use these credentials to start the
   runner in the organization's network. Its packages appear in the list once it connects." Client ID and Client secret
@@ -529,8 +536,8 @@ choice, and "Apps with consent" still loads. Its texts are `shell.users.connecte
 - **The parts**. An "Outside MCP clients" part has its heading and line. Its mode choice has
   `hideLabel` and no field help. Then "Apps with consent" is its own part, with its own line. The table has no view
   controls, no header sort and no paging, so it has no Filter.
-- **Saved values hold** _(planned, #6045)_. After a save, going to another view and back shows the saved values, not
-  those of the first load.
+- **Saved values hold**. After a save, going to another view and back shows the saved values, not
+  those of the first load, as [a saved change holds across views](#users-page) says.
 - **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The section keeps
   the list when another mode is chosen and sends it under every mode, because the server stores it under every mode.
 - **Trusted domains.** Under "All", an editable list of the domains from which the identity provider may read an MCP

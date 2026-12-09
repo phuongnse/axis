@@ -146,7 +146,7 @@ export function Shell({
   const tenant = account === undefined
   const { user, failed } = useCurrentUserLoad(tenant)
   const { mode } = useThemeMode()
-  const { pathname, state } = useLocation()
+  const { pathname, search, state } = useLocation()
   const { colour, spacing, size } = useDesignTokens()
   // A page that matches no entry, such as a form opened from a table, marks the entry of the address it was opened
   // from, which a link passes in history state, see docs/reference/shell.md#layout.
@@ -155,9 +155,11 @@ export function Shell({
     activeNavigationKey(navigation, pathname) ??
     (typeof from === 'string' ? activeNavigationKey(navigation, from.split(/[?#]/, 1)[0]) : undefined)
   const narrow = useNarrowWidth()
-  // The panel is open for the path it was opened on, so following a link or leaving narrow width closes it.
-  const [openOn, setOpenOn] = useState<{ pathname: string; narrow: boolean } | null>(null)
-  const open = narrow && openOn?.pathname === pathname && openOn.narrow
+  // The panel is open for the address it was opened on, path and query, so following a link, choosing a page's own view
+  // such as `?section=` or leaving narrow width closes it, see docs/reference/shell.md#layout.
+  const at = pathname + search
+  const [openOn, setOpenOn] = useState<{ at: string; narrow: boolean } | null>(null)
+  const open = narrow && openOn?.at === at && openOn.narrow
   const toggle = useRef<HTMLButtonElement>(null)
   // The sidebar stays collapsed or open while the person moves between pages, as the shell stays mounted.
   const [collapsed, setCollapsed] = useState(false)
@@ -199,7 +201,7 @@ export function Shell({
 
   const bell = notifications && <NotificationBell path={notifications.path} sitePath={notifications.sitePath} />
 
-  const setOpen = (next: boolean) => setOpenOn(next ? { pathname, narrow } : null)
+  const setOpen = (next: boolean) => setOpenOn(next ? { at, narrow } : null)
 
   function closeOnEscape(event: KeyboardEvent) {
     if (event.key === 'Escape' && open) {

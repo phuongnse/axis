@@ -45,11 +45,14 @@ function changes(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT' || init?.method === 'DELETE')
 }
 
-function renderSection(initial: TenantAnswer<TenantModelKey> = { kind: 'ok', value: keyNotSet }) {
+function renderSection(
+  initial: TenantAnswer<TenantModelKey> = { kind: 'ok', value: keyNotSet },
+  onSaved?: (stored: TenantModelKey) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantModelKeySection initial={initial} />
+        <TenantModelKeySection initial={initial} onSaved={onSaved} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -113,7 +116,8 @@ describe('TenantModelKeySection', () => {
   it('sends the typed key with PUT only when Save is pressed, then reads the key again', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer([json(keySet)])
-    renderSection({ kind: 'ok', value: keyNotSet })
+    const onSaved = vi.fn()
+    renderSection({ kind: 'ok', value: keyNotSet }, onSaved)
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.set') }))
     const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.setTitle') })
@@ -129,6 +133,7 @@ describe('TenantModelKeySection', () => {
     expect(input).toBe('/api/tenant/model-key')
     expect(init?.method).toBe('PUT')
     expect(JSON.parse(init?.body as string)).toEqual({ key: 'sk-test-1234567890' })
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(keySet)
     expect(screen.queryByText('sk-test-1234567890')).toBeNull()
   })
 
@@ -199,7 +204,8 @@ describe('TenantModelKeySection', () => {
   it('sends DELETE only after the confirmation, then reads the key again', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer([json(keyNotSet)])
-    renderSection({ kind: 'ok', value: keySet })
+    const onSaved = vi.fn()
+    renderSection({ kind: 'ok', value: keySet }, onSaved)
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.remove') }))
     const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.removeConfirm') })
@@ -210,6 +216,7 @@ describe('TenantModelKeySection', () => {
     expect(changes(fetchMock)).toHaveLength(1)
     expect(changes(fetchMock)[0][0]).toBe('/api/tenant/model-key')
     expect(changes(fetchMock)[0][1]?.method).toBe('DELETE')
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(keyNotSet)
   })
 
   it('shows a message when the key was not removed', async () => {

@@ -38,7 +38,7 @@ export function studioDeveloper(page: Page): Promise<boolean> {
 
 /** Turns on application packages for the tenant on `host`, from the users page of its administrator, and waits until it says so. */
 export async function turnOnApplicationPackages(administratorPage: Page, host: string) {
-  await administratorPage.goto(`https://${host}/users`)
+  await administratorPage.goto(`https://${host}/users?section=ai-and-packages`)
   const switchSection = administratorPage.getByRole('region', {
     name: text('shell.users.applicationPackages.title'),
     exact: true,

@@ -177,7 +177,7 @@ test('the billing system sets the plan and the paid-through date, and the tenant
   const plan = page.getByRole('region', { name: text('shell.users.usage.plan'), exact: true })
   const quotas = page.getByRole('region', { name: text('shell.users.usage.quotasTitle'), exact: true })
   await expect(async () => {
-    await page.goto(`${origin}/users`)
+    await page.goto(`${origin}/users?section=usage`)
     await expect(plan.getByTestId('tenant-usage-plan')).toContainText('Team', { timeout: 5_000 })
     await expect(quotas.getByTestId('tenant-usage-quotas').locator('tr[data-row-key="users"]')).toContainText('25', { timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
