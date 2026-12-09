@@ -2,6 +2,7 @@ import { Flex, Select, Tabs } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AxisTable, type AxisColumn } from './AxisTable'
+import { BlockPaths } from './BlockPaths'
 import { CopyableId } from './CopyableId'
 import { EventTime } from './EventTime'
 import { NotSet } from './EmptyValue'
@@ -11,14 +12,17 @@ import { DueTime } from './DueTime'
 import {
   adjacentRuns,
   authoredText,
+  blockRunPaths,
   completionText,
   errorPathKind,
   errorPathText,
   eventText,
   outcomeLabel,
+  parallelProgress,
   pathChain,
   pathLabel,
   processTitle,
+  repeatProgress,
   repeatTotalPasses,
   runParts,
   runProblem,
@@ -61,6 +65,10 @@ interface StepRunPanelProps {
   locale: string
   /** The address of a step's run, for the links to the runs before and after, see `useStepRunAddress`. */
   search: (step: string, number: number) => string
+  /** The instances' API path, for Cancel branch and Cancel pass. */
+  instancesPath: string
+  /** Called after a command was accepted, so the page reads the instance again. */
+  onChanged: () => void
   /** Called with the number of the run that the run chooser picks. */
   onChooseRun: (number: number) => void
   onClose: () => void
@@ -137,6 +145,8 @@ export function StepRunPanel({
   sitePath,
   locale,
   search,
+  instancesPath,
+  onChanged,
   onChooseRun,
   onClose,
 }: StepRunPanelProps) {
@@ -163,6 +173,8 @@ export function StepRunPanel({
         sitePath={sitePath}
         locale={locale}
         search={search}
+        instancesPath={instancesPath}
+        onChanged={onChanged}
       />
     )
     const pane = { instance, runs, run, locale }
@@ -230,10 +242,23 @@ interface RunOverviewProps {
   sitePath: string
   locale: string
   search: (step: string, number: number) => string
+  instancesPath: string
+  onChanged: () => void
 }
 
 /** The Overview tab: the run's facts as the Overview rule gives them, each a term above its value. */
-function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, locale, search }: RunOverviewProps) {
+function RunOverview({
+  instance,
+  runs,
+  run,
+  stepLabel,
+  inspectors,
+  sitePath,
+  locale,
+  search,
+  instancesPath,
+  onChanged,
+}: RunOverviewProps) {
   const t = useText()
   // When the panel opened, to tell an open task that is past its due time.
   const [now] = useState(() => Date.now())
@@ -395,6 +420,38 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
               ]
               return <TermList terms={detailTerms} />
             }}
+          />
+        ),
+      },
+    )
+  }
+
+  if (graphStep?.type === 'parallel' || graphStep?.type === 'repeat') {
+    // Proposed (#4408, D155): a block's run shows its Completion, worded as the block's header in the diagram words it,
+    // then its branches or passes in a compact table, in view at once as a task for several people shows its tasks.
+    const paths = blockRunPaths(instance, run)
+    const parallel = graphStep.type === 'parallel'
+    terms.push(
+      {
+        key: 'blockCompletion',
+        term: t('shell.inspector.run.completion'),
+        value: parallel
+          ? parallelProgress(graphStep.completion, paths, t)
+          : (repeatProgress(paths, repeatTotalPasses(runs, run.step), run.state, t) ?? <NotSet />),
+      },
+      {
+        key: 'blockPaths',
+        term: t(parallel ? 'shell.inspector.run.branches' : 'shell.inspector.run.passes'),
+        value: (
+          <BlockPaths
+            instance={instance}
+            runs={runs}
+            paths={paths}
+            parallel={parallel}
+            stepLabel={stepLabel}
+            instancesPath={instancesPath}
+            search={search}
+            onChanged={onChanged}
           />
         ),
       },

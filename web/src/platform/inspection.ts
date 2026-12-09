@@ -1019,6 +1019,82 @@ export function completionText(
 }
 
 /**
+ * Proposed (#4408, D155): a `parallel` block's completion rule and progress, on its header in the diagram and as its run's
+ * Completion in the run panel.
+ * Branches skipped by `when` have no path row and do not count toward `total`, see docs/reference/process-blocks.md.
+ */
+export function parallelProgress(
+  completion: BlockCompletion | null | undefined,
+  paths: readonly InstancePath[],
+  t: (key: string) => string,
+): string {
+  const total = paths.length
+  const done = paths.filter((path) => path.state === 'completed').length
+  return completionText(
+    t,
+    completion,
+    done,
+    total,
+    (rule) => `shell.inspector.graph.completion${rule}${total === 0 ? '' : 'Progress'}`,
+  )
+}
+
+/**
+ * Proposed (#4408, D155): a `repeat` block's pass progress, on its header in the diagram and as its run's Completion in the
+ * run panel.
+ * Shows `{done} of {total} done` (with `, {active} active` when passes are open) for `forEach` / `times` when
+ * `totalPasses` is known, and falls back to open-ended counts (`{done} done, {active} active`, `{count} passes done`,
+ * or `0 passes`) for `while` / `until` so conditional repeats never imply a fixed total.
+ */
+export function repeatProgress(
+  paths: readonly InstancePath[],
+  totalPasses: number | null,
+  blockState: RunState | undefined,
+  t: (key: string) => string,
+): string | undefined {
+  const done = paths.filter((path) => path.state === 'completed').length
+  const active = paths.filter((path) => isActivePathState(path.state)).length
+  if (totalPasses !== null) {
+    if (totalPasses === 0 && paths.length === 0) {
+      return t('shell.inspector.graph.repeatZeroPasses')
+    }
+    return active > 0
+      ? fillText(t('shell.inspector.graph.repeatProgressActive'), { done, total: totalPasses, active })
+      : fillText(t('shell.inspector.graph.repeatProgress'), { done, total: totalPasses })
+  }
+  if (paths.length === 0) {
+    return blockState !== undefined ? t('shell.inspector.graph.repeatZeroPasses') : undefined
+  }
+  if (active > 0) {
+    return fillText(t('shell.inspector.graph.repeatOpenProgressActive'), { done, active })
+  }
+  if (blockState === 'waiting' || blockState === 'running') {
+    return fillText(t('shell.inspector.graph.repeatOpenProgress'), { done })
+  }
+  return done === 1
+    ? t('shell.inspector.graph.repeatOnePassDone')
+    : fillText(t('shell.inspector.graph.repeatPassesDone'), { count: done })
+}
+
+/**
+ * Proposed (#4408, D155): the paths that a run of a `parallel` or `repeat` block started, in the detail's order: those of
+ * the block that the run's own path reached (`parentPathId`), started while the run was open.
+ */
+export function blockRunPaths(instance: InstanceDetail, run: StepRun): InstancePath[] {
+  const from = run.startedAt === null ? null : Date.parse(run.startedAt)
+  const to = run.finishedAt === null ? null : Date.parse(run.finishedAt)
+  return (instance.paths ?? []).filter((path) => {
+    const at = Date.parse(path.createdAt)
+    return (
+      path.block === run.step &&
+      path.parentPathId === (run.pathId ?? null) &&
+      (from === null || at >= from) &&
+      (to === null || at <= to)
+    )
+  })
+}
+
+/**
  * The tasks, calls and sub-processes that belong to `run`, see docs/reference/process-inspector-widget.md#instance-page.
  * When `pathId` is present (M38), rows are scoped to the same path first so concurrent passes never mix; within a path,
  * each is matched by its step and its time: it belongs to the run of its step that began before it and after the step's
@@ -1094,10 +1170,6 @@ export function pathActions(path: InstancePath, onCancel: () => void, testIdPref
     },
   ]
 }
-
-/** Proposed (#4408, D155): whether the pinned graph has a block, so the instance can have paths, see {@link InstancePath}. */
-export const hasBlocks = (instance: InstanceDetail): boolean =>
-  instance.graph.steps.some((step) => step.type === 'parallel' || step.type === 'repeat')
 
 /** The outcome of an operator command, or the problem the server reported. */
 export type CommandResult = { ok: true } | { ok: false; problem: RecordProblem }

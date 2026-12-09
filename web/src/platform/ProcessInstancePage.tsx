@@ -22,10 +22,8 @@ import {
   stepRuns,
   type InstanceCommand,
   type InstanceDetail,
-  hasBlocks,
 } from './inspection'
 import { InstanceHistory } from './InstanceHistory'
-import { InstancePaths } from './InstancePaths'
 import { inspectorPath, useInspectorPages } from './inspectorPages'
 import { PageActions, PageLayout } from './PageLayout'
 import { OpenInStudioButton } from './OpenInStudioButton'
@@ -75,7 +73,7 @@ const LazyInstanceDiagram = lazy(() => import('./InstanceDiagram'))
 const diagramHeight = 480
 
 /** The tabs of an instance's page, Diagram first, which the address leaves out. */
-const instanceTabs = ['diagram', 'history', 'paths', 'data'] as const
+const instanceTabs = ['diagram', 'history', 'data'] as const
 
 /**
  * Shows one instance under the page of its process inspector: its heading with the process's title and state, its
@@ -227,10 +225,7 @@ export function InstanceDetailView({
   stepNames = false,
 }: InstanceDetailViewProps) {
   const t = useText()
-  // Proposed (#4408, D155): Paths shows only when the pinned graph has a block, see
-  // docs/reference/process-inspector-widget.md#instance-page.
-  const tabs = useMemo(() => instanceTabs.filter((key) => key !== 'paths' || hasBlocks(instance)), [instance])
-  const [tab, selectTab] = useAddressTab('tab', tabs)
+  const [tab, selectTab] = useAddressTab('tab', instanceTabs)
   const instanceRuns = useMemo(() => stepRuns(instance), [instance])
   const stepKeys = useMemo(() => instance.graph.steps.map((step) => step.name), [instance.graph.steps])
   const address = useStepRunAddress(instanceRuns.runs, stepKeys)
@@ -361,16 +356,6 @@ export function InstanceDetailView({
       </div>
     ),
     history,
-    paths: (
-      <InstancePaths
-        instance={instance}
-        runs={instanceRuns.runs}
-        stepLabel={stepLabel}
-        instancesPath={instancesPath}
-        search={address.search}
-        onChanged={onChanged}
-      />
-    ),
     data: <InstanceData instance={instance} stepLabel={stepLabel} />,
   }
   return (
@@ -387,7 +372,7 @@ export function InstanceDetailView({
           <Tabs
             activeKey={tab}
             onChange={selectTab}
-            items={tabs.map((key) => ({
+            items={instanceTabs.map((key) => ({
               key,
               label: t(`shell.inspector.tabs.${key}`),
               children: key === tab ? panes[key] : null,
@@ -406,6 +391,8 @@ export function InstanceDetailView({
           sitePath={sitePath}
           locale={locale}
           search={address.search}
+          instancesPath={instancesPath}
+          onChanged={onChanged}
           onChooseRun={(number) => address.open(address.step!, number)}
           onClose={() => {
             setPicked(chosen)

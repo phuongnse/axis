@@ -494,21 +494,21 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
-      caption: 'Process instance parallel paths',
+      caption: 'Process instance parallel block',
       draw: () => <ShellPreview />,
       entry: {
         pathname: `/sample/instances/${parallelInstanceId}`,
-        search: '?tab=paths',
+        search: '?step=reviews',
         state: { from: '/sample/instances' },
       },
       frameHeight: shellFrameHeight,
     },
     {
-      caption: 'Process instance repeat paths',
+      caption: 'Process instance repeat block',
       draw: () => <ShellPreview />,
       entry: {
         pathname: `/sample/instances/${repeatInstanceId}`,
-        search: '?tab=paths',
+        search: '?step=checkLines',
         state: { from: '/sample/instances' },
       },
       frameHeight: shellFrameHeight,

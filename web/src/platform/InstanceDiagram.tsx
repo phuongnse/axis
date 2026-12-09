@@ -5,19 +5,18 @@ import { formatDuration, isoDurationMs } from './formatValue'
 import {
   activePathSteps,
   authoredText,
-  completionText,
   errorPathKind,
   errorPathText,
   eventText,
-  isActivePathState,
+  parallelProgress,
   pathChain,
+  repeatProgress,
   repeatTotalPasses,
   runStatesForRuns,
   stateText,
   stateTone,
   takenForRuns,
   transitionId,
-  type BlockCompletion,
   type GraphStep as InstanceStep,
   type GraphTransition as InstanceTransition,
   type InstanceDetail,
@@ -55,62 +54,6 @@ const branchFrameId = (block: string, branch: string) => `${block}/${branch}`
 
 /** Block step types drawn as compound frames on the graph. */
 const blockStepTypes = new Set(['parallel', 'repeat'])
-
-/**
- * Proposed (#4408, D155): completion rule and progress right-aligned on a `parallel` block's header.
- * Branches skipped by `when` have no path row and do not count toward `total`, see docs/reference/process-blocks.md.
- */
-function completionNote(
-  completion: BlockCompletion | null | undefined,
-  paths: readonly InstancePath[],
-  t: (key: string) => string,
-): string {
-  const total = paths.length
-  const done = paths.filter((path) => path.state === 'completed').length
-  return completionText(
-    t,
-    completion,
-    done,
-    total,
-    (rule) => `shell.inspector.graph.completion${rule}${total === 0 ? '' : 'Progress'}`,
-  )
-}
-
-/**
- * Proposed (#4408, D155): pass progress right-aligned on a `repeat` block's header.
- * Shows `{done} of {total} done` (with `, {active} active` when passes are open) for `forEach` / `times` when
- * `totalPasses` is known, and falls back to open-ended counts (`{done} done, {active} active`, `{count} passes done`,
- * or `0 passes`) for `while` / `until` so conditional repeats never imply a fixed total.
- */
-function repeatNote(
-  paths: readonly InstancePath[],
-  totalPasses: number | null,
-  blockState: RunState | undefined,
-  t: (key: string) => string,
-): string | undefined {
-  const done = paths.filter((path) => path.state === 'completed').length
-  const active = paths.filter((path) => isActivePathState(path.state)).length
-  if (totalPasses !== null) {
-    if (totalPasses === 0 && paths.length === 0) {
-      return t('shell.inspector.graph.repeatZeroPasses')
-    }
-    return active > 0
-      ? fillText(t('shell.inspector.graph.repeatProgressActive'), { done, total: totalPasses, active })
-      : fillText(t('shell.inspector.graph.repeatProgress'), { done, total: totalPasses })
-  }
-  if (paths.length === 0) {
-    return blockState !== undefined ? t('shell.inspector.graph.repeatZeroPasses') : undefined
-  }
-  if (active > 0) {
-    return fillText(t('shell.inspector.graph.repeatOpenProgressActive'), { done, active })
-  }
-  if (blockState === 'waiting' || blockState === 'running') {
-    return fillText(t('shell.inspector.graph.repeatOpenProgress'), { done })
-  }
-  return done === 1
-    ? t('shell.inspector.graph.repeatOnePassDone')
-    : fillText(t('shell.inspector.graph.repeatPassesDone'), { count: done })
-}
 
 /**
  * Proposed (#4408, D155): secondary line on a step card, summarizing active/failed passes when viewing All passes of a
@@ -270,7 +213,7 @@ export default function InstanceDiagram({
           label: stepLabel(step.name),
           kind: 'block',
           stepType: step.type,
-          note: completionNote(step.completion, blockPaths, t),
+          note: parallelProgress(step.completion, blockPaths, t),
           parent: parentFrame(step),
         })
       } else if (step.type === 'repeat') {
@@ -308,7 +251,7 @@ export default function InstanceDiagram({
           label: stepLabel(step.name),
           kind: 'block',
           stepType: step.type,
-          note: repeatNote(repeatPaths, totalPasses, nextRunStates.get(step.name), t),
+          note: repeatProgress(repeatPaths, totalPasses, nextRunStates.get(step.name), t),
           headerControl,
           parent: parentFrame(step),
         })
