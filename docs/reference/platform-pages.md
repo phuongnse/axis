@@ -235,6 +235,14 @@ labels, and never shows a field marked `sensitive` or record data. Its texts are
   unavailable `?section=` shows People.
 - **Title alone in each view** _(planned, #6045)_. The band holds only the view's h1 title. Each part is a `SectionPart`
   with its own h2, see [page header](shell.md#page-header).
+- **One read of each tenant route**. The page reads `usage`, `hosts`, `model-key`, `ai-authoring`,
+  `application-packages`, `package-runners` and `outside-clients` under `/api/tenant/` once, after the first
+  `GET /api/users` answers `200`, and none of them after a `403` or `404`. Later searches, pages and Refresh of the
+  people do not read them again. A `403` or `404` from a route leaves its section out and logs nothing. Any other
+  failure, a server error or a network failure, shows the section with its load error and logs a warning. Each section
+  takes the answer from the page and does not load on mount. The one exception is Usage, which asks again when the
+  address names a span other than the default. A section that changes its data reads it again after the change, and a
+  failed read then keeps what is on screen.
 
 ### The list
 
@@ -354,9 +362,11 @@ The "Export data" section is a component of its own. It reads the current user's
   does not show it. A `404` or `410` on reading forgets the id and offers Start again. A `404` or `410` on the
   download forgets it too and shows "The file was deleted after 7 days. Start a new export."
 
-The "Usage" section is a component of its own. It loads `GET /api/tenant/usage` and renders nothing
-unless the route answers `200`. That keeps it hidden outside a cell and from a user who is not an administrator. Its texts
-are `shell.users.usage.*`.
+The "Usage" section is a component of its own. The page reads `GET /api/tenant/usage` and hands the answer to it, see
+[the users page](#users-page). A `403` or `404` leaves it out, which keeps it hidden outside a cell and from a user who
+is not an administrator. Any other failure shows the Quotas part with "The usage could not be loaded." under its
+heading, and no Plan and no Daily usage, because a failed answer has no subscription and no days. Its texts are
+`shell.users.usage.*`.
 
 - **Parts**. Three `SectionParts` make the view, each with its own heading and line. **Plan** /
   **Gói dịch vụ** has its line, and **Open billing page** / **Mở trang thanh toán**, a secondary `AxisButton` with
@@ -385,9 +395,10 @@ are `shell.users.usage.*`.
   one unit, and the users and the applications are not charted. With no days, `EmptyState` reads "No usage recorded
   yet." / "Chưa ghi nhận mức sử dụng nào." The cell console's Tenant view keeps its day table.
 
-The "Hosts" section is a component of its own. It loads `GET /api/tenant/hosts` and renders nothing unless
-the route answers `200`. That keeps it hidden outside a cell, in a preview tenant and from a user who is not an
-administrator. Its texts are `shell.users.hosts.*`, and none of them names the tenant, the cell or the customer.
+The "Hosts" section is a component of its own. The page reads `GET /api/tenant/hosts` and hands the answer to it, see
+[the users page](#users-page). A `403` or `404` leaves it out, which keeps it hidden outside a cell, in a preview tenant
+and from a user who is not an administrator. Any other failure shows the Custom hosts heading with "The hosts could not
+be loaded." under it, and no Add a host. Its texts are `shell.users.hosts.*`, and none of them names the tenant, the cell or the customer.
 
 - **List.** A table lists each host that the tenant asked for, sorted by host, with its state: Pending with the date the
   request expires, Verified or Expired. An empty list says that no host has been added yet. The cell console's Tenant
@@ -407,10 +418,10 @@ administrator. Its texts are `shell.users.hosts.*`, and none of them names the t
 
 Where `Ai:AllowTenantKeys` is on, the "Model key" section lets an administrator set, change and remove the tenant's own
 model key, see [the tenant's model key](user-administration.md#the-tenants-model-key).
-The section is a component of its own. It loads `GET /api/tenant/model-key`. While it loads, the section shows its heading
-and says so. A `403` or `404` leaves the section out and is not logged. That keeps it hidden from a user who is not an
+The section is a component of its own. The page reads `GET /api/tenant/model-key` and hands the answer to it, see
+[the users page](#users-page). A `403` or `404` leaves the section out. That keeps it hidden from a user who is not an
 administrator, where `Ai:AllowTenantKeys` is off, and for a tenant with no directory row or a preview tenant. Any other
-failure shows "The model key could not be loaded." and is logged. Its texts are `shell.users.modelKey.*`.
+failure shows "The model key could not be loaded." under the heading. Its texts are `shell.users.modelKey.*`.
 
 - **State.** The section says "No key is set." or shows a set key as `••••` followed by its last four characters. A key
   of four characters or fewer shows `••••` alone. The page never holds the whole key after it is saved.
@@ -427,10 +438,11 @@ Model key. Its title is "AI authoring" ("Dùng AI trong Studio"), and its line r
 connection in Account. Outside MCP clients keep their own setting under Connected apps." Its texts are
 `shell.users.aiAuthoring.*`.
 
-- **Loading.** The section loads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys` and
-  `GET /api/tenant/model-key`. A `403` or `404` leaves the section out and is not logged. That hides it from a user who
-  is not an administrator, from a preview tenant and from a tenant with no directory row. Any other failure shows "The AI authoring
-  setting could not be loaded." in the section.
+- **Loading.** The page reads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys` and
+  `GET /api/tenant/model-key`, and hands the answer to the section, see [the users page](#users-page). A `403` or `404`
+  leaves the section out. That hides it from a user who is not an administrator, from a preview tenant and from a
+  tenant with no directory row. Any other failure shows "The AI authoring setting could not be loaded." in the
+  section.
 - **The switch.** One switch, labelled "Allow in Studio", is on by default. Its help reads "Turn this off to block new AI
   requests in Studio for this tenant; requests already running finish normally." It is an `AxisCheckboxField` with
   `kind="switch"`.
@@ -445,8 +457,10 @@ connection in Account. Outside MCP clients keep their own setting under Connecte
 
 The "Application packages" section lets an administrator turn the tenant's application packages on or off, see
 [application packages](user-administration.md#application-packages). The section is a component of its own, like Model
-key. It loads `GET /api/tenant/application-packages` and renders nothing unless the route answers `200`, so a user who is
-not an administrator and a preview tenant do not see it. Its texts are `shell.users.applicationPackages.*`.
+key. The page reads `GET /api/tenant/application-packages` and hands the answer to it, see [the users page](#users-page).
+A `403` or `404` leaves it out, so a user who is not an administrator and a preview tenant do not see it. Any other
+failure shows the heading and its line with "The application packages setting could not be loaded." under them, and no
+tag and no button. Its texts are `shell.users.applicationPackages.*`.
 
 - **State and change**. An On (`neutral`) / Off (`muted`) `StatusTag` sits in the part's
   `heading.tags`. The part's line explains the feature and what turning it off does. "Turn off…" or "Turn on…"
@@ -462,9 +476,10 @@ section is a `SectionPart` of its own, like Model key. Its title is "Package run
 its line reads "Customer-hosted runners that run extension packages in the organization's own network." The routes and
 their answers are in [package runners](user-administration.md#package-runners).
 
-The section loads `GET /api/tenant/package-runners` without a sign-in prompt, and renders nothing unless the first
-answer is `200`. So a user who is not an administrator, a preview tenant, or a tenant with no directory row or users
-client does not see it. A `403` or `404` is not logged. Any other failure is logged as a warning. Its texts are
+The page reads `GET /api/tenant/package-runners` without a sign-in prompt and hands the answer to the section, see
+[the users page](#users-page). A `403` or `404` leaves it out, so a user who is not an administrator, a preview tenant,
+or a tenant with no directory row or users client does not see it. Any other failure shows the heading and its line
+with "The package runners could not be loaded." under them, and no Add runner. Its texts are
 `shell.users.packageRunners.*`.
 
 - **The list.** One small `AxisTable` with no view controls, no header sort and no paging. "Add runner…" is the
@@ -504,10 +519,11 @@ client does not see it. A `403` or `404` is not logged. Any other failure is log
 
 On the users page, "Connected apps" lets an administrator choose which outside MCP clients may connect, sees the
 apps that people consented to and revokes one, see [outside MCP clients](user-administration.md#outside-mcp-clients) and
-[client registration](mcp-server.md#client-registration). Connected apps reads `GET /api/tenant/outside-clients` and shows only
-when the route answers `200`. That keeps it hidden from a user who is not an administrator, for a preview tenant and for a
-tenant with no directory row. A `403` or `404` is not logged, and any other failure is logged. Its texts are
-`shell.users.connectedApps.*`.
+[client registration](mcp-server.md#client-registration). The page reads `GET /api/tenant/outside-clients` and hands the answer to Connected apps, see
+[the users page](#users-page). A `403` or `404` leaves it out, which keeps it hidden from a user who is not an
+administrator, for a preview tenant and for a tenant with no directory row. Any other failure still shows it. The
+"Outside MCP clients" part then shows "The outside MCP clients setting could not be loaded." in place of the mode
+choice, and "Apps with consent" still loads. Its texts are `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
 - **The parts**. An "Outside MCP clients" part has its heading and line. Its mode choice has

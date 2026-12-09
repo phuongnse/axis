@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
-import { expectNothingHappened } from '../test/nothingHappened'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { expectSmallTable } from '../test/smallTable'
 import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -52,11 +52,11 @@ function posts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
 }
 
-function renderSection() {
+function renderSection(initial: TenantAnswer<CellHostRequestState[]> = { kind: 'ok', value: [] }) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantHostsSection />
+        <TenantHostsSection initial={initial} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -74,10 +74,11 @@ describe('TenantHostsSection', () => {
       { host: 'b.example.com', state: 'verified', expiresAt },
       { host: 'c.example.com', state: 'expired', expiresAt },
     ]
-    stubServer(json({ items }))
-    renderSection()
+    const fetchMock = stubServer(json({ items: [] }))
+    renderSection({ kind: 'ok', value: items })
 
     const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    expect(fetchMock).not.toHaveBeenCalled()
     expect(
       within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 }),
     ).toBeVisible()
@@ -94,8 +95,8 @@ describe('TenantHostsSection', () => {
   })
 
   it('puts Add a host… on the heading row, and the hosts table has no view controls', async () => {
-    stubServer(json({ items: [{ host: 'a.example.com', state: 'pending', expiresAt }] }))
-    renderSection()
+    stubServer(json({ items: [] }))
+    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'pending', expiresAt }] })
 
     const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
     const heading = within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 })
@@ -112,7 +113,7 @@ describe('TenantHostsSection', () => {
 
   it('says that no host has been added when the list is empty', async () => {
     stubServer(json({ items: [] }))
-    renderSection()
+    renderSection({ kind: 'ok', value: [] })
 
     expect(await screen.findByText(textPattern('shell.users.hosts.noHostRequests'))).toBeVisible()
   })
@@ -189,27 +190,43 @@ describe('TenantHostsSection', () => {
     expect(screen.getByTestId('tenant-hosts-dialog')).toBeVisible()
   })
 
-  it('renders nothing when the route answers 404', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubServer(new Response(null, { status: 404 }))
-    renderSection()
+  it('renders from an ok answer with no GET on mount', async () => {
+    const fetchMock = stubServer(json({ items: [] }))
+    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'verified', expiresAt }] })
 
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/hosts', expect.anything()))
-
-    await expectNothingHappened(() => {
-      expect(screen.queryByRole('region')).toBeNull()
-      expect(screen.queryByRole('button')).toBeNull()
-    })
+    expect(await screen.findByText('a.example.com')).toBeVisible()
+    expect(fetchMock.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(0)
   })
 
-  it('renders nothing when the route answers 403', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubServer(new Response(null, { status: 403 }))
-    renderSection()
+  it('shows the load error under the heading, with no Add a host, for a failed answer', async () => {
+    const fetchMock = stubServer(json({ items: [] }))
+    renderSection({ kind: 'failed' })
 
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/hosts', expect.anything()))
+    const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    expect(within(section).getByTestId('tenant-hosts-load-failed')).toHaveTextContent(
+      text('shell.users.hosts.loadFailed'),
+    )
+    expect(within(section).queryByRole('button')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 
-    await expectNothingHappened(() => expect(screen.queryByRole('region')).toBeNull())
+  it('keeps the list on screen when the reload after adding a host fails', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 500 }))
+    const user = userEvent.setup()
+    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'verified', expiresAt }] })
+
+    await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') }),
+      'portal.example.com',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
+
+    expect(await screen.findByTestId('tenant-hosts-records')).toBeVisible()
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(1))
+    expect(screen.getByText('a.example.com')).toBeVisible()
+    expect(screen.queryByTestId('tenant-hosts-load-failed')).toBeNull()
   })
 
   it('opens the dialog, fills the host, adds it and closes the dialog with the keyboard alone', async () => {

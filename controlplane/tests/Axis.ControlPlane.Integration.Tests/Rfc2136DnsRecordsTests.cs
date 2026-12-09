@@ -22,7 +22,8 @@ public sealed class Rfc2136DnsRecordsTests(BindFixture bind)
 
         var record = Assert.Single(await CnamesAsync(client, name));
         Assert.Equal(Target, record.CanonicalName.Value.TrimEnd('.'));
-        Assert.Equal(300, record.TimeToLive);
+        // DnsClient's TimeToLive counts down after the answer arrives, so read the TTL as the server sent it.
+        Assert.Equal(300, record.InitialTimeToLive);
 
         await records.RemoveCnameAsync(name, Token);
 

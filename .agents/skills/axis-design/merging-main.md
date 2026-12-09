@@ -10,9 +10,9 @@ stands on the current `main`. The rule is in
    the prototype's look back on them. Never change `main`'s logic to suit the
    prototype.
 3. If the merge brought in commits, run `npm run lint --prefix web` and
-   `scripts/design-system.sh`. Its type check, `tsc -b --noEmit`, may report errors only
+   `scripts/design-system.sh`. The lint run's type check, `tsc -b --noEmit`, may report errors only
    in `*.test.ts` or `*.test.tsx` files that the prototype breaks. Those are expected, as
-   [SKILL.md](SKILL.md) step 8 says. The run then stops before prettier, so run
+   [SKILL.md](SKILL.md) step 8 says. The lint run then stops before prettier, so run
    `npx prettier --check .` in `web/`. Then push the branch.
 4. Edit the state comment so it names the `main` commit the prototype stands on,
    from `git rev-parse --short origin/main`. Use the PATCH command in

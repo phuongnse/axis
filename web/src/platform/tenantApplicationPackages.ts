@@ -1,21 +1,20 @@
 import { apiFetch } from './api'
 import { quotaRefusalTitle } from './quota'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 
 /** Whether the tenant's application packages are on, as `GET /api/tenant/application-packages` serves it. */
 export interface TenantApplicationPackages {
   on: boolean
 }
 
-/** Reads the switch. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
-export async function fetchTenantApplicationPackages(signal?: AbortSignal): Promise<TenantApplicationPackages | null> {
-  const response = await apiFetch('/api/tenant/application-packages', { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status !== 404 && response.status !== 403) {
-      console.warn(`Reading the application packages switch failed with status ${response.status}.`)
-    }
-    return null
-  }
-  return (await response.json()) as TenantApplicationPackages
+/** Reads the switch through {@link readTenantRoute}, so a `403` or `404` is `unavailable` and any other failure is `failed`. */
+export function fetchTenantApplicationPackages(signal?: AbortSignal): Promise<TenantRead<TenantApplicationPackages>> {
+  return readTenantRoute(
+    '/api/tenant/application-packages',
+    signal,
+    async (response) => (await response.json()) as TenantApplicationPackages,
+    'Reading the application packages switch',
+  )
 }
 
 /** Turns the switch on or off. A refusal past the quota carries the problem's title, any other failure has `null`. */

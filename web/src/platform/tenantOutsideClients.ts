@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import { readTenantRoute, type TenantRead } from './tenantRead'
 
 /**
  * Which outside MCP clients may connect, the client ids that may under `allowList` and the domains trusted for client metadata
@@ -10,16 +11,14 @@ export interface TenantOutsideClients {
   clientDocumentDomains: string[]
 }
 
-/** Reads the setting. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
-export async function fetchTenantOutsideClients(signal?: AbortSignal): Promise<TenantOutsideClients | null> {
-  const response = await apiFetch('/api/tenant/outside-clients', { signal }, { promptSignInOnUnauthorized: false })
-  if (!response.ok) {
-    if (response.status !== 404 && response.status !== 403) {
-      console.warn(`Reading the outside clients setting failed with status ${response.status}.`)
-    }
-    return null
-  }
-  return (await response.json()) as TenantOutsideClients
+/** Reads the setting through {@link readTenantRoute}, so a `403` or `404` is `unavailable` and any other failure is `failed`. */
+export function fetchTenantOutsideClients(signal?: AbortSignal): Promise<TenantRead<TenantOutsideClients>> {
+  return readTenantRoute(
+    '/api/tenant/outside-clients',
+    signal,
+    async (response) => (await response.json()) as TenantOutsideClients,
+    'Reading the outside clients setting',
+  )
 }
 
 /**

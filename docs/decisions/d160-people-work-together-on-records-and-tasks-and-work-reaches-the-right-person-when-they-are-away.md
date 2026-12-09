@@ -20,35 +20,41 @@ D20 and D124, and keeps every part of them that still holds.
   escalation, claim and reassign, and
   [D155](d155-processes-run-paths-at-once-repeat-steps-give-tasks-to-many-people-and-take-error-paths.md)
   tasks for several people with a rule of completion.
-- **A task goes to a user, a role or a list of people.** A user and a list come from expressions, so a
-  list may be the people of a department. A role task is claimed, or given to the holder with the
-  fewest open tasks, or to each holder in turn.
+- **A task goes to a user or a role.** A user comes from an expression, and a role task is claimed.
+- **A task may go to a list of people,** _(planned for M43)_ which an expression gives, so a list may be
+  the people of a department.
+- **A role task may go to one holder,** _(planned for M43)_ the one with the fewest open tasks or each
+  holder in turn, instead of being claimed.
 - **Exactly one decision for each task.** An open task is completed once, with one of its outcomes,
   and the task form saves with it in the same transaction.
-- **Who may act is checked at the moment of action:** an assignee, a holder of the assignee role, or
-  the delegate of an assignee who is away. Policies add to this check and never replace it.
-- **A task may name who must not act on it:** the person who created its record, the person who acted
-  on an earlier step, or people an expression names. The engine refuses them.
-- **A person who is away names a delegate.** Each person sets the dates of an absence and a delegate.
-  When it starts, their open tasks move to the delegate, and new tasks go to the delegate while it
-  lasts. A decision records whom it was made for. This holds for every process.
-- **A task inbox widget** lists the person's open tasks and the tasks they completed, and lets them
-  decide several tasks at once with one outcome when their forms ask for nothing more, with a result
-  for each. A form widget can start a process after it saves the record.
-- **A person hears of a task given to them,** in the application and by email, unless they turn it
-  off. Each person chooses which notifications reach them, by which channel, and whether they come
+- **Who may act is checked at the moment of action:** an assignee or a holder of the assignee role.
+  Policies add to this check and never replace it.
+- **The delegate of an assignee who is away may act on their task,** _(planned for M43)_ through the
+  same check.
+- **A task may name who must not act on it:** _(planned for M43)_ the person who created its record,
+  the person who acted on an earlier step, or people an expression names. The engine refuses them.
+- **A person who is away names a delegate.** _(planned for M43)_ Each person sets the dates of an
+  absence and a delegate. When it starts, their open tasks move to the delegate, and new tasks go to
+  the delegate while it lasts. A decision records whom it was made for. This holds for every process.
+- **A task inbox widget** lists the person's open tasks. A form widget can start a process after it
+  saves the record.
+- **The task inbox also lists the tasks a person completed,** _(planned for M43)_ and lets them decide
+  several tasks at once with one outcome when their forms ask for nothing more, with a result for each.
+- **A person hears of a task given to them,** _(planned for M43)_ in the application and by email,
+  unless they turn it off.
+- **Each person chooses which notifications reach them,** by which channel, and whether they come
   together in a daily digest.
-- **A task can be decided from an email.** An email's outcome buttons open Axis, where the person
-  signs in, with the second step their account needs, and confirms with one click. No link decides on
-  its own, since an email can be forwarded.
-- **Records and tasks have comments.** A comment may mention people, who are told, and carry files. A
-  comment is internal, or shared with the people outside the organization who may see the record, such
-  as a customer on a portal. A person edits or deletes their own comment for a short time, and history
-  keeps each version.
-- **A record page has one timeline** of its comments, its changes, the steps of its processes and the
-  emails sent about it, which a reader filters by kind.
-- **Pages update live.** The bell, the task inbox and the lists a person has open change as the work
-  does, through server-sent events on the person's session.
+- **A task can be decided from an email.** _(planned for M43)_ An email's outcome buttons open Axis,
+  where the person signs in, with the second step their account needs, and confirms with one click.
+  No link decides on its own, since an email can be forwarded.
+- **Records and tasks have comments.** _(planned for M43)_ A comment may mention people, who are told,
+  and carry files. A comment is internal, or shared with the people outside the organization who may
+  see the record, such as a customer on a portal. A person edits or deletes their own comment for a
+  short time, and history keeps each version.
+- **A record page has one timeline,** _(planned for M43)_ of its comments, its changes, the steps of
+  its processes and the emails sent about it, which a reader filters by kind.
+- **Pages update live.** _(planned for M43)_ The bell, the task inbox and the lists a person has open
+  change as the work does, through server-sent events on the person's session.
 - **One `form` resource serves a page and a task:** sections of one entity's fields, each of which
   can be read-only.
 - **Request types decide the approval path.** `approvals` holds request types, each with its
@@ -59,8 +65,8 @@ D20 and D124, and keeps every part of them that still holds.
   employee a line manager and the account they sign in with. It keeps only the contact and routing
   data an office needs, and no further personal data, see
   [the organization module](../reference/built-in-modules.md#the-organization-module).
-- **Approvals follow the platform's absences.** While an approver is away, their approval goes to
-  their delegate, and the decision records whom it was made for.
+- **Approvals follow the platform's absences.** _(planned for M43)_ While an approver is away, their
+  approval goes to their delegate, and the decision records whom it was made for.
 - **The contract of approvals.** Nobody decides their own request, and each step is decided once,
   whatever a business changes. `approved` and `rejected` are protected states, moving to the next
   step needs a new deciding task through the `decisionTask()` of
@@ -82,13 +88,15 @@ the [expression functions](../reference/expressions.md#functions) and
 
 ## Consequences
 
-- Every application gets the same inbox, assignment, absences and authorization for human work.
+- Every application gets the same inbox, assignment and authorization for human work.
 - A layout is written once for a page and a task.
-- People discuss a record where it lives, and a customer on a portal sees only the comments shared
-  with them.
-- Work does not wait for someone who is away, in any process.
-- A requester cannot decide their own request in any process that says so, not only in `approvals`.
-- A live page holds a connection for each open session, which the server's limits count.
+- **People discuss a record where it lives,** _(planned for M43)_ and a customer on a portal sees
+  only the comments shared with them.
+- **Work does not wait for someone who is away,** _(planned for M43)_ in any process.
+- **A requester cannot decide their own request in any process that says so,** _(planned for M43)_
+  not only in `approvals`.
+- **A live page holds a connection for each open session,** _(planned for M43)_ which the server's
+  limits count.
 - A new request type needs no Studio and no publish, as in Lark Approval, Base.vn and Odoo Approvals.
 - The protected states, the deciding task and the accountable user make the module's promise hold
   against any layer.

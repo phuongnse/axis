@@ -1,6 +1,7 @@
 import { Flex, Progress } from 'antd'
 import dayjs from 'dayjs'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { Chart } from '../platform/Chart'
@@ -29,6 +30,7 @@ import {
   type TenantUsage,
   type TenantUsageDay,
 } from '../platform/tenantUsage'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { type TimeRange, type TimeRangePreset, useTimeRange, utcToday } from '../platform/timeRange'
 import { usePlatform } from './context'
 
@@ -43,19 +45,22 @@ const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m']
 const usageDefaultPreset: TimeRangePreset = '30d'
 
 /**
- * The plan and usage of the users page for an administrator in a cell tenant. It renders nothing unless
- * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Up to three parts
- * make it, each with its own heading and line, see docs/reference/platform-pages.md#export-data-and-usage: Plan, only with
+ * The plan and usage of the users page for an administrator in a cell tenant. The page reads `GET /api/tenant/usage` once
+ * and mounts the section with that answer, for `200` or a failure and not for a `403` or `404`, see
+ * docs/reference/platform-pages.md#users-page. The section asks again only when the address names a span other than the
+ * default, and when the person picks another span. A failed answer has no subscription and no days, so the section shows
+ * the Quotas part with the load error. Up to three parts make a loaded
+ * section, each with its own heading and line, see docs/reference/platform-pages.md#export-data-and-usage: Plan, only with
  * a subscription, with Open billing page on its heading row when `GET /api/me` gives a `billingUrl`; Quotas; and Daily
  * usage, with the time range picker on its heading row. A tenant with no subscription has no Plan part, see
  * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
  */
-export function TenantUsageSection() {
+export function TenantUsageSection({ initial }: { initial: TenantAnswer<TenantUsage> }) {
   const t = useText()
   const { locale } = usePlatform().current
   const { colour } = useDesignTokens()
   const user = useCurrentUser()
-  const [usage, setUsage] = useState<TenantUsage | null>(null)
+  const [usage, setUsage] = useState<TenantUsage | null>(initial.kind === 'ok' ? initial.value : null)
   // No span starts before the retention allows or ends after today in UTC, see docs/reference/tenant-quotas.md#usage.
   const maxDate = utcToday()
   const minDate = dayjs(maxDate).subtract(usageRetentionMonths, 'month').format('YYYY-MM-DD')
@@ -68,14 +73,21 @@ export function TenantUsageSection() {
   // The default span sends no dates, so its request stays the one that the route has always answered.
   const askedFrom = range.preset === usageDefaultPreset ? '' : range.from
   const askedTo = range.preset === usageDefaultPreset ? '' : range.to
+  const span = `${askedFrom}/${askedTo}`
+  // The span of the answer on screen. The page asked the default span, which is `/`, so only another span asks again.
+  const answeredSpan = useRef('/')
 
   useEffect(() => {
+    if (span === answeredSpan.current) {
+      return
+    }
     const controller = new AbortController()
     // A new span keeps the previous answer on screen until its own answer comes, so the plan and quotas stay mounted.
     fetchTenantUsage(controller.signal, askedFrom ? { from: askedFrom, to: askedTo } : undefined).then(
       (answer) => {
-        if (!controller.signal.aborted) {
-          setUsage(answer)
+        if (!controller.signal.aborted && answer.kind === 'ok') {
+          answeredSpan.current = span
+          setUsage(answer.value)
         }
       },
       (error: unknown) => {
@@ -85,10 +97,24 @@ export function TenantUsageSection() {
       },
     )
     return () => controller.abort()
-  }, [askedFrom, askedTo])
+  }, [span, askedFrom, askedTo])
 
   if (!usage) {
-    return null
+    return (
+      <SectionParts>
+        <SectionPart
+          testName="tenant-quotas"
+          heading={{ title: t('shell.users.usage.quotasTitle'), line: t('shell.users.usage.quotasLine') }}
+          message={
+            <AxisAlert
+              data-testid="tenant-usage-load-failed"
+              kind="error"
+              message={t('shell.users.usage.loadFailed')}
+            />
+          }
+        />
+      </SectionParts>
+    )
   }
 
   const quotas: QuotaRow[] = Object.entries(usage.quotas).map(([key, quota]) => ({ key, ...quota }))

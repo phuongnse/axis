@@ -26,7 +26,8 @@ it needs a layout that routes every transition round the steps it passes.
   [process designer](d74-a-visual-process-designer.md) edits on this graph.
 - **React Flow draws the graph and ELK lays it out from left to right,** with every transition routed
   round the steps. Both load in chunks of their own, only on a page that draws
-  a process. One graph serves the process designer and an instance's page, with no attribution drawn.
+  a process or a module contract's lifecycle. One graph serves the process designer and an
+  instance's page, with no attribution drawn.
 
 What each editor shows is in [Studio editors by kind](../reference/studio-editors-by-kind.md), the
 [process designer](../reference/process-designer.md) and the

@@ -1,6 +1,6 @@
 import { Flex, Form, Input, Modal, Typography } from 'antd'
 import { AxisForm } from '../platform/AxisForm'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { DialogFooter } from '../platform/DialogFooter'
@@ -14,60 +14,38 @@ import {
   setTenantModelKey,
   type TenantModelKey,
 } from '../platform/tenantModelKey'
+import type { TenantAnswer } from '../platform/tenantRead'
 
 type Dialog = 'set' | 'remove'
 
 /**
- * The "Model key" section of the users page for an administrator where the installation allows tenant keys. A `403` or
- * `404` from `GET /api/tenant/model-key` leaves it out, so it stays hidden from a non-administrator, where
- * `Ai:AllowTenantKeys` is off and for a tenant with no directory row. While the key loads the section says so, and
- * when the read fails any other way it says that the key could not be loaded. Once loaded it shows `••••` and the key's last four
+ * The "Model key" section of the users page for an administrator where the installation allows tenant keys. The page reads
+ * `GET /api/tenant/model-key` once and mounts the section with that answer, for `200` or a failure and not for a `403` or
+ * `404`, so it stays hidden from a non-administrator, where `Ai:AllowTenantKeys` is off and for a tenant with no directory
+ * row, see docs/reference/platform-pages.md#users-page. A failed answer says that the key could not be loaded. A loaded one
+ * shows `••••` and the key's last four
  * characters, or says that no key is set. The Set and Change buttons open a dialog with a password field, and only its
  * Save button sends the key. A click on Save with the field blank shows what to enter under it, focuses it and sends
  * nothing, see docs/reference/actions-and-controls.md#fields. The Remove button asks for a confirmation first. After each change the section reads the
- * key again, so it shows what the server stored. See docs/reference/platform-pages.md#model-key.
+ * key again, so it shows what the server stored, and a failed read keeps what was on screen. See
+ * docs/reference/platform-pages.md#model-key.
  */
-export function TenantModelKeySection() {
+export function TenantModelKeySection({ initial }: { initial: TenantAnswer<TenantModelKey> }) {
   const t = useText()
   const { size } = useDesignTokens()
-  const [modelKey, setModelKey] = useState<TenantModelKey | 'failed' | null>()
+  const [modelKey, setModelKey] = useState<TenantModelKey | null>(initial.kind === 'ok' ? initial.value : null)
   const [dialog, setDialog] = useState<Dialog>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<'saveFailed' | 'removeFailed'>()
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchTenantModelKey(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setModelKey(answer)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the model key failed', error)
-          setModelKey('failed')
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [])
-
   if (modelKey === null) {
-    return null
-  }
-  if (modelKey === undefined || modelKey === 'failed') {
     return (
       <ModelKeyShell>
-        {modelKey === undefined ? (
-          <Typography.Text>{t('shell.users.modelKey.loading')}</Typography.Text>
-        ) : (
-          <AxisAlert
-            data-testid="tenant-model-key-load-failed"
-            kind="error"
-            message={t('shell.users.modelKey.loadFailed')}
-          />
-        )}
+        <AxisAlert
+          data-testid="tenant-model-key-load-failed"
+          kind="error"
+          message={t('shell.users.modelKey.loadFailed')}
+        />
       </ModelKeyShell>
     )
   }
@@ -81,7 +59,10 @@ export function TenantModelKeySection() {
     setFailure(undefined)
     try {
       if (await run()) {
-        setModelKey(await fetchTenantModelKey())
+        const stored = await fetchTenantModelKey()
+        if (stored.kind === 'ok') {
+          setModelKey(stored.value)
+        }
       } else {
         setFailure(notice)
       }
@@ -160,7 +141,7 @@ export function TenantModelKeySection() {
   )
 }
 
-/** The part and its heading, which the loading, failed and loaded states share. Its message sits above its content. */
+/** The part and its heading, which the failed and loaded states share. Its message sits above its content. */
 function ModelKeyShell({
   children,
   message,
