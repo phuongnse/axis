@@ -355,9 +355,9 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         return document.RootElement.Clone();
     }
 
-    internal static async Task<Guid> SendAsync(HttpClient client)
+    internal static async Task<Guid> SendAsync(HttpClient client, string host = Host)
     {
-        using var accepted = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, Text);
+        using var accepted = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, host, Text);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var sent = await StudioPublishTests.ReadAsync(accepted);
         return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);

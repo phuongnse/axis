@@ -809,13 +809,18 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
-        // The publisher serves a tenant only when its database holds every migration, the processes module's too.
-        await using (var processes = new ProcessesDbContext(new DbContextOptionsBuilder<ProcessesDbContext>().UseNpgsql(_realm.SchemaConnection).Options))
+        await PrepareTenantDatabaseAsync(_realm.SchemaConnection);
+    }
+
+    // The publisher serves a tenant only when its database holds every migration, the processes module's too.
+    internal static async Task PrepareTenantDatabaseAsync(string schemaConnection)
+    {
+        await using (var processes = new ProcessesDbContext(new DbContextOptionsBuilder<ProcessesDbContext>().UseNpgsql(schemaConnection).Options))
         {
             await processes.Database.MigrateAsync(CancellationToken);
         }
 
-        await PostgreSqlServer.GrantRuntimeRoleAsync(_realm.SchemaConnection, CancellationToken);
+        await PostgreSqlServer.GrantRuntimeRoleAsync(schemaConnection, CancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -829,10 +834,16 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     private void Configure(IWebHostBuilder builder, string folder)
     {
         _folder = folder;
-        builder.UseSetting("Studio:RevisionsPath", _revisions);
+        EngineServerSettings(builder, _revisions, _engineAddress);
+    }
+
+    // The server settings of a test that runs requests on the real engine, which a class that serves them from the realm gives it as its `configure`.
+    internal static void EngineServerSettings(IWebHostBuilder builder, string revisions, Uri engineAddress)
+    {
+        builder.UseSetting("Studio:RevisionsPath", revisions);
         builder.UseSetting("Modules:Path", SampleModules.Path);
         builder.UseSetting("Extensions:Path", SamplePackages.Path);
-        builder.UseSetting("Ai:EngineUrl", _engineAddress.ToString());
+        builder.UseSetting("Ai:EngineUrl", engineAddress.ToString());
     }
 
     // Runs one turn on a new agent host that runs the move of open requests, as production does, with only the model answers that the turn needs, and checks every request that
@@ -966,9 +977,9 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     ]);
 
     // The approve route, which sends the engine's planApproved and stores the next document. No turn runs.
-    internal static async Task ApproveRouteAsync(HttpClient client, Guid id)
+    internal static async Task ApproveRouteAsync(HttpClient client, Guid id, string host = Host)
     {
-        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
     }
 

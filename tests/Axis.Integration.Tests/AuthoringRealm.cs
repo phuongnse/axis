@@ -22,7 +22,10 @@ namespace Axis.Integration.Tests;
 /// <see cref="TenantRealm"/> makes the realm, the sync adds the MCP audience, and the author's realm user <c>pat</c> holds the realm role <c>author</c>, which the
 /// clients <c>axis</c> and <c>axis-agent</c> put into the <c>roles</c> claim. The server runs on a schema database as tenant <see cref="Tenant"/> and calls the real engine of <see cref="NexKitEngineFixture"/>, because a send steps it, and the agent
 /// host of a test uses <see cref="AgentSettings"/> to serve the same tenant. Call <see cref="InitializeAsync"/> before use. A test may name the author's
-/// first and last name, and add server settings with <c>configure</c>, which gets the host builder and the path of the studio folder.
+/// first and last name, and add server settings with <c>configure</c>, which gets the host builder and the path of the studio folder. With <c>secondTenant</c> the server also
+/// serves tenant <see cref="SecondTenant"/> at <see cref="SecondHost"/> on its own migrated database, in the same realm with the same secrets and data key, and
+/// <see cref="SecondAgentSettings"/> lets an agent host serve it, as a test of the agent host's fair share across tenants needs, see
+/// <c>docs/reference/authoring-requests.md#durable-requests</c>.
 /// </summary>
 internal sealed class AuthoringRealm(
     KeycloakFixture keycloak,
@@ -30,10 +33,13 @@ internal sealed class AuthoringRealm(
     NexKitEngineFixture engine,
     string firstName = "Pat",
     string lastName = "Example",
-    Action<IWebHostBuilder, string>? configure = null) : IAsyncDisposable
+    Action<IWebHostBuilder, string>? configure = null,
+    bool secondTenant = false) : IAsyncDisposable
 {
     public const string Tenant = "a";
     public const string Host = "localhost";
+    public const string SecondTenant = "b";
+    public const string SecondHost = "b.localhost";
     public const string Url = "/api/studio/apps/PurchaseRequests/authoring-requests";
     public const string Text = """{ "text": "Add a cost centre to every purchase request." }""";
 
@@ -43,15 +49,14 @@ internal sealed class AuthoringRealm(
     private const string ActivationSecret = "activation-secret-1";
     private const string AuthorRole = "author";
 
-    // The realm's client axis accepts redirects to http://localhost:5206/*, the development server.
-    private static readonly Uri _serverAddress = new("http://localhost:5206");
-
     private readonly string _realm = $"t{Guid.NewGuid():N}"[..16];
     private readonly string _password = Guid.NewGuid().ToString("N");
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     private Uri _baseAddress = null!;
     private string? _userId;
     private string? _schemaConnection;
+    private string? _secondSchemaConnection;
+    private long _lastCodePeriod = long.MinValue;
     private TemporaryFolder? _folder;
     private WebApplicationFactory<Program>? _factory;
 
@@ -63,6 +68,9 @@ internal sealed class AuthoringRealm(
     /// <summary>The connection string of the tenant's database as its owner.</summary>
     public string SchemaConnection => _schemaConnection ?? throw new InvalidOperationException("The test host is not started.");
 
+    /// <summary>The connection string of the second tenant's database as its owner, when the realm was made with a second tenant.</summary>
+    public string SecondSchemaConnection => _secondSchemaConnection ?? throw new InvalidOperationException("The realm has no second tenant, or the test host is not started.");
+
     public Uri Authority => new(_baseAddress, $"realms/{_realm}");
 
     public string UserId => _userId ?? throw new InvalidOperationException("The author is not made.");
@@ -72,6 +80,10 @@ internal sealed class AuthoringRealm(
     /// <summary>The settings under which an agent host serves the tenant of the server, as <see cref="AgentTestHost.TenantSettings"/> says.</summary>
     public Dictionary<string, string?> AgentSettings() =>
         AgentTestHost.TenantSettings(Tenant, Host, PostgreSqlServer.RuntimeConnectionString(SchemaConnection), Authority, PlatformSecret, AgentSecret, DataKey);
+
+    /// <summary>The settings under which an agent host serves the second tenant, as <see cref="AgentSettings"/> does the first.</summary>
+    public Dictionary<string, string?> SecondAgentSettings() =>
+        AgentTestHost.TenantSettings(SecondTenant, SecondHost, PostgreSqlServer.RuntimeConnectionString(SecondSchemaConnection), Authority, PlatformSecret, AgentSecret, DataKey);
 
     /// <summary>
     /// Takes the engine state document away from a request that a send stored, and sets its revision to 0, so the request has the old row path that only the old loop and the
@@ -122,7 +134,7 @@ internal sealed class AuthoringRealm(
             .EnsureAsync(_realm, "Acme", new TenantRealmSecrets(PlatformSecret, ActivationSecret, "users-secret-1", AgentSecret), new Dictionary<string, string>(), CancellationToken);
 
         // The sync makes the scope and the MCP audience, and replaces the redirect addresses of axis, so the test host's callback comes after it.
-        await new RealmSync(_http, _baseAddress).SyncPlatformAddressesAsync(_realm, ActivationSecret, [Host], CancellationToken);
+        await new RealmSync(_http, _baseAddress).SyncPlatformAddressesAsync(_realm, ActivationSecret, secondTenant ? [Host, SecondHost] : [Host], CancellationToken);
         await ConfigureRolesAsync();
         await CreateUserAsync();
 
@@ -130,6 +142,12 @@ internal sealed class AuthoringRealm(
         _folder = StudioPublishTests.NewFolder();
         _schemaConnection = await database.CreateDatabaseAsync("authoringexchange", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(_schemaConnection, CancellationToken);
+        if (secondTenant)
+        {
+            _secondSchemaConnection = await database.CreateDatabaseAsync("authoringexchangeb", CancellationToken);
+            await DataDatabaseFixture.MigrateTenantAsync(_secondSchemaConnection, CancellationToken);
+        }
+
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
@@ -143,6 +161,19 @@ internal sealed class AuthoringRealm(
             builder.UseSetting($"Tenants:{Tenant}:Oidc:AgentClientSecret", AgentSecret);
             builder.UseSetting($"Tenants:{Tenant}:Oidc:RolesClaim", "roles");
             builder.UseSetting($"Tenants:{Tenant}:DataKeys:1", DataKey);
+            if (_secondSchemaConnection is not null)
+            {
+                builder.UseSetting($"Tenants:{SecondTenant}:Hosts:0", SecondHost);
+                builder.UseSetting($"Tenants:{SecondTenant}:ConnectionString", PostgreSqlServer.RuntimeConnectionString(_secondSchemaConnection));
+                builder.UseSetting($"Tenants:{SecondTenant}:SchemaConnectionString", _secondSchemaConnection);
+                builder.UseSetting($"Tenants:{SecondTenant}:Oidc:Authority", Authority.ToString());
+                builder.UseSetting($"Tenants:{SecondTenant}:Oidc:ClientId", TenantRealm.PlatformClientId);
+                builder.UseSetting($"Tenants:{SecondTenant}:Oidc:ClientSecret", PlatformSecret);
+                builder.UseSetting($"Tenants:{SecondTenant}:Oidc:AgentClientSecret", AgentSecret);
+                builder.UseSetting($"Tenants:{SecondTenant}:Oidc:RolesClaim", "roles");
+                builder.UseSetting($"Tenants:{SecondTenant}:DataKeys:1", DataKey);
+            }
+
             builder.UseSetting("Studio:Folders:0", _folder.Path);
             builder.UseSetting("Studio:AuthorRole", AuthorRole);
             builder.UseSetting("Ai:EngineUrl", engineAddress.ToString());
@@ -172,17 +203,21 @@ internal sealed class AuthoringRealm(
             .AddInMemoryCollection(new Dictionary<string, string?> { [$"Tenants:{Tenant}:DataKeys:1"] = DataKey })
             .Build())));
 
-    /// <summary>Signs in through the platform client at the realm's login form, and checks that the session holds the author role.</summary>
-    public async Task<HttpClient> SignInAsync()
+    /// <summary>
+    /// Signs in through the platform client at the realm's login form, and checks that the session holds the author role. A session belongs to one tenant, so a test
+    /// that serves a second tenant signs in again at <paramref name="host"/>, with a code of a later period.
+    /// </summary>
+    public async Task<HttpClient> SignInAsync(string host = Host)
     {
+        var serverAddress = new Uri($"http://{host}:5206");
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions
         {
-            BaseAddress = _serverAddress,
+            BaseAddress = serverAddress,
             AllowAutoRedirect = false,
             HandleCookies = true,
         });
         var callback = await KeycloakSignIn.LogInAsync(
-            client, Authority, "pat", _serverAddress, returnUrl: "/", code: await NextAuthenticatorCodeAsync(), password: _password);
+            client, Authority, "pat", serverAddress, returnUrl: "/", code: await NextAuthenticatorCodeAsync(), password: _password);
         using var signedIn = await client.GetAsync(callback.PathAndQuery, CancellationToken);
         Assert.Equal(HttpStatusCode.Found, signedIn.StatusCode);
         using var me = await client.GetAsync("/api/me", CancellationToken);
@@ -215,10 +250,11 @@ internal sealed class AuthoringRealm(
         Assert.Equal(HttpStatusCode.NoContent, loggedOut.StatusCode);
     }
 
-    // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
-    private static async Task<string> NextAuthenticatorCodeAsync()
+    // The realm accepts only the code of the current 30 seconds and refuses one it has seen, so the sign-in waits for a window with time left in it, after the last one used.
+    private async Task<string> NextAuthenticatorCodeAsync()
     {
-        var at = await DevelopmentTotp.CodeWindowAsync();
+        var at = await DevelopmentTotp.CodeWindowAsync(_lastCodePeriod);
+        _lastCodePeriod = DevelopmentTotp.PeriodOf(at);
         return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
@@ -237,7 +273,9 @@ internal sealed class AuthoringRealm(
             {
                 // The sync replaced the redirect addresses, so the test host's callback goes back in.
                 var representation = JsonNode.Parse(client.GetRawText())!.AsObject();
-                representation["redirectUris"] = new JsonArray("http://localhost:5206/*");
+                representation["redirectUris"] = secondTenant
+                    ? new JsonArray("http://localhost:5206/*", $"http://{SecondHost}:5206/*")
+                    : new JsonArray("http://localhost:5206/*");
                 using var updated = await SendAsync(HttpMethod.Put, $"admin/realms/{_realm}/clients/{uuid}", representation);
                 Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
             }

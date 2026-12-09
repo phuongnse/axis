@@ -1,332 +1,202 @@
 using System.Collections.Concurrent;
-using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
 using Axis.Agent;
+using Axis.Agent.Engine;
+using Axis.Agent.Models;
 using Axis.Data.Engine;
-using Axis.Hosting;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.Configuration;
+using Axis.Server.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using static Axis.Server.Tests.Polling;
+using static Axis.Integration.Tests.AgentPlanningTests;
+using static Axis.Integration.Tests.AgentWorkingTests;
+using static Axis.Integration.Tests.AuthoringRealm;
+using static Axis.Integration.Tests.EngineTurnRunAgentTests;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The agent host takes its tenants in turn and claims an authoring request with a lease for one step, commits the step and frees the request,
-/// resumes after a stop and writes nothing once its claim is gone.
+/// The agent host's fair share across tenants and its lease renewal run on the engine turn with the real <c>nexkit-engine serve</c>, see
+/// <c>docs/reference/authoring-requests.md#durable-requests</c>. The realm serves two tenants, each on its own database and host, so a started agent host runs a real work loop
+/// over both. A short request of tenant <c>a</c>, which needs only its plan, reaches <c>awaitingApproval</c> before the long, approved request of tenant <c>b</c> has
+/// carried out three actions (cancel, implement and publish), which the engine calls the host made show in their order, not in elapsed time ("Fair use"). A model
+/// session that runs past its first lease by the database clock still holds its claim when it ends, and its commit takes the request to <c>awaitingApproval</c>
+/// ("Claimed with a lease"). The tests of the old loop's own mechanics are gone. The rules that are still documented are covered on the engine turn: a lost lease and a
+/// stop in a model call by <c>EngineTurnRunAgentTests.A_host_that_stops_in_a_model_call_…</c>, a stale revision by
+/// <c>AuthoringRequestEngineStateTests.A_commit_from_a_stale_revision_changes_no_document_column_or_step_row</c>, and a claim freed after each action by the consistency check of
+/// the full-request test of <c>EngineTurnRunAgentTests</c>.
 /// </summary>
-public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
+public sealed class AgentRequestLeaseTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
-    private static readonly AuthoringLoopOptions _options = new(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
+    private const string Summary = "Purchases get a cost centre.";
+    private const string Title = "Add a cost centre";
+
+    private readonly string _revisions = Directory.CreateTempSubdirectory("axis-agent-lease-revisions-").FullName;
+    private AuthoringRealm _realm = null!;
+    private Uri _engineAddress = null!;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-
     [Fact]
-    public async Task A_host_that_stops_in_a_step_leaves_the_request_claimed_until_the_lease_ends_and_the_next_host_resumes_after_the_last_finished_step()
+    public async Task A_short_request_of_one_tenant_reaches_awaitingApproval_before_the_long_request_of_another_tenant_has_carried_out_three_actions()
     {
-        var (connectionString, requestId) = await CreateRequestAsync("working");
-        var reached = NewSignal();
-        var working = new TestStep("working", "work", "checking");
-        var checkingOfFirstHost = new TestStep("checking", "check", "reviewing", async (context, token) =>
+        using var http = new HttpClient();
+        var recording = new RecordingTransport(new EngineHttpTransport(http, _engineAddress));
+        var settings = _realm.SecondAgentSettings();
+        settings["Ai:EngineUrl"] = _engineAddress.ToString();
+
+        // Tenant b has a request that its author approved: the engine's next action is the cancel of the plan session, then the implement session and the publish.
+        using var clientB = await _realm.SignInAsync(SecondHost);
+        var idB = await SendAsync(clientB, SecondHost);
+        await using (var planner = BuildAgent(
+            _realm,
+            new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]),
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            settings))
         {
-            await context.AddTokensAsync(100, token);
-            reached.SetResult();
-            await new TaskCompletionSource().Task.WaitAsync(token);
-        });
-        var firstHost = BuildAgent(connectionString, new LogCollector(), working, checkingOfFirstHost);
-        await firstHost.StartAsync(CancellationToken);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
+            Assert.Equal([true], await RunTurnsAsync(planner.Services.GetRequiredService<EngineTurn>(), tenant: SecondTenant));
+        }
 
-        Assert.Equal("100|100", await ScalarAsync(connectionString, $"SELECT r.tokens || '|' || s.tokens FROM axis.authoring_requests r JOIN axis.authoring_request_steps s ON s.request_id = r.id AND s.finished_at IS NULL WHERE r.id = '{requestId}'"));
-        var claimedBy = await ScalarAsync(connectionString, $"SELECT claimed_by FROM axis.authoring_requests WHERE id = '{requestId}'");
-        await firstHost.StopAsync(CancellationToken);
-        await firstHost.DisposeAsync();
+        await ApproveRouteAsync(clientB, idB, SecondHost);
+        Assert.Equal("cancel", ActionName(NextAction(await DocumentOfBAsync(idB))!));
 
-        Assert.Equal($"{claimedBy}|true", await ScalarAsync(connectionString, $"SELECT claimed_by || '|' || (claimed_until > now()) FROM axis.authoring_requests WHERE id = '{requestId}'"));
-
-        var checkingOfSecondHost = new TestStep("checking", "check", "reviewing", (context, token) => context.AddTokensAsync(40, token));
-        await using var secondHost = BuildAgent(connectionString, new LogCollector(), working, checkingOfSecondHost);
-        await secondHost.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "reviewing", "The second host did not move the request to reviewing.");
-
-        Assert.Equal(1, working.Runs);
-        Assert.Equal(1, checkingOfFirstHost.Runs);
-        Assert.Equal(1, checkingOfSecondHost.Runs);
-        Assert.Equal("1:work:done:0:true,2:check:interrupted:100:true,3:check:done:40:true", await StepsAsync(connectionString, requestId));
-        Assert.Equal("reviewing|140|-", await RequestAsync(connectionString, requestId));
-    }
-
-    [Theory]
-    [InlineData("claimed by another host", "UPDATE axis.authoring_requests SET claimed_by = 'other', claimed_until = now() + interval '1 hour' WHERE id = '{0}'", "working|0|other")]
-    [InlineData("dropped", "UPDATE axis.authoring_requests SET state = 'dropped', finished_at = now(), claimed_by = NULL, claimed_until = NULL WHERE id = '{0}'", "dropped|0|-")]
-    public async Task A_host_that_lost_its_claim_or_whose_request_was_dropped_commits_nothing_more(string reason, string takeSql, string expectedRequest)
-    {
-        var (connectionString, requestId) = await CreateRequestAsync("working");
-        var logs = new LogCollector();
-        var reached = NewSignal();
-        var release = NewSignal();
-        var ended = NewSignal();
-        Exception? refused = null;
-        var working = new TestStep("working", "work", "checking", async (context, _) =>
-        {
-            reached.SetResult();
-            await release.Task;
-            try
-            {
-                await context.AddTokensAsync(50, CancellationToken.None);
-            }
-            catch (AuthoringClaimLostException exception)
-            {
-                refused = exception;
-            }
-
-            ended.SetResult();
-        });
-        var checking = new TestStep("checking", "check", "reviewing");
-        await using var host = BuildAgent(connectionString, logs, working, checking);
+        // Tenant a has a request that needs only its plan. One scripted model serves both tenants, because the cancel of tenant b calls no model.
+        using var clientA = await _realm.SignInAsync();
+        var idA = await SendAsync(clientA);
+        var script = new ScriptedModelAdapter(
+        [
+            Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title),
+            ToolUse("write-2", "write_resource", ScenarioInput(), 40, 6),
+            Answer("Done.", 10, 1),
+        ]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            settings,
+            moveOpenRequests: true,
+            configure: services => services.Replace(ServiceDescriptor.Singleton<IEngineTransport>(recording)));
         await host.StartAsync(CancellationToken);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
 
-        await ScalarAsync(connectionString, string.Format(System.Globalization.CultureInfo.InvariantCulture, takeSql, requestId) + " RETURNING 1");
-        release.SetResult();
-        await ended.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
-        await WaitForAsync(
-            () => logs.Entries.FirstOrDefault(entry => entry.Contains("no longer holds the claim", StringComparison.Ordinal)),
-            entry => entry is not null,
-            $"The host did not notice that it lost the request ({reason}).");
+        // The host's work loop gives each tenant one action in turn. The test stops it when tenant b has carried out three actions.
+        await Polling.WaitForAsync(
+            () => recording.Steps.Count(step => step.Item == idB && step.Kind == "actionFinished"),
+            finished => finished >= 3,
+            "The host did not carry out three actions of the request of tenant b.",
+            TimeSpan.FromSeconds(120));
         await host.StopAsync(CancellationToken);
 
-        Assert.IsType<AuthoringClaimLostException>(refused);
-        Assert.Equal(expectedRequest, await RequestAsync(connectionString, requestId));
-        Assert.Equal("1:work:-:0:false", await StepsAsync(connectionString, requestId));
-        Assert.Equal(0, checking.Runs);
+        var steps = recording.Steps;
+        var awaitingA = steps.FindIndex(step => step.Item == idA && step.State == "awaitingApproval");
+        var finishedOfB = Enumerable.Range(0, steps.Count).Where(index => steps[index].Item == idB && steps[index].Kind == "actionFinished").ToList();
+        var thirdOfB = finishedOfB.Count >= 3 ? finishedOfB[2] : -1;
+        Assert.True(awaitingA >= 0, "The request of tenant a did not reach awaitingApproval.");
+        Assert.True(thirdOfB >= 0, "The request of tenant b did not carry out three actions.");
+        Assert.True(awaitingA < thirdOfB, $"Tenant a reached awaitingApproval at call {awaitingA}, and tenant b finished its third action at call {thirdOfB}.");
+        Assert.Equal("awaitingApproval", await ScalarAsync(_realm.SchemaConnection, $"SELECT state FROM axis.authoring_requests WHERE id = '{idA}'"));
+        Assert.Contains("work", (await ScalarAsync(_realm.SecondSchemaConnection, $"SELECT string_agg(kind, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{idB}'")).Split(','));
     }
 
     [Fact]
-    public async Task The_tokens_of_a_step_are_on_its_row_and_on_the_request_while_the_step_still_runs()
+    public async Task A_model_session_that_outlasts_its_first_lease_still_holds_the_claim_at_its_end_and_its_commit_takes_the_request_to_awaitingApproval()
     {
-        var (connectionString, requestId) = await CreateRequestAsync("working");
-        var reached = NewSignal();
-        var release = NewSignal();
-        var working = new TestStep("working", "work", "checking", async (context, token) =>
-        {
-            await context.AddTokensAsync(30, token);
-            await context.AddTokensAsync(12, token);
-            reached.SetResult();
-            await release.Task.WaitAsync(token);
-        });
-        await using var host = BuildAgent(connectionString, new LogCollector(), working);
-        await host.StartAsync(CancellationToken);
-        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
+        using var client = await _realm.SignInAsync();
+        var keyFile = Path.Combine(_revisions, "key");
+        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
+        var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
+        var slow = new OutlastingModelHandler(sql => ScalarAsync(_realm.SchemaConnection, sql), lease.Lease);
+        await using var host = BuildAgent(
+            _realm,
+            script: null,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            BindingSettings(_engineAddress, keyFile),
+            options: lease,
+            configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => slow));
+        var id = await SendAsync(client);
 
-        Assert.Equal("working|42|true", await ScalarAsync(connectionString, $"SELECT r.state || '|' || r.tokens || '|' || (s.tokens = 42 AND s.finished_at IS NULL) FROM axis.authoring_requests r JOIN axis.authoring_request_steps s ON s.request_id = r.id WHERE r.id = '{requestId}'"));
+        // The session runs past its first lease. The host renews the claim while the session runs, so the claim still holds at its end.
+        Assert.Equal([true], await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>()));
 
-        release.SetResult();
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "checking", "The host did not commit the step.");
-
-        Assert.Equal("checking|42|-", await RequestAsync(connectionString, requestId));
-        Assert.Equal("1:work:done:42:true", await StepsAsync(connectionString, requestId));
+        Assert.NotEqual("-", slow.ClaimedBefore);
+        Assert.Equal($"true|{slow.ClaimedBefore}", slow.ClaimAtEnd);
+        Assert.Equal("awaitingApproval|awaitingApproval", await ScalarAsync(_realm.SchemaConnection, $"SELECT state || '|' || (engine_state->>'state') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("plan:-:7", await ScalarAsync(_realm.SchemaConnection, $"SELECT string_agg(kind || ':' || coalesce(outcome, '-') || ':' || tokens, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        Assert.Equal("-", await ScalarAsync(_realm.SchemaConnection, $"SELECT coalesce(claimed_by, '-') FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
-    [Fact]
-    public async Task A_host_frees_the_request_when_it_commits_each_step_and_claims_it_again_for_the_next()
+    public async ValueTask InitializeAsync()
     {
-        var (connectionString, requestId) = await CreateRequestAsync("planning");
-        var claims = new List<string>();
-        Func<AuthoringStepContext, CancellationToken, Task> readClaim = async (_, _) =>
-            claims.Add(await ScalarAsync(connectionString, $"SELECT claimed_by FROM axis.authoring_requests WHERE id = '{requestId}'"));
-        var planning = new TestStep("planning", "plan", "working", readClaim);
-        var working = new TestStep("working", "work", "awaitingApproval", readClaim);
-        await using var host = BuildAgent(connectionString, new LogCollector(), planning, working);
-        await host.StartAsync(CancellationToken);
-
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "awaitingApproval", "The host did not finish the steps.");
-
-        Assert.Equal(2, claims.Count);
-        Assert.All(claims, claim => Assert.False(string.IsNullOrEmpty(claim)));
-        Assert.NotEqual(claims[0], claims[1]);
-        Assert.Equal("awaitingApproval|0|-", await RequestAsync(connectionString, requestId));
-        Assert.Equal("1:plan:done:0:true,2:work:done:0:true", await StepsAsync(connectionString, requestId));
+        _engineAddress = await engine.BaseAddressAsync();
+        _realm = new AuthoringRealm(
+            keycloak, database, engine, configure: (builder, _) => EngineServerSettings(builder, _revisions, _engineAddress), secondTenant: true);
+        await _realm.InitializeAsync();
+        await PrepareTenantDatabaseAsync(_realm.SchemaConnection);
+        await PrepareTenantDatabaseAsync(_realm.SecondSchemaConnection);
     }
 
-    [Fact]
-    public async Task A_step_that_outlasts_the_lease_still_holds_the_claim_when_it_ends_and_its_commit_succeeds()
+    public async ValueTask DisposeAsync()
     {
-        var (connectionString, requestId) = await CreateRequestAsync("planning");
-        string? claimed = null;
-        var planning = new TestStep("planning", "plan", "awaitingApproval", async (_, _) =>
-        {
-            // The step runs past its first lease. The host renews the claim while the step runs, so the claim still holds at its end.
-            await WaitForAsync(
-                () => ScalarAsync(connectionString, $"SELECT now() > started_at + make_interval(secs => {_options.Lease.TotalSeconds.ToString(CultureInfo.InvariantCulture)}) FROM axis.authoring_request_steps WHERE request_id = '{requestId}' AND finished_at IS NULL"),
-                passed => passed == "True",
-                "The step did not outlast its first lease by the database clock.");
-            claimed = await ScalarAsync(connectionString, $"SELECT claimed_until > now() FROM axis.authoring_requests WHERE id = '{requestId}'");
-        });
-        await using var host = BuildAgent(connectionString, new LogCollector(), planning);
-        await host.StartAsync(CancellationToken);
-
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "awaitingApproval", "The host did not commit the step.");
-
-        Assert.Equal("True", claimed);
-        Assert.Equal("1:plan:done:0:true", await StepsAsync(connectionString, requestId));
+        await _realm.DisposeAsync();
+        Directory.Delete(_revisions, recursive: true);
     }
 
-    [Fact]
-    public async Task A_one_step_request_of_one_tenant_finishes_before_the_third_step_of_a_five_step_request_of_another()
-    {
-        var (connectionOfA, requestOfA) = await CreateRequestAsync("planning");
-        var (connectionOfB, requestOfB) = await CreateRequestAsync("fixing");
-        var steps = new[]
-        {
-            new TestStep("planning", "plan", "working"),
-            new TestStep("working", "work", "checking"),
-            new TestStep("checking", "check", "reviewing"),
-            new TestStep("reviewing", "review", "fixing"),
-            new TestStep("fixing", "fix", "awaitingApproval"),
-        };
-        await using var host = BuildAgent([("a", connectionOfA), ("b", connectionOfB)], new LogCollector(), steps);
-        await host.StartAsync(CancellationToken);
+    private async Task<JsonObject> DocumentOfBAsync(Guid id) =>
+        JsonNode.Parse(await ScalarAsync(_realm.SecondSchemaConnection, $"SELECT engine_state::text FROM axis.authoring_requests WHERE id = '{id}'"))!.AsObject();
 
-        await WaitForAsync(() => StateAsync(connectionOfA, requestOfA), state => state == "awaitingApproval", "The host did not finish the request of tenant a.");
-
-        Assert.Equal("awaitingApproval", await StateAsync(connectionOfB, requestOfB));
-        var finishedB = await ScalarAsync(connectionOfB, $"SELECT to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM axis.authoring_request_steps WHERE request_id = '{requestOfB}' AND ordinal = 1");
-        var startedThirdOfA = await ScalarAsync(connectionOfA, $"SELECT to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM axis.authoring_request_steps WHERE request_id = '{requestOfA}' AND ordinal = 3");
-        Assert.True(string.CompareOrdinal(finishedB, startedThirdOfA) < 0, $"The step of tenant b finished at {finishedB}, and the third step of tenant a started at {startedThirdOfA}.");
-    }
-
-    [Fact]
-    public async Task A_host_with_no_registered_step_claims_nothing_with_the_old_loop_and_still_runs_the_engine_turn()
-    {
-        var (connectionString, requestId) = await CreateRequestAsync("working");
-        var (_, withDocument) = await CreateRequestAsync("working", connectionString);
-        var transport = new SweepRecorder();
-        await using var host = BuildAgent([("a", connectionString)], new LogCollector(), services => services.AddSingleton<IEngineTransport>(transport));
-        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
-        // The engine turn sweeps only a request that has an action it carries out, which the document names.
-        Assert.True(await store.WriteEngineStateAsync("a", withDocument, 0, """{"state":"working","pending":[{"id":"a1.1","kind":"publish","next":null}]}""", CancellationToken));
-        await host.StartAsync(CancellationToken);
-
-        // With no step registered the work loop runs on, so the engine turn asks the engine's sweep. The fake starts nothing, so no request is claimed.
-        await WaitForAsync(() => transport.Calls, calls => calls.Contains("sweep"), "The agent host with no step did not run its engine turn.");
-
-        Assert.Equal("working|0|-", await RequestAsync(connectionString, requestId));
-        Assert.Equal("working|0|-", await RequestAsync(connectionString, withDocument));
-    }
-
-    private async Task<(string ConnectionString, Guid RequestId)> CreateRequestAsync(string state, string? existing = null)
-    {
-        var connectionString = existing;
-        if (connectionString is null)
-        {
-            connectionString = await database.CreateDatabaseAsync("agent_lease", CancellationToken);
-            await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
-        }
-
-        var requestId = Guid.CreateVersion7();
-        await ScalarAsync(
-            connectionString,
-            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state) VALUES ('{requestId}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', '{state}') RETURNING 1");
-        return (connectionString, requestId);
-    }
-
-    private static WebApplication BuildAgent(string connectionString, LogCollector logs, params TestStep[] steps) =>
-        BuildAgent([("a", connectionString)], logs, steps);
-
-    private static WebApplication BuildAgent(IReadOnlyList<(string TenantId, string ConnectionString)> tenants, LogCollector logs, params TestStep[] steps) =>
-        BuildAgent(tenants, logs, null, steps);
-
-    private static WebApplication BuildAgent(
-        IReadOnlyList<(string TenantId, string ConnectionString)> tenants, LogCollector logs, Action<IServiceCollection>? configure, params TestStep[] steps)
-    {
-        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Health:Urls"] = "http://127.0.0.1:0",
-            ["Ai:Bindings:main:Kind"] = "anthropic",
-            ["Ai:Bindings:main:Model"] = "model-1",
-            ["Ai:DefaultBinding"] = "main",
-        });
-        foreach (var (tenantId, connectionString) in tenants)
-        {
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"Tenants:{tenantId}:Hosts:0"] = $"{tenantId}.example.test",
-                [$"Tenants:{tenantId}:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
-            });
-        }
-
-        builder.Logging.ClearProviders();
-        builder.Logging.AddProvider(logs);
-        builder.Services.AddSingleton(_options);
-        builder.Services.AddAxisAgent(builder.Configuration, builder.Environment);
-        // The test steps take the place of the built-in one, and the old loop's tests run without the move of open requests.
-        AgentTestHost.WithoutMove(builder.Services);
-        builder.Services.RemoveAll<IAuthoringStep>();
-        foreach (var step in steps)
-        {
-            builder.Services.AddSingleton<IAuthoringStep>(step);
-        }
-
-        configure?.Invoke(builder.Services);
-        var app = builder.Build();
-        app.MapHostHealth();
-        return app;
-    }
-
-    // The rows are read and changed as the superuser of the container, which names the database through the connection string.
+    // The rows are read as the superuser of the container, which names the database through the connection string.
     private static async Task<string> ScalarAsync(string connectionString, string sql) =>
         Convert.ToString(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-    private static Task<string> StateAsync(string connectionString, Guid requestId) =>
-        ScalarAsync(connectionString, $"SELECT state FROM axis.authoring_requests WHERE id = '{requestId}'");
-
-    private static Task<string> RequestAsync(string connectionString, Guid requestId) =>
-        ScalarAsync(connectionString, $"SELECT state || '|' || tokens || '|' || coalesce(claimed_by, '-') FROM axis.authoring_requests WHERE id = '{requestId}'");
-
-    private static Task<string> StepsAsync(string connectionString, Guid requestId) =>
-        ScalarAsync(
-            connectionString,
-            $"SELECT string_agg(ordinal || ':' || kind || ':' || coalesce(outcome, '-') || ':' || tokens || ':' || (finished_at IS NOT NULL), ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{requestId}'");
-
-    private sealed class TestStep(string state, string kind, string nextState, Func<AuthoringStepContext, CancellationToken, Task>? body = null) : IAuthoringStep
+    // The engine over HTTP, which records each step call after the engine answered it: the event's item and kind, and the state of the document that the engine gave back.
+    private sealed class RecordingTransport(IEngineTransport inner) : IEngineTransport
     {
-        private int _runs;
+        private readonly ConcurrentQueue<(Guid Item, string Kind, string State)> _steps = new();
 
-        public int Runs => Volatile.Read(ref _runs);
+        public List<(Guid Item, string Kind, string State)> Steps => [.. _steps];
 
-        public string State { get; } = state;
-
-        public string Kind { get; } = kind;
-
-        public async Task<AuthoringStepResult> RunAsync(AuthoringStepContext context, CancellationToken cancellationToken)
+        public async Task<string> SendAsync(string callName, string requestJson, CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref _runs);
-            if (body is not null)
+            var answer = await inner.SendAsync(callName, requestJson, cancellationToken);
+            if (callName == "step")
             {
-                await body(context, cancellationToken);
+                var sent = JsonNode.Parse(requestJson)!["event"]!;
+                _steps.Enqueue((Guid.Parse(sent["item"]!.GetValue<string>()), sent["kind"]!.GetValue<string>(), JsonNode.Parse(answer)!["state"]!["state"]!.GetValue<string>()));
             }
 
-            return new AuthoringStepResult(nextState, "done");
+            return answer;
         }
     }
 
-    // An engine that answers a sweep with no start and records the calls it got.
-    private sealed class SweepRecorder : IEngineTransport
+    // A model endpoint that holds its answer until the database clock passes the lease that the request's claim began with, reads the claim then, and answers a valid plan.
+    private sealed class OutlastingModelHandler(Func<string, Task<string>> scalar, TimeSpan lease) : HttpMessageHandler
     {
-        private readonly ConcurrentQueue<string> _calls = new();
+        public string? ClaimedBefore { get; private set; }
 
-        public IReadOnlyCollection<string> Calls => _calls;
+        public string? ClaimAtEnd { get; private set; }
 
-        public Task<string> SendAsync(string call, string request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            _calls.Enqueue(call);
-            return Task.FromResult("""{"protocol":1,"starts":[],"waits":[]}""");
+            ClaimedBefore = await scalar("SELECT coalesce(claimed_by, '-') FROM axis.authoring_requests");
+            var started = await scalar("SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
+            await Polling.WaitForAsync(
+                () => scalar($"SELECT (clock_timestamp() > '{started}'::timestamp AT TIME ZONE 'UTC' + make_interval(secs => {lease.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}))::text"),
+                passed => passed == "true",
+                "The model session did not outlast its first lease by the database clock.");
+            ClaimAtEnd = await scalar("SELECT (claimed_until > clock_timestamp())::text || '|' || coalesce(claimed_by, '-') FROM axis.authoring_requests");
+            var answer = new JsonObject
+            {
+                ["content"] = new JsonArray(new JsonObject
+                {
+                    ["type"] = "tool_use",
+                    ["id"] = "plan-1",
+                    ["name"] = "propose_plan",
+                    ["input"] = PlanInput(Summary, Title),
+                }),
+                ["stop_reason"] = "tool_use",
+                ["usage"] = new JsonObject { ["input_tokens"] = 3, ["output_tokens"] = 4 },
+            };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") };
         }
     }
 }
