@@ -41,6 +41,8 @@ export type ActionMeaning =
   | 'undo'
   | 'activate'
   | 'change'
+  // Proposed (#4408, D155): Cancel branch, Cancel pass and Cancel task, see docs/reference/process-inspector-widget.md#commands.
+  | 'cancel'
 
 /**
  * The one map from a built-in action's meaning to its outlined icon and whether it removes, see
@@ -62,6 +64,7 @@ export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?
   undo: { icon: <UndoOutlined /> },
   activate: { icon: <PlayCircleOutlined /> },
   change: { icon: <EditOutlined /> },
+  cancel: { icon: <StopOutlined /> },
 }
 
 /**

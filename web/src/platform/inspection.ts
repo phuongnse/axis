@@ -1076,6 +1076,29 @@ export const instanceCommands = ['cancel', 'retry'] as const
 /** An operator command the instance page offers. */
 export type InstanceCommand = (typeof instanceCommands)[number]
 
+/**
+ * Proposed (#4408, D155): the row action of a path that a block started, Cancel branch for a `parallel` branch or Cancel
+ * pass for a `repeat` pass, when its `commands` lists `cancel`, see docs/reference/process-inspector-widget.md#commands.
+ */
+export function pathActions(path: InstancePath, onCancel: () => void, testIdPrefix: string): AxisAction[] | null {
+  if (!path.commands.includes('cancel')) {
+    return null
+  }
+  return [
+    {
+      key: 'cancel',
+      labelKey: path.branch !== null ? 'shell.inspector.commands.cancelBranch' : 'shell.inspector.commands.cancelPass',
+      meaning: 'cancel',
+      onClick: onCancel,
+      attributes: { 'data-testid': `${testIdPrefix}-path-cancel-${path.id}` },
+    },
+  ]
+}
+
+/** Proposed (#4408, D155): whether the pinned graph has a block, so the instance can have paths, see {@link InstancePath}. */
+export const hasBlocks = (instance: InstanceDetail): boolean =>
+  instance.graph.steps.some((step) => step.type === 'parallel' || step.type === 'repeat')
+
 /** The outcome of an operator command, or the problem the server reported. */
 export type CommandResult = { ok: true } | { ok: false; problem: RecordProblem }
 
@@ -1239,16 +1262,28 @@ async function readProblem(response: Response): Promise<CommandResult | null> {
 }
 
 /**
- * Sends an operator command to an instance with the reason the audit keeps. A 400, 403, 404 or 409
- * comes back as the problem. A 401 shows the sign-in prompt and throws, as any other failure does.
+ * Proposed (#4408, D155): a part of an instance that a command acts on alone, one path a block started or one task of a
+ * group, see docs/reference/process-operator-commands.md#cancel-one-path-or-one-task.
+ */
+export interface CommandTarget {
+  kind: 'paths' | 'tasks'
+  id: string
+}
+
+/**
+ * Sends an operator command to an instance, or to one of its paths or tasks when `target` names one, with the reason the
+ * audit keeps. A 400, 403, 404 or 409 comes back as the problem. A 401 shows the sign-in prompt and throws, as any other
+ * failure does.
  */
 export async function sendCommand(
   instancesPath: string,
   id: string,
   command: InstanceCommand,
   reason: string,
+  target?: CommandTarget,
 ): Promise<CommandResult> {
-  const response = await apiFetch(`${instancesPath}/${id}/${command}`, {
+  const part = target === undefined ? '' : `/${target.kind}/${target.id}`
+  const response = await apiFetch(`${instancesPath}/${id}${part}/${command}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason }),
@@ -1261,7 +1296,7 @@ export async function sendCommand(
     return problem
   }
   throw new Error(
-    `Sending '${command}' to the instance '${id}' of '${instancesPath}' failed with status ${response.status}.`,
+    `Sending '${command}' to the instance '${id}'${part} of '${instancesPath}' failed with status ${response.status}.`,
   )
 }
 
