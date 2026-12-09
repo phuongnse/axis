@@ -71,10 +71,10 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
         Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal(Title, await ScalarAsync($"SELECT title FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Equal("plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
         await AssertColumnsMatchDocumentAsync(store, id);
 
-        await ApproveAndWorkAsync(client, turn, id);
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id);
 
         var document = await DocumentAsync(store, id);
         Assert.Equal("ready", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -114,7 +114,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
         Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Equal("plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
         Assert.Single(script.Calls);
         await AssertColumnsMatchDocumentAsync(store, id);
     }
@@ -144,7 +144,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("Purchases already have a cost centre.", await ScalarAsync($"SELECT plan->>'noChange' FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("0", await ScalarAsync($"SELECT jsonb_array_length(plan->'changes')::text FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("true|true|true", await ScalarAsync($"SELECT (refresh_token IS NOT NULL)::text || '|' || (finished_at IS NULL)::text || '|' || (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Equal("plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
         await AssertColumnsMatchDocumentAsync(store, id);
         Assert.Single(script.Calls);
     }
@@ -212,7 +212,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         // The engine saw actionLost for the first action, asked for the plan again under a new id, and the second session finished it.
         var document = await DocumentAsync(secondStore, id);
         Assert.Contains("lost-" + lostId, document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
-        Assert.Equal("plan:interrupted:0,plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:interrupted:0,plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("awaitingApproval", document["state"]!.GetValue<string>());
         Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -256,15 +256,15 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             Assert.Equal("usageLimit", wait["for"]!.GetValue<string>());
             Assert.True(DateTimeOffset.Parse(wait["until"]!.GetValue<string>(), CultureInfo.InvariantCulture) > clock.GetUtcNow());
             Assert.Equal(["wait"], held["pending"]!.AsArray().Select(action => action!["kind"]!.GetValue<string>()));
-            Assert.Equal("plan:limited:0", await StepsAsync(id));
+            Assert.Equal("plan:limited:0", await StepsAsync(_realm.SchemaConnection, id));
             Assert.Equal("planning", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
             Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
             await AssertColumnsMatchDocumentAsync(store, id);
 
             // Before the reset a turn claims nothing and writes nothing, and the provider's key is not used again.
-            var before = await HeldStateAsync(id);
+            var before = await HeldStateAsync(_realm.SchemaConnection, id);
             Assert.False(await turn.RunTurnAsync(Tenant, CancellationToken));
-            Assert.Equal(before, await HeldStateAsync(id));
+            Assert.Equal(before, await HeldStateAsync(_realm.SchemaConnection, id));
             Assert.Equal(4, limited.Calls);
         }
 
@@ -285,7 +285,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var document = await DocumentAsync(secondStore, id);
         Assert.Contains("tick-" + waitId, document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
         Assert.Empty(document["waits"]!.AsArray());
-        Assert.Equal("plan:limited:0,plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:limited:0,plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("awaitingApproval", document["state"]!.GetValue<string>());
         Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -416,22 +416,20 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn, SendWithAutoAccept);
         // The application allows auto-accept, so after the review the engine asks the agent for the accept.
-        await ScalarAsync(
-            $"INSERT INTO axis.application_settings (application_id, auto_accept) SELECT application_id, true FROM axis.authoring_requests WHERE id = '{id}' "
-            + "ON CONFLICT (application_id) DO UPDATE SET auto_accept = true");
-        await ApproveAndWorkAsync(client, turn, id, stopBeforeAccept: true);
+        await SetAutoAcceptAsync(_realm.SchemaConnection, id, true);
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id, stopBeforeAccept: true);
 
         // The publish answered the draft's tip, and the engine's accept of that version is the next action.
         var document = await DocumentAsync(store, id);
         var version = document["change"]!["version"]!.GetValue<string>();
         Assert.NotEqual("v1", version);
         Assert.Equal(await DiffTipAsync(client, id), version);
-        Assert.Equal("ready|accepting", await RowAndDocumentAsync(id));
+        Assert.Equal("ready|accepting", await RowAndDocumentAsync(_realm.SchemaConnection, id));
 
         await RunTurnsAsync(turn);
 
-        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(id));
-        Assert.Equal("accept:accepted:0", (await StepsAsync(id)).Split(',')[^1]);
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(_realm.SchemaConnection, id));
+        Assert.Equal("accept:accepted:0", (await StepsAsync(_realm.SchemaConnection, id)).Split(',')[^1]);
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
         await AssertColumnsMatchDocumentAsync(store, id);
     }
@@ -476,7 +474,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(2, failing.Prompts);
         Assert.Single(script.Calls);
         Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Equal("plan:-:120", await StepsAsync(id));
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
     }
 
     [Fact]
@@ -499,7 +497,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("failed", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("failed", EngineRequestState.RequestStateOf(document["state"]!.GetValue<string>()));
         Assert.Contains("stopped-tokenEnded", document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
-        Assert.Equal("plan:tokenEnded:0", await StepsAsync(id));
+        Assert.Equal("plan:tokenEnded:0", await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("true|true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (finished_at IS NOT NULL)::text || '|' || (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
         await AssertColumnsMatchDocumentAsync(store, id);
         Assert.Empty(script.Calls);
@@ -519,26 +517,26 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn);
-        await ApproveAndWorkAsync(client, turn, id);
-        Assert.Equal("ready|ready", await RowAndDocumentAsync(id));
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id);
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(_realm.SchemaConnection, id));
 
         await AcceptAsync(client, "succeeded");
 
         // The publisher moved the row only, and kept its first finished_at. The document is still ready.
-        Assert.Equal("accepted|ready", await RowAndDocumentAsync(id));
+        Assert.Equal("accepted|ready", await RowAndDocumentAsync(_realm.SchemaConnection, id));
         var finished = await ScalarAsync($"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'");
-        var steps = await StepsAsync(id);
+        var steps = await StepsAsync(_realm.SchemaConnection, id);
         Assert.NotEqual("", finished);
 
         Assert.Equal([true], await RunTurnsAsync(turn));
 
         // The settle writes no step row for the author's accept, calls no model and makes no second accept.
         var document = await DocumentAsync(store, id);
-        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(id));
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(_realm.SchemaConnection, id));
         Assert.Contains("approved-" + id.ToString("D"), document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
         Assert.Equal(finished, await ScalarAsync($"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Equal(steps, await StepsAsync(id));
+        Assert.Equal(steps, await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
         Assert.Equal(5, script.Calls.Count);
         await AssertColumnsMatchDocumentAsync(store, id);
@@ -557,21 +555,21 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn);
-        await ApproveAndWorkAsync(client, turn, id);
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id);
         // The draft read the supplier, so a change to its file on main is a conflict when the publisher accepts it.
         File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
 
         await AcceptAsync(client, "failed");
 
         Assert.Equal(DiagnosticCodes.AcceptConflict, await ScalarAsync("SELECT diagnostics->0->>'code' FROM axis.publish_requests WHERE kind = 'accept' AND status = 'failed'"));
-        var held = await HeldStateAsync(id);
-        var steps = await StepsAsync(id);
+        var held = await HeldStateAsync(_realm.SchemaConnection, id);
+        var steps = await StepsAsync(_realm.SchemaConnection, id);
 
         Assert.False(await turn.RunTurnAsync(Tenant, CancellationToken));
 
-        Assert.Equal("ready|ready", await RowAndDocumentAsync(id));
-        Assert.Equal(held, await HeldStateAsync(id));
-        Assert.Equal(steps, await StepsAsync(id));
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(_realm.SchemaConnection, id));
+        Assert.Equal(held, await HeldStateAsync(_realm.SchemaConnection, id));
+        Assert.Equal(steps, await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("false", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
@@ -588,27 +586,27 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn);
-        await ApproveAndWorkAsync(client, turn, id);
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id);
 
         // Before any accept there is no conflict to retry.
         using var early = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/retry", Host);
         Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
-        var held = await HeldStateAsync(id);
+        var held = await HeldStateAsync(_realm.SchemaConnection, id);
 
         // The draft read the supplier, so a change to its file on main is a conflict when the publisher accepts it.
         File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
         await AcceptAsync(client, "failed");
         Assert.Equal(DiagnosticCodes.AcceptConflict, await ScalarAsync("SELECT diagnostics->0->>'code' FROM axis.publish_requests WHERE kind = 'accept' AND status = 'failed'"));
-        Assert.Equal(held, await HeldStateAsync(id));
-        var steps = await StepsAsync(id);
+        Assert.Equal(held, await HeldStateAsync(_realm.SchemaConnection, id));
+        var steps = await StepsAsync(_realm.SchemaConnection, id);
         var draft = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'");
         var since = (await DocumentAsync(store, id))["used"]!["since"]!.GetValue<string>();
 
         using var retried = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/retry", Host);
 
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Equal("working|working", await RowAndDocumentAsync(id));
-        Assert.Equal(steps + ",retry:-:0", await StepsAsync(id));
+        Assert.Equal("working|working", await RowAndDocumentAsync(_realm.SchemaConnection, id));
+        Assert.Equal(steps + ",retry:-:0", await StepsAsync(_realm.SchemaConnection, id));
         Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept'"));
         Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
         var document = await DocumentAsync(store, id);
@@ -648,13 +646,11 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn, SendWithAutoAccept);
         // The application allows auto-accept, so after the review the engine asks the agent for the accept.
-        await ScalarAsync(
-            $"INSERT INTO axis.application_settings (application_id, auto_accept) SELECT application_id, true FROM axis.authoring_requests WHERE id = '{id}' "
-            + "ON CONFLICT (application_id) DO UPDATE SET auto_accept = true");
-        await ApproveAndWorkAsync(client, turn, id, stopBeforeAccept: true);
+        await SetAutoAcceptAsync(_realm.SchemaConnection, id, true);
+        await ApproveAndWorkAsync(_realm.SchemaConnection, client, turn, id, stopBeforeAccept: true);
         var document = await DocumentAsync(store, id);
         var accept = document["pending"]!.AsArray().OfType<JsonObject>().Single(action => action["kind"]!.GetValue<string>() == "accept");
-        Assert.Equal("ready|accepting", await RowAndDocumentAsync(id));
+        Assert.Equal("ready|accepting", await RowAndDocumentAsync(_realm.SchemaConnection, id));
 
         // A host starts the accept and the publisher accepts the draft. The host stops before it commits, and its lease lapses.
         const string Lapsing = "lapsing-host";
@@ -664,15 +660,15 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, claimed.Revision, started.ToJsonString(), [], cancellationToken: CancellationToken));
         var carried = await host.Services.GetRequiredService<EngineActions>().RunAsync(Tenant, claimed.Request, Lapsing, accept, CancellationToken);
         Assert.True(carried.Finished!["result"]!["accepted"]!.GetValue<bool>());
-        Assert.Equal("accepted|accepting", await RowAndDocumentAsync(id));
+        Assert.Equal("accepted|accepting", await RowAndDocumentAsync(_realm.SchemaConnection, id));
         await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_until = now() - interval '1 minute' WHERE id = '{id}' RETURNING 1");
 
         Assert.Equal([true], await RunTurnsAsync(turn));
 
-        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(id));
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(_realm.SchemaConnection, id));
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
         Assert.Equal("1", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept'"));
-        Assert.Equal("accept:accepted:0", (await StepsAsync(id)).Split(',')[^1]);
+        Assert.Equal("accept:accepted:0", (await StepsAsync(_realm.SchemaConnection, id)).Split(',')[^1]);
         Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal(5, script.Calls.Count);
         await AssertColumnsMatchDocumentAsync(store, id);
@@ -688,7 +684,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var first = await SendAsync(client);
         await AssertConsistentOnNewHostAsync(first);
         Assert.True(await TurnOnNewHostAsync([first], Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)));
-        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(first));
+        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         await ApproveAsync(client, first);
 
         // The approval leaves the cancel of the plan session. Then the work session reads the supplier and writes a layer that does not compile.
@@ -700,7 +696,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             Answer("Done.", 30, 10)));
         Assert.True(await TurnOnNewHostAsync([first]));
         Assert.True(await TurnOnNewHostAsync([first]));
-        Assert.Equal("fixing|fixing", await RowAndDocumentAsync(first));
+        Assert.Equal("fixing|fixing", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         Assert.Empty((await DocumentAsync(first))["pending"]!.AsArray().OfType<JsonObject>().Single(action => IsFix(action))["diagnose"]!.AsArray());
 
         // The first fix round writes the same layer with its outcomes in another order, which gives the draft a new tip and the same compile error.
@@ -726,20 +722,20 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.True(await TurnOnNewHostAsync([first]));
         Assert.True(await TurnOnNewHostAsync([first]));
         Assert.True(await TurnOnNewHostAsync([first], ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7)));
-        Assert.Equal("ready|ready", await RowAndDocumentAsync(first));
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         // The two failed checks and the passed one, the fix rounds and the review, in order. A session's write step comes before the session's own row.
         const string FirstRound = "plan:-:120,write:saved:0,work:-:195,check:failed:0,write:saved:0,fix:-:160,check:failed:0,write:saved:0,fix:-:160,check:passed:0,review:passed:57";
-        Assert.Equal(FirstRound, await StepsAsync(first));
+        Assert.Equal(FirstRound, await StepsAsync(_realm.SchemaConnection, first));
         Assert.Equal(["failed", "failed", "passed"], (await ScalarAsync($"SELECT string_agg(outcome, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{first}' AND kind = 'check'")).Split(','));
 
         // The supplier's file changes on main, so the publisher refuses the author's accept with a conflict, which changes nothing and starts no turn.
         File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
         await AcceptAsync(client, "failed");
         Assert.Equal(DiagnosticCodes.AcceptConflict, await ScalarAsync("SELECT diagnostics->0->>'code' FROM axis.publish_requests WHERE kind = 'accept' AND status = 'failed'"));
-        var held = await HeldStateAsync(first);
+        var held = await HeldStateAsync(_realm.SchemaConnection, first);
         Assert.False(await TurnOnNewHostAsync([first]));
-        Assert.Equal("ready|ready", await RowAndDocumentAsync(first));
-        Assert.Equal(held, await HeldStateAsync(first));
+        Assert.Equal("ready|ready", await RowAndDocumentAsync(_realm.SchemaConnection, first));
+        Assert.Equal(held, await HeldStateAsync(_realm.SchemaConnection, first));
         var conflicted = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'");
 
         // The author's retry starts a new round, which cancels the refused accept's session and asks for a new draft.
@@ -749,8 +745,8 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         }
 
         await AssertConsistentOnNewHostAsync(first);
-        Assert.Equal("working|working", await RowAndDocumentAsync(first));
-        Assert.Equal(FirstRound + ",retry:-:0", await StepsAsync(first));
+        Assert.Equal("working|working", await RowAndDocumentAsync(_realm.SchemaConnection, first));
+        Assert.Equal(FirstRound + ",retry:-:0", await StepsAsync(_realm.SchemaConnection, first));
         Assert.Equal(conflicted, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'"));
         Assert.Equal("cancel,replaceChange", await PendingKindsAsync(first));
 
@@ -758,7 +754,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         // stands for the new change, so the engine asks the agent for the accept after the review. The request did not ask for auto-accept, so the agent's accept is refused, and the
         // request stays ready with a notice for the author, who accepts it.
         var round = new List<string>();
-        while (await RowAndDocumentAsync(first) != "ready|ready")
+        while (await RowAndDocumentAsync(_realm.SchemaConnection, first) != "ready|ready")
         {
             Assert.True(round.Count < MostTurns, "The new round did not end in ready.");
             var action = NextAction(await DocumentAsync(first))!;
@@ -770,16 +766,16 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.NotEqual(conflicted, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'"));
         Assert.Equal(
             FirstRound + ",retry:-:0,write:saved:0,work:-:57,check:passed:0,review:passed:57,accept:refused:0",
-            await StepsAsync(first));
+            await StepsAsync(_realm.SchemaConnection, first));
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
 
         // The author accepts again. The publisher moves the row only, so the next turn, on a new host, settles the document as accepted with no model call. No consistency
         // check fits between the two, as the settle test says.
         await AcceptAsync(client, "succeeded");
-        Assert.Equal("accepted|ready", await RowAndDocumentAsync(first));
+        Assert.Equal("accepted|ready", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         Assert.True(await TurnOnNewHostAsync([]));
         await AssertConsistentOnNewHostAsync(first);
-        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(first));
+        Assert.Equal("accepted|accepted", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (finished_at IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{first}'"));
         Assert.Equal("failed,succeeded", await ScalarAsync("SELECT string_agg(status, ',' ORDER BY requested_at) FROM axis.publish_requests WHERE kind = 'accept'"));
         Assert.False(await TurnOnNewHostAsync([first]));
@@ -788,19 +784,19 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var second = await SendAsync(client);
         await AssertConsistentOnNewHostAsync(second);
         Assert.True(await TurnOnNewHostAsync([first, second], Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)));
-        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(second));
+        Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(_realm.SchemaConnection, second));
         using (var dropped = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{second}/drop", Host))
         {
             Assert.Equal(HttpStatusCode.OK, dropped.StatusCode);
         }
 
         await AssertConsistentOnNewHostAsync(second);
-        Assert.Equal("dropped|dropped", await RowAndDocumentAsync(second));
+        Assert.Equal("dropped|dropped", await RowAndDocumentAsync(_realm.SchemaConnection, second));
         Assert.Equal("true|true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text || '|' || (finished_at IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{second}'"));
-        var heldDropped = await HeldStateAsync(second);
+        var heldDropped = await HeldStateAsync(_realm.SchemaConnection, second);
         Assert.False(await TurnOnNewHostAsync([first, second]));
-        Assert.Equal(heldDropped, await HeldStateAsync(second));
-        Assert.Equal("plan:-:120", await StepsAsync(second));
+        Assert.Equal(heldDropped, await HeldStateAsync(_realm.SchemaConnection, second));
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, second));
     }
 
     public async ValueTask InitializeAsync()
@@ -995,11 +991,11 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
 
     // Approves the plan and runs the turns through work, check and review. A request that asked for auto-accept has the agent's accept pending after them, which a
     // further turn would carry out, so such a test stops after the five turns.
-    private async Task ApproveAndWorkAsync(HttpClient client, EngineTurn turn, Guid id, bool stopBeforeAccept = false)
+    internal static async Task ApproveAndWorkAsync(string schemaConnection, HttpClient client, EngineTurn turn, Guid id, bool stopBeforeAccept = false)
     {
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        Assert.Equal("working", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("working", await ScalarAsync(schemaConnection, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
 
         // The approval leaves the engine's cancel of the plan session first, which makes no step row, then the implement session, the publish, the checks and the review,
         // one action for each turn.
@@ -1030,18 +1026,31 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     // The request's state and the state of its document, as one text.
-    private Task<string> RowAndDocumentAsync(Guid id) =>
-        ScalarAsync($"SELECT state || '|' || (engine_state->>'state') FROM axis.authoring_requests WHERE id = '{id}'");
+    internal static Task<string> RowAndDocumentAsync(string schemaConnection, Guid id) =>
+        ScalarAsync(schemaConnection, $"SELECT state || '|' || (engine_state->>'state') FROM axis.authoring_requests WHERE id = '{id}'");
 
     // The revision, whether the claim is free and the number of step rows, as one text.
-    private Task<string> HeldStateAsync(Guid id) =>
-        ScalarAsync($"SELECT engine_revision || '|' || (claimed_by IS NULL) || '|' || (SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}') FROM axis.authoring_requests WHERE id = '{id}'");
+    internal static Task<string> HeldStateAsync(string schemaConnection, Guid id) =>
+        ScalarAsync(schemaConnection, $"SELECT engine_revision || '|' || (claimed_by IS NULL) || '|' || (SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}') FROM axis.authoring_requests WHERE id = '{id}'");
 
-    private Task<string> StepsAsync(Guid id) =>
-        ScalarAsync($"SELECT string_agg(kind || ':' || coalesce(outcome, '-') || ':' || tokens, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'");
+    internal static Task<string> StepsAsync(string schemaConnection, Guid id) =>
+        ScalarAsync(schemaConnection, $"SELECT string_agg(kind || ':' || coalesce(outcome, '-') || ':' || tokens, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'");
 
-    private async Task<string> ScalarAsync(string sql) =>
-        Convert.ToString(await PostgreSqlServer.AdminScalarAsync(_realm.SchemaConnection, sql, CancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    // Turns the application's auto-accept of the request's application on or off. The engine asks for the agent's accept only while it is on at the review, and
+    // accept_draft refuses while it is off, see docs/reference/authoring-requests.md#accepting.
+    internal static Task<string> SetAutoAcceptAsync(string schemaConnection, Guid id, bool on)
+    {
+        var value = on ? "true" : "false";
+        return ScalarAsync(
+            schemaConnection,
+            $"INSERT INTO axis.application_settings (application_id, auto_accept) SELECT application_id, {value} FROM axis.authoring_requests WHERE id = '{id}' "
+            + $"ON CONFLICT (application_id) DO UPDATE SET auto_accept = {value}");
+    }
+
+    private Task<string> ScalarAsync(string sql) => ScalarAsync(_realm.SchemaConnection, sql);
+
+    internal static async Task<string> ScalarAsync(string schemaConnection, string sql) =>
+        Convert.ToString(await PostgreSqlServer.AdminScalarAsync(schemaConnection, sql, CancellationToken), CultureInfo.InvariantCulture) ?? "";
 
     // A model endpoint that answers 429 to every call, with the Retry-After seconds given for each call in turn and the last one for any later call.
     private sealed class RateLimitedHandler(params string[] retryAfter) : HttpMessageHandler
