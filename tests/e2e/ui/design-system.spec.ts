@@ -907,7 +907,7 @@ for (const mode of modes) {
       return box;
     };
 
-    const tools = ["Studio", "Operator console", "Users"];
+    const tools = ["Studio", "Operator console", "Administration"];
     const boxes = [];
     for (const tool of tools) {
       const link = state

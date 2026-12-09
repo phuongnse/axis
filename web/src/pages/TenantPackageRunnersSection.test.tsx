@@ -79,11 +79,14 @@ function reads(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')
 }
 
-function renderSection(initial: TenantAnswer<PackageRunner[]> = { kind: 'ok', value: [] }) {
+function renderSection(
+  initial: TenantAnswer<PackageRunner[]> = { kind: 'ok', value: [] },
+  onSaved?: (runners: PackageRunner[]) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantPackageRunnersSection initial={initial} />
+        <TenantPackageRunnersSection initial={initial} onSaved={onSaved} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -215,7 +218,7 @@ describe('TenantPackageRunnersSection', () => {
       await within(dialog).findByText(text('shell.users.packageRunners.signInAgainNeeded'))
       await user.click(within(dialog).getByRole('button', { name: text('shell.users.packageRunners.signInAgain') }))
 
-      expect(assignLocation).toHaveBeenCalledExactlyOnceWith(reauthenticateUrl('/users'))
+      expect(assignLocation).toHaveBeenCalledExactlyOnceWith(reauthenticateUrl('/users?section=ai-and-packages'))
     })
 
     it('shows the form error and no Sign in again for any other refusal', async () => {
@@ -234,6 +237,23 @@ describe('TenantPackageRunnersSection', () => {
       expect(await within(dialog).findByText(text('shell.users.packageRunners.createFailed'))).toBeVisible()
       expect(within(dialog).queryByRole('button', { name: text('shell.users.packageRunners.signInAgain') })).toBeNull()
       expect(screen.queryByText('Forbidden in English')).toBeNull()
+    })
+
+    it('reports the list read again after a runner is added', async () => {
+      const user = userEvent.setup()
+      stubServer([json({ items: [edge] })])
+      const onSaved = vi.fn()
+      renderSection({ kind: 'ok', value: [] }, onSaved)
+
+      const dialog = await openAdd(user)
+      await user.type(
+        within(dialog).getByRole('textbox', { name: text('shell.users.packageRunners.name') }),
+        'Edge{Enter}',
+      )
+
+      await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+      expect(onSaved.mock.calls[0][0]).toHaveLength(1)
+      expect(onSaved.mock.calls[0][0][0]).toMatchObject({ id: edge.id })
     })
 
     it('shows the client ID and the secret once, even when the list cannot be read again, and drops them on Close', async () => {

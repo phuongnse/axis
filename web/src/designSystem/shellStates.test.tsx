@@ -104,7 +104,7 @@ describe('the design-system shell states', () => {
 
   it.each([
     ['Account page', text('shell.account.title'), 'button', 'End all other sessions'],
-    ['Users page', 'Users', 'link', 'Priya Raman'],
+    ['Users page', text('shell.users.people'), 'link', 'Priya Raman'],
     ['User page', 'Priya Raman', 'heading', 'Priya Raman'],
   ] as const)(
     'draws the %s with its title alone in the band over fixtures',

@@ -30,7 +30,13 @@ type Dialog = 'set' | 'remove'
  * key again, so it shows what the server stored, and a failed read keeps what was on screen. See
  * docs/reference/platform-pages.md#model-key.
  */
-export function TenantModelKeySection({ initial }: { initial: TenantAnswer<TenantModelKey> }) {
+export function TenantModelKeySection({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<TenantModelKey>
+  onSaved?: (stored: TenantModelKey) => void
+}) {
   const t = useText()
   const { size } = useDesignTokens()
   const [modelKey, setModelKey] = useState<TenantModelKey | null>(initial.kind === 'ok' ? initial.value : null)
@@ -62,6 +68,7 @@ export function TenantModelKeySection({ initial }: { initial: TenantAnswer<Tenan
         const stored = await fetchTenantModelKey()
         if (stored.kind === 'ok') {
           setModelKey(stored.value)
+          onSaved?.(stored.value)
         }
       } else {
         setFailure(notice)

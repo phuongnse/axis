@@ -166,7 +166,7 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 A tenant administrator can read the tenant's plan and subscription from the tenant's own host, so they see what
 the tenant has and when its next step comes, without asking the operator.
 
-- **Where** _(planned, #6045)_. The Plan part of the users page's Plan and usage view, with the quotas in the Quotas part,
+- **Where**. The Plan part of the users page's Plan and usage view, with the quotas in the Quotas part,
   see [export data and usage](platform-pages.md#export-data-and-usage).
 - **The plan**. A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
   in the person's language, through `localized`, with the state's `StatusTag` beside it. The next date follows,

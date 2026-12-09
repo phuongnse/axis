@@ -89,12 +89,19 @@ async function revokeButton(clientId: string) {
 const none: TenantOutsideClients = { outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }
 
 /** Renders the tab from the page's answer: the setting it read, or `'failed'` for a read that failed. */
-function renderTab(initial: TenantOutsideClients | 'failed', address = '/users') {
+function renderTab(
+  initial: TenantOutsideClients | 'failed',
+  address = '/users',
+  onSaved?: (stored: TenantOutsideClients) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <MemoryRouter initialEntries={[address]}>
-          <ConnectedAppsTab initial={initial === 'failed' ? { kind: 'failed' } : { kind: 'ok', value: initial }} />
+          <ConnectedAppsTab
+            initial={initial === 'failed' ? { kind: 'failed' } : { kind: 'ok', value: initial }}
+            onSaved={onSaved}
+          />
         </MemoryRouter>
       </TextProvider>
     </PlatformContext.Provider>,
@@ -177,12 +184,18 @@ describe('ConnectedAppsTab', () => {
         clientDocumentDomains: [],
       },
     })
-    renderTab(none)
+    const onSaved = vi.fn()
+    renderTab(none, '/users', onSaved)
 
     await allowClient(user, 'claude')
     await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
     expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({
+      outsideClients: 'allowList',
+      allowedClients: ['claude', 'stored-by-server'],
+      clientDocumentDomains: [],
+    })
     expect(puts(fetchMock)).toHaveLength(1)
     const [input, init] = puts(fetchMock)[0]
     expect(input).toBe('/api/tenant/outside-clients')

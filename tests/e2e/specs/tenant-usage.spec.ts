@@ -74,7 +74,7 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await submitPassword(adminPage, firstAdmin.username, firstAdmin.password)
     await addAuthenticator(adminPage)
     await adminPage.waitForURL(`https://${host}/`)
-    await adminPage.goto(`https://${host}/users`)
+    await adminPage.goto(`https://${host}/users?section=usage`)
 
     const planPart = adminPage.getByRole('region', { name: text('shell.users.usage.plan'), exact: true })
     await expect(planPart.getByRole('heading', { name: text('shell.users.usage.plan'), exact: true })).toBeVisible()

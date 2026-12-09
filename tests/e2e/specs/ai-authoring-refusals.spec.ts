@@ -328,7 +328,7 @@ test("an outside MCP client registers once the administrator allows all clients,
     await addAuthenticator(adminPage)
     await adminPage.waitForURL(`https://${host}/`)
     await adminPage.goto(`https://${host}/users`)
-    await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
+    await adminPage.getByRole('link', { name: text('shell.users.connectedApps.title'), exact: true }).click()
     // The pattern does not match "Allow list".
     const all = adminPage.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })
     await all.check()
@@ -339,8 +339,8 @@ test("an outside MCP client registers once the administrator allows all clients,
     await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
 
     await chooseTheme(adminPage, 'shell.theme.dark')
+    // The address keeps the view, so the reload shows it again.
     await adminPage.reload()
-    await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
     const dark = adminPage.locator('[data-theme-mode="dark"]').first()
     await expect(dark.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })).toBeChecked()
     await chooseTheme(adminPage, 'shell.theme.light')

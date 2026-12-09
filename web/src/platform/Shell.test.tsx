@@ -308,6 +308,30 @@ describe('Shell at narrow width', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('closes the navigation when a claimed link changes only ?section=', async () => {
+    renderShell(
+      'en',
+      ['/e2e/notes'],
+      notesNavigation,
+      <ShellSidebar>
+        <ShellNavigation
+          entries={[
+            { key: 'a', path: '/e2e/notes', label: 'View A' },
+            { key: 'b', path: '/e2e/notes?section=b', label: 'View B' },
+          ]}
+          activeKey="a"
+        />
+      </ShellSidebar>,
+    )
+    const button = screen.getByRole('button', { name: text('shell.navigation.menu') })
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+
+    await userEvent.click(await screen.findByRole('link', { name: 'View B' }))
+
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('moves the language and theme menu into the panel', async () => {
     renderShell('en', ['/'], notesNavigation)
     expect(screen.queryByRole('button', { name: text('shell.preferences.label') })).not.toBeInTheDocument()
