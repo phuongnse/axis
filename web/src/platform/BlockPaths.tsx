@@ -22,7 +22,7 @@ interface BlockPathsProps {
   parallel: boolean
   /** A step named in the run's Overview: a link to its run numbered `number`, see `RunOverview`. */
   stepLink: (name: string, number?: number) => ReactNode
-  /** A path's row actions, Cancel branch or Cancel pass, see `usePartCommands`. */
+  /** A path's row actions, Cancel branch or Cancel pass, see `useInstanceCommands`. */
   actions: (path: InstancePath) => AxisAction[]
 }
 
@@ -31,7 +31,7 @@ interface BlockPathsProps {
  * `compact` table in the run's Overview, as a task for several people shows its tasks. Its columns are Branch or Pass,
  * Step, the step the path is at or ended at, named by the Overview's `stepLink` as a link to its latest run there, and State, one `StatusTag`. A row folds open
  * to Started and Ended. A path whose `commands` lists `cancel` has a Cancel branch or Cancel pass icon button, which opens
- * the run's shared reason dialog, see `usePartCommands`. A list longer than one page pages
+ * the run's shared reason dialog, see `useInstanceCommands`. A list longer than one page pages
  * and filters by State, with its view in the address under `paths.`.
  */
 export function BlockPaths({ runs, paths, parallel, stepLink, actions }: BlockPathsProps) {

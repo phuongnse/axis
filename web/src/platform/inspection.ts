@@ -2,7 +2,7 @@ import { apiFetch } from './api'
 import { fillText } from './fillText'
 import { formatDuration } from './formatValue'
 import { parseRecordJson, type RecordProblem } from './records'
-import type { AxisAction } from './menuActions'
+import type { ActionMeaning, AxisAction } from './menuActions'
 import type { StatusTone } from './statusTones'
 
 /** The states of a process instance, as the inspection API's `state` filter takes them. */
@@ -1124,6 +1124,15 @@ export function blockRunPaths(instance: InstanceDetail, run: StepRun): InstanceP
 }
 
 /**
+ * Proposed (#4408, D155): the runs of `step` on one path, `pathId`, the root path for `null`, in the order they began. A
+ * run is numbered `(run 2)` only where its step ran more than once on its own path, and a run's tasks and calls are found
+ * among these.
+ */
+export function stepRunsOnPath(runs: readonly StepRun[], step: string, pathId: string | null | undefined): StepRun[] {
+  return runs.filter((candidate) => candidate.step === step && (candidate.pathId ?? null) === (pathId ?? null))
+}
+
+/**
  * The tasks, calls and sub-processes that belong to `run`, see docs/reference/process-inspector-widget.md#instance-page.
  * When `pathId` is present (M38), rows are scoped to the same path first so concurrent passes never mix; within a path,
  * each is matched by its step and its time: it belongs to the run of its step that began before it and after the step's
@@ -1134,7 +1143,7 @@ export function runParts(instance: InstanceDetail, runs: readonly StepRun[], run
   const runPathId = run.pathId ?? null
   const samePath = (itemPathId: string | null | undefined): boolean =>
     itemPathId === undefined || (itemPathId ?? null) === runPathId
-  const own = runs.filter((candidate) => candidate.step === run.step && (candidate.pathId ?? null) === runPathId)
+  const own = stepRunsOnPath(runs, run.step, run.pathId)
   const place = own.indexOf(run)
   const after = own[place - 1]?.finishedAt ?? null
   const before = own[place + 1]?.startedAt ?? null
@@ -1182,25 +1191,24 @@ export const instanceCommands = ['cancel', 'retry'] as const
 export type InstanceCommand = (typeof instanceCommands)[number]
 
 /**
- * Proposed (#4408, D155): the row actions of one part of an instance, a path a block started or a task of a group, one
- * for each command its `commands` lists, see docs/reference/process-inspector-widget.md#commands. `labelKey` names each
- * command for the part, such as Cancel branch, Cancel pass or Cancel task.
+ * The row or heading actions of an item, one for each command of `known` that its `allowed` lists, in `known`'s order, see
+ * docs/reference/tables.md#tables. `look` gives a command's text key and its meaning, which gives its icon. A command the
+ * build does not know is left out. The instance's commands, a dead letter's and a path's or a task's are built with it.
  */
-export function partActions(
-  target: CommandTarget,
-  commands: readonly string[],
-  labelKey: (command: PartCommand) => string,
-  onCommand: (command: PartCommand) => void,
-  testIdPrefix: string,
+export function commandActions<C extends string>(
+  known: readonly C[],
+  allowed: readonly string[],
+  look: (command: C) => { labelKey: string; meaning?: ActionMeaning },
+  onCommand: (command: C) => void,
+  testId: (command: C) => string,
 ): AxisAction[] {
-  return partCommands
-    .filter((command) => commands.includes(command))
+  return known
+    .filter((command) => allowed.includes(command))
     .map((command) => ({
       key: command,
-      labelKey: labelKey(command),
-      meaning: command,
+      ...look(command),
       onClick: () => onCommand(command),
-      attributes: { 'data-testid': `${testIdPrefix}-${target.kind}-${command}-${target.id}` },
+      attributes: { 'data-testid': testId(command) },
     }))
 }
 
@@ -1235,15 +1243,16 @@ export function deadLetterActions(
   onCommand: (command: DeadLetterCommand) => void,
   testIdPrefix: string,
 ): AxisAction[] {
-  return deadLetterCommands
-    .filter((command) => item.commands.includes(command))
-    .map((command) => ({
-      key: command,
+  return commandActions(
+    deadLetterCommands,
+    item.commands,
+    (command) => ({
       labelKey: `shell.inspector.commands.${command}`,
-      meaning: command === 'redeliver' ? ('redeliver' as const) : ('remove' as const),
-      onClick: () => onCommand(command),
-      attributes: { 'data-testid': `${testIdPrefix}-dead-letter-${command}-${item.id}` },
-    }))
+      meaning: command === 'redeliver' ? 'redeliver' : 'remove',
+    }),
+    onCommand,
+    (command) => `${testIdPrefix}-dead-letter-${command}-${item.id}`,
+  )
 }
 
 /**

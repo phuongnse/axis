@@ -19,6 +19,7 @@ import {
   runStateTone,
   stateText,
   stateTone,
+  stepRunsOnPath,
   stepTypeText,
   taskStateText,
   taskStateTone,
@@ -242,10 +243,7 @@ export function InstanceHistory({
           const { run } = row
           // Proposed (#4408, D155): "(run 2)" only where the step ran more than once on the run's own path, as the run panel
           // names a step.
-          const repeated =
-            runs.filter(
-              (candidate) => candidate.step === run.step && (candidate.pathId ?? null) === (run.pathId ?? null),
-            ).length > 1
+          const repeated = stepRunsOnPath(runs, run.step, run.pathId).length > 1
           const kind = runKindText(t, instance, runs, run, types.get(run.step) ?? '')
           return (
             <Flex vertical>

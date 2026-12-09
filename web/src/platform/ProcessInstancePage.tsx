@@ -1,6 +1,5 @@
 import { Flex, Tabs } from 'antd'
 import { AxisAlert } from './AxisAlert'
-import type { AxisAction } from './menuActions'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { CopyableId } from './CopyableId'
@@ -15,7 +14,7 @@ import {
   processTitle,
   retryWarns,
   runProblem,
-  sendCommand,
+  commandActions,
   startKindText,
   stateText,
   stateTone,
@@ -30,7 +29,6 @@ import { OpenInStudioButton } from './OpenInStudioButton'
 import { PersonName } from './PersonName'
 import { RecordLink } from './RecordLink'
 import { RecordNotFound } from './RecordNotFound'
-import { ReasonDialog } from './ReasonDialog'
 import { StatusTag } from './StatusTag'
 import { StepRunPanel } from './StepRunPanel'
 import { SectionPart, SectionParts } from './SectionParts'
@@ -41,6 +39,7 @@ import { TextProvider } from './TextProvider'
 import { useText, useTextCatalogs } from './texts'
 import { useAddressTab } from './useAddressTab'
 import { useEmptyStyle } from './useEmptyStyle'
+import { useInstanceCommands } from './useInstanceCommands'
 import { useReleaseTexts } from './useReleaseTexts'
 import { useStepRunAddress } from './useStepRunAddress'
 import { namedValues } from './valueRows'
@@ -468,15 +467,23 @@ interface InstanceCommandsProps {
  */
 function InstanceCommands({ instance, instancesPath, onChanged }: InstanceCommandsProps) {
   const t = useText()
-  const [open, setOpen] = useState<InstanceCommand>()
-  const commands: AxisAction[] = instanceCommands
-    .filter((command) => instance.commands.includes(command))
-    .map((command) => ({
-      key: command,
-      labelKey: `shell.inspector.commands.${command}`,
-      onClick: () => setOpen(command),
-      attributes: { 'data-testid': `inspector-command-${command}` },
-    }))
+  const { start, dialog } = useInstanceCommands(instance.id, instancesPath, onChanged, (command) =>
+    command === 'retry' && retryWarns(instance) ? (
+      <AxisAlert
+        data-testid="inspector-retry-warning"
+        kind="warning"
+        message={t('shell.inspector.commands.retryWarning')}
+      />
+    ) : null,
+  )
+  const labelKey = (command: InstanceCommand) => `shell.inspector.commands.${command}`
+  const commands = commandActions(
+    instanceCommands,
+    instance.commands,
+    (command) => ({ labelKey: labelKey(command) }),
+    (command) => start(command, labelKey(command)),
+    (command) => `inspector-command-${command}`,
+  )
   return (
     <>
       <PageActions fold={commands}>
@@ -487,22 +494,7 @@ function InstanceCommands({ instance, instancesPath, onChanged }: InstanceComman
           />
         )}
       </PageActions>
-      {open && (
-        <ReasonDialog
-          title={t(`shell.inspector.commands.${open}`)}
-          onSend={(reason) => sendCommand(instancesPath, instance.id, open, reason)}
-          onClose={() => setOpen(undefined)}
-          onChanged={onChanged}
-        >
-          {open === 'retry' && retryWarns(instance) && (
-            <AxisAlert
-              data-testid="inspector-retry-warning"
-              kind="warning"
-              message={t('shell.inspector.commands.retryWarning')}
-            />
-          )}
-        </ReasonDialog>
-      )}
+      {dialog}
     </>
   )
 }

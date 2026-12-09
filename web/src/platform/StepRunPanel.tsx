@@ -29,6 +29,7 @@ import {
   runProblem,
   runStateText,
   runStateTone,
+  stepRunsOnPath,
   stateText,
   stateTone,
   takenTransition,
@@ -50,7 +51,7 @@ import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { useAddressTab } from './useAddressTab'
 import { useEmptyStyle } from './useEmptyStyle'
-import { usePartCommands } from './usePartCommands'
+import { useInstanceCommands } from './useInstanceCommands'
 
 interface StepRunPanelProps {
   instance: InstanceDetail
@@ -123,7 +124,7 @@ function runOptionLabel(
   if (path === null) {
     return fillText(t('shell.inspector.run.option'), { number: candidate.number })
   }
-  const samePathRuns = own.filter((item) => (item.pathId ?? null) === (candidate.pathId ?? null)).length
+  const samePathRuns = stepRunsOnPath(own, candidate.step, candidate.pathId).length
   const state = runStateText(t, candidate.state)
   return samePathRuns > 1
     ? fillText(t('shell.inspector.run.runPathOption'), { number: candidate.number, path, state })
@@ -268,7 +269,7 @@ function RunOverview({
   const graphStep = instance.graph.steps.find((candidate) => candidate.name === run.step)
   const { tasks, calls, subProcesses } = runParts(instance, runs, run)
   // Proposed (#4408, D155): Cancel branch, Cancel pass and Cancel task, on the rows of the run's tables.
-  const commands = usePartCommands(instance.id, instancesPath, onChanged)
+  const commands = useInstanceCommands(instance.id, instancesPath, onChanged)
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
   // A task's Due, with Overdue while it is open past its due time, see docs/reference/process-inspector-widget.md.
   const overdue = (task: InstanceTask) => task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
@@ -284,11 +285,11 @@ function RunOverview({
     if (target === undefined) {
       return stepLabel(name)
     }
-    const onPath = own.filter((candidate) => (candidate.pathId ?? null) === (target.pathId ?? null))
     return (
       <>
         <Link to={search(name, target.number)}>{stepLabel(name)}</Link>
-        {onPath.length > 1 && ` ${fillText(t('shell.inspector.run.number'), { number: target.number })}`}
+        {stepRunsOnPath(own, name, target.pathId).length > 1 &&
+          ` ${fillText(t('shell.inspector.run.number'), { number: target.number })}`}
       </>
     )
   }
@@ -413,7 +414,8 @@ function RunOverview({
             dataSource={tasks}
             rowActions={{
               configured: 1,
-              actions: (task) => commands.actions({ kind: 'tasks', id: task.id }, task.commands ?? [], taskCommandKey),
+              actions: (task) =>
+                commands.partActions({ kind: 'tasks', id: task.id }, task.commands ?? [], taskCommandKey),
             }}
             details={(task) => {
               const detailTerms: Term[] = [
@@ -454,7 +456,9 @@ function RunOverview({
             paths={paths}
             parallel={parallel}
             stepLink={stepLink}
-            actions={(path) => commands.actions({ kind: 'paths', id: path.id }, path.commands, pathCommandKey(path))}
+            actions={(path) =>
+              commands.partActions({ kind: 'paths', id: path.id }, path.commands, pathCommandKey(path))
+            }
           />
         ),
       },
