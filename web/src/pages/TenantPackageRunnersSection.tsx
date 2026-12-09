@@ -1,5 +1,5 @@
 import { Flex, Form, Input, Modal, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { reauthenticateUrl } from '../platform/api'
 import { AxisButton } from '../platform/AxisButton'
@@ -13,6 +13,7 @@ import { FilledText } from '../platform/FilledText'
 import { assignLocation } from '../platform/navigation'
 import { MessageBlock, SectionPart } from '../platform/SectionParts'
 import { TermList } from '../platform/TermList'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import {
@@ -27,40 +28,24 @@ const nameLength = 100
 
 /**
  * The "Package runners" section of the users page, where an administrator adds a customer-hosted runner, sees the
- * tenant's runners and revokes one, see docs/reference/platform-pages.md#package-runners. It renders nothing unless the
- * first `GET /api/tenant/package-runners` answers `200`, so it stays hidden from a non-administrator, in a preview
- * tenant and for a tenant with no directory row or users client. A failed reload after a write keeps the list it had,
- * so the one-time secret dialog is never unmounted.
+ * tenant's runners and revokes one, see docs/reference/platform-pages.md#package-runners. The page reads
+ * `GET /api/tenant/package-runners` once and mounts the section with that answer, for `200` or a failure and not for a
+ * `403` or `404`, see docs/reference/platform-pages.md#users-page. A failed answer shows the heading and the load error,
+ * with no Add runner. A failed reload after a write keeps the list it had, so the one-time secret dialog is never
+ * unmounted.
  */
-export function TenantPackageRunnersSection() {
+export function TenantPackageRunnersSection({ initial }: { initial: TenantAnswer<PackageRunner[]> }) {
   const t = useText()
-  const [runners, setRunners] = useState<PackageRunner[] | null>(null)
+  const [runners, setRunners] = useState<PackageRunner[] | null>(initial.kind === 'ok' ? initial.value : null)
   const [adding, setAdding] = useState(false)
   const [revoking, setRevoking] = useState<PackageRunner | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchPackageRunners(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setRunners(answer)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the package runners failed', error)
-        }
-      },
-    )
-    return () => controller.abort()
-  }, [])
 
   /** Reads the list again. Only an answer replaces the list, so a failed read never clears it. */
   async function reload() {
     try {
       const answer = await fetchPackageRunners()
-      if (answer) {
-        setRunners(answer)
+      if (answer.kind === 'ok') {
+        setRunners(answer.value)
       }
     } catch (error: unknown) {
       console.warn('Reloading the package runners failed', error)
@@ -68,7 +53,19 @@ export function TenantPackageRunnersSection() {
   }
 
   if (!runners) {
-    return null
+    return (
+      <SectionPart
+        testName="tenant-package-runners"
+        heading={{ title: t('shell.users.packageRunners.title'), line: t('shell.users.packageRunners.line') }}
+        message={
+          <AxisAlert
+            data-testid="tenant-package-runners-load-failed"
+            kind="error"
+            message={t('shell.users.packageRunners.loadFailed')}
+          />
+        }
+      />
+    )
   }
 
   const columns: AxisColumn<PackageRunner>[] = [

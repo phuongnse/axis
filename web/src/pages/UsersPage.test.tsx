@@ -91,11 +91,62 @@ const applicationPackagesPath = '/api/tenant/application-packages'
 const aiAuthoringPath = '/api/tenant/ai-authoring'
 const hostsPath = '/api/tenant/hosts'
 const packageRunnersPath = '/api/tenant/package-runners'
+const modelKeyPath = '/api/tenant/model-key'
+const usagePath = '/api/tenant/usage'
+
+/** The seven routes the page reads, once each. */
+const tenantPaths = [
+  usagePath,
+  hostsPath,
+  modelKeyPath,
+  aiAuthoringPath,
+  applicationPackagesPath,
+  packageRunnersPath,
+  outsideClientsPath,
+]
+
+/** What each of the seven routes answers when it is `200`. */
+const tenantAnswers: Record<string, () => Response> = {
+  [usagePath]: () => json({ quotas: { users: { limit: 5, used: 2 } }, subscription: null, days: [] }),
+  [hostsPath]: () => json({ items: [] }),
+  [modelKeyPath]: () => json({ set: false, ending: null }),
+  [aiAuthoringPath]: () => json({ on: true }),
+  [applicationPackagesPath]: () => json({ on: false }),
+  [packageRunnersPath]: () => json({ items: [] }),
+  [outsideClientsPath]: () => json({ outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }),
+}
+
+/**
+ * Stubs `fetch` for the users page: the list answers `list`, `/api/me` the administrator, the apps with consent none, and each
+ * tenant route its answer in `tenant`, or `404` when `tenant` has none.
+ */
+function stubTenantRoutes(tenant: Record<string, () => Response>, list: () => Response = () => json(users)) {
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === '/api/me') {
+      return json(administrator)
+    }
+    if (input === '/api/tenant/connected-apps') {
+      return json({ items: [] })
+    }
+    if (input.startsWith('/api/tenant/')) {
+      return tenant[input]?.() ?? new Response(null, { status: 404 })
+    }
+    return list()
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+/** The requests that went to `path`, whatever their query. */
+function calledPaths(fetchMock: { mock: { calls: unknown[][] } }, path: string) {
+  return fetchMock.mock.calls.filter(([input]) => String(input).split('?')[0] === path)
+}
 
 /** Stubs `fetch`. `/api/me` answers `me`, the administrator unless a test says otherwise. */
 function stubServer(answer: (input: string, init?: RequestInit) => Response, me: object = administrator) {
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) =>
     input === '/api/tenant/usage' ||
+    input === modelKeyPath ||
     input === hostsPath ||
     input === outsideClientsPath ||
     input === applicationPackagesPath ||
@@ -254,25 +305,15 @@ describe('UsersPage', () => {
   })
 
   it('shows the Connected apps tab next to People when the outside clients route answers 200', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        if (input === outsideClientsPath) {
-          return json({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] })
-        }
-        if (input === '/api/tenant/connected-apps') {
-          return json({ items: [] })
-        }
-        return input === '/api/tenant/usage' || input === hostsPath || input === packageRunnersPath
-          ? new Response(null, { status: 404 })
-          : json(users)
-      }),
-    )
+    stubTenantRoutes({
+      [outsideClientsPath]: () =>
+        json({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] }),
+    })
     renderPage()
 
     expect(await screen.findByRole('tab', { name: text('shell.users.people'), selected: true })).toBeVisible()
     expect(screen.getByText('Ann Invited')).toBeVisible()
-    await userEvent.click(screen.getByRole('tab', { name: text('shell.users.connectedApps.title') }))
+    await userEvent.click(await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') }))
     expect(await screen.findByTestId('connected-apps')).toBeVisible()
     expect(
       screen.getByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
@@ -281,21 +322,84 @@ describe('UsersPage', () => {
   })
 
   it('shows no Connected apps tab when the outside clients route answers 403', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) =>
-        input === outsideClientsPath
-          ? new Response(null, { status: 403 })
-          : input === '/api/tenant/usage' || input === hostsPath || input === packageRunnersPath
-            ? new Response(null, { status: 404 })
-            : json(users),
-      ),
-    )
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetchMock = stubTenantRoutes({ [outsideClientsPath]: () => new Response(null, { status: 403 }) })
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
-    expect(screen.getByRole('tab', { name: text('shell.users.people') })).toBeVisible()
-    expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(outsideClientsPath, expect.anything()))
+    await expectNothingHappened(() => {
+      expect(screen.getByRole('tab', { name: text('shell.users.people') })).toBeVisible()
+      expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
+    })
+  })
+
+  it('shows the Connected apps tab with its load error when the outside clients route answers 500', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubTenantRoutes({ [outsideClientsPath]: () => new Response(null, { status: 500 }) })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') }))
+    expect(await screen.findByTestId('connected-apps-mode-load-failed')).toHaveTextContent(
+      text('shell.users.connectedApps.modeLoadFailed'),
+    )
+    expect(screen.getByRole('region', { name: text('shell.users.connectedApps.apps') })).toBeVisible()
+  })
+
+  it('requests each of the seven tenant routes once, also after the people are loaded again', async () => {
+    const fetchMock = stubTenantRoutes(tenantAnswers)
+    renderPage()
+
+    expect(await screen.findByText('Ann Invited')).toBeVisible()
+    for (const name of [text('shell.users.hosts.sectionTitle'), text('shell.users.packageRunners.title')]) {
+      await screen.findByRole('region', { name })
+    }
+    await screen.findByRole('tab', { name: text('shell.users.connectedApps.title') })
+    const people = within(screen.getByRole('tabpanel', { name: text('shell.users.people') }))
+
+    await userEvent.click(people.getByRole('button', { name: text('shell.table.refresh') }))
+
+    await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toEqual(['/api/users', '/api/users']))
+    for (const path of tenantPaths) {
+      expect(calledPaths(fetchMock, path), path).toHaveLength(1)
+    }
+  })
+
+  it.each([403, 404])('asks no tenant route after the people answer %i', async (status) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetchMock = stubTenantRoutes(tenantAnswers, () => new Response(null, { status }))
+    renderPage()
+
+    await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toEqual(['/api/users']))
+
+    await expectNothingHappened(() => {
+      expect(requested(fetchMock).filter((input) => input.startsWith('/api/tenant/'))).toEqual([])
+    })
+  })
+
+  it('draws the Custom hosts part with its load error when the hosts route answers 500', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 500 }) })
+    renderPage()
+
+    const hosts = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
+    expect(within(hosts).getByTestId('tenant-hosts-load-failed')).toHaveTextContent(
+      text('shell.users.hosts.loadFailed'),
+    )
+    expect(await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })).toBeVisible()
+  })
+
+  it('draws no Custom hosts part when the hosts route answers 403', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetchMock = stubTenantRoutes({ ...tenantAnswers, [hostsPath]: () => new Response(null, { status: 403 }) })
+    renderPage()
+
+    expect(await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })).toBeVisible()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(hostsPath, expect.anything()))
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region', { name: text('shell.users.hosts.sectionTitle') })).toBeNull()
+      expect(screen.queryByTestId('tenant-hosts-load-failed')).toBeNull()
+    })
   })
 
   it('shows Tenant export, Quotas, Daily usage, Custom hosts, Model key, AI authoring, Application packages and Package runners as parts under the table, each with a rule above', async () => {

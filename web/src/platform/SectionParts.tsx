@@ -123,7 +123,7 @@ export function SectionPart({
   busy?: boolean
   /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
   message?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)

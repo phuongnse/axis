@@ -88,12 +88,13 @@ async function revokeButton(clientId: string) {
 
 const none: TenantOutsideClients = { outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }
 
-function renderTab(initial: TenantOutsideClients, address = '/users') {
+/** Renders the tab from the page's answer: the setting it read, or `'failed'` for a read that failed. */
+function renderTab(initial: TenantOutsideClients | 'failed', address = '/users') {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <MemoryRouter initialEntries={[address]}>
-          <ConnectedAppsTab initial={initial} />
+          <ConnectedAppsTab initial={initial === 'failed' ? { kind: 'failed' } : { kind: 'ok', value: initial }} />
         </MemoryRouter>
       </TextProvider>
     </PlatformContext.Provider>,
@@ -436,5 +437,51 @@ describe('ConnectedAppsTab', () => {
 
     expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
     expect(puts(fetchMock)).toHaveLength(1)
+  })
+
+  it('reads the apps with consent on mount and not the outside clients setting', async () => {
+    const fetchMock = stubServer({ stored: { ...none, outsideClients: 'all' } })
+    renderTab(none)
+
+    await vi.waitFor(() => expect(appReads(fetchMock)).toHaveLength(1))
+    expect(fetchMock.mock.calls.filter(([input]) => input === '/api/tenant/outside-clients')).toHaveLength(0)
+    expect(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.none')) }),
+    ).toBeChecked()
+  })
+
+  it('shows the load error in place of the choice for a failed answer, and still lists the apps with consent', async () => {
+    const fetchMock = stubServer({ apps: [() => json({ items: [draftHelper] })] })
+    renderTab('failed')
+
+    const mode = screen.getByRole('region', { name: text('shell.users.connectedApps.mode') })
+    expect(within(mode).getByText(text('shell.users.connectedApps.modeHelp'))).toBeVisible()
+    expect(within(mode).getByTestId('connected-apps-mode-load-failed')).toHaveTextContent(
+      text('shell.users.connectedApps.modeLoadFailed'),
+    )
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.users.connectedApps.save') })).toBeNull()
+    expect(await screen.findByText('claude/desktop')).toBeVisible()
+    expect(fetchMock.mock.calls.filter(([input]) => input === '/api/tenant/outside-clients')).toHaveLength(0)
+  })
+
+  it('keeps the edited values when the read after a save fails', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input === '/api/tenant/connected-apps') {
+        return noApps()
+      }
+      return init?.method === 'PUT' ? new Response(null, { status: 204 }) : new Response(null, { status: 500 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderTab(none)
+
+    await allowClient(user, 'claude')
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
+
+    expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
+    expect(screen.getByText('claude')).toBeVisible()
+    expect(screen.queryByTestId('connected-apps-mode-load-failed')).toBeNull()
   })
 })

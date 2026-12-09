@@ -5,8 +5,9 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { reauthenticateUrl } from '../platform/api'
 import { assignLocation } from '../platform/navigation'
 import { TextProvider } from '../platform/TextProvider'
+import type { PackageRunner } from '../platform/tenantPackageRunners'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { isSecondaryText } from '../test/antd'
-import { expectNothingHappened } from '../test/nothingHappened'
 import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -54,7 +55,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-/** Answers each read with `reads` in turn, then the last again. A `POST` to `path` answers `create`, and a revoke answers `revoke`. */
+/** Answers each read, which only a write causes, with `reads` in turn, then the last again. A `POST` to `path` answers `create`, and a revoke answers `revoke`. */
 function stubServer(
   reads: Response[],
   { create = json(created, 201), revoke = new Response(null, { status: 204 }) } = {},
@@ -78,11 +79,11 @@ function reads(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')
 }
 
-function renderSection() {
+function renderSection(initial: TenantAnswer<PackageRunner[]> = { kind: 'ok', value: [] }) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantPackageRunnersSection />
+        <TenantPackageRunnersSection initial={initial} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -100,26 +101,30 @@ afterEach(() => {
 })
 
 describe('TenantPackageRunnersSection', () => {
-  it.each([
-    [403, false],
-    [404, false],
-    [500, true],
-  ])('renders nothing when the first read answers %i, and logs it only when it is %s', async (status, logged) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer([new Response(null, { status })])
-    renderSection()
+  it('renders from an ok answer with no GET on mount', async () => {
+    const fetchMock = stubServer([json({ items: [] })])
+    renderSection({ kind: 'ok', value: [edge] })
 
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(path, expect.anything()))
-    await expectNothingHappened(() => {
-      expect(screen.queryByRole('region')).toBeNull()
-    })
-    expect(warn.mock.calls.length > 0).toBe(logged)
+    expect(await screen.findByText('Edge in Hanoi')).toBeVisible()
+    expect(reads(fetchMock)).toHaveLength(0)
+  })
+
+  it('shows the load error under the heading, with no Add runner, for a failed answer', async () => {
+    const fetchMock = stubServer([json({ items: [] })])
+    renderSection({ kind: 'failed' })
+
+    const section = await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
+    expect(within(section).getByText(text('shell.users.packageRunners.line'))).toBeVisible()
+    expect(within(section).getByTestId('tenant-package-runners-load-failed')).toHaveTextContent(
+      text('shell.users.packageRunners.loadFailed'),
+    )
+    expect(within(section).queryByRole('button')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('shows each runner with its packages, the version muted, and a dash for none and for no call', async () => {
-    stubServer([json({ items: [edge, idle] })])
-    renderSection()
+    stubServer([json({ items: [] })])
+    renderSection({ kind: 'ok', value: [edge, idle] })
 
     const section = await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
     expect(within(section).getByText(text('shell.users.packageRunners.line'))).toBeVisible()
@@ -135,15 +140,15 @@ describe('TenantPackageRunnersSection', () => {
 
   it('shows the empty text when the tenant has no runner', async () => {
     stubServer([json({ items: [] })])
-    renderSection()
+    renderSection({ kind: 'ok', value: [] })
 
     expect(await screen.findByText(text('shell.users.packageRunners.empty'))).toBeVisible()
     expect(screen.getByRole('columnheader', { name: text('shell.users.packageRunners.name') })).toBeVisible()
   })
 
   it('puts Add runner… on the Package runners heading row, and the table is small', async () => {
-    stubServer([json({ items: [edge, idle] })])
-    renderSection()
+    stubServer([json({ items: [] })])
+    renderSection({ kind: 'ok', value: [edge, idle] })
 
     const section = await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
     expect(
@@ -233,9 +238,9 @@ describe('TenantPackageRunnersSection', () => {
 
     it('shows the client ID and the secret once, even when the list cannot be read again, and drops them on Close', async () => {
       const user = userEvent.setup()
-      const fetchMock = stubServer([json({ items: [edge] }), new Response(null, { status: 500 })])
+      const fetchMock = stubServer([new Response(null, { status: 500 })])
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      renderSection()
+      renderSection({ kind: 'ok', value: [edge] })
 
       const dialog = await openAdd(user)
       await user.type(
@@ -253,7 +258,7 @@ describe('TenantPackageRunnersSection', () => {
           name: `${text('shell.copy.copy')} ${text('shell.users.packageRunners.clientSecret')}`,
         }),
       ).toBeVisible()
-      await vi.waitFor(() => expect(reads(fetchMock)).toHaveLength(2))
+      await vi.waitFor(() => expect(reads(fetchMock)).toHaveLength(1))
       expect(screen.getByText(created.clientSecret)).toBeVisible()
       expect(screen.getByText('Edge in Hanoi')).toBeVisible()
 
@@ -278,8 +283,8 @@ describe('TenantPackageRunnersSection', () => {
 
     it('names the runner in bold and sends nothing until the confirmation is accepted', async () => {
       const user = userEvent.setup()
-      const fetchMock = stubServer([json({ items: [edge] })])
-      renderSection()
+      const fetchMock = stubServer([json({ items: [] })])
+      renderSection({ kind: 'ok', value: [edge] })
 
       const dialog = await openRevoke(user)
 
@@ -291,10 +296,10 @@ describe('TenantPackageRunnersSection', () => {
 
     it('keeps the dialog open on a 502 without reading the list, and finishes on the repeat', async () => {
       const user = userEvent.setup()
-      const fetchMock = stubServer([json({ items: [edge] }), json({ items: [] })], {
+      const fetchMock = stubServer([json({ items: [] })], {
         revoke: new Response(null, { status: 502 }),
       })
-      renderSection()
+      renderSection({ kind: 'ok', value: [edge] })
 
       const dialog = await openRevoke(user)
       await user.click(within(dialog).getByRole('button', { name: text('shell.users.packageRunners.revoke') }))
@@ -302,7 +307,7 @@ describe('TenantPackageRunnersSection', () => {
       expect(await within(dialog).findByText(text('shell.users.packageRunners.revokeNotFinished'))).toBeVisible()
       expect(posts(fetchMock)).toHaveLength(1)
       expect(posts(fetchMock)[0][0]).toBe(`${path}/runner-1/revoke`)
-      expect(reads(fetchMock)).toHaveLength(1)
+      expect(reads(fetchMock)).toHaveLength(0)
 
       fetchMock.mockImplementation(async (_input: string, init?: RequestInit) =>
         init?.method === 'POST' ? new Response(null, { status: 204 }) : json({ items: [] }),
@@ -317,14 +322,14 @@ describe('TenantPackageRunnersSection', () => {
 
     it('keeps the dialog open with the general failure for any other answer', async () => {
       const user = userEvent.setup()
-      const fetchMock = stubServer([json({ items: [edge] })], { revoke: new Response(null, { status: 404 }) })
-      renderSection()
+      const fetchMock = stubServer([json({ items: [] })], { revoke: new Response(null, { status: 404 }) })
+      renderSection({ kind: 'ok', value: [edge] })
 
       const dialog = await openRevoke(user)
       await user.click(within(dialog).getByRole('button', { name: text('shell.users.packageRunners.revoke') }))
 
       expect(await within(dialog).findByText(text('shell.users.packageRunners.revokeFailed'))).toBeVisible()
-      expect(reads(fetchMock)).toHaveLength(1)
+      expect(reads(fetchMock)).toHaveLength(0)
     })
   })
 })

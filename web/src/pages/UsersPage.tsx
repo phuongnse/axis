@@ -9,7 +9,15 @@ import { PersonName } from '../platform/PersonName'
 import { SectionParts } from '../platform/SectionParts'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
+import { fetchTenantApplicationPackages, type TenantApplicationPackages } from '../platform/tenantApplicationPackages'
+import { fetchTenantHosts } from '../platform/tenantHosts'
+import { fetchTenantModelKey, type TenantModelKey } from '../platform/tenantModelKey'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
+import { fetchPackageRunners, type PackageRunner } from '../platform/tenantPackageRunners'
+import type { TenantAnswer, TenantRead } from '../platform/tenantRead'
+import { fetchTenantUsage, type TenantUsage } from '../platform/tenantUsage'
+import type { CellHostRequestState } from '../platform/cell'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
@@ -43,6 +51,22 @@ const userFields = [
   { name: 'status', type: 'enum' },
   { name: 'lastSignedInAt', type: 'date' },
 ] as const
+
+/** What the page read from the seven tenant routes, each stored as soon as its answer arrives. */
+interface TenantReads {
+  usage?: TenantRead<TenantUsage>
+  hosts?: TenantRead<CellHostRequestState[]>
+  modelKey?: TenantRead<TenantModelKey>
+  aiAuthoring?: TenantRead<TenantAiAuthoring>
+  applicationPackages?: TenantRead<TenantApplicationPackages>
+  packageRunners?: TenantRead<PackageRunner[]>
+  outsideClients?: TenantRead<TenantOutsideClients>
+}
+
+/** The answer a section mounts with: the read when it is `ok` or `failed`, and nothing while it is unanswered or `unavailable`. */
+function answer<T>(read: TenantRead<T> | undefined): TenantAnswer<T> | undefined {
+  return read && read.kind !== 'unavailable' ? read : undefined
+}
 
 const userStatuses: UserListItem['status'][] = ['invited', 'active', 'disabled']
 
@@ -83,8 +107,10 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
  * a disabled row has Enable, and an account has Reset authenticator. Each of these asks for a confirmation, then reloads
  * the list, because a resend gives the person a new id. Refresh, in the People table's toolbar, loads the list again. The page has two tabs. People holds the list and, below it, the
  * Export data and Usage sections for an administrator in a cell tenant and the Model key section where the installation
- * allows tenant keys. Connected apps holds the outside MCP clients switch and the apps with consent, and shows only when
- * `GET /api/tenant/outside-clients` answers `200`. See docs/reference/platform-pages.md#connected-apps.
+ * allows tenant keys. Connected apps holds the outside MCP clients switch and the apps with consent. The page reads each of
+ * the seven tenant routes once, after the first `GET /api/users` answers `200`, and none after a `403` or `404`. It hands
+ * each answer to its section, which stays out for a `403` or `404` and shows its load error for any other failure, see
+ * docs/reference/platform-pages.md#users-page and docs/reference/platform-pages.md#connected-apps.
  */
 export function UsersPage() {
   const t = useText()
@@ -103,24 +129,37 @@ export function UsersPage() {
   const [problem, setProblem] = useState<string>()
   // Counts the commands and Refresh, so each one loads the list again.
   const [reloads, setReloads] = useState(0)
-  const [outsideClients, setOutsideClients] = useState<TenantOutsideClients | null>(null)
+  // Set once, when the first `GET /api/users` answers `200`. Later searches, pages and Refresh leave it as it is.
+  const [access, setAccess] = useState<'ok'>()
+  const [reads, setReads] = useState<TenantReads>({})
 
   useEffect(() => {
+    if (access !== 'ok') {
+      return
+    }
     const controller = new AbortController()
-    fetchTenantOutsideClients(controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) {
-          setOutsideClients(answer)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the outside clients setting failed', error)
-        }
-      },
-    )
+    const keep = <K extends keyof TenantReads>(key: K, read: Promise<NonNullable<TenantReads[K]>>) =>
+      read.then(
+        (value) => {
+          if (!controller.signal.aborted) {
+            setReads((previous) => ({ ...previous, [key]: value }))
+          }
+        },
+        (error: unknown) => {
+          if (!controller.signal.aborted) {
+            console.warn(`Reading the ${key} failed`, error)
+          }
+        },
+      )
+    void keep('usage', fetchTenantUsage(controller.signal))
+    void keep('hosts', fetchTenantHosts(controller.signal))
+    void keep('modelKey', fetchTenantModelKey(controller.signal))
+    void keep('aiAuthoring', fetchTenantAiAuthoring(controller.signal))
+    void keep('applicationPackages', fetchTenantApplicationPackages(controller.signal))
+    void keep('packageRunners', fetchPackageRunners(controller.signal))
+    void keep('outsideClients', fetchTenantOutsideClients(controller.signal))
     return () => controller.abort()
-  }, [])
+  }, [access])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -130,6 +169,7 @@ export function UsersPage() {
         if (result.kind === 'ok') {
           setRefusal(undefined)
           setList(result.list)
+          setAccess('ok')
         } else {
           setRefusal(result.kind)
         }
@@ -299,21 +339,25 @@ export function UsersPage() {
                     rowActions={{ configured: 3, actions: rowActions }}
                   />
                   <TenantExportSection />
-                  <TenantUsageSection />
-                  <TenantHostsSection />
-                  <TenantModelKeySection />
-                  <TenantAiAuthoringSection />
-                  <TenantApplicationPackagesSection />
-                  <TenantPackageRunnersSection />
+                  {answer(reads.usage) && <TenantUsageSection initial={answer(reads.usage)!} />}
+                  {answer(reads.hosts) && <TenantHostsSection initial={answer(reads.hosts)!} />}
+                  {answer(reads.modelKey) && <TenantModelKeySection initial={answer(reads.modelKey)!} />}
+                  {answer(reads.aiAuthoring) && <TenantAiAuthoringSection initial={answer(reads.aiAuthoring)!} />}
+                  {answer(reads.applicationPackages) && (
+                    <TenantApplicationPackagesSection initial={answer(reads.applicationPackages)!} />
+                  )}
+                  {answer(reads.packageRunners) && (
+                    <TenantPackageRunnersSection initial={answer(reads.packageRunners)!} />
+                  )}
                 </SectionParts>
               ),
             },
-            ...(outsideClients
+            ...(answer(reads.outsideClients)
               ? [
                   {
                     key: 'connectedApps',
                     label: t('shell.users.connectedApps.title'),
-                    children: <ConnectedAppsTab initial={outsideClients} />,
+                    children: <ConnectedAppsTab initial={answer(reads.outsideClients)!} />,
                   },
                 ]
               : []),

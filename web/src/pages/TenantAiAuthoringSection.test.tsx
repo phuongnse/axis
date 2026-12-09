@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
-import { expectNothingHappened } from '../test/nothingHappened'
+import type { TenantAiAuthoring } from '../platform/tenantAiAuthoring'
+import type { TenantAnswer } from '../platform/tenantRead'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantAiAuthoringSection } from './TenantAiAuthoringSection'
@@ -34,11 +35,11 @@ function puts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
 }
 
-function renderSection() {
+function renderSection(initial: TenantAnswer<TenantAiAuthoring> = { kind: 'ok', value: { on: true } }) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantAiAuthoringSection />
+        <TenantAiAuthoringSection initial={initial} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -52,39 +53,29 @@ afterEach(() => {
 })
 
 describe('TenantAiAuthoringSection', () => {
-  it.each([403, 404])('draws nothing and logs nothing when the read answers %i', async (status) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer(new Response(null, { status }))
-    renderSection()
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(path, expect.anything()))
-    await expectNothingHappened(() => {
-      expect(screen.queryByRole('region')).toBeNull()
-    })
-    expect(warn).not.toHaveBeenCalled()
-  })
-
-  it('shows an alert in the section when the read fails with another status', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    stubServer(new Response(null, { status: 500 }))
-    renderSection()
+  it('shows an alert in the section for a failed answer, with no GET and no switch', async () => {
+    const fetchMock = stubServer(on(true))
+    renderSection({ kind: 'failed' })
 
     const section = await screen.findByRole('region', { name: text('shell.users.aiAuthoring.title') })
     expect(within(section).getByText(text('shell.users.aiAuthoring.line'))).toBeVisible()
-    expect(within(section).getByText(text('shell.users.aiAuthoring.loadFailed'))).toBeVisible()
+    expect(within(section).getByTestId('tenant-ai-authoring-error')).toHaveTextContent(
+      text('shell.users.aiAuthoring.loadFailed'),
+    )
     expect(within(section).queryByRole('switch')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([true, false])('shows the switch as the server has it, %s', async (value) => {
-    stubServer(on(value))
-    renderSection()
+    const fetchMock = stubServer(on(!value))
+    renderSection({ kind: 'ok', value: { on: value } })
 
     const section = await screen.findByRole('region', { name: text('shell.users.aiAuthoring.title') })
     const control = within(section).getByRole('switch', { name: text('shell.users.aiAuthoring.switch') })
     expect(control.getAttribute('aria-checked')).toBe(String(value))
     expect(within(section).getByText(text('shell.users.aiAuthoring.help'))).toBeVisible()
     expect(within(section).queryByRole('button', { name: /save/i })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('saves a toggle at once with a PUT and announces that it was saved', async () => {
@@ -104,7 +95,7 @@ describe('TenantAiAuthoringSection', () => {
 
   it('puts the switch back and shows an alert when the save fails', async () => {
     stubServer(on(true), new Response(null, { status: 500 }))
-    renderSection()
+    renderSection({ kind: 'ok', value: { on: true } })
     const control = await screen.findByRole('switch', { name: text('shell.users.aiAuthoring.switch') })
 
     await userEvent.click(control)
@@ -123,7 +114,7 @@ describe('TenantAiAuthoringSection', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    renderSection()
+    renderSection({ kind: 'ok', value: { on: false } })
     const control = await screen.findByRole('switch', { name: text('shell.users.aiAuthoring.switch') })
 
     await userEvent.click(control)

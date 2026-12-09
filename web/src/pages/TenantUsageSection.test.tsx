@@ -10,6 +10,7 @@ import { antConfigFor } from '../platform/antTheme'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { datePattern } from '../platform/formatValue'
 import { TextProvider } from '../platform/TextProvider'
+import type { TenantAnswer } from '../platform/tenantRead'
 import type { CurrentUser } from '../platform/currentUser'
 import {
   subscriptionStateTones,
@@ -142,15 +143,19 @@ const trial: TenantSubscription = {
 /** The platform texts of each locale, by key, for the tests that run in both. */
 const catalogs: Record<'en' | 'vi', Record<string, string>> = { en: platformEnglish, vi: platformVietnamese }
 
-function renderSection(locale: 'en' | 'vi' = 'en') {
+function renderSection(
+  locale: 'en' | 'vi' = 'en',
+  initial: TenantAnswer<TenantUsage> = { kind: 'ok', value: usage },
+  entry = '/users',
+) {
   const current: Platform =
     locale === 'vi' ? { ...platform, current: { locale: 'vi', texts: platformVietnamese } } : platform
   return render(
     <ConfigProvider {...antConfigFor('light')}>
-      <MemoryRouter initialEntries={['/users']}>
+      <MemoryRouter initialEntries={[entry]}>
         <PlatformContext.Provider value={current}>
           <TextProvider catalogs={[{ texts: catalogs[locale], fallbackTexts: platformEnglish }]} development={false}>
-            <TenantUsageSection />
+            <TenantUsageSection initial={initial} />
           </TextProvider>
         </PlatformContext.Provider>
       </MemoryRouter>
@@ -309,8 +314,8 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows the empty state and no chart when there are no days', async () => {
-    stubServer(() => json({ ...usage, days: [] }))
-    renderSection()
+    stubServer(() => json(usage))
+    renderSection('en', { kind: 'ok', value: { ...usage, days: [] } })
 
     await quotaRow('storage')
     const days = screen.getByTestId('tenant-usage-days')
@@ -321,27 +326,43 @@ describe('TenantUsageSection', () => {
     expect(drawn.props).toHaveLength(0)
   })
 
-  it('renders nothing when the route answers 404', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubServer(() => new Response(null, { status: 404 }))
+  it('renders from an ok answer for the default span with no usage GET on mount', async () => {
+    const fetchMock = stubServer(() => json(usage))
     renderSection()
 
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
-
-    await expectNothingHappened(() => {
-      expect(screen.queryByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeNull()
-      expect(screen.queryByText(text('shell.users.usage.quotasTitle'))).toBeNull()
-    })
+    await quotaRow('storage')
+    await screen.findByRole('region', { name: text('shell.users.usage.days.title') })
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/tenant/usage'))).toHaveLength(0)
   })
 
-  it('renders nothing and logs a warning when the route answers 503', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer(() => new Response(null, { status: 503 }))
-    renderSection()
+  it('asks once for the span that the address names, when it is not the default', async () => {
+    const fetchMock = stubServer((address) => json(address.includes('from=') ? sevenDays : usage))
+    renderSection('en', { kind: 'ok', value: usage }, '/users?range=7d')
 
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Reading the usage failed with status 503.'))
-    expect(screen.queryByRole('region', { name: text('shell.users.usage.quotasTitle') })).toBeNull()
+    await vi.waitFor(() => expect(drawn.props.length).toBeGreaterThan(0))
+    await vi.waitFor(() =>
+      expect(lastDrawings().get(platformEnglish['shell.users.usage.days.storage'])?.categories).toEqual([
+        dayjs('2026-11-30').format(datePattern('en', false)),
+        dayjs('2026-12-06').format(datePattern('en', false)),
+      ]),
+    )
+    const asked = fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/tenant/usage'))
+    expect(asked.map(([input]) => input)).toEqual(['/api/tenant/usage?from=2026-11-30&to=2026-12-06'])
+  })
+
+  it('shows the Quotas part with the load error, and no Plan and no Daily usage, for a failed answer', async () => {
+    const fetchMock = stubServer(() => json(usage))
+    renderSection('en', { kind: 'failed' })
+
+    const quotas = await screen.findByRole('region', { name: text('shell.users.usage.quotasTitle') })
+    expect(within(quotas).getByText(text('shell.users.usage.quotasLine'))).toBeVisible()
+    expect(within(quotas).getByTestId('tenant-usage-load-failed')).toHaveTextContent(
+      text('shell.users.usage.loadFailed'),
+    )
+    expect(screen.queryByRole('region', { name: text('shell.users.usage.plan') })).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.usage.days.title') })).toBeNull()
+    expect(screen.queryByTestId('tenant-usage-quotas')).toBeNull()
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/tenant/usage'))).toHaveLength(0)
   })
 
   it.each([
@@ -352,8 +373,11 @@ describe('TenantUsageSection', () => {
     ['cancelled', '01/01/2027'],
   ] as const)('shows a %s subscription with its tag and the term over its date', async (state, date) => {
     const nextAt = `${date.slice(6)}-${date.slice(0, 2)}-${date.slice(3, 5)}T00:00:00+00:00`
-    stubServer(() => json({ ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } }))
-    renderSection()
+    stubServer(() => json(usage))
+    renderSection('en', {
+      kind: 'ok',
+      value: { ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } },
+    })
 
     expect(await screen.findByRole('region', { name: text('shell.users.usage.plan') })).toBeVisible()
     const plan = await screen.findByTestId('tenant-usage-plan')
@@ -366,8 +390,8 @@ describe('TenantUsageSection', () => {
   })
 
   it('tones the Expired tag danger, not the attention of a tenant that is read-only', async () => {
-    stubServer(() => json({ ...usage, subscription: { ...trial, state: 'readOnly' } }))
-    renderSection()
+    stubServer(() => json(usage))
+    renderSection('en', { kind: 'ok', value: { ...usage, subscription: { ...trial, state: 'readOnly' } } })
 
     const plan = await screen.findByTestId('tenant-usage-plan')
     expect(within(plan).getByText(text('shell.users.usage.state.readOnly'))).toHaveAttribute('data-tone', 'danger')
@@ -387,8 +411,8 @@ describe('TenantUsageSection', () => {
   })
 
   it('draws Plan, Quotas and Daily usage as parts, each with its heading and line and its action on the heading row', async () => {
-    stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
-    renderSection()
+    stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
+    renderSection('en', { kind: 'ok', value: { ...usage, subscription: trial } })
 
     const parts = [
       ['shell.users.usage.plan', 'shell.users.usage.planLine'],
@@ -411,8 +435,8 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows Open billing page with the billing address when there is a subscription and a billing address', async () => {
-    stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
-    renderSection()
+    stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
+    renderSection('en', { kind: 'ok', value: { ...usage, subscription: trial } })
 
     expect(await screen.findByRole('link', { name: text('shell.users.usage.billing') })).toHaveAttribute(
       'href',
@@ -422,8 +446,8 @@ describe('TenantUsageSection', () => {
 
   it('shows no billing link for a subscription when the user has no billing address', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    stubServer(() => json({ ...usage, subscription: trial }), null)
-    renderSection()
+    stubServer(() => json(usage), null)
+    renderSection('en', { kind: 'ok', value: { ...usage, subscription: trial } })
 
     await screen.findByTestId('tenant-usage-plan')
     // The current user has loaded, because the page's own request for it has been answered.
