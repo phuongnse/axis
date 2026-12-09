@@ -185,7 +185,7 @@ The answer is `200` with the subscription, shaped like this example:
 
 ```json
 {
-  "tenantId": "3f2a6c1e-7b4d-4e0a-9d2f-5a1b8c9e0f12",
+  "tenantId": "acme",
   "state": "active",
   "nextAt": "2027-02-01T00:00:00Z",
   "trialEndsAt": "2026-12-22T00:00:00Z",
@@ -284,15 +284,15 @@ the event is sent, and every attempt sends the same ones.
 {
   "type": "tenant.created",
   "id": "5b0e8d52-1c7a-4f3e-9a64-2d8f7e61b0c3",
-  "timestamp": "2026-12-01T09:15:00Z",
+  "timestamp": "2026-12-01T09:15:00.000Z",
   "apiVersion": "v1",
   "data": {
-    "tenantId": "3f2a6c1e-7b4d-4e0a-9d2f-5a1b8c9e0f12",
+    "tenantId": "acme",
     "region": "vn",
     "host": "acme.vn.example.com",
     "businessName": "Acme Trading",
     "administrator": { "name": "An Nguyen", "email": "an@acme.example", "language": "vi" },
-    "trialEndsAt": "2026-12-31T09:15:00Z"
+    "trialEndsAt": "2026-12-31T09:15:00.000Z"
   }
 }
 ```
@@ -308,14 +308,14 @@ as a trial has no paid-through date and a deleted subscription no next date.
 {
   "type": "subscription.stateChanged",
   "id": "c47a19e0-83d2-4b6f-8e15-0a9d3f2b7c64",
-  "timestamp": "2027-02-01T00:00:00Z",
+  "timestamp": "2027-02-01T00:00:00.000Z",
   "apiVersion": "v1",
   "data": {
-    "tenantId": "3f2a6c1e-7b4d-4e0a-9d2f-5a1b8c9e0f12",
+    "tenantId": "acme",
     "state": "pastDue",
     "previousState": "active",
     "paidThrough": "2027-01-31",
-    "nextAt": "2027-02-15T00:00:00Z"
+    "nextAt": "2027-02-15T00:00:00.000Z"
   }
 }
 ```
@@ -342,10 +342,10 @@ explains its columns.
 {
   "type": "usage.daily",
   "id": "e91c04b7-5a3d-4d28-b6f0-7c2a8d19e345",
-  "timestamp": "2027-01-16T00:00:00Z",
+  "timestamp": "2027-01-16T00:00:00.000Z",
   "apiVersion": "v1",
   "data": {
-    "tenantId": "3f2a6c1e-7b4d-4e0a-9d2f-5a1b8c9e0f12",
+    "tenantId": "acme",
     "day": "2027-01-15",
     "databaseBytes": 52428800,
     "fileBytes": 1048576,
