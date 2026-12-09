@@ -133,10 +133,11 @@ every business change.
     `axis.controlplane.jobs.failed` counts it. A job claimed an 11th time, because its runner stopped
     on the 10th attempt, is `failed` the same way without running. These timings are code defaults
     and not `ControlPlane:` settings.
-  - **Recurring jobs.** Every replica runs a schedule that queues the jobs of a kind at an interval,
-    such as the directory's correction and the expiry of pending [sign-ups](sign-up.md#verifying-the-email-first)
-    (`expireSignUps`, which also deletes the used [proof-of-work solutions](sign-up.md#bots-and-abuse) past their expiry and the counts of sign-up emails older than 24 hours), each every 5 minutes, and the [subscription clock](subscriptions.md#one-clock)
-    (`advanceSubscriptions`) every hour. When the directory and a cell are set, it also queues the
+  - **Recurring jobs.** Every replica runs a schedule that queues the jobs of a kind at an interval.
+    Only one job has no condition: the expiry of pending [sign-ups](sign-up.md#verifying-the-email-first)
+    (`expireSignUps`, which also deletes the used [proof-of-work solutions](sign-up.md#bots-and-abuse) past their expiry and the counts of sign-up emails older than 24 hours) every 5 minutes.
+    When the directory and a cell are set, it also queues the directory's [correction](region-directory.md#picking-a-cell)
+    every 5 minutes, the [subscription clock](subscriptions.md#one-clock) (`advanceSubscriptions`) every hour, and the
     [quota sync](plans.md#from-a-plan-to-the-quotas) (`syncQuotas`) and the [operator's terms sync](sign-up.md#terms-acceptance) (`syncOperatorTerms`) every 24 hours. When the directory, a cell and `ControlPlane:BillingEvents:Url` are set, it also queues the
     [daily usage events](billing-api.md#daily-usage) (`queueDailyUsage`) every hour. When both `ControlPlane:SignUp:DisposableDomains` settings are set, it also queues the refresh of the
     [disposable mailbox domains](sign-up.md#bots-and-abuse) (`refreshDisposableDomains`) every 7 days. Under a database lock on the kind, it queues
