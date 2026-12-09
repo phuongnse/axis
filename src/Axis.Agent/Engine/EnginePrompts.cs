@@ -24,7 +24,8 @@ public static class EnginePrompts
 
     /// <summary>
     /// The request of <c>prompt</c> for the action's stage. The plan stage gets the earlier plan as <c>previousPlan</c> with the comments that asked for another plan. The other
-    /// stages get the approved plan, the comments that asked for changes and, for a fix round and a review, the results of the latest check.
+    /// stages get the approved plan, the comments that asked for changes, both in <c>discussion.item</c> and as <c>notes</c> (one text, oldest first), so a fix session sees what the
+    /// author asked for, see <c>docs/reference/authoring-requests.md#states</c>, and, for a fix round and a review, the results of the latest check. The plan stage's notes stay empty.
     /// </summary>
     /// <param name="document">The request's engine state document, from which the engine reads the findings it follows from round to round.</param>
     /// <param name="action">The <c>runAgent</c> action, which names the stage.</param>
@@ -54,7 +55,7 @@ public static class EnginePrompts
                 ["item"] = Discussion(request, stage == "plan" ? request.PlanChanges : request.ChangeRequests ?? []),
                 ["change"] = new JsonArray(),
             },
-            ["notes"] = "",
+            ["notes"] = stage == "plan" ? "" : Notes(request.ChangeRequests ?? []),
             ["linked"] = new JsonObject { ["texts"] = new JsonArray(), ["chain"] = new JsonArray(), ["notRead"] = new JsonArray() },
             ["evidence"] = new JsonObject(),
             ["workspace"] = Workspace(mark),
@@ -127,6 +128,10 @@ public static class EnginePrompts
 
         return entries;
     }
+
+    // The comments that asked for changes as one text, oldest first: a lead line, then one line for each comment. Without comments the notes are empty.
+    private static string Notes(IReadOnlyList<string> comments) =>
+        comments.Count == 0 ? "" : "The author asked for these changes, oldest first:\n" + string.Join("\n", comments.Select(comment => "- " + comment));
 
     // The checks that a diagnosis round looks into, which the action names, each with the failure it repeated: the signature that the document keeps for it, which starts with
     // the check's name. A check whose signature the document does not keep is shown by its name alone.

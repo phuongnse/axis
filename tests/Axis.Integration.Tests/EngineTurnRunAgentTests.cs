@@ -956,14 +956,17 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     // The model's answers for a request that is planned, worked and reviewed to ready, in the order the turns ask for them.
-    internal static ScriptedModelAdapter ReadyScript() => new(
+    internal static ScriptedModelAdapter ReadyScript() => new(ReadyAnswers());
+
+    // The answers of ReadyScript, for a test that adds answers of its own after them.
+    internal static ModelAnswer[] ReadyAnswers() =>
     [
         Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title),
         ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
         ToolUse("write-1", "write_resource", ScenarioInput(), 40, 6),
         Answer("Done.", 10, 1),
         ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7),
-    ]);
+    ];
 
     // The approve route, which sends the engine's planApproved and stores the next document. No turn runs.
     internal static async Task ApproveRouteAsync(HttpClient client, Guid id)
