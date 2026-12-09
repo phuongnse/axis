@@ -628,6 +628,7 @@ Each suite writes a JUnit file to `artifacts/test-results/`, and the E2E run wri
 | `e2e-package-host.log`              | The E2E Node.js package host                  |
 | `e2e-purchasing.log`                | The purchasing system stub                    |
 | `e2e-controlplane.log`              | The E2E control plane                         |
+| `e2e-controlplane-<name>.log`       | A spec's own control plane, by its name       |
 | `e2e-directory-server-<offset>.log` | A spec's directory server, by its port offset |
 
 `scripts/test-report.mjs` then writes the test summary for the job. When every suite passed, the summary

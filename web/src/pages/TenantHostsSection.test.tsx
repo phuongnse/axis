@@ -52,11 +52,14 @@ function posts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
 }
 
-function renderSection(initial: TenantAnswer<CellHostRequestState[]> = { kind: 'ok', value: [] }) {
+function renderSection(
+  initial: TenantAnswer<CellHostRequestState[]> = { kind: 'ok', value: [] },
+  onSaved?: (hosts: CellHostRequestState[]) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantHostsSection initial={initial} />
+        <TenantHostsSection initial={initial} onSaved={onSaved} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -122,7 +125,8 @@ describe('TenantHostsSection', () => {
     let listed: CellHostRequestState[] = []
     const fetchMock = stubServer(() => json({ items: listed }))
     const user = userEvent.setup()
-    renderSection()
+    const onSaved = vi.fn()
+    renderSection(undefined, onSaved)
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
     const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
@@ -143,6 +147,7 @@ describe('TenantHostsSection', () => {
     expect(within(rows[2]).getByText('cell.axis.example')).toBeVisible()
     expect(screen.getByText(text('shell.users.hosts.hostExpires', { date: expiry }))).toBeVisible()
 
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(listed))
     expect(posts(fetchMock)).toHaveLength(1)
     const [path, init] = posts(fetchMock)[0]
     expect(path).toBe('/api/tenant/hosts')

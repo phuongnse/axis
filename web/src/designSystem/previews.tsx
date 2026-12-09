@@ -102,6 +102,7 @@ import {
   tenantUsageFor,
   tenantUsageWithoutPlan,
   usageUser,
+  usersPageFixtures,
   wizardFormRoutes,
   wizardRequestForm,
 } from './fixtures'
@@ -239,7 +240,7 @@ const daysBeforeToday = (days: number) => dayjs(utcToday()).subtract(days, 'day'
  * The address of Usage custom range: a span from 59 days before today to 15 days before it, so it stays inside the 13
  * months that the section allows whatever day the preview is opened. Its days come from `tenantUsageFor`.
  */
-const customUsageEntry = `/users?${new URLSearchParams({ from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
+const customUsageEntry = `/users?${new URLSearchParams({ section: 'usage', from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
 
 /**
  * The filter of the Filter dialog state: an enum, a text, a date and an is not empty condition, and a nested group
@@ -272,7 +273,7 @@ function usageState(
   caption: string,
   answer: TenantUsage | FixtureRoute,
   user: CurrentUser = usageUser,
-  entry = '/users',
+  entry = '/users?section=usage',
 ): PreviewState {
   const usageRoute: FixtureRoute = typeof answer === 'function' ? answer : () => answer
   return {
@@ -297,7 +298,7 @@ function packageRunnersState(
     caption,
     draw: () => draw(<ShellPreview />),
     fixtures,
-    entry: '/users',
+    entry: '/users?section=ai-and-packages',
     frameHeight: shellFrameHeight,
   }
 }
@@ -313,7 +314,7 @@ function aiAuthoringState(caption: string, on: boolean): PreviewState {
     fixtures: {
       '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on }),
     },
-    entry: '/users',
+    entry: '/users?section=ai-and-packages',
     frameHeight: shellFrameHeight,
   }
 }
@@ -669,7 +670,13 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: aiEntry,
       frameHeight: shellFrameHeight,
     },
-    { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },
+    {
+      caption: 'Users page',
+      draw: () => <ShellPreview />,
+      fixtures: usersPageFixtures,
+      entry: '/users',
+      frameHeight: shellFrameHeight,
+    },
     {
       caption: 'User page',
       draw: () => <ShellPreview />,

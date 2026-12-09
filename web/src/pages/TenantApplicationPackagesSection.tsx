@@ -23,7 +23,13 @@ import { DialogFooter } from '../platform/DialogFooter'
  * section reads the switch again, so it shows what the server stored, and a failed read keeps what was on screen. A refusal
  * past the quota shows the problem's title. See docs/reference/platform-pages.md#application-packages.
  */
-export function TenantApplicationPackagesSection({ initial }: { initial: TenantAnswer<TenantApplicationPackages> }) {
+export function TenantApplicationPackagesSection({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<TenantApplicationPackages>
+  onSaved?: (stored: TenantApplicationPackages) => void
+}) {
   const t = useText()
   const { size } = useDesignTokens()
   const [packages, setPackages] = useState<TenantApplicationPackages | null>(
@@ -63,6 +69,7 @@ export function TenantApplicationPackagesSection({ initial }: { initial: TenantA
         const stored = await fetchTenantApplicationPackages()
         if (stored.kind === 'ok') {
           setPackages(stored.value)
+          onSaved?.(stored.value)
         }
       } else {
         setFailure(result.title ?? t('shell.users.applicationPackages.changeFailed'))

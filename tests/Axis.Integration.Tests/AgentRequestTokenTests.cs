@@ -5,30 +5,31 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Axis.Admin;
 using Axis.Agent;
+using Axis.Agent.Engine;
+using Axis.Agent.Models;
 using Axis.Data.Records;
 using Axis.Data.Storage;
 using Axis.Tenancy.Keys;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
-using static Axis.Server.Tests.Polling;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// A request whose token for the agent host has ended stops as <c>failed</c> and loses its token, and a step that ends a request erases it,
-/// see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>. The realm is made by <see cref="TenantRealm"/> in a real Keycloak.
-/// A stored token that the realm refuses with <c>invalid_grant</c>, or none, fails the request when a step asks for the access token. A step that
-/// moves a request to <c>accepted</c> or <c>failed</c> erases the token, and a step that moves it to <c>checking</c> keeps it.
+/// A request whose token for the agent host has ended stops as <c>failed</c> and loses its token, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>.
+/// The realm is made by <see cref="TenantRealm"/> in a real Keycloak. A plan session on the engine turn, on NexKit's real engine, asks for the access token first. A stored token
+/// that the realm refuses with <c>invalid_grant</c> ends the request <c>failed</c> with a <c>plan:tokenEnded</c> step and no token, the model is never called, and the token text
+/// reaches no log. That the engine's commit erases the token when a request ends, and that an ended token stops a request, are proved by <c>AuthoringRequestEngineStateTests</c> and
+/// <c>EngineTurnRunAgentTests</c>.
 /// </summary>
-public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private const string PlatformSecret = "platform-secret-1";
     private const string AgentSecret = "agent-secret-1";
     private const string ActivationSecret = "activation-secret-1";
     private const string Tenant = "a";
-
-    private static readonly AuthoringLoopOptions _options = new(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
 
     private readonly string _realm = $"t{Guid.NewGuid():N}"[..16];
     private readonly string _dataKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
@@ -41,57 +42,28 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
     private Uri Authority => new(_baseAddress, $"realms/{_realm}");
 
     [Fact]
-    public async Task A_working_request_whose_stored_token_the_realm_refuses_ends_failed_with_no_token_and_the_step_outcome_tokenEnded()
+    public async Task A_plan_session_whose_stored_token_the_realm_refuses_ends_failed_with_no_token_the_step_outcome_tokenEnded_and_no_model_call()
     {
-        var (connectionString, requestId) = await CreateRequestAsync("working", "not-a-refresh-token-4815162342");
+        var (connectionString, requestId) = await CreateRequestAsync("planning", "not-a-refresh-token-4815162342");
         var logs = new LogCollector();
-        var reachedAfterToken = false;
-        var working = new TestStep("working", "work", "checking", async (context, token) =>
-        {
-            await context.AccessTokenAsync(token);
-            reachedAfterToken = true;
-        });
-        await using var host = BuildAgent(connectionString, logs, working);
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "failed", "The host did not stop the request as failed.");
-        await host.StopAsync(CancellationToken);
+        var script = new ScriptedModelAdapter([]);
+        await using var host = await BuildAgentAsync(connectionString, logs, script);
+        using var http = new HttpClient();
+        var client = EngineTestDocuments.Client(http, await engine.BaseAddressAsync());
+        var now = DateTimeOffset.UtcNow;
+        var created = await EngineTestDocuments.CreatedAsync(client, requestId, now, CancellationToken);
+        var document = await EngineTestDocuments.StartedForPlanAsync(client, created, requestId, now, CancellationToken);
+        Assert.True(await host.Services.GetRequiredService<AuthoringRequestStore>().WriteEngineStateAsync(Tenant, requestId, 0, document.ToJsonString(), CancellationToken));
 
+        Assert.Equal([true], await AgentPlanningTests.RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>()));
+
+        Assert.Equal("failed", await StateAsync(connectionString, requestId));
         Assert.Equal("true|true|true", await ScalarAsync(connectionString, $"SELECT (refresh_token IS NULL) || '|' || (finished_at IS NOT NULL) || '|' || (claimed_by IS NULL) FROM axis.authoring_requests WHERE id = '{requestId}'"));
-        Assert.Equal("1:work:tokenEnded:0:true", await StepsAsync(connectionString, requestId));
-        Assert.False(reachedAfterToken);
+        Assert.Equal("1:plan:tokenEnded:0:true", await StepsAsync(connectionString, requestId));
+        Assert.Empty(script.Calls);
         Assert.Contains(logs.Entries, entry => entry.Contains("refused the token of authoring request", StringComparison.Ordinal));
         Assert.Contains(logs.Entries, entry => entry.Contains("has ended, so the request stops as failed", StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Entries, entry => entry.Contains("4815162342", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task A_working_request_with_no_stored_token_ends_failed_when_its_step_asks_for_the_access_token()
-    {
-        var (connectionString, requestId) = await CreateRequestAsync("working", null);
-        var working = new TestStep("working", "work", "checking", (context, token) => context.AccessTokenAsync(token));
-        await using var host = BuildAgent(connectionString, new LogCollector(), working);
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "failed", "The host did not stop the request as failed.");
-        await host.StopAsync(CancellationToken);
-
-        Assert.Equal("1:work:tokenEnded:0:true", await StepsAsync(connectionString, requestId));
-    }
-
-    [Theory]
-    [InlineData("accepted", false)]
-    [InlineData("failed", false)]
-    [InlineData("checking", true)]
-    public async Task A_step_that_ends_a_request_erases_its_token_and_a_step_that_moves_it_on_keeps_the_token(string nextState, bool kept)
-    {
-        var (connectionString, requestId) = await CreateRequestAsync("reviewing", "a-refresh-token-1234567890");
-        var reviewing = new TestStep("reviewing", "review", nextState);
-        await using var host = BuildAgent(connectionString, new LogCollector(), reviewing);
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == nextState, $"The host did not move the request to {nextState}.");
-        await host.StopAsync(CancellationToken);
-
-        Assert.Equal(kept, await ScalarAsync(connectionString, $"SELECT (refresh_token IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{requestId}'") == "true");
-        Assert.Equal("1:review:done:0:true", await StepsAsync(connectionString, requestId));
     }
 
     public async ValueTask InitializeAsync()
@@ -133,12 +105,13 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
         return (connectionString, requestId);
     }
 
-    private WebApplication BuildAgent(string connectionString, LogCollector logs, params TestStep[] steps) =>
-        AgentTestHost.Build(
-            aiOn: true,
-            AgentTestHost.TenantSettings(Tenant, $"{Tenant}.example.test", PostgreSqlServer.RuntimeConnectionString(connectionString), Authority, PlatformSecret, AgentSecret, _dataKey),
-            logs,
-            AgentTestHost.Steps(_options, steps));
+    // The host is built and not started, so only the test's turn runs. The scripted adapter stands in the model, so no real model can be called.
+    private async Task<WebApplication> BuildAgentAsync(string connectionString, LogCollector logs, ScriptedModelAdapter script)
+    {
+        var settings = AgentTestHost.TenantSettings(Tenant, $"{Tenant}.example.test", PostgreSqlServer.RuntimeConnectionString(connectionString), Authority, PlatformSecret, AgentSecret, _dataKey);
+        settings["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString();
+        return AgentTestHost.Build(aiOn: true, settings, logs, services => services.AddSingleton(script));
+    }
 
     private static async Task<string> ScalarAsync(string connectionString, string sql) =>
         Convert.ToString(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? "";

@@ -15,10 +15,17 @@ import { usePlatform } from './context'
  * action on the heading row, see docs/reference/platform-pages.md#export-data-and-usage. The page reads
  * `GET /api/tenant/hosts` once and mounts the part with that answer, for `200` or a failure and not for a `403` or `404`,
  * see docs/reference/platform-pages.md#users-page. A failed answer shows the load error under the heading, with no Add a
- * host. Add a host opens the shared dialog, and once a host is requested the section loads its list again, so the new host
+ * host. A list read again goes to the page through `onSaved`, so the view shows it when the administrator leaves it and comes
+ * back. Add a host opens the shared dialog, and once a host is requested the section loads its list again, so the new host
  * shows as pending. A failed reload keeps the list on screen.
  */
-export function TenantHostsSection({ initial }: { initial: TenantAnswer<CellHostRequestState[]> }) {
+export function TenantHostsSection({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<CellHostRequestState[]>
+  onSaved?: (hosts: CellHostRequestState[]) => void
+}) {
   const t = useText()
   const { locale } = usePlatform().current
   const [hosts, setHosts] = useState<CellHostRequestState[] | null>(initial.kind === 'ok' ? initial.value : null)
@@ -30,6 +37,7 @@ export function TenantHostsSection({ initial }: { initial: TenantAnswer<CellHost
       const answer = await fetchTenantHosts()
       if (answer.kind === 'ok') {
         setHosts(answer.value)
+        onSaved?.(answer.value)
       }
     } catch (error: unknown) {
       console.warn('Reloading the hosts failed', error)

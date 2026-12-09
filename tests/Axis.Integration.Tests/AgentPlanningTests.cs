@@ -355,9 +355,9 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         return document.RootElement.Clone();
     }
 
-    internal static async Task<Guid> SendAsync(HttpClient client)
+    internal static async Task<Guid> SendAsync(HttpClient client, string host = Host)
     {
-        using var accepted = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, Text);
+        using var accepted = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, host, Text);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var sent = await StudioPublishTests.ReadAsync(accepted);
         return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
@@ -373,13 +373,14 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     }
 
     // Runs the engine turn until one claims nothing, and answers what each turn answered. A request that no turn leaves would fail the test by the cap. The turn is the
-    // agent host's, see docs/reference/authoring-request-engine.md#actions, so a test that calls the route between two runs sees no race.
-    internal static async Task<List<bool>> RunTurnsAsync(EngineTurn turn, int most = 10)
+    // agent host's, see docs/reference/authoring-request-engine.md#actions, so a test that calls the route between two runs sees no race. A test with more tenants than
+    // the current one runs the turns of `tenant`.
+    internal static async Task<List<bool>> RunTurnsAsync(EngineTurn turn, int most = 10, string? tenant = null)
     {
         var claimed = new List<bool>();
         while (claimed.Count < most)
         {
-            if (!await turn.RunTurnAsync(Tenant, CancellationToken))
+            if (!await turn.RunTurnAsync(tenant ?? Tenant, CancellationToken))
             {
                 break;
             }

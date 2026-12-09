@@ -104,7 +104,7 @@ describe('the design-system shell states', () => {
 
   it.each([
     ['Account page', text('shell.account.title'), 'button', 'End all other sessions'],
-    ['Users page', 'Users', 'link', 'Priya Raman'],
+    ['Users page', text('shell.users.people'), 'link', 'Priya Raman'],
     ['User page', 'Priya Raman', 'heading', 'Priya Raman'],
   ] as const)(
     'draws the %s with its title alone in the band over fixtures',
@@ -426,6 +426,25 @@ describe('the design-system shell states', () => {
       // A preview of one state chooses no fixtures, so the answers that a state chose would stay.
       chooseFixtures({ caption: 'No fixtures', draw: () => null })
     })
+
+    it('lists all six views in the sidebar of Users page, with the Users quota strip above its people', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Users page')]} />)
+
+      const sidebarLinks = () => within(document.getElementById('shell-sidebar')!).queryAllByRole('link')
+      await waitFor(() => expect(sidebarLinks()).toHaveLength(6), { timeout: 15000 })
+      expect(sidebarLinks().map((link) => link.textContent)).toEqual([
+        text('shell.users.people'),
+        text('shell.users.usage.titleWithPlan'),
+        text('shell.users.hosts.title'),
+        text('shell.users.nav.aiAndPackages'),
+        text('shell.users.connectedApps.title'),
+        text('shell.users.export.title'),
+      ])
+      expect(await screen.findByTestId('users-quota-strip', {}, { timeout: 15000 })).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
 
     it('lists the runners in Package runners, with a dash for the one that has not connected', async () => {
       const error = vi.spyOn(console, 'error')

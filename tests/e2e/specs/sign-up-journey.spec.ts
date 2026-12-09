@@ -109,7 +109,7 @@ test('the trial ends, the tenant is read-only, a save is refused and the adminis
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestform\/new$/)
 
   // Exports stay open in a read-only tenant, so the administrator starts one and downloads the ZIP.
-  await page.goto(`${origin}/users`)
+  await page.goto(`${origin}/users?section=export`)
   const exportSection = page.getByRole('region', { name: text('shell.users.export.sectionTitle'), exact: true })
   await exportSection.getByRole('button', { name: text('shell.users.export.start'), exact: true }).click()
   const download = page.getByRole('button', { name: text('shell.users.export.download'), exact: true })

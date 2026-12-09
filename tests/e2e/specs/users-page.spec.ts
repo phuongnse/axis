@@ -112,7 +112,7 @@ test("an administrator reads the warning, confirms the start of an export and do
   });
 
   await useSession(page, "administrator");
-  await page.goto("/users");
+  await page.goto("/users?section=export");
 
   const section = page.getByRole("region", {
     name: text("shell.users.export.sectionTitle"),

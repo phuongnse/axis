@@ -1,32 +1,38 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Axis.Agent.Engine;
 using Axis.Agent.Models;
 using Axis.Configuration.Tests;
 using Axis.Data.Storage;
+using Axis.Processes.Storage;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The working step of the agent host makes the approved change in the request's draft through the write and layer tools of the MCP server, see
-/// <c>docs/reference/authoring-requests.md#states</c>. The model is the scripted adapter, and the step reaches the server of <see cref="AuthoringRealm"/> as
-/// the author. A call to a tool that is not offered, or one that names another draft or another application, gets a tool error and never reaches the server.
-/// A step whose model does not end its turn within 50 model calls, or whose answer stops at the output limit, stops the request as <c>failed</c> with the
-/// outcome <c>unfinished</c>, see <c>docs/reference/authoring-requests.md#budgets</c>. The checking step of the same host runs right after a working
-/// step, so these tests wait for the working step's row and compare only the tool calls the working step made. The first test also waits for the
-/// checking step to start, which shows that the request moved to <c>checking</c>.
+/// The working session of the agent host's engine turn makes the approved change in the request's draft through the write and layer tools of the MCP server, see
+/// <c>docs/reference/authoring-requests.md#states</c>. A request is sent through the send route, planned on the engine turn and approved through the approve route, and the tests
+/// run <c>EngineTurn.RunTurnAsync</c> one turn at a time up to the step they test. The model is the scripted adapter, and the session reaches the server of
+/// <see cref="AuthoringRealm"/> as the author. A call to a tool that is not offered, or one that names another draft or another application, gets a tool error and never reaches the
+/// server. A session whose model does not end its turn within 50 model calls, or whose answer stops at the output limit, stops the request as <c>failed</c> with the outcome
+/// <c>unfinished</c>, see <c>docs/reference/authoring-requests.md#budgets</c>. A request that the author sent back with the request-changes route, see
+/// <c>docs/reference/authoring-requests.md#routes</c>, keeps its draft, and its fix session's first message holds the comment. The host is built and not started.
 /// </summary>
 public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
-    private const string NoDraft = "The application has no draft with this id.";
     private const string Module = "department-budgets";
     private const string ProcessId = "94f1cc25-6a68-435f-9383-36fc43aae860";
+    private const string Comment = "Rename the field to Cost centre.";
 
     private readonly string _revisions = Directory.CreateTempSubdirectory("axis-agent-working-revisions-").FullName;
     private AuthoringRealm _realm = null!;
+    private string _folder = null!;
+    private Uri _engineAddress = null!;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -34,7 +40,6 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_approved_request_gets_a_draft_that_the_model_writes_a_layer_and_a_scenario_in_and_moves_to_checking()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
         var script = new ScriptedModelAdapter(
         [
             Plan("Add a finance review step through the layer and a scenario for it."),
@@ -48,20 +53,23 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
             new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(30, 10)),
         ]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
-        await using var host = BuildAgent(_realm, script, server, fixing: false);
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
-        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "approve");
-        await WorkFinishedAsync(id);
-        await CheckStartedAsync(id);
-        await host.StopAsync(CancellationToken);
+        await using var host = BuildEngineAgent(script, server);
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        await TurnsUntilStepAsync(turn, _realm.SchemaConnection, id, "work");
+        var worked = server.ToolCalls;
 
+        // The engine publishes the draft after the work session, which makes no model call, and then the request is in checking with the checks as its next action.
+        Assert.Equal("working", await StateAsync(id));
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+        Assert.Equal("checking", await StateAsync(id));
         var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
         Assert.True(Guid.TryParse(draft, out _), "The request holds no draft.");
         Assert.Matches(@"^\d+:work:-:160:true$", await StepsAsync(id, "work"));
-        Assert.Equal(["list_applications", "list_applications", "create_draft", "write_layer", "write_resource"], server.ToolCalls.Take(5));
-        // The steps are plan, work, one write for each write call and check in that order, whatever state the check step leaves the request in. The host has no fixing step, so a failed check cannot add a fix step before it stops.
-        Assert.Equal("plan,work,write,write,check", await ScalarAsync($"SELECT string_agg(kind, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        // The plan session lists the applications first. The work session lists them and makes the draft before its writes, and looks at the draft's tip when it ends.
+        Assert.Equal(["create_draft", "write_layer", "write_resource", "diff_draft"], worked.Skip(1).Where(tool => tool != "list_applications"));
+        // The steps are the plan, one write for each write call and the work session's row, which is written when its action finishes.
+        Assert.Equal("plan,write,write,work", await ScalarAsync($"SELECT string_agg(kind, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
         Assert.Equal(
             $"write_layer:saved:process:BudgetApproval:{ProcessId},write_resource:saved:scenario:FinanceReviewAdded",
             (await ScalarAsync(
@@ -73,7 +81,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
                 await ScalarAsync($"SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled' AND details->>'draftId' = '{draft}' AND details->>'tool' = '{tool}'"));
         }
 
-        // The model left out the draft, so the step filled it in, and the writes were saved.
+        // The model left out the draft, so the session filled it in, and the writes were saved. The plan session made the first call.
         var results = script.Calls[2].Messages[^1].Content.OfType<ModelToolResult>().ToList();
         Assert.Equal(["layer-1", "scenario-1"], results.Select(result => result.CallId));
         Assert.All(results, result => Assert.False(result.IsError, result.Content));
@@ -93,10 +101,9 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_call_to_a_tool_that_is_not_offered_or_to_another_draft_or_application_gets_a_tool_error_and_never_reaches_the_server()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await WorkingAsync(id);
         var script = new ScriptedModelAdapter(
         [
+            Plan("Never offered."),
             new ModelAnswer(
                 [
                     new ModelToolCall("create-1", "create_draft", AgentPlanningTests.Json("""{"application":"PurchaseRequests"}""")),
@@ -111,12 +118,12 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
             new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(1, 1)),
         ]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
-        await using var host = BuildAgent(_realm, script, server);
-        await host.StartAsync(CancellationToken);
-        await WorkFinishedAsync(id);
-        await host.StopAsync(CancellationToken);
+        await using var host = BuildEngineAgent(script, server);
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        await TurnsUntilStepAsync(turn, _realm.SchemaConnection, id, "work");
 
-        var results = script.Calls[1].Messages[^1].Content.OfType<ModelToolResult>().ToList();
+        var results = script.Calls[2].Messages[^1].Content.OfType<ModelToolResult>().ToList();
         Assert.Equal(["create-1", "run-1", "draft-1", "draft-2", "other-1", "own-1"], results.Select(result => result.CallId));
         Assert.All(results.Take(5), result => Assert.True(result.IsError, result.Content));
         Assert.Equal("The tool is not offered in working.", results[0].Content);
@@ -126,79 +133,59 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.StartsWith("The tool may name only the application '", results[4].Content, StringComparison.Ordinal);
         // The name of the application is matched ignoring letter case, as the server matches it, and the draft is filled in.
         Assert.False(results[5].IsError, results[5].Content);
-        // The step's own create_draft is the only one that reaches the server.
-        Assert.Equal(["list_applications", "create_draft", "read_names"], server.ToolCalls.Take(3));
+        // The session's own create_draft and the own application's read_names reach the server, and none of the refused calls does. The last call is the engine's own look at the
+        // draft's tip when the session ends.
+        Assert.Equal(["create_draft", "read_names", "diff_draft"], server.ToolCalls.Skip(1).Where(tool => tool != "list_applications"));
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled'"));
     }
 
     [Fact]
-    public async Task A_step_that_runs_again_with_a_stored_draft_makes_no_draft_and_the_model_works_in_the_stored_one()
+    public async Task A_request_that_the_author_sent_back_with_request_changes_keeps_its_draft_and_the_fix_sessions_first_message_holds_the_comment()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await WorkingAsync(id);
-        var stored = Guid.NewGuid();
-        await ScalarAsync($"UPDATE axis.authoring_requests SET draft_id = '{stored}' WHERE id = '{id}' RETURNING 1");
-        var script = new ScriptedModelAdapter(
-        [
-            ToolUse("validate-1", "validate_draft", """{"application":"PurchaseRequests"}""", 5, 5),
-            new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(1, 1)),
-        ]);
+        var script = new ScriptedModelAdapter([.. EngineTurnRunAgentTests.ReadyAnswers(), Answer("Done.")]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
-        await using var host = BuildAgent(_realm, script, server);
-        await host.StartAsync(CancellationToken);
-        await WorkFinishedAsync(id);
-        await host.StopAsync(CancellationToken);
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        await using var host = BuildEngineAgent(script, server);
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        await RunTurnsAsync(turn);
 
-        // The server finds no draft with the stored id, which shows that the step filled it in.
-        var result = Assert.Single(script.Calls[1].Messages[^1].Content.OfType<ModelToolResult>());
-        Assert.True(result.IsError);
-        Assert.Equal(NoDraft, result.Content);
-        Assert.Equal(["list_applications", "validate_draft"], server.ToolCalls.Take(2));
-        // The working step finished and moved the request on. The checking step that follows finds no such draft and stops the request.
-        Assert.Matches(@"^\d+:work:-:\d+:true$", await StepsAsync(id, "work"));
-        Assert.Contains(stored.ToString("D"), script.Calls[0].System, StringComparison.Ordinal);
-        Assert.Equal(stored.ToString("D"), await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
-    }
+        Assert.Equal("ready", await StateAsync(id));
+        var draft = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'");
+        Assert.True(Guid.TryParse(draft, out _), "The request holds no draft.");
+        var calls = script.Calls.Count;
+        var toolCalls = server.ToolCalls.Count;
 
-    [Fact]
-    public async Task A_request_that_the_author_sent_back_to_work_uses_its_draft_and_the_first_model_message_holds_the_comment()
-    {
-        using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        var stored = Guid.NewGuid();
-        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'ready', plan = '{PlanJson}', draft_id = '{stored}', round = 2 WHERE id = '{id}' RETURNING 1");
-        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "request-changes", "Rename the field to Cost centre.");
-        var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(1, 1))]);
-        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
-        await using var host = BuildAgent(_realm, script, server);
-        await host.StartAsync(CancellationToken);
-        await WorkFinishedAsync(id);
-        await host.StopAsync(CancellationToken);
+        using var changes = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, new JsonObject { ["comment"] = Comment }.ToJsonString());
+        Assert.Equal(HttpStatusCode.OK, changes.StatusCode);
+        Assert.Equal("fixing", await StateAsync(id));
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'changeRequest'"));
+        await TurnsUntilStepAsync(turn, _realm.SchemaConnection, id, "fix");
 
-        var first = Assert.IsType<ModelText>(Assert.Single(script.Calls[0].Messages[0].Content)).Text;
-        Assert.Contains("Rename the field to Cost centre.", first, StringComparison.Ordinal);
-        Assert.Contains("A plan.", first, StringComparison.Ordinal);
-        Assert.DoesNotContain("create_draft", server.ToolCalls);
-        Assert.Contains(stored.ToString("D"), script.Calls[0].System, StringComparison.Ordinal);
-        Assert.Equal(stored.ToString("D"), await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
+        // The fix session is the first model call after the route.
+        var first = Assert.IsType<ModelText>(Assert.Single(script.Calls[calls].Messages[0].Content)).Text;
+        Assert.Contains(Comment, first, StringComparison.Ordinal);
+        Assert.Contains("Purchases get a cost centre.", first, StringComparison.Ordinal);
+        Assert.Contains(draft, script.Calls[calls].System, StringComparison.Ordinal);
+        Assert.DoesNotContain("create_draft", server.ToolCalls.Skip(toolCalls));
+        Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
     [Fact]
     public async Task A_model_that_never_ends_its_turn_within_50_model_calls_stops_the_request_failed_with_the_outcome_unfinished()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await WorkingAsync(id);
         var script = new ScriptedModelAdapter(
-            Enumerable.Range(0, 55).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1)));
-        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
-        await host.StopAsync(CancellationToken);
+            [Plan("A change."), .. Enumerable.Range(0, 55).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1))]);
+        await using var host = BuildEngineAgent(script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        await TurnsUntilFailedAsync(turn, id);
 
-        Assert.Equal(50, script.Calls.Count);
-        Assert.Equal("1:work:unfinished:100:true", await StepsAsync(id));
+        // The plan session made the first call.
+        Assert.Equal(50, script.Calls.Count - 1);
+        Assert.Matches(@"^\d+:work:unfinished:100:true$", await StepsAsync(id, "work"));
         Assert.Equal("true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
@@ -206,43 +193,50 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_answer_cut_off_at_the_output_limit_stops_the_request_failed_with_the_outcome_unfinished()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await WorkingAsync(id);
-        var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText("A change that stops")], ModelStopReason.MaxTokens, new ModelTokens(7, 3))]);
-        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
-        await host.StopAsync(CancellationToken);
+        var script = new ScriptedModelAdapter([Plan("A change."), new ModelAnswer([new ModelText("A change that stops")], ModelStopReason.MaxTokens, new ModelTokens(7, 3))]);
+        await using var host = BuildEngineAgent(script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        await TurnsUntilFailedAsync(turn, id);
 
-        Assert.Equal("1:work:unfinished:10:true", await StepsAsync(id));
+        Assert.Matches(@"^\d+:work:unfinished:10:true$", await StepsAsync(id, "work"));
         Assert.Equal("true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
-        Assert.Single(script.Calls);
+        Assert.Equal(2, script.Calls.Count);
     }
 
     [Fact]
     public async Task A_request_whose_application_the_author_cannot_list_any_more_stops_failed_with_the_outcome_unfinished_and_no_model_call()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendForOldLoopAsync(client, _realm);
-        await WorkingAsync(id);
-        await ScalarAsync($"UPDATE axis.authoring_requests SET application_id = '{Guid.NewGuid()}' WHERE id = '{id}' RETURNING 1");
-        var script = new ScriptedModelAdapter([Plan("Never used.")]);
+        var script = new ScriptedModelAdapter([Plan("Never used again.")]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
-        await using var host = BuildAgent(_realm, script, server);
-        await host.StartAsync(CancellationToken);
-        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
-        await host.StopAsync(CancellationToken);
+        await using var host = BuildEngineAgent(script, server);
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await PlanAndApproveAsync(client, turn);
+        // The request keeps its document and only names an application that the author cannot list.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET application_id = '{Guid.NewGuid()}' WHERE id = '{id}' RETURNING 1");
+        await TurnsUntilFailedAsync(turn, id);
 
-        Assert.Equal("1:work:unfinished:0:true", await StepsAsync(id));
-        Assert.Empty(script.Calls);
-        Assert.Equal(["list_applications"], server.ToolCalls);
+        Assert.Matches(@"^\d+:work:unfinished:0:true$", await StepsAsync(id, "work"));
+        // Only the plan session called the model, and the work session listed the applications and stopped.
+        Assert.Single(script.Calls);
+        Assert.Equal(["list_applications", "list_applications"], server.ToolCalls);
         Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
     public async ValueTask InitializeAsync()
     {
+        _engineAddress = await engine.BaseAddressAsync();
         _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
+
+        // The publisher serves a tenant only when its database holds every migration, the processes module's too.
+        await using (var processes = new ProcessesDbContext(new DbContextOptionsBuilder<ProcessesDbContext>().UseNpgsql(_realm.SchemaConnection).Options))
+        {
+            await processes.Database.MigrateAsync(CancellationToken);
+        }
+
+        await PostgreSqlServer.GrantRuntimeRoleAsync(_realm.SchemaConnection, CancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -251,31 +245,67 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Directory.Delete(_revisions, recursive: true);
     }
 
-    // The draft needs the history of the application's folder, and the layer needs the module the application pins, as McpWriteToolTests sets them.
+    // The draft needs the history of the application's folder, and the layer needs the module the application pins, as McpWriteToolTests sets them. The server also reaches
+    // the engine, which the approve and request-changes routes need.
     private void Configure(IWebHostBuilder builder, string folder)
     {
+        _folder = folder;
         builder.UseSetting("Studio:RevisionsPath", _revisions);
         builder.UseSetting("Modules:Path", SampleModules.Path);
         builder.UseSetting("Extensions:Path", SamplePackages.Path);
+        builder.UseSetting("Ai:EngineUrl", _engineAddress.ToString());
     }
 
-    // The request is approved without the step before it, as the approval leaves it.
-    private async Task WorkingAsync(Guid id) =>
-        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
+    /// <summary>Sends a request, plans it on the engine turn and approves the plan through the approve route. No turn runs after the approval. It answers the request's id.</summary>
+    internal static async Task<Guid> PlanAndApproveAsync(HttpClient client, EngineTurn turn)
+    {
+        var id = await EngineTurnRunAgentTests.SendAndPlanAsync(client, turn);
+        await EngineTurnRunAgentTests.ApproveRouteAsync(client, id);
+        return id;
+    }
 
-    // The working step's row is finished when it moved the request on in the same transaction, so the checking step may already run.
-    private Task<string> WorkFinishedAsync(Guid id) =>
-        WaitForAsync(
-            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'work' AND finished_at IS NOT NULL"),
-            count => count == "1",
-            "The host did not finish the working step.");
+    /// <summary>
+    /// Runs single turns until the request has a finished step row of the kind, and fails at the cap. The approval leaves the engine's cancel of the plan session first, which makes
+    /// no row, so the work session's row comes on the second turn.
+    /// </summary>
+    internal static async Task TurnsUntilStepAsync(EngineTurn turn, string schemaConnection, Guid id, string kind, int most = 4)
+    {
+        for (var turns = 0; turns < most; turns++)
+        {
+            Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken), "No turn claimed the request.");
+            var finished = Convert.ToString(
+                await PostgreSqlServer.AdminScalarAsync(
+                    schemaConnection,
+                    $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = '{kind}' AND finished_at IS NOT NULL",
+                    CancellationToken),
+                System.Globalization.CultureInfo.InvariantCulture);
+            if (finished != "0")
+            {
+                return;
+            }
+        }
 
-    // The checking step adds its row when it starts, which shows that the working step moved the request to checking.
-    private Task<string> CheckStartedAsync(Guid id) =>
-        WaitForAsync(
-            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"),
-            count => count == "1",
-            "The host did not start the checking step.");
+        Assert.Fail($"The turns did not finish a {kind} step.");
+    }
+
+    // Runs single turns until the request is failed, and fails at the cap.
+    private async Task TurnsUntilFailedAsync(EngineTurn turn, Guid id)
+    {
+        for (var turns = 0; turns < 4; turns++)
+        {
+            Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken), "No turn claimed the request.");
+            if (await StateAsync(id) == "failed")
+            {
+                return;
+            }
+        }
+
+        Assert.Fail("The turns did not stop the request as failed.");
+    }
+
+    // The host of a test whose sessions run on the real engine. The host is built and not started, so only the test's turns run, see RunTurnsAsync.
+    private WebApplication BuildEngineAgent(ScriptedModelAdapter script, RecordingHandler server) =>
+        BuildAgent(_realm, script, server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
 
     // The edited process of the module with one step added, as the layer tool takes it.
     internal static string LayerInput(Action<JsonNode>? edit = null)

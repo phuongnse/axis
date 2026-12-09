@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   await addConsentClient(tenant, { clientId, name: 'Draft helper', baseUrl: `https://${tenant}.test/home`, redirectUri, role: 'author' })
 
   // Offset 8, because the other specs that start a server use offsets 0 to 6, and offset 7 is the port of the control
-  // plane. The main E2E server's tenant has no directory row, so the Connected apps tab would be hidden there. /mcp
+  // plane. The main E2E server's tenant has no directory row, so the Connected apps view would be hidden there. /mcp
   // needs Studio on and the author role.
   applications = await mkdtemp(path.join(os.tmpdir(), 'axis-connected-apps-'))
   server = await startDirectoryServer(8, { Studio__AuthorRole: 'author', Studio__ApplicationsPath: applications })
@@ -54,10 +54,10 @@ test.afterAll(async () => {
   }
 })
 
-/** Opens the Connected apps tab of the users page in `page` and returns the tab. */
+/** Opens the Connected apps view of the users page in `page` through its sidebar link and returns the view's content. */
 async function openConnectedApps(page: Page) {
   await page.goto(`https://${host}/users`)
-  await page.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
+  await page.getByRole('link', { name: text('shell.users.connectedApps.title'), exact: true }).click()
   return page.getByTestId('connected-apps')
 }
 
@@ -83,19 +83,19 @@ async function mcpStatus(page: Page, token: string): Promise<number> {
   }, token)
 }
 
-test('an administrator allows one outside client in Connected apps and a reload shows it, and a member has no tab', async () => {
+test('an administrator allows one outside client in Connected apps and a reload shows it, and a member has no link', async () => {
   const member = await addRealmAccount(tenant, { email: `member@${tenant}.test` })
   const memberPage = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()
   const adminPage = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()
 
-  // A member is refused the users page, so it has no Connected apps tab and the route answers 403.
+  // A member is refused the users page, so it has no Connected apps link and the route answers 403.
   await memberPage.goto(signIn)
   await submitPassword(memberPage, member.username, member.password)
   await submitCode(memberPage, await liveTotp(member.secret))
   await memberPage.waitForURL(`https://${host}/`)
   await memberPage.goto(`https://${host}/users`)
   await expect(memberPage.getByTestId('users-forbidden')).toBeVisible()
-  await expect(memberPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true })).toHaveCount(0)
+  await expect(memberPage.getByRole('link', { name: text('shell.users.connectedApps.title'), exact: true })).toHaveCount(0)
   const answer = await memberPage.goto(`https://${host}/api/tenant/outside-clients`)
   expect(answer?.status()).toBe(403)
 
@@ -121,8 +121,8 @@ test('an administrator allows one outside client in Connected apps and a reload 
   await tab.getByRole('button', { name: text('shell.users.connectedApps.save'), exact: true }).click()
   await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
 
+  // The address keeps the view, so the reload shows it again.
   await adminPage.reload()
-  await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
   await expect(tab.getByRole('radio', { name: allowList })).toBeChecked()
   await expect(tab.getByText('e2e-client', { exact: true })).toBeVisible()
 })

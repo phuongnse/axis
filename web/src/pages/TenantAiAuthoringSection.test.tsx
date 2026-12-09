@@ -35,11 +35,14 @@ function puts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
 }
 
-function renderSection(initial: TenantAnswer<TenantAiAuthoring> = { kind: 'ok', value: { on: true } }) {
+function renderSection(
+  initial: TenantAnswer<TenantAiAuthoring> = { kind: 'ok', value: { on: true } },
+  onSaved?: (stored: TenantAiAuthoring) => void,
+) {
   return render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantAiAuthoringSection initial={initial} />
+        <TenantAiAuthoringSection initial={initial} onSaved={onSaved} />
       </TextProvider>
     </PlatformContext.Provider>,
   )
@@ -80,12 +83,14 @@ describe('TenantAiAuthoringSection', () => {
 
   it('saves a toggle at once with a PUT and announces that it was saved', async () => {
     const fetchMock = stubServer(on(true))
-    renderSection()
+    const onSaved = vi.fn()
+    renderSection(undefined, onSaved)
     const control = await screen.findByRole('switch', { name: text('shell.users.aiAuthoring.switch') })
 
     await userEvent.click(control)
 
     expect(await screen.findByText(text('shell.users.aiAuthoring.saved'))).toBeInTheDocument()
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({ on: false })
     expect(puts(fetchMock)).toHaveLength(1)
     expect(puts(fetchMock)[0][0]).toBe(path)
     expect(puts(fetchMock)[0][1]?.body).toBe('{"on":false}')

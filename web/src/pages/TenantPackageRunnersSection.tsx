@@ -34,7 +34,13 @@ const nameLength = 100
  * with no Add runner. A failed reload after a write keeps the list it had, so the one-time secret dialog is never
  * unmounted.
  */
-export function TenantPackageRunnersSection({ initial }: { initial: TenantAnswer<PackageRunner[]> }) {
+export function TenantPackageRunnersSection({
+  initial,
+  onSaved,
+}: {
+  initial: TenantAnswer<PackageRunner[]>
+  onSaved?: (runners: PackageRunner[]) => void
+}) {
   const t = useText()
   const [runners, setRunners] = useState<PackageRunner[] | null>(initial.kind === 'ok' ? initial.value : null)
   const [adding, setAdding] = useState(false)
@@ -46,6 +52,7 @@ export function TenantPackageRunnersSection({ initial }: { initial: TenantAnswer
       const answer = await fetchPackageRunners()
       if (answer.kind === 'ok') {
         setRunners(answer.value)
+        onSaved?.(answer.value)
       }
     } catch (error: unknown) {
       console.warn('Reloading the package runners failed', error)
@@ -233,7 +240,11 @@ function AddPackageRunnerDialog({ onCreated, onClose }: { onCreated: () => void;
                 kind="error"
                 message={t('shell.users.packageRunners.signInAgainNeeded')}
                 action={
-                  <AxisButton role="secondary" size="small" onClick={() => assignLocation(reauthenticateUrl('/users'))}>
+                  <AxisButton
+                    role="secondary"
+                    size="small"
+                    onClick={() => assignLocation(reauthenticateUrl('/users?section=ai-and-packages'))}
+                  >
                     {t('shell.users.packageRunners.signInAgain')}
                   </AxisButton>
                 }
