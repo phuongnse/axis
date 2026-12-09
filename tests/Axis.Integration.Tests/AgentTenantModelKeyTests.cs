@@ -88,15 +88,13 @@ public sealed class AgentTenantModelKeyTests(PostgreSqlFixture database) : IClas
             logs,
             services =>
             {
-                AgentTestHost.WithoutMove(services);
                 services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
             });
     }
 
     internal static async Task StoreKeyAsync(string platform, string tenantId, string key)
     {
-        var cipher = TenantSecretCipher.Load(
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [TenantSecretCipher.KeySetting] = TestPlatform.SecretKey }).Build());
+        var cipher = Cipher();
         await using var connection = new NpgsqlConnection(platform);
         await connection.OpenAsync(CancellationToken);
         await using var command = new NpgsqlCommand("UPDATE platform.tenants SET model_key = @key WHERE id = @id", connection);
@@ -104,6 +102,11 @@ public sealed class AgentTenantModelKeyTests(PostgreSqlFixture database) : IClas
         command.Parameters.AddWithValue("id", tenantId);
         Assert.Equal(1, await command.ExecuteNonQueryAsync(CancellationToken));
     }
+
+    // The cipher of the platform's secret key, which seals the secrets of a tenant row.
+    internal static TenantSecretCipher Cipher() =>
+        TenantSecretCipher.Load(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [TenantSecretCipher.KeySetting] = TestPlatform.SecretKey }).Build());
 
     // Records the key of each call and answers like the Anthropic Messages API.
     private sealed class KeyRecordingHandler : HttpMessageHandler
