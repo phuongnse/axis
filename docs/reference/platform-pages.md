@@ -256,11 +256,11 @@ labels, and never shows a field marked `sensitive` or record data. Its texts are
 The page lists the tenant's users from `GET /api/users`, 20 to a page. The server searches, filters,
 sorts and pages them, see [the list route](user-administration.md#read-routes).
 
-- **Users quota** _(planned, #6045)_. When the usage has a counted `users` quota, a horizontal `TermList` (`row`) sits
+- **Users quota**. When the usage has a counted `users` quota, a horizontal `TermList` (`row`) sits
   directly above the table. Its Users term reads "{used} of {limit}" or "{used} (No limit)", written through
   `formatQuotaAmount`. With a subscription, its Plan term is the plan's localized name, linking to `/users?section=usage`.
   Without a subscription there is no Plan term, and the Users value itself links to `/users?section=usage`.
-- **Straight under the band** _(planned, #6045)_. The table sits straight under the title-only band, as every growing
+- **Straight under the band**. The table sits straight under the title-only band, as every growing
   list page does, with Invite on the table's toolbar.
 - **Columns.** Each row has the display name, drawn by `PersonName`: a link to [the user's page](#a-users-roles), followed by "(you)" on the administrator's own row, the email, how the person signs in (the provider's alias
   as the [list route](user-administration.md#read-routes) sends it, or "Account"), the status as a

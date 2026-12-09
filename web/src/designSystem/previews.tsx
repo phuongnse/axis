@@ -100,6 +100,7 @@ import {
   tenantUsageFor,
   tenantUsageWithoutPlan,
   usageUser,
+  usersPageFixtures,
   wizardFormRoutes,
   wizardRequestForm,
 } from './fixtures'
@@ -625,7 +626,13 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: aiEntry,
       frameHeight: shellFrameHeight,
     },
-    { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },
+    {
+      caption: 'Users page',
+      draw: () => <ShellPreview />,
+      fixtures: usersPageFixtures,
+      entry: '/users',
+      frameHeight: shellFrameHeight,
+    },
     {
       caption: 'User page',
       draw: () => <ShellPreview />,

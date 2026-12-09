@@ -371,6 +371,66 @@ describe('UsersPage', () => {
     ).toBeVisible()
   })
 
+  it('shows the Users quota strip above the People table, with the plan linking to the Plan and usage view', async () => {
+    stubTenantRoutes({
+      ...tenantAnswers,
+      [usagePath]: () =>
+        json({
+          quotas: { users: { limit: 5, used: 2 } },
+          subscription: { planName: { en: 'Team' }, state: 'active', nextAt: '2027-01-01T00:00:00Z' },
+          days: [],
+        }),
+    })
+    renderPage()
+
+    const strip = await screen.findByTestId('users-quota-strip')
+    const table = screen.getByTestId('users-people')
+    expect(strip.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(strip).getByText(text('shell.users.quota.usedOfLimit', { used: 2, limit: 5 }))).toBeVisible()
+    expect(within(strip).getByRole('link', { name: 'Team' })).toHaveAttribute('href', '/users?section=usage')
+    expect(within(strip).getByText(text('shell.users.usage.plan'))).toBeVisible()
+  })
+
+  it('shows no Plan term without a subscription, and links the Users value to the Plan and usage view', async () => {
+    stubTenantRoutes(tenantAnswers)
+    renderPage()
+
+    const strip = await screen.findByTestId('users-quota-strip')
+    expect(within(strip).queryByText(text('shell.users.usage.plan'))).toBeNull()
+    expect(
+      within(strip).getByRole('link', { name: text('shell.users.quota.usedOfLimit', { used: 2, limit: 5 }) }),
+    ).toHaveAttribute('href', '/users?section=usage')
+  })
+
+  it('shows the Users amount with (No limit) for a users quota with no limit', async () => {
+    stubTenantRoutes({
+      ...tenantAnswers,
+      [usagePath]: () => json({ quotas: { users: { limit: null, used: 2 } }, subscription: null, days: [] }),
+    })
+    renderPage()
+
+    const strip = await screen.findByTestId('users-quota-strip')
+    expect(
+      within(strip).getByRole('link', { name: text('shell.users.quota.usedUnlimited', { used: 2 }) }),
+    ).toBeVisible()
+  })
+
+  it.each([
+    [
+      'the users quota is not counted',
+      () => json({ quotas: { users: { limit: 5, used: null } }, subscription: null, days: [] }),
+      5,
+    ],
+    ['the usage route answers 403', () => new Response(null, { status: 403 }), 4],
+  ])('shows no Users quota strip when %s', async (_reason, usage, links) => {
+    stubTenantRoutes({ ...tenantAnswers, [usagePath]: usage })
+    renderPage()
+
+    expect(await screen.findByTestId('users-people')).toBeVisible()
+    await vi.waitFor(() => expect(sidebarLinks()).toHaveLength(links))
+    expect(screen.queryByTestId('users-quota-strip')).toBeNull()
+  })
+
   it('shows no sidebar when only People is available, and no tenant link when every route refuses', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = stubTenantRoutes({

@@ -1962,6 +1962,30 @@ export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://bil
 /** The administrator of a read-only tenant, so the shell also shows its read-only banner, as Usage read-only does. */
 export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
+/** The administrator of the Users page state, with tenant exports on, so its sidebar lists Export data. */
+export const usersPageAdministrator: CurrentUser = { ...usageUser, tenantExports: true }
+
+/**
+ * The answers of the Users page state's tenant routes, so the sidebar lists all six views and the People table shows the
+ * Users quota strip, see docs/reference/shell.md#design-system-previews. Each route answers `200` with its sample.
+ */
+export const usersPageFixtures: Record<string, FixtureRoute> = {
+  '/api/me': () => usersPageAdministrator,
+  // A trial that has 8 of 10 users, so the strip shows the Users quota and the plan.
+  '/api/tenant/usage': () => tenantUsage,
+  // No host has been asked for yet.
+  '/api/tenant/hosts': () => ({ items: [] }),
+  // A model key is set and ends in x7Qa.
+  '/api/tenant/model-key': () => ({ set: true, ending: 'x7Qa' }),
+  // AI authoring is on, and a save answers 204.
+  '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on: true }),
+  '/api/tenant/application-packages': () => ({ on: true }),
+  '/api/tenant/package-runners': () => ({ items: packageRunners }),
+  // No outside MCP client is set up, and no app has consent.
+  '/api/tenant/outside-clients': () => ({ outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }),
+  '/api/tenant/connected-apps': () => ({ items: [] }),
+}
+
 /**
  * The tenant's package runners, as the Package runners states list them: one that has called with two packages, and one
  * that has not connected yet.
@@ -2060,7 +2084,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/me/tables/users': () => noTableChoices,
   '/api/users': () => shellUsers,
   [`/api/users/${shellUserId}/roles`]: () => shellUserRoles,
-  // The users page's tenant sections answer 404, so it shows only its people.
+  // The tenant routes answer 404 unless a state answers them, so a state without its own answers shows no tenant view.
   '/api/tenant/outside-clients': () => new Response(null, { status: 404 }),
   '/api/tenant/usage': () => new Response(null, { status: 404 }),
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
@@ -2068,6 +2092,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
   '/api/tenant/ai-authoring': () => new Response(null, { status: 404 }),
   '/api/tenant/package-runners': () => new Response(null, { status: 404 }),
+  '/api/tenant/connected-apps': () => new Response(null, { status: 404 }),
   '/api/about': () => ({ version: '0.1.0' }),
   '/api/notifications': () => tenantNoticePage,
 }
