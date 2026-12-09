@@ -11,9 +11,9 @@ import {
   callStateText,
   callStateTone,
   historyStateRank,
-  pathLabel,
   processTitle,
   runParts,
+  runPlace,
   runStates,
   runStateText,
   runStateTone,
@@ -56,7 +56,8 @@ type TimelineRow = { key: string; rows: TimelineRow[] } & (
 // The table filters and sorts the columns that it shows. A stable array keeps useTableView from recomputing on each render.
 const historyFields = [
   { name: 'step', type: 'text' },
-  { name: 'path', type: 'text' },
+  { name: 'branch', type: 'text' },
+  { name: 'pass', type: 'text' },
   { name: 'whatHappened', type: 'text' },
   { name: 'state', type: 'enum' },
   { name: 'startedAt', type: 'date' },
@@ -196,8 +197,12 @@ export function InstanceHistory({
   )
 
   const muted = { color: colour.textMuted }
-  const hasPaths = (instance.paths ?? []).length > 0
-  const runPath = (row: Extract<TimelineRow, { kind: 'run' }>) => pathLabel(instance, row.run.pathId, t)
+  const paths = instance.paths ?? []
+  const placeColumns = (['branch', 'pass'] as const).filter((place) =>
+    paths.some((path) => (place === 'branch' ? path.branch !== null : path.pass !== null)),
+  )
+  const runPlaceOf = (row: TimelineRow) =>
+    row.kind === 'run' ? runPlace(instance, runs, row.run.pathId, t) : { branch: null, pass: null }
   const stepText = (row: TimelineRow): string => {
     switch (row.kind) {
       case 'run':
@@ -272,21 +277,18 @@ export function InstanceHistory({
       searchText: (row) => textsOf(row, stepText),
       filter: { kind: 'text', value: (row) => stepText(row) },
     },
-    // Proposed (#4408, D155): the branch or pass of a run, named by the shared `pathLabel`, with the muted dash on the root
-    // path, only for an instance whose blocks started a path. A row inside a run keeps its run's path, so it shows none.
-    ...(hasPaths
-      ? [
-          {
-            key: 'path',
-            kind: 'freeText' as const,
-            title: t('shell.inspector.branchOrPass'),
-            render: (_v: unknown, row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null),
-            searchText: (row: TimelineRow) => (row.kind === 'run' ? (runPath(row) ?? '') : ''),
-            sortValue: (row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null),
-            filter: { kind: 'text' as const, value: (row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null) },
-          },
-        ]
-      : []),
+    // Proposed (#4408, D155): where a run ran, as the run panel's Branch and Pass say it, through the shared `runPlace`.
+    // Each column shows only for an instance with a path of its kind, and the root path has the muted dash. A row inside
+    // a run keeps its run's path, so it shows none.
+    ...placeColumns.map((place) => ({
+      key: place,
+      kind: 'freeText' as const,
+      title: t(place === 'branch' ? 'shell.inspector.run.branch' : 'shell.inspector.run.pass'),
+      render: (_v: unknown, row: TimelineRow) => runPlaceOf(row)[place],
+      searchText: (row: TimelineRow) => runPlaceOf(row)[place] ?? '',
+      sortValue: (row: TimelineRow) => runPlaceOf(row)[place],
+      filter: { kind: 'text' as const, value: (row: TimelineRow) => runPlaceOf(row)[place] },
+    })),
     {
       key: 'whatHappened',
       kind: 'freeText',

@@ -871,7 +871,6 @@
   "shell.inspector.open": "Open",
   "shell.inspector.state": "State",
   "shell.inspector.step": "Step",
-  "shell.inspector.branchOrPass": "Branch or pass",
   "shell.inspector.subject": "Record",
   "shell.inspector.release": "Release",
   "shell.inspector.createdAt": "Started",

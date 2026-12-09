@@ -952,6 +952,32 @@ export function pathLabel(
   return parts.length > 0 ? parts.join(' / ') : null
 }
 
+/**
+ * Proposed (#4408, D155): where a run on `pathId` ran, as its Branch and its Pass: the branch names and the pass numbers
+ * along its path, outer first, each joined with ` / `, or `null` where it ran in none. A pass reads `{pass} of {total}`
+ * when its block's run records `totalPasses`. Shared by the run panel's Overview and History's Branch and Pass columns.
+ */
+export function runPlace(
+  instance: InstanceDetail,
+  runs: readonly StepRun[],
+  pathId: string | null | undefined,
+  t: (key: string) => string,
+): { branch: string | null; pass: string | null } {
+  const chain = pathChain(instance, pathId)
+  const branches = chain.flatMap((path) => (path.branch !== null ? [path.branch] : []))
+  const passes = chain.flatMap((path) => {
+    if (path.pass === null) return []
+    const total = repeatTotalPasses(
+      runs.findLast((candidate) => candidate.step === path.block && (candidate.pathId ?? null) === path.parentPathId),
+    )
+    return [total !== null ? fillText(t('shell.inspector.run.passOf'), { pass: path.pass, total }) : String(path.pass)]
+  })
+  return {
+    branch: branches.length > 0 ? branches.join(' / ') : null,
+    pass: passes.length > 0 ? passes.join(' / ') : null,
+  }
+}
+
 /** Proposed (#4408, D155): the name of one path: a branch's name, or `Pass {pass}` for a pass of a `repeat`. */
 export function pathName(path: InstancePath, t: (key: string) => string): string {
   return path.branch ?? fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass ?? 0 })

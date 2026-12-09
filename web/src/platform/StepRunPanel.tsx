@@ -20,10 +20,10 @@ import {
   outcomeLabel,
   parallelProgress,
   pathCommandKey,
-  pathChain,
   pathLabel,
   processTitle,
   repeatProgress,
+  runPlace,
   repeatTotalPasses,
   runParts,
   runProblem,
@@ -272,16 +272,8 @@ function RunOverview({
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
   // A task's Due, with Overdue while it is open past its due time, see docs/reference/process-inspector-widget.md.
   const overdue = (task: InstanceTask) => task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
-  const chain = pathChain(instance, run.pathId)
-  const branches = chain.flatMap((path) => (path.branch !== null ? [path.branch] : []))
-  const passes = chain.flatMap((path) => {
-    if (path.pass === null) return []
-    const total = repeatTotalPasses(
-      runs.findLast((candidate) => candidate.step === path.block && (candidate.pathId ?? null) === path.parentPathId),
-    )
-    return [total !== null ? fillText(t('shell.inspector.run.passOf'), { pass: path.pass, total }) : String(path.pass)]
-  })
-  const hasBothContext = branches.length > 0 && passes.length > 0
+  const place = runPlace(instance, runs, run.pathId, t)
+  const hasBothContext = place.branch !== null && place.pass !== null
 
   // A step the instance reached is a link to its run, with its number where it ran more than once.
   // Proposed (#4408, D155): "(run 2)" follows a step that ran more than once on the target run's own path, as the run
@@ -302,22 +294,22 @@ function RunOverview({
   }
 
   const terms: Term[] = [
-    ...(branches.length > 0
+    ...(place.branch !== null
       ? [
           {
             key: 'pathBranch',
             term: t('shell.inspector.run.branch'),
-            value: branches.join(' / '),
+            value: place.branch,
             ...(hasBothContext && { width: 6 }),
           },
         ]
       : []),
-    ...(passes.length > 0
+    ...(place.pass !== null
       ? [
           {
             key: 'pathPass',
             term: t('shell.inspector.run.pass'),
-            value: passes.join(' / '),
+            value: place.pass,
             ...(hasBothContext && { width: 6 }),
           },
         ]
