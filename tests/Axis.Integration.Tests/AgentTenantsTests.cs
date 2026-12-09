@@ -3,14 +3,17 @@ using System.Text.Json;
 using Axis.Agent;
 using Axis.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
-/// <summary>With <c>Ai:DefaultBinding</c> set, the agent host reads its tenants as the worker does and reads each tenant database as the runtime role.</summary>
-public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
+/// <summary>
+/// With <c>Ai:DefaultBinding</c> set, the agent host reads its tenants as the worker does and reads each tenant database as the runtime role, see
+/// <c>docs/reference/authoring-requests.md#the-agent-host</c>. The open request has the engine's <c>created</c> document, and the host lists it the way the engine turn does, with
+/// <see cref="AuthoringRequestStore.ListOnEngineAsync"/>.
+/// </summary>
+public sealed class AgentTenantsTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>
 {
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -26,21 +29,20 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixtur
                 ["ConnectionStrings:Platform"] = PostgreSqlServer.RuntimeConnectionString(platform),
                 ["Platform:SecretKey"] = TestPlatform.SecretKey,
                 ["Tenancy:RefreshInterval"] = "00:00:00.2",
+                ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString(),
             },
-            new LogCollector(),
-            WithoutSteps);
+            new LogCollector());
         await app.StartAsync(CancellationToken);
         var catalog = app.Services.GetRequiredService<BackgroundTenantCatalog>();
         var tenant = await WaitForAsync(() => catalog.Find("a"), entry => entry is not null, "The agent host did not read tenant a.");
         var connectionString = tenant!.ConnectionString.Reveal();
         var planning = Guid.NewGuid();
-        await InsertRequestAsync(connectionString, planning, "planning");
+        await InsertPlanningRequestAsync(connectionString, planning);
         await InsertRequestAsync(connectionString, Guid.NewGuid(), "accepted");
 
-        var listed = await app.Services.GetRequiredService<AuthoringRequestStore>().ListNeedingWorkAsync("a", CancellationToken);
+        var listed = await app.Services.GetRequiredService<AuthoringRequestStore>().ListOnEngineAsync("a", CancellationToken);
 
         Assert.Equal([planning], listed.Select(request => request.Id));
-        Assert.Equal(["planning"], listed.Select(request => request.State));
         await using var connection = await app.Services.GetRequiredService<TenantConnectionFactory>().OpenConnectionAsync("a", CancellationToken);
         await using var command = new NpgsqlCommand("SELECT current_user", connection);
         Assert.Equal(PostgreSqlServer.RuntimeRole, await command.ExecuteScalarAsync(CancellationToken));
@@ -52,7 +54,7 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixtur
         var owner = await database.CreateDatabaseAsync("agent_tenants", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(owner, CancellationToken);
         var planning = Guid.NewGuid();
-        await InsertRequestAsync(owner, planning, "planning");
+        await InsertPlanningRequestAsync(owner, planning);
         await using var app = AgentTestHost.Build(
             aiOn: true,
             new Dictionary<string, string?>
@@ -61,14 +63,14 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixtur
                 ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(owner),
                 ["Tenants:owner:Hosts:0"] = "owner.example.test",
                 ["Tenants:owner:ConnectionString"] = owner,
+                ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString(),
             },
-            new LogCollector(),
-            WithoutSteps);
+            new LogCollector());
         await app.StartAsync(CancellationToken);
         var store = app.Services.GetRequiredService<AuthoringRequestStore>();
 
-        var listed = await store.ListNeedingWorkAsync("a", CancellationToken);
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.ListNeedingWorkAsync("owner", CancellationToken));
+        var listed = await store.ListOnEngineAsync("a", CancellationToken);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => store.ListOnEngineAsync("owner", CancellationToken));
 
         Assert.Equal([planning], listed.Select(request => request.Id));
         Assert.Contains("'owner'", exception.Message, StringComparison.Ordinal);
@@ -96,11 +98,15 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixtur
             "The agent host did not say that AI authoring is off.");
     }
 
-    // The built-in planning step would claim the planning rows these tests list, so they run with no step.
-    private static void WithoutSteps(IServiceCollection services)
+    // The row goes in with the engine's created document in one statement, so no turn of the started host sees an open request without one and moves or claims it.
+    private async Task InsertPlanningRequestAsync(string connectionString, Guid id)
     {
-        AgentTestHost.WithoutMove(services);
-        services.RemoveAll<IAuthoringStep>();
+        using var http = new HttpClient();
+        var document = await EngineTestDocuments.CreatedAsync(EngineTestDocuments.Client(http, await engine.BaseAddressAsync()), id, DateTimeOffset.UtcNow, CancellationToken);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state, engine_state, engine_revision) VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', 'planning', '{document.ToJsonString().Replace("'", "''", StringComparison.Ordinal)}'::jsonb, 1)",
+            CancellationToken);
     }
 
     // The rows go in as the superuser of the container, which names the database through the connection string.
