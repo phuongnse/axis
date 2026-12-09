@@ -11,12 +11,13 @@ table's New, must stay easy to find beside the Finish button, so it cannot look 
 
 ## Decision
 
-- Every screen says where things stand in a few plain words, such as "Release 7 is live.", as
-  [what comes next](../reference/actions-and-controls.md#what-comes-next) says.
-- A screen has at most one finish action, its one solid Finish button, as
+- **Every screen says where things stand.** _(planned for M35)_ A screen names its state in a few plain
+  words, such as "Release 7 is live.", as [what comes next](../reference/actions-and-controls.md#what-comes-next) says.
+- **One finish action.** A screen has at most one finish action, its one solid Finish button, as
   [buttons](../reference/actions-and-controls.md#buttons) says.
-- Every other action beside the Finish button is a subtle button, except a region's main action, which
-  keeps its border.
+- **Every other action beside it is subtle.** _(planned for M35)_ Every other action beside the Finish
+  button is a subtle button, except a region's main action, which keeps its border, as
+  [what comes next](../reference/actions-and-controls.md#what-comes-next) says.
 
 ## Consequences
 
