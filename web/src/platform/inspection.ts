@@ -900,13 +900,12 @@ export interface RunParts {
 }
 
 /**
- * Proposed (#4408, D155): expected pass count recorded at runtime on a `forEach` or `times` repeat block's latest
- * history output (`output.totalPasses`), or `null` for `while` / `until` repeats whose pass count is not known upfront.
- * Shared by `InstanceDiagram` and `StepRunPanel`.
+ * Proposed (#4408, D155): expected pass count recorded at runtime on a run of a `forEach` or `times` repeat block, in its
+ * latest history output (`output.totalPasses`), or `null` for `while` / `until` repeats whose pass count is not known
+ * upfront. Shared by `InstanceDiagram`, which reads the block's latest run, and `StepRunPanel`, which reads the run shown.
  */
-export function repeatTotalPasses(runs: readonly StepRun[], blockName: string): number | null {
-  const lastRun = runs.findLast((run) => run.step === blockName)
-  const output = lastRun?.entries.at(-1)?.output
+export function repeatTotalPasses(run: StepRun | undefined): number | null {
+  const output = run?.entries.at(-1)?.output
   if (output !== null && typeof output === 'object' && 'totalPasses' in output) {
     // `fetchInstance` parses numbers as source text via `parseRecordJson`, so accept both numbers and integer strings.
     const raw = (output as { totalPasses?: unknown }).totalPasses
@@ -949,15 +948,17 @@ export function pathLabel(
   pathId: string | null | undefined,
   t: (key: string) => string,
 ): string | null {
-  const parts = pathChain(instance, pathId).flatMap((path) =>
-    path.branch !== null
-      ? [path.branch]
-      : path.pass !== null
-        ? [fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass })]
-        : [],
-  )
+  const parts = pathChain(instance, pathId).map((path) => pathName(path, t))
   return parts.length > 0 ? parts.join(' / ') : null
 }
+
+/** Proposed (#4408, D155): the name of one path: a branch's name, or `Pass {pass}` for a pass of a `repeat`. */
+export function pathName(path: InstancePath, t: (key: string) => string): string {
+  return path.branch ?? fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass ?? 0 })
+}
+
+/** Proposed (#4408, D155): the order of a `repeat` block's passes, by pass number, in the diagram and the run panel. */
+export const byPass = (left: InstancePath, right: InstancePath): number => (left.pass ?? 0) - (right.pass ?? 0)
 
 /**
  * The author's text of a label key in the reader's language, or `undefined` when the release has none: the catalog answers
@@ -1083,15 +1084,17 @@ export function repeatProgress(
 export function blockRunPaths(instance: InstanceDetail, run: StepRun): InstancePath[] {
   const from = run.startedAt === null ? null : Date.parse(run.startedAt)
   const to = run.finishedAt === null ? null : Date.parse(run.finishedAt)
-  return (instance.paths ?? []).filter((path) => {
-    const at = Date.parse(path.createdAt)
-    return (
-      path.block === run.step &&
-      path.parentPathId === (run.pathId ?? null) &&
-      (from === null || at >= from) &&
-      (to === null || at <= to)
-    )
-  })
+  return (instance.paths ?? [])
+    .filter((path) => {
+      const at = Date.parse(path.createdAt)
+      return (
+        path.block === run.step &&
+        path.parentPathId === (run.pathId ?? null) &&
+        (from === null || at >= from) &&
+        (to === null || at <= to)
+      )
+    })
+    .sort(byPass)
 }
 
 /**
@@ -1156,19 +1159,31 @@ export type InstanceCommand = (typeof instanceCommands)[number]
  * Proposed (#4408, D155): the row action of a path that a block started, Cancel branch for a `parallel` branch or Cancel
  * pass for a `repeat` pass, when its `commands` lists `cancel`, see docs/reference/process-inspector-widget.md#commands.
  */
-export function pathActions(path: InstancePath, onCancel: () => void, testIdPrefix: string): AxisAction[] | null {
-  if (!path.commands.includes('cancel')) {
-    return null
-  }
-  return [
-    {
-      key: 'cancel',
-      labelKey: path.branch !== null ? 'shell.inspector.commands.cancelBranch' : 'shell.inspector.commands.cancelPass',
-      meaning: 'cancel',
-      onClick: onCancel,
-      attributes: { 'data-testid': `${testIdPrefix}-path-cancel-${path.id}` },
-    },
-  ]
+export function pathActions(
+  path: InstancePath,
+  onCommand: (command: PathCommand) => void,
+  testIdPrefix: string,
+): AxisAction[] {
+  return pathCommands
+    .filter((command) => path.commands.includes(command))
+    .map((command) => ({
+      key: command,
+      labelKey: pathCommandKey(path, command),
+      meaning: command,
+      onClick: () => onCommand(command),
+      attributes: { 'data-testid': `${testIdPrefix}-path-${command}-${path.id}` },
+    }))
+}
+
+/** Proposed (#4408, D155): the operator commands a path that a block started offers. */
+export const pathCommands = ['cancel'] as const
+
+/** Proposed (#4408, D155): an operator command a path offers. */
+export type PathCommand = (typeof pathCommands)[number]
+
+/** Proposed (#4408, D155): the text key of a path's command, which names a branch's or a pass's: Cancel branch or Cancel pass. */
+export function pathCommandKey(path: InstancePath, command: PathCommand): string {
+  return `shell.inspector.commands.${command}${path.branch !== null ? 'Branch' : 'Pass'}`
 }
 
 /** The outcome of an operator command, or the problem the server reported. */

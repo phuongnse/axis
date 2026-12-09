@@ -5,6 +5,7 @@ import { formatDuration, isoDurationMs } from './formatValue'
 import {
   activePathSteps,
   authoredText,
+  byPass,
   errorPathKind,
   errorPathText,
   eventText,
@@ -138,7 +139,7 @@ export default function InstanceDiagram({
       }
     }
     for (const list of repeatPathsByBlock.values()) {
-      list.sort((left, right) => (left.pass ?? 0) - (right.pass ?? 0))
+      list.sort(byPass)
     }
 
     // Map each step to its nearest enclosing `repeat` block (if any) so per-pass filtering applies inside that block.
@@ -219,7 +220,7 @@ export default function InstanceDiagram({
       } else if (step.type === 'repeat') {
         const repeatPaths = repeatPathsByBlock.get(step.name) ?? []
         const selected = activePassForRepeat(step.name) ?? 'all'
-        const totalPasses = repeatTotalPasses(runs, step.name)
+        const totalPasses = repeatTotalPasses(runs.findLast((run) => run.step === step.name))
         const headerControl =
           repeatPaths.length > 1 ? (
             <Select

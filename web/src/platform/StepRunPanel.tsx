@@ -271,22 +271,27 @@ function RunOverview({
   const branches = chain.flatMap((path) => (path.branch !== null ? [path.branch] : []))
   const passes = chain.flatMap((path) => {
     if (path.pass === null) return []
-    const total = repeatTotalPasses(runs, path.block)
+    const total = repeatTotalPasses(
+      runs.findLast((candidate) => candidate.step === path.block && (candidate.pathId ?? null) === path.parentPathId),
+    )
     return [total !== null ? fillText(t('shell.inspector.run.passOf'), { pass: path.pass, total }) : String(path.pass)]
   })
   const hasBothContext = branches.length > 0 && passes.length > 0
 
   // A step the instance reached is a link to its run, with its number where it ran more than once.
+  // Proposed (#4408, D155): "(run 2)" follows a step that ran more than once on the target run's own path, as the run
+  // chooser names a run, so a pass or a branch never reads a run number counted across the other paths.
   const stepLink = (name: string, number?: number): ReactNode => {
     const own = runs.filter((candidate) => candidate.step === name)
     const target = number === undefined ? own.at(-1) : own.find((candidate) => candidate.number === number)
     if (target === undefined) {
       return stepLabel(name)
     }
+    const onPath = own.filter((candidate) => (candidate.pathId ?? null) === (target.pathId ?? null))
     return (
       <>
         <Link to={search(name, target.number)}>{stepLabel(name)}</Link>
-        {own.length > 1 && ` ${fillText(t('shell.inspector.run.number'), { number: target.number })}`}
+        {onPath.length > 1 && ` ${fillText(t('shell.inspector.run.number'), { number: target.number })}`}
       </>
     )
   }
@@ -437,7 +442,7 @@ function RunOverview({
         term: t('shell.inspector.run.completion'),
         value: parallel
           ? parallelProgress(graphStep.completion, paths, t)
-          : (repeatProgress(paths, repeatTotalPasses(runs, run.step), run.state, t) ?? <NotSet />),
+          : (repeatProgress(paths, repeatTotalPasses(run), run.state, t) ?? <NotSet />),
       },
       {
         key: 'blockPaths',
@@ -448,9 +453,8 @@ function RunOverview({
             runs={runs}
             paths={paths}
             parallel={parallel}
-            stepLabel={stepLabel}
+            stepLink={stepLink}
             instancesPath={instancesPath}
-            search={search}
             onChanged={onChanged}
           />
         ),
