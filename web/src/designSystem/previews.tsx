@@ -535,6 +535,19 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
+      // Proposed (#4408, D155): the operator console's instance shows a block's run as the site's page does, with step names.
+      caption: 'Console instance parallel block',
+      draw: () => <ShellPreview />,
+      entry: { pathname: `/console/instances/${parallelInstanceId}`, search: '?step=reviews' },
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Console instance repeat history',
+      draw: () => <ShellPreview />,
+      entry: { pathname: `/console/instances/${repeatInstanceId}`, search: '?tab=history' },
+      frameHeight: shellFrameHeight,
+    },
+    {
       caption: 'Process instance multi-person task',
       draw: () => <ShellPreview />,
       entry: {

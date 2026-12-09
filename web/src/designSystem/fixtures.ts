@@ -2767,6 +2767,7 @@ export const fixtureScopes = [
   '/api/tenant/',
   '/api/agent-host/',
   '/api/cell',
+  '/api/console/',
 ] as const
 
 /** A person's table choices when nothing is kept. */
@@ -2990,6 +2991,10 @@ export const routes: Record<string, FixtureRoute> = {
   [`${instancesPath}/${instanceId}`]: () => instanceDetail,
   [`${instancesPath}/${parallelInstanceId}`]: () => parallelInstanceDetail,
   [`${instancesPath}/${repeatInstanceId}`]: () => repeatInstanceDetail,
+  // Proposed (#4408, D155): the operator console answers an instance in the inspector's shape, see
+  // docs/reference/operator-console.md#views, so its blocks' instances are the same fixtures.
+  [`/api/console/instances/${parallelInstanceId}`]: () => parallelInstanceDetail,
+  [`/api/console/instances/${repeatInstanceId}`]: () => repeatInstanceDetail,
   [deadLettersPath]: () => deadLetterPage,
   [requestsByStatusPath]: () => requestsByStatusPage,
   [requestTotalsPath]: () => requestTotalsPage,
