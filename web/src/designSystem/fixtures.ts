@@ -1794,6 +1794,15 @@ const repeatInstanceDetail: InstanceDetail = {
   startedBy: { kind: 'person', name: currentUser.displayName, id: currentUser.id, via: 'request.submit' },
   input: null,
   result: null,
+  // Proposed (#4408, D155): the variables of docs/reference/process-inspection.md#instance-detail, planned for M38: a
+  // gathered list, a running total, a value not set yet and one the reader may not read.
+  variables: [
+    { name: 'approvedLines', type: 'text', list: true, value: ['Standing desk', 'Monitor arm'], hidden: false },
+    { name: 'approvedTotal', type: 'decimal', list: false, value: '1840.00', hidden: false },
+    { name: 'rejectedLines', type: 'integer', list: false, value: '0', hidden: false },
+    { name: 'buyerNote', type: 'text', list: false, value: null, hidden: false },
+    { name: 'supplierDiscount', type: 'decimal', list: false, value: null, hidden: true },
+  ],
   studio: null,
   graph: {
     start: 'prepare',

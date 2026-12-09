@@ -508,6 +508,15 @@ export interface InstanceValue {
   hidden: boolean
 }
 
+/**
+ * Planned for M38: one of the instance's variables, in the order the pinned release declares them, with its `type` and
+ * whether it is a `list`, see docs/reference/process-inspection.md#instance-detail.
+ */
+export interface InstanceVariable extends InstanceValue {
+  type: string
+  list: boolean
+}
+
 /** The instance that started this one, with the sub-process step of the parent that did so. */
 export interface InstanceParent {
   id: string
@@ -575,6 +584,8 @@ export interface InstanceDetail {
   path: PathEntry[]
   /** Planned for M38: paths started by `parallel` and `repeat` blocks, ordered by `createdAt`, then `id`. */
   paths?: InstancePath[]
+  /** Planned for M38: the instance's variables, in the order the pinned release declares them. */
+  variables?: InstanceVariable[]
   tasks: InstanceTask[]
   calls: InstanceCall[]
   parent: InstanceParent | null

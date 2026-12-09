@@ -409,7 +409,7 @@ interface InstanceDataProps {
 }
 
 /**
- * The Data tab: a `TermList` of Input and Output, each name above its value, see
+ * The Data tab: a `TermList` of Input, Variables and Output, each name above its value, see
  * docs/reference/process-inspector-widget.md#instance-page. Input is the parameters the instance started with in a
  * `ValueTable`, where a hidden value reads Hidden, or "It started with no input.". Output is the end step and the values
  * the instance ended with, "The instance has not ended yet." while it runs or waits, and Not set for an instance that
@@ -445,6 +445,17 @@ function InstanceData({ instance, stepLabel }: InstanceDataProps) {
           <ValueTable value={namedValues(input)} testId="inspector-input" />
         ),
     },
+    // Proposed (#4408, D155): the instance's variables between what it started with and what it ended with, as Input
+    // shows its values, and left out for a process that declares none.
+    ...(instance.variables && instance.variables.length > 0
+      ? [
+          {
+            key: 'variables',
+            term: t('shell.inspector.variables'),
+            value: <ValueTable value={namedValues(instance.variables)} testId="inspector-variables" />,
+          },
+        ]
+      : []),
     { key: 'output', term: t('shell.inspector.output'), value: output },
   ]
   return (

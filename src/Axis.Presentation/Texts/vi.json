@@ -909,6 +909,7 @@
   "shell.inspector.traceId": "ID truy vết",
   "shell.inspector.input": "Đầu vào",
   "shell.inspector.output": "Đầu ra",
+  "shell.inspector.variables": "Biến",
   "shell.inspector.data.noInput": "Lượt chạy này bắt đầu không có đầu vào.",
   "shell.inspector.data.notEnded": "Lượt chạy chưa kết thúc.",
   "shell.inspector.data.endedAt": "Kết thúc tại {step}.",

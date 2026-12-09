@@ -909,6 +909,7 @@
   "shell.inspector.traceId": "Trace ID",
   "shell.inspector.input": "Input",
   "shell.inspector.output": "Output",
+  "shell.inspector.variables": "Variables",
   "shell.inspector.data.noInput": "It started with no input.",
   "shell.inspector.data.notEnded": "The instance has not ended yet.",
   "shell.inspector.data.endedAt": "Ended at {step}.",
