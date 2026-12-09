@@ -19,6 +19,7 @@ import {
   eventText,
   outcomeLabel,
   parallelProgress,
+  pathCommandKey,
   pathChain,
   pathLabel,
   processTitle,
@@ -32,6 +33,7 @@ import {
   stateTone,
   takenTransition,
   taskStateText,
+  taskCommandKey,
   taskStateTone,
   type InstanceDetail,
   type InstanceTask,
@@ -48,6 +50,7 @@ import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { useAddressTab } from './useAddressTab'
 import { useEmptyStyle } from './useEmptyStyle'
+import { usePartCommands } from './usePartCommands'
 
 interface StepRunPanelProps {
   instance: InstanceDetail
@@ -264,6 +267,8 @@ function RunOverview({
   const [now] = useState(() => Date.now())
   const graphStep = instance.graph.steps.find((candidate) => candidate.name === run.step)
   const { tasks, calls, subProcesses } = runParts(instance, runs, run)
+  // Proposed (#4408, D155): Cancel branch, Cancel pass and Cancel task, on the rows of the run's tables.
+  const commands = usePartCommands(instance.id, instancesPath, onChanged)
   const time = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
   // A task's Due, with Overdue while it is open past its due time, see docs/reference/process-inspector-widget.md.
   const overdue = (task: InstanceTask) => task.state === 'open' && task.dueAt !== null && Date.parse(task.dueAt) < now
@@ -414,6 +419,10 @@ function RunOverview({
             columns={taskColumns}
             rowKey={(task) => task.id}
             dataSource={tasks}
+            rowActions={{
+              configured: 1,
+              actions: (task) => commands.actions({ kind: 'tasks', id: task.id }, task.commands ?? [], taskCommandKey),
+            }}
             details={(task) => {
               const detailTerms: Term[] = [
                 { key: 'completedBy', term: t('shell.inspector.completedBy'), value: completedBy(task) },
@@ -449,13 +458,11 @@ function RunOverview({
         term: t(parallel ? 'shell.inspector.run.branches' : 'shell.inspector.run.passes'),
         value: (
           <BlockPaths
-            instance={instance}
             runs={runs}
             paths={paths}
             parallel={parallel}
             stepLink={stepLink}
-            instancesPath={instancesPath}
-            onChanged={onChanged}
+            actions={(path) => commands.actions({ kind: 'paths', id: path.id }, path.commands, pathCommandKey(path))}
           />
         ),
       },
@@ -574,5 +581,10 @@ function RunOverview({
     terms.push({ key: 'traceId', term: t('shell.inspector.traceId'), value: <CopyableId id={traceId} /> })
   }
 
-  return <TermList terms={terms} />
+  return (
+    <>
+      <TermList terms={terms} />
+      {commands.dialog}
+    </>
+  )
 }

@@ -515,6 +515,16 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
+      caption: 'Process instance repeat history',
+      draw: () => <ShellPreview />,
+      entry: {
+        pathname: `/sample/instances/${repeatInstanceId}`,
+        search: '?tab=history',
+        state: { from: '/sample/instances' },
+      },
+      frameHeight: shellFrameHeight,
+    },
+    {
       caption: 'Process instance multi-person task',
       draw: () => <ShellPreview />,
       entry: {

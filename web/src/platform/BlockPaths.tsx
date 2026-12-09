@@ -1,21 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { AxisTable, type AxisColumn } from './AxisTable'
 import { NotSet } from './EmptyValue'
 import { EventTime } from './EventTime'
-import {
-  instanceStates,
-  pathActions,
-  pathCommandKey,
-  pathName,
-  sendCommand,
-  type PathCommand,
-  stateText,
-  stateTone,
-  type InstanceDetail,
-  type InstancePath,
-  type StepRun,
-} from './inspection'
-import { ReasonDialog } from './ReasonDialog'
+import { instanceStates, pathName, stateText, stateTone, type InstancePath, type StepRun } from './inspection'
+import type { AxisAction } from './menuActions'
 import { StatusTag } from './StatusTag'
 import { recordPageSize, tablePageSizes } from './tableQuery'
 import { TermList, type Term } from './TermList'
@@ -26,7 +14,6 @@ import { useTableView } from './useTableView'
 const pathFields = [{ name: 'state', type: 'enum' }] as const
 
 interface BlockPathsProps {
-  instance: InstanceDetail
   /** Every run of the instance, in the order they began. */
   runs: readonly StepRun[]
   /** The paths the block's run started, see `blockRunPaths`. */
@@ -35,9 +22,8 @@ interface BlockPathsProps {
   parallel: boolean
   /** A step named in the run's Overview: a link to its run numbered `number`, see `RunOverview`. */
   stepLink: (name: string, number?: number) => ReactNode
-  instancesPath: string
-  /** Called after a cancel was accepted, so the page reads the instance again. */
-  onChanged: () => void
+  /** A path's row actions, Cancel branch or Cancel pass, see `usePartCommands`. */
+  actions: (path: InstancePath) => AxisAction[]
 }
 
 /**
@@ -45,13 +31,12 @@ interface BlockPathsProps {
  * `compact` table in the run's Overview, as a task for several people shows its tasks. Its columns are Branch or Pass,
  * Step, the step the path is at or ended at, named by the Overview's `stepLink` as a link to its latest run there, and State, one `StatusTag`. A row folds open
  * to Started and Ended. A path whose `commands` lists `cancel` has a Cancel branch or Cancel pass icon button, which opens
- * the shared reason dialog and posts to `{instancesPath}/{id}/paths/{pathId}/cancel`. A list longer than one page pages
+ * the run's shared reason dialog, see `usePartCommands`. A list longer than one page pages
  * and filters by State, with its view in the address under `paths.`.
  */
-export function BlockPaths({ instance, runs, paths, parallel, stepLink, instancesPath, onChanged }: BlockPathsProps) {
+export function BlockPaths({ runs, paths, parallel, stepLink, actions }: BlockPathsProps) {
   const t = useText()
   const view = useTableView(pathFields, { prefix: 'paths.' })
-  const [open, setOpen] = useState<{ path: InstancePath; command: PathCommand }>()
   // A path's latest run at its step. The run list always holds one for a path's current step.
   const lastRun = (path: InstancePath) => runs.findLast((run) => run.step === path.step && run.pathId === path.id)
   const long = paths.length > recordPageSize
@@ -84,48 +69,36 @@ export function BlockPaths({ instance, runs, paths, parallel, stepLink, instance
   ]
 
   return (
-    <>
-      <AxisTable<InstancePath>
-        compact
-        testId="inspector-run-paths"
-        rowKey={(path) => path.id}
-        columns={columns}
-        dataSource={paths}
-        emptyText={t(parallel ? 'shell.inspector.run.noBranches' : 'shell.inspector.run.noPasses')}
-        {...(long && {
-          view: {
-            query: view.view,
-            onChange: view.setView,
-            pageSizes: tablePageSizes(recordPageSize),
-            columns: false,
+    <AxisTable<InstancePath>
+      compact
+      testId="inspector-run-paths"
+      rowKey={(path) => path.id}
+      columns={columns}
+      dataSource={paths}
+      emptyText={t(parallel ? 'shell.inspector.run.noBranches' : 'shell.inspector.run.noPasses')}
+      {...(long && {
+        view: {
+          query: view.view,
+          onChange: view.setView,
+          pageSizes: tablePageSizes(recordPageSize),
+          columns: false,
+        },
+      })}
+      details={(path) => {
+        const terms: Term[] = [
+          { key: 'startedAt', term: t('shell.inspector.startedAt'), value: <EventTime value={path.createdAt} /> },
+          {
+            key: 'endedAt',
+            term: t('shell.inspector.endedAt'),
+            value: path.endedAt === null ? <NotSet /> : <EventTime value={path.endedAt} />,
           },
-        })}
-        details={(path) => {
-          const terms: Term[] = [
-            { key: 'startedAt', term: t('shell.inspector.startedAt'), value: <EventTime value={path.createdAt} /> },
-            {
-              key: 'endedAt',
-              term: t('shell.inspector.endedAt'),
-              value: path.endedAt === null ? <NotSet /> : <EventTime value={path.endedAt} />,
-            },
-          ]
-          return <TermList terms={terms} />
-        }}
-        rowActions={{
-          configured: 1,
-          actions: (path) => pathActions(path, (command) => setOpen({ path, command }), 'inspector'),
-        }}
-      />
-      {open && (
-        <ReasonDialog
-          title={t(pathCommandKey(open.path, open.command))}
-          onSend={(reason) =>
-            sendCommand(instancesPath, instance.id, open.command, reason, { kind: 'paths', id: open.path.id })
-          }
-          onClose={() => setOpen(undefined)}
-          onChanged={onChanged}
-        />
-      )}
-    </>
+        ]
+        return <TermList terms={terms} />
+      }}
+      rowActions={{
+        configured: 1,
+        actions,
+      }}
+    />
   )
 }

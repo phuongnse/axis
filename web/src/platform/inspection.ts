@@ -1156,35 +1156,40 @@ export const instanceCommands = ['cancel', 'retry'] as const
 export type InstanceCommand = (typeof instanceCommands)[number]
 
 /**
- * Proposed (#4408, D155): the row action of a path that a block started, Cancel branch for a `parallel` branch or Cancel
- * pass for a `repeat` pass, when its `commands` lists `cancel`, see docs/reference/process-inspector-widget.md#commands.
+ * Proposed (#4408, D155): the row actions of one part of an instance, a path a block started or a task of a group, one
+ * for each command its `commands` lists, see docs/reference/process-inspector-widget.md#commands. `labelKey` names each
+ * command for the part, such as Cancel branch, Cancel pass or Cancel task.
  */
-export function pathActions(
-  path: InstancePath,
-  onCommand: (command: PathCommand) => void,
+export function partActions(
+  target: CommandTarget,
+  commands: readonly string[],
+  labelKey: (command: PartCommand) => string,
+  onCommand: (command: PartCommand) => void,
   testIdPrefix: string,
 ): AxisAction[] {
-  return pathCommands
-    .filter((command) => path.commands.includes(command))
+  return partCommands
+    .filter((command) => commands.includes(command))
     .map((command) => ({
       key: command,
-      labelKey: pathCommandKey(path, command),
+      labelKey: labelKey(command),
       meaning: command,
       onClick: () => onCommand(command),
-      attributes: { 'data-testid': `${testIdPrefix}-path-${command}-${path.id}` },
+      attributes: { 'data-testid': `${testIdPrefix}-${target.kind}-${command}-${target.id}` },
     }))
 }
 
-/** Proposed (#4408, D155): the operator commands a path that a block started offers. */
-export const pathCommands = ['cancel'] as const
+/** Proposed (#4408, D155): the operator commands a path or a task of a group offers on its own. */
+export const partCommands = ['cancel'] as const
 
-/** Proposed (#4408, D155): an operator command a path offers. */
-export type PathCommand = (typeof pathCommands)[number]
+/** Proposed (#4408, D155): an operator command a path or a task offers on its own. */
+export type PartCommand = (typeof partCommands)[number]
 
 /** Proposed (#4408, D155): the text key of a path's command, which names a branch's or a pass's: Cancel branch or Cancel pass. */
-export function pathCommandKey(path: InstancePath, command: PathCommand): string {
-  return `shell.inspector.commands.${command}${path.branch !== null ? 'Branch' : 'Pass'}`
-}
+export const pathCommandKey = (path: InstancePath) => (command: PartCommand) =>
+  `shell.inspector.commands.${command}${path.branch !== null ? 'Branch' : 'Pass'}`
+
+/** Proposed (#4408, D155): the text key of a task's command: Cancel task. */
+export const taskCommandKey = (command: PartCommand) => `shell.inspector.commands.${command}Task`
 
 /** The outcome of an operator command, or the problem the server reported. */
 export type CommandResult = { ok: true } | { ok: false; problem: RecordProblem }

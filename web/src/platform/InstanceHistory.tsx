@@ -11,6 +11,7 @@ import {
   callStateText,
   callStateTone,
   historyStateRank,
+  pathLabel,
   processTitle,
   runParts,
   runStates,
@@ -55,6 +56,7 @@ type TimelineRow = { key: string; rows: TimelineRow[] } & (
 // The table filters and sorts the columns that it shows. A stable array keeps useTableView from recomputing on each render.
 const historyFields = [
   { name: 'step', type: 'text' },
+  { name: 'path', type: 'text' },
   { name: 'whatHappened', type: 'text' },
   { name: 'state', type: 'enum' },
   { name: 'startedAt', type: 'date' },
@@ -194,6 +196,8 @@ export function InstanceHistory({
   )
 
   const muted = { color: colour.textMuted }
+  const hasPaths = (instance.paths ?? []).length > 0
+  const runPath = (row: Extract<TimelineRow, { kind: 'run' }>) => pathLabel(instance, row.run.pathId, t)
   const stepText = (row: TimelineRow): string => {
     switch (row.kind) {
       case 'run':
@@ -231,7 +235,12 @@ export function InstanceHistory({
       render: (_v, row) => {
         if (row.kind === 'run') {
           const { run } = row
-          const repeated = runs.filter((candidate) => candidate.step === run.step).length > 1
+          // Proposed (#4408, D155): "(run 2)" only where the step ran more than once on the run's own path, as the run panel
+          // names a step.
+          const repeated =
+            runs.filter(
+              (candidate) => candidate.step === run.step && (candidate.pathId ?? null) === (run.pathId ?? null),
+            ).length > 1
           const kind = runKindText(t, instance, runs, run, types.get(run.step) ?? '')
           return (
             <Flex vertical>
@@ -263,6 +272,21 @@ export function InstanceHistory({
       searchText: (row) => textsOf(row, stepText),
       filter: { kind: 'text', value: (row) => stepText(row) },
     },
+    // Proposed (#4408, D155): the branch or pass of a run, named by the shared `pathLabel`, with the muted dash on the root
+    // path, only for an instance whose blocks started a path. A row inside a run keeps its run's path, so it shows none.
+    ...(hasPaths
+      ? [
+          {
+            key: 'path',
+            kind: 'freeText' as const,
+            title: t('shell.inspector.branchOrPass'),
+            render: (_v: unknown, row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null),
+            searchText: (row: TimelineRow) => (row.kind === 'run' ? (runPath(row) ?? '') : ''),
+            sortValue: (row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null),
+            filter: { kind: 'text' as const, value: (row: TimelineRow) => (row.kind === 'run' ? runPath(row) : null) },
+          },
+        ]
+      : []),
     {
       key: 'whatHappened',
       kind: 'freeText',
