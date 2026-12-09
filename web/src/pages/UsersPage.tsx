@@ -2,12 +2,14 @@ import { Flex, Modal, Result, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import type { AxisAction } from '../platform/menuActions'
 import { PageLayout } from '../platform/PageLayout'
 import { PersonName } from '../platform/PersonName'
 import { SectionParts } from '../platform/SectionParts'
+import { localized } from '../platform/site'
+import { type Term, TermList } from '../platform/TermList'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
@@ -17,7 +19,7 @@ import { fetchTenantModelKey, type TenantModelKey } from '../platform/tenantMode
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { fetchPackageRunners, type PackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantAnswer, TenantRead } from '../platform/tenantRead'
-import { fetchTenantUsage, type TenantUsage } from '../platform/tenantUsage'
+import { fetchTenantUsage, formatQuotaAmount, type TenantUsage } from '../platform/tenantUsage'
 import type { CellHostRequestState } from '../platform/cell'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
 import { useDesignTokens } from '../platform/themeMode'
@@ -107,10 +109,50 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
 }
 
 /**
+ * The Users quota strip above the People table: the users the tenant has against its users quota, and with a subscription the
+ * plan's name. The Plan term links to the Plan and usage view. Without a subscription the Users value is the link. It draws
+ * nothing when the usage does not count users, see docs/reference/platform-pages.md#the-list.
+ */
+function UsersQuotaStrip({ usage }: { usage: TenantUsage }) {
+  const t = useText()
+  const { locale } = usePlatform().current
+  const quota = usage.quotas.users
+  if (!quota || quota.used === null) {
+    return null
+  }
+  const amount = (value: number) => formatQuotaAmount('users', value, locale)
+  const usersText =
+    quota.limit === null
+      ? t('shell.users.quota.usedUnlimited').replace('{used}', amount(quota.used))
+      : t('shell.users.quota.usedOfLimit').replace('{used}', amount(quota.used)).replace('{limit}', amount(quota.limit))
+  const subscription = usage.subscription
+  const terms: Term[] = [
+    {
+      key: 'users',
+      term: t('shell.users.usage.quota.users'),
+      value: subscription ? usersText : <Link to="/users?section=usage">{usersText}</Link>,
+    },
+  ]
+  if (subscription) {
+    terms.push({
+      key: 'plan',
+      term: t('shell.users.usage.plan'),
+      value: <Link to="/users?section=usage">{localized(subscription.planName, locale)}</Link>,
+    })
+  }
+  return (
+    <div data-testid="users-quota-strip">
+      <TermList row terms={terms} />
+    </div>
+  )
+}
+
+/**
  * The tenant's users for an administrator: a table that the server searches, filters, sorts and pages. It has Search, which
  * looks in the name and the email, Filter, Columns, a sort on every column, and a pager with a page size. All of them live in
  * the address, so reload and Back keep them, and a new search, filter or sort goes back to page 1, see
- * docs/reference/platform-pages.md#the-list and docs/reference/tables.md#tables. The display name is drawn by `PersonName`: a link
+ * docs/reference/platform-pages.md#the-list and docs/reference/tables.md#tables. Above the table, a strip shows the users quota
+ * from the usage the page read, see docs/reference/platform-pages.md#the-list. The display name is drawn by `PersonName`: a link
  * to the person's page, which shows their roles, followed by (you) on the administrator's own row. The Invite button opens the form that invites a person. A row's commands
  * are icon buttons named by their tooltips, see docs/reference/tables.md#tables. An invited account has Resend invitation. A row that is not disabled has Disable,
  * a disabled row has Enable, and an account has Reset authenticator. Each of these asks for a confirmation, then reloads
@@ -118,7 +160,7 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
  * The People view alone holds the table and its loads, so no other view writes table settings into its address, see
  * docs/reference/platform-pages.md#users-page. It reports the kind of each answer of `GET /api/users` to the page.
  */
-function PeopleView({ onAccess }: { onAccess: (kind: Access) => void }) {
+function PeopleView({ onAccess, usage }: { onAccess: (kind: Access) => void; usage?: TenantUsage }) {
   const t = useText()
   const { size } = useDesignTokens()
   const platform = usePlatform()
@@ -268,43 +310,46 @@ function PeopleView({ onAccess }: { onAccess: (kind: Access) => void }) {
       )}
       {loadFailed && <AxisAlert data-testid="users-error" kind="error" message={t('shell.users.loadFailed')} />}
       {list && !refusal && (
-        <AxisTable<UserListItem>
-          testId="users-people"
-          rowKey={(row) => row.id}
-          dataSource={list.items}
-          emptyText={t('shell.users.empty')}
-          view={{
-            query: view,
-            onChange: setView,
-            saved,
-            pageSizes: tablePageSizes(),
-            total: list.totalCount,
-            search: true,
-          }}
-          toolbar={{
-            onRefresh: () => setReloads((count) => count + 1),
-            main: (
-              <AxisButton
-                role="main"
-                onClick={() => {
-                  setDone(undefined)
-                  setProblem(undefined)
-                  setInviting(true)
-                }}
-              >
-                {t('shell.users.invite')}
-              </AxisButton>
-            ),
-          }}
-          below={
-            <>
-              {done && <AxisAlert data-testid="users-done" kind="success" message={t(`shell.users.${done}.done`)} />}
-              {problem && <AxisAlert data-testid="users-command-problem" kind="error" message={t(problem)} />}
-            </>
-          }
-          columns={columns}
-          rowActions={{ configured: 3, actions: rowActions }}
-        />
+        <>
+          {usage && <UsersQuotaStrip usage={usage} />}
+          <AxisTable<UserListItem>
+            testId="users-people"
+            rowKey={(row) => row.id}
+            dataSource={list.items}
+            emptyText={t('shell.users.empty')}
+            view={{
+              query: view,
+              onChange: setView,
+              saved,
+              pageSizes: tablePageSizes(),
+              total: list.totalCount,
+              search: true,
+            }}
+            toolbar={{
+              onRefresh: () => setReloads((count) => count + 1),
+              main: (
+                <AxisButton
+                  role="main"
+                  onClick={() => {
+                    setDone(undefined)
+                    setProblem(undefined)
+                    setInviting(true)
+                  }}
+                >
+                  {t('shell.users.invite')}
+                </AxisButton>
+              ),
+            }}
+            below={
+              <>
+                {done && <AxisAlert data-testid="users-done" kind="success" message={t(`shell.users.${done}.done`)} />}
+                {problem && <AxisAlert data-testid="users-command-problem" kind="error" message={t(problem)} />}
+              </>
+            }
+            columns={columns}
+            rowActions={{ configured: 3, actions: rowActions }}
+          />
+        </>
       )}
       {inviting && (
         <InviteUserModal
@@ -522,7 +567,9 @@ export function UsersPage() {
 
   let content: ReactNode
   if (view === 'people') {
-    content = <PeopleView onAccess={setFirstAccess} />
+    content = (
+      <PeopleView onAccess={setFirstAccess} usage={reads.usage?.kind === 'ok' ? reads.usage.value : undefined} />
+    )
   } else if (!resolved || !available[view]) {
     // The page cannot tell yet whether the view exists, so its band draws with no parts.
     content = <PageLayout title={labels[view]} band />

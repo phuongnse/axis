@@ -552,10 +552,12 @@ to the frame shows in every state. How previews work is in
   console's `/tenants/acme`, over fixtures of `GET /api/cell/tenants/{id}`, `GET /api/cell/tenants/{id}/usage-days`
   and `GET /api/cell/jobs`, which follow the answers in `src/Axis.Server/Cell/CellEndpoints.cs`. It shows the
   Tenant view's Quotas and daily usage tables, whose columns are all fixed.
-- **Users states** _(planned, #6045)_. The `shell` preview gains Users page, the platform's `/users`, and User page,
+- **Users states**. The `shell` preview gains Users page, the platform's `/users`, and User page,
   `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
-  `GET /api/me/tables/users`. Users page answers all six tenant routes of its views, `GET /api/tenant/outside-clients`,
-  `usage`, `hosts`, `model-key`, `application-packages` and `package-runners`, with fixtures, so every view shows.
+  `GET /api/me/tables/users`. Users page answers the seven tenant routes its views read, `GET /api/tenant/outside-clients`,
+  `usage`, `hosts`, `model-key`, `ai-authoring`, `application-packages` and `package-runners`, and
+  `GET /api/tenant/connected-apps`, with fixtures. Its `GET /api/me` has tenant exports, so all six views and the Users
+  quota strip show.
 - **Usage states**. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
   states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Usage
   and those five answer `GET /api/tenant/usage` with a fixture of `usageState`: every quota, and 30 days from

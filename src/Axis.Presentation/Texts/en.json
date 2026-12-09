@@ -251,6 +251,8 @@
   "shell.users.usage.quotas.limit": "Limit",
   "shell.users.usage.quotas.share": "Share of limit",
   "shell.users.usage.noLimit": "No limit",
+  "shell.users.quota.usedOfLimit": "{used} of {limit}",
+  "shell.users.quota.usedUnlimited": "{used} (No limit)",
   "shell.users.usage.loadFailed": "The usage could not be loaded.",
   "shell.users.usage.noDays": "No usage recorded yet.",
   "shell.users.usage.days.title": "Daily usage",

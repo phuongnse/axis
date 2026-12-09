@@ -251,6 +251,8 @@
   "shell.users.usage.quotas.limit": "Giới hạn",
   "shell.users.usage.quotas.share": "Tỷ lệ so với giới hạn",
   "shell.users.usage.noLimit": "Không giới hạn",
+  "shell.users.quota.usedOfLimit": "{used} / {limit}",
+  "shell.users.quota.usedUnlimited": "{used} (Không giới hạn)",
   "shell.users.usage.loadFailed": "Không tải được mức sử dụng.",
   "shell.users.usage.noDays": "Chưa ghi nhận mức sử dụng nào.",
   "shell.users.usage.days.title": "Mức sử dụng theo ngày",
