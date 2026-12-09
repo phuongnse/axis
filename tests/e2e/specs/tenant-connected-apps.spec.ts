@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   await addConsentClient(tenant, { clientId, name: 'Draft helper', baseUrl: `https://${tenant}.test/home`, redirectUri, role: 'author' })
 
   // Offset 8, because the other specs that start a server use offsets 0 to 6, and offset 7 is the port of the control
-  // plane. The main E2E server's tenant has no directory row, so the Connected apps tab would be hidden there. /mcp
+  // plane. The main E2E server's tenant has no directory row, so the Connected apps view would be hidden there. /mcp
   // needs Studio on and the author role.
   applications = await mkdtemp(path.join(os.tmpdir(), 'axis-connected-apps-'))
   server = await startDirectoryServer(8, { Studio__AuthorRole: 'author', Studio__ApplicationsPath: applications })

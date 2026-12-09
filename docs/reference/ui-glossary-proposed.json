@@ -106,7 +106,7 @@
       "en": "Connected apps",
       "vi": "Ứng dụng đã kết nối",
       "status": "proposed",
-      "note": "The users page tab where an administrator chooses which outside MCP clients may connect."
+      "note": "The Administration view where an administrator chooses which outside MCP clients may connect."
     },
     {
       "concept": "Package runner",

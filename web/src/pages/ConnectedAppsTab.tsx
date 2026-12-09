@@ -46,11 +46,11 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
 }
 
 /**
- * The "Connected apps" tab of the users page, where an administrator chooses which outside MCP clients may connect:
+ * The "Connected apps" view of the users page, where an administrator chooses which outside MCP clients may connect:
  * All, Allow list or None, with the client ids of the list and the domains trusted for client metadata documents. The
  * client ids show only under Allow list and the domains only under All, but Save sends both lists under every mode,
  * because the server stores them under every mode. Save sends the three values with
- * `PUT /api/tenant/outside-clients`, then reads them again, so the tab shows what the server stored, with the ids and the
+ * `PUT /api/tenant/outside-clients`, then reads them again, so the view shows what the server stored, with the ids and the
  * domains trimmed and without repeats. A failed save keeps the edited values on screen, and a `502` says that the change is stored and
  * that saving again applies it. Each option has its own help. Below the choice, a table lists the apps that people consented to, read with
  * `GET /api/tenant/connected-apps`: the name, the client ID, the people who consented and the last use. The table is
@@ -60,10 +60,10 @@ function tagsSelect(value: string[], onChange: (next: string[]) => void) {
  * Each row has a Revoke button that asks for a confirmation naming the client, then sends
  * `POST /api/tenant/connected-apps/{clientId}/revoke` and reads the list again. A failed revoke keeps the row, and a
  * `502` says that revoking again finishes it. A list that does not load shows a message and leaves the choice working.
- * The users page reads `GET /api/tenant/outside-clients` once and shows the tab with that answer, for `200` or a failure
+ * The users page reads `GET /api/tenant/outside-clients` once and shows the view with that answer, for `200` or a failure
  * and not for a `403` or `404`, see docs/reference/platform-pages.md#users-page. A failed answer shows the load error in
  * place of the choice, and the list of apps with consent still loads. A saved change goes to the page through `onSaved`, so the
- * tab shows it again when the administrator leaves its view and comes back, see
+ * view shows it again when the administrator leaves its view and comes back, see
  * docs/reference/platform-pages.md#users-page.
  * See docs/reference/platform-pages.md#connected-apps.
  */
