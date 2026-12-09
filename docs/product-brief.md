@@ -270,7 +270,8 @@ in `samples/apps/leave-requests/` and is not platform code.
 
 ### Pages
 
-My leave requests, the request form and My tasks, in a site at path `leave`.
+My leave requests, the request form, My tasks and Departments, in a site at path `leave`.
+Departments lists the departments of the `organization` module.
 
 ### Scenarios the application must pass
 
