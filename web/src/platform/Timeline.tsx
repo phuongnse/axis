@@ -16,8 +16,8 @@ export interface TimelineEntry {
 /**
  * Proposed (#4012): a thing's story as a list of comments and events, oldest first, as an issue reads: the thing as its
  * first comment, then each comment and event that followed. No entry has a mark or an icon. Every entry's line has one
- * look, in `textMuted`. A comment's body follows its line, and a comment sits a `borderSubtle` rule apart from the
- * entry above. An event is its line alone.
+ * look, in `textMuted`, and always ends its entry: a comment's line comes under its body, so who did what and when is
+ * read last everywhere. A comment sits a `borderSubtle` rule apart from the entry above. An event is its line alone.
  */
 export function Timeline({ entries, testId }: { entries: TimelineEntry[]; testId?: string }) {
   const { colour, spacing } = useDesignTokens()
@@ -31,15 +31,15 @@ export function Timeline({ entries, testId }: { entries: TimelineEntry[]; testId
             key={entry.key}
             data-testid={entry.testName}
             style={{
-              paddingTop: index === 0 ? 0 : spacing.md,
+              paddingTop: index === 0 ? 0 : comment ? spacing.md : spacing.sm,
               marginTop: comment && index > 0 ? spacing.md : 0,
               borderTop: comment && index > 0 ? `1px solid ${colour.borderSubtle}` : undefined,
             }}
           >
             {comment ? (
               <Flex vertical gap={spacing.sm}>
-                {line}
                 {entry.body}
+                {line}
               </Flex>
             ) : (
               line

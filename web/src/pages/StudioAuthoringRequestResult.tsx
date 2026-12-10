@@ -54,7 +54,6 @@ export function StudioAuthoringRequestResult({
   const t = useText()
   const { spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
-  const [checksOpen, setChecksOpen] = useState(false)
   // The preview that the author sent in this visit and the links it ended with. It is never read back from the server.
   const [previewed, setPreviewed] = useState<{ requestId: string; value: StudioRequest; links: PreviewLink[] }>()
   const [sending, setSending] = useState(false)
@@ -124,13 +123,9 @@ export function StudioAuthoringRequestResult({
           <StatusTag tone={checks.passed ? 'success' : 'danger'}>
             {t(checks.passed ? 'shell.studio.aiRequest.checks.passed' : 'shell.studio.aiRequest.checks.failed')}
           </StatusTag>
-          <Flex wrap gap="small" align="center" style={whole}>
-            <Typography.Text>{fillText(t(checks.summaryKey), checks.values)}</Typography.Text>
-            <AxisButton role="secondary" aria-expanded={checksOpen} onClick={() => setChecksOpen((open) => !open)}>
-              {t(checksOpen ? 'shell.studio.aiRequest.checks.hide' : 'shell.studio.aiRequest.checks.show')}
-            </AxisButton>
-          </Flex>
-          {checksOpen && (
+          {/* Proposed (#4012): the checks show in full, with no Show the checks. */}
+          <Typography.Text style={whole}>{fillText(t(checks.summaryKey), checks.values)}</Typography.Text>
+          {
             <Flex
               vertical
               gap={spacing.xs}
@@ -151,7 +146,7 @@ export function StudioAuthoringRequestResult({
                 />
               )}
             </Flex>
-          )}
+          }
         </div>
       )}
       {review !== null && (

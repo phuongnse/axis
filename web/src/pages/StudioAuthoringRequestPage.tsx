@@ -642,7 +642,6 @@ function WorkBody({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { spacing } = useDesignTokens()
-  const [open, setOpen] = useState<boolean>(false)
   const line = workLine(request)
   const hasSteps = (request.steps ?? []).length > 0
   const columns: AxisColumn<HistoryRow>[] = [
@@ -709,18 +708,9 @@ function WorkBody({
                 )}
           </Typography.Text>
         )}
-        {hasSteps && (
-          <AxisButton
-            role="secondary"
-            aria-expanded={open}
-            data-testid="studio-ai-request-steps-toggle"
-            onClick={() => setOpen(!open)}
-          >
-            {t(open ? 'shell.studio.aiRequest.history.hide' : 'shell.studio.aiRequest.history.show')}
-          </AxisButton>
-        )}
       </Flex>
-      {open && (
+      {/* Proposed (#4012): the steps show in full, with no Show the steps. */}
+      {hasSteps && (
         <AxisTable<HistoryRow>
           testId="studio-ai-request-history"
           pagination={false}
@@ -747,11 +737,8 @@ function WorkBody({
 function PlanBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
   const t = useText()
   const { spacing } = useDesignTokens()
-  const [toggled, setToggled] = useState<boolean>()
-  const open = toggled ?? request.state === 'awaitingApproval'
   const bullets = useBulletList()
   const summary = request.plan?.summary ?? ''
-  const [notesOpen, setNotesOpen] = useState(false)
   const plan = request.plan
   const changes = plan?.changes ?? []
   const group = (key: string, heading: string, content: ReactNode) => (
@@ -786,11 +773,6 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
           <>
             <Flex wrap gap="small" align="center">
               <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{summary}</Typography.Text>
-              {changes.length > 0 && (
-                <AxisButton role="secondary" aria-expanded={open} onClick={() => setToggled(!open)}>
-                  {t(open ? 'shell.studio.aiRequest.plan.hide' : 'shell.studio.aiRequest.plan.show')}
-                </AxisButton>
-              )}
             </Flex>
             {plan !== null &&
               plan.noChange?.trim() &&
@@ -799,7 +781,8 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                 'shell.studio.aiRequest.plan.noChange',
                 <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{plan.noChange}</Typography.Text>,
               )}
-            {open && plan !== null && changes.length > 0 && (
+            {/* Proposed (#4012): the plan shows in full, with no Show the plan. */}
+            {plan !== null && changes.length > 0 && (
               <Flex vertical gap={spacing.md}>
                 {plan.questions.length > 0 &&
                   group(
@@ -840,23 +823,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                 {plan.parts !== undefined &&
                   plan.parts.length > 0 &&
                   group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
-                {plan.details.length > 0 &&
-                  group(
-                    'notes',
-                    'shell.studio.aiRequest.plan.notes',
-                    <>
-                      <div>
-                        <AxisButton role="secondary" aria-expanded={notesOpen} onClick={() => setNotesOpen(!notesOpen)}>
-                          {t(
-                            notesOpen
-                              ? 'shell.studio.aiRequest.plan.notes.hide'
-                              : 'shell.studio.aiRequest.plan.notes.show',
-                          )}
-                        </AxisButton>
-                      </div>
-                      {notesOpen && list(plan.details)}
-                    </>,
-                  )}
+                {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', list(plan.details))}
               </Flex>
             )}
           </>
