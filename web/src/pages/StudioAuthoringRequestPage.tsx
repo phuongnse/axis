@@ -21,6 +21,7 @@ import { useStudioConnection } from '../platform/studioConnection'
 import {
   acceptAuthoringRequest,
   approveAuthoringRequest,
+  type AuthoringPlan,
   type AuthoringRequest,
   type AuthoringRequestState,
   changeAuthoringRequestPlan,
@@ -83,7 +84,8 @@ const feedTitles: Record<FeedEntry['key'], string> = {
  * The words of the guide bar for a state, see docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while
  * the author's accept is queued or running, or has succeeded and the request still reads ready. `conflicted` is true when
  * the accept the page follows met a conflict. `questions` is how many questions the plan has, which the author's words
- * count while the plan waits.
+ * count while the plan waits. `split` is true when the plan proposes parts. Proposed (#4012): a split plan without
+ * questions says so to its author, and the words count its parts.
  */
 function guideWords(
   state: AuthoringRequestState,
@@ -91,10 +93,12 @@ function guideWords(
   accepting: boolean,
   conflicted: boolean,
   questions: number,
+  split: boolean,
 ): string {
   if (state === 'planning') return 'shell.studio.aiRequest.guide.planning'
   if (state === 'awaitingApproval') {
     if (!isAuthor) return 'shell.studio.aiRequest.guide.awaitingApprovalOther'
+    if (questions === 0 && split) return 'shell.studio.aiRequest.guide.awaitingSplit'
     if (questions === 0) return 'shell.studio.aiRequest.guide.awaitingApproval'
     return questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
   }
@@ -249,7 +253,9 @@ export function StudioAuthoringRequestPage({
   // docs/reference/ai-authoring-in-studio.md#the-plans-groups.
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
-  const words = guideWords(request.state, isAuthor, accepting, conflicted, questions)
+  // Proposed (#4012): a plan that proposes parts is approved as a split, see #4012.
+  const parts = request.plan?.parts?.length ?? 0
+  const words = guideWords(request.state, isAuthor, accepting, conflicted, questions, parts > 0)
   const result = requestResult(request, isAuthor)
   const time = formatValue({ name: 'sentAt', type: 'date-time' }, request.sentAt, {}, { locale, text: t })
   const sender = (
@@ -406,7 +412,7 @@ export function StudioAuthoringRequestPage({
         <ShellBarSlot>
           <ActionBar
             data-testid="studio-ai-request-guide"
-            start={<span>{fillText(t(words), { count: questions })}</span>}
+            start={<span>{fillText(t(words), { count: questions > 0 ? questions : parts })}</span>}
             fold={fold}
             end={
               asking ? (
@@ -425,7 +431,7 @@ export function StudioAuthoringRequestPage({
                   disabled={acting}
                   onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
                 >
-                  {t('shell.studio.aiRequest.approve')}
+                  {t(parts > 0 ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
                 </AxisButton>
               ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
                 <AxisButton
@@ -769,6 +775,9 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                       ))}
                     </ul>,
                   )}
+                {plan.parts !== undefined &&
+                  plan.parts.length > 0 &&
+                  group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
                 {group('changes', 'shell.studio.aiRequest.plan.changes', list(changes))}
                 {plan.decisions.length > 0 &&
                   group(
@@ -807,6 +816,59 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
         )
       )}
     </Flex>
+  )
+}
+
+/** One part that a plan proposes, with its number counting from 1. */
+interface PlanPartRow {
+  number: number
+  title: string
+  summary: string
+  needs: number[]
+}
+
+/**
+ * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as a table of their
+ * own in the plan's groups, in order. Each row is a part: its number, the title of the request it becomes, what it
+ * changes, and the earlier parts it waits for.
+ */
+function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
+  const t = useText()
+  const partName = (number: number) => fillText(t('shell.studio.aiRequest.plan.parts.name'), { number })
+  const columns: AxisColumn<PlanPartRow>[] = [
+    {
+      key: 'number',
+      title: t('shell.studio.aiRequest.plan.parts.part'),
+      kind: 'fixed',
+      render: (_, row) => row.number,
+    },
+    {
+      key: 'title',
+      title: t('shell.studio.aiRequest.plan.parts.request'),
+      kind: 'freeText',
+      render: (_, row) => row.title,
+    },
+    {
+      key: 'summary',
+      title: t('shell.studio.aiRequest.plan.parts.changes'),
+      kind: 'freeText',
+      render: (_, row) => row.summary,
+    },
+    {
+      key: 'needs',
+      title: t('shell.studio.aiRequest.plan.parts.needs'),
+      kind: 'fixed',
+      render: (_, row) => (row.needs.length === 0 ? null : row.needs.map(partName).join(', ')),
+    },
+  ]
+  return (
+    <AxisTable<PlanPartRow>
+      testId="studio-ai-request-plan-parts"
+      pagination={false}
+      rowKey={(row) => String(row.number)}
+      dataSource={parts.map((part, index) => ({ ...part, number: index + 1 }))}
+      columns={columns}
+    />
   )
 }
 

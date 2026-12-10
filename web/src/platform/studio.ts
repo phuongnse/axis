@@ -2177,6 +2177,12 @@ export interface AuthoringPlan {
   details: string[]
   /** Why no change is needed, set only when the plan found none, see docs/reference/authoring-requests.md#states. */
   noChange?: string
+  /**
+   * Proposed (#4012): the parts of a plan that finds its request too large for one change, in order, set only on such a plan.
+   * Each part is a request of its own once the author approves the split: `title` names it, `summary` says what it changes,
+   * and `needs` holds the numbers of the earlier parts it waits for, counting from 1.
+   */
+  parts?: { title: string; summary: string; needs: number[] }[]
 }
 
 /**
