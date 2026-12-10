@@ -1,4 +1,3 @@
-import type { StepMark } from '../platform/StepsBar'
 import type { StatusTone } from '../platform/StatusTag'
 import type {
   AuthoringRequest,
@@ -213,91 +212,45 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
   }
 }
 
-/** An item of a request's feed, see docs/reference/ai-authoring-in-studio.md#the-feed. */
-export interface FeedEntry {
-  key: 'plan' | 'work' | 'result' | 'dropped'
-  mark: StepMark
-}
-
-const runningStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
-  'working',
-  'fixing',
-  'checking',
-  'reviewing',
-])
-
-/** The kinds of the steps that make up a request's work. The plan, a changed plan and the accept are not part of it. */
-const workKinds: ReadonlySet<string> = new Set(['work', 'write', 'fix', 'check', 'review'])
-
-/** The mark of the Plan item, from the request's state and whether its plan was approved. */
-function planMark(request: AuthoringRequest): StepMark {
-  if (request.state === 'planning') return 'now'
-  if (request.state === 'awaitingApproval') return 'waiting'
-  if (request.approvedAt !== null) return 'done'
-  return request.state === 'failed' ? 'stopped' : 'idle'
-}
-
-/** The mark of the Work item, which shows once the plan is approved. */
-function workMark(request: AuthoringRequest): StepMark {
-  if (runningStates.has(request.state)) return 'now'
-  if (request.state === 'ready' || request.state === 'accepted') return 'done'
-  return request.state === 'failed' ? 'stopped' : 'idle'
-}
+/** A part of a request's page, see docs/reference/ai-authoring-in-studio.md#the-feed. */
+export type FeedKey = 'plan' | 'work' | 'result' | 'dropped'
 
 /**
- * The items of a request's feed in order, each with its mark, see
- * docs/reference/ai-authoring-in-studio.md#the-feed. Plan shows while AI writes it, once it exists and when the request
- * failed before it was approved. Work shows once the plan is approved. Result shows on an accepted request and on a ready
- * or failed one that has checks. Dropped shows on a dropped request.
+ * The parts of a request's page in order, see docs/reference/ai-authoring-in-studio.md#the-feed. Plan shows while AI writes
+ * it, once it exists and when the request failed before it was approved. Work shows once the plan is approved. Result
+ * shows on an accepted request and on a ready or failed one that has checks. Dropped shows on a dropped request.
  */
-export function requestFeed(request: AuthoringRequest): FeedEntry[] {
-  const feed: FeedEntry[] = []
+export function requestFeed(request: AuthoringRequest): FeedKey[] {
+  const feed: FeedKey[] = []
   const approved = request.approvedAt !== null
   if (request.state === 'planning' || request.plan !== null || (request.state === 'failed' && !approved)) {
-    feed.push({ key: 'plan', mark: planMark(request) })
+    feed.push('plan')
   }
   if (approved) {
-    feed.push({ key: 'work', mark: workMark(request) })
+    feed.push('work')
   }
   const hasChecks =
     (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
   if (request.state === 'accepted' || hasChecks) {
-    feed.push({
-      key: 'result',
-      mark: request.state === 'ready' ? 'waiting' : request.state === 'accepted' ? 'done' : 'idle',
-    })
+    feed.push('result')
   }
   if (request.state === 'dropped') {
-    feed.push({ key: 'dropped', mark: 'idle' })
+    feed.push('dropped')
   }
   return feed
 }
 
-/**
- * The line of the Work item, see docs/reference/ai-authoring-in-studio.md#the-work-item. While a step runs it is the key
- * of what runs now, in present words. Otherwise it is the count of the work's steps and their duration in milliseconds,
- * from the first start to the last finish, and null when the request has no such step.
- */
-export type WorkLine = { key: string } | { count: number; ms: number } | null
-
-export function workLine(request: AuthoringRequest): WorkLine {
-  if (runningStates.has(request.state)) {
-    return { key: `shell.studio.aiRequest.work.${request.state}` }
-  }
-  const steps = (request.steps ?? []).filter((step) => workKinds.has(step.kind))
-  if (steps.length === 0) {
-    return null
-  }
-  const starts = steps.map((step) => Date.parse(step.startedAt))
-  const finishes = steps.flatMap((step) => (step.finishedAt === null ? [] : [Date.parse(step.finishedAt)]))
-  const ms = finishes.length === 0 ? 0 : Math.max(0, Math.max(...finishes) - Math.min(...starts))
-  return { count: steps.length, ms }
+/** The part where a failure stopped the request: Plan before its approval and Work after it, or null. */
+export function stoppedPart(request: AuthoringRequest): 'plan' | 'work' | null {
+  if (request.state !== 'failed') return null
+  return request.approvedAt === null ? 'plan' : 'work'
 }
 
-/** The comments that asked for another plan, oldest first: the summary of each `planChange` step. */
-export function planChanges(request: AuthoringRequest): string[] {
-  return (request.steps ?? []).flatMap((step) =>
-    step.kind === 'planChange' && step.summary !== null && step.summary !== '' ? [step.summary] : [],
+/** The steps that asked for another plan, oldest first, each with its comment as its summary. */
+export function planChanges(request: AuthoringRequest): (AuthoringRequestStep & { summary: string })[] {
+  return (request.steps ?? []).filter(
+    (step): step is AuthoringRequestStep & { summary: string } =>
+      step.kind === 'planChange' && step.summary !== null && step.summary !== '',
   )
 }
 

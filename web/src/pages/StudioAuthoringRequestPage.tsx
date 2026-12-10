@@ -47,10 +47,12 @@ import {
   authoringRequestStates,
   type HistoryRow,
   endedAuthoringRequestStates,
+  planChanges,
   requestFeed,
   requestHistory,
   requestResult,
   requestTitle,
+  stoppedPart,
 } from './studioAuthoringRequest'
 import { StudioAuthoringRequestResult } from './StudioAuthoringRequestResult'
 import { StudioRequestStatus } from './StudioRequestStatus'
@@ -199,7 +201,7 @@ export function StudioAuthoringRequestPage({
   // The diff of a request that has a Result, read here so the pointers of the Work item and of the checks, which the
   // Result shows, can name a resource only the draft adds and open its block.
   const current = loaded?.requestId === requestId ? loaded.value : null
-  const hasResult = current !== null && requestFeed(current).some((entry) => entry.key === 'result')
+  const hasResult = current !== null && requestFeed(current).some((key) => key === 'result')
   const files = useRequestDiff(application, hasResult ? current : null)
   const [opened, setOpened] = useState<DraftResources['opened']>(null)
   const open = useCallback((file: string) => setOpened((previous) => ({ file, count: (previous?.count ?? 0) + 1 })), [])
@@ -264,8 +266,7 @@ export function StudioAuthoringRequestPage({
         message={fillText(t('shell.studio.aiRequest.failure.line'), { reason: t(result.failureKey) })}
       />
     )
-  const stopped = feed.find((entry) => entry.mark === 'stopped')?.key
-  const steps = request.steps ?? []
+  const stopped = stoppedPart(request)
   const split = parts > 0
   /** Proposed (#4012): the heading of a part of the timeline and its line, one sentence that says what the part holds. */
   const heading = (name: 'planChange' | 'plan' | 'work' | 'result') => ({
@@ -284,20 +285,14 @@ export function StudioAuthoringRequestPage({
       line: did('shell.studio.aiRequest.sentBy', request.sentAt),
       body: paragraph(request.text),
     },
-    ...steps.flatMap((step, index): TimelineEntry[] =>
-      step.kind === 'planChange' && step.summary !== null && step.summary !== ''
-        ? [
-            {
-              key: `planChange-${index}`,
-              heading: heading('planChange'),
-              line: did('shell.studio.aiRequest.timeline.askedForPlan', step.startedAt),
-              body: paragraph(step.summary),
-            },
-          ]
-        : [],
-    ),
+    ...planChanges(request).map((step, index): TimelineEntry => ({
+      key: `planChange-${index}`,
+      heading: heading('planChange'),
+      line: did('shell.studio.aiRequest.timeline.askedForPlan', step.startedAt),
+      body: paragraph(step.summary),
+    })),
   ]
-  for (const { key } of feed) {
+  for (const key of feed) {
     if (key === 'plan') {
       timeline.push({
         key: 'plan',
