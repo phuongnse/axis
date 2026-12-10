@@ -310,7 +310,7 @@ export function StudioAuthoringRequestPage({
           request.state === 'planning'
             ? 'planning'
             : request.approvedAt !== null
-              ? 'approved'
+              ? `approved.${reader}`
               : stopped === 'plan'
                 ? 'failed'
                 : request.plan?.noChange?.trim()

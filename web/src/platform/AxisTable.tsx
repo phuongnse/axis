@@ -309,7 +309,11 @@ export function AxisTable<T extends object>({
   const theme = useMemo(() => tableTheme(tokens, compact), [tokens, compact])
   const cellPadding = compact ? tokens.spacing.sm : tokens.spacing.lg
   // A table with folds gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it.
-  const foldable = rowsIn !== undefined || details !== undefined
+  // Proposed (#4012): only a table that has a row to fold does, so a table whose rows have no rows in them and no details
+  // starts its words at the cell's own padding.
+  const foldable = (dataSource ?? []).some(
+    (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) !== null),
+  )
   const foldWidth = tokens.size.smallControl
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.
