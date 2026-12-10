@@ -267,15 +267,11 @@ export function StudioAuthoringRequestPage({
   const stopped = feed.find((entry) => entry.mark === 'stopped')?.key
   const steps = request.steps ?? []
   const split = parts > 0
-  /**
-   * Proposed (#4012): the heading of a part of the timeline and its line, which says what the part holds for this reader
-   * now: `line` is the key of the line under `shell.studio.aiRequest.part.<name>.line.`.
-   */
-  const heading = (name: 'planChange' | 'plan' | 'work' | 'result', line: string) => ({
+  /** Proposed (#4012): the heading of a part of the timeline and its line, one sentence that says what the part holds. */
+  const heading = (name: 'planChange' | 'plan' | 'work' | 'result') => ({
     title: t(`shell.studio.aiRequest.part.${name}`),
-    line: t(`shell.studio.aiRequest.part.${name}.line.${line}`),
+    line: t(`shell.studio.aiRequest.part.${name}.line`),
   })
-  const reader = isAuthor ? 'mine' : 'other'
   const paragraph = (text: string) => (
     <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{text}</Typography.Paragraph>
   )
@@ -293,7 +289,7 @@ export function StudioAuthoringRequestPage({
         ? [
             {
               key: `planChange-${index}`,
-              heading: heading('planChange', reader),
+              heading: heading('planChange'),
               line: did('shell.studio.aiRequest.timeline.askedForPlan', step.startedAt),
               body: paragraph(step.summary),
             },
@@ -305,22 +301,7 @@ export function StudioAuthoringRequestPage({
     if (key === 'plan') {
       timeline.push({
         key: 'plan',
-        heading: heading(
-          'plan',
-          request.state === 'planning'
-            ? 'planning'
-            : request.approvedAt !== null
-              ? `approved.${reader}`
-              : stopped === 'plan'
-                ? 'failed'
-                : request.plan?.noChange?.trim()
-                  ? 'noChange'
-                  : request.state !== 'awaitingApproval'
-                    ? 'ended'
-                    : split
-                      ? `split.${reader}`
-                      : reader,
-        ),
+        heading: heading('plan'),
         testName: 'studio-ai-request-plan-entry',
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
@@ -336,7 +317,7 @@ export function StudioAuthoringRequestPage({
     } else if (key === 'work') {
       timeline.push({
         key: 'work',
-        heading: heading('work', workingStates.has(request.state) ? 'running' : stopped === 'work' ? 'failed' : 'done'),
+        heading: heading('work'),
         body: (
           <WorkBody
             key={request.id}
@@ -350,10 +331,7 @@ export function StudioAuthoringRequestPage({
     } else if (key === 'result') {
       timeline.push({
         key: 'result',
-        heading: heading(
-          'result',
-          request.state === 'accepted' ? 'accepted' : request.state === 'failed' ? 'failed' : reader,
-        ),
+        heading: heading('result'),
         body: (
           <Flex vertical gap={spacing.sm}>
             {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
@@ -609,8 +587,9 @@ export function StudioAuthoringRequestPage({
 
 /**
  * The body of the Work item, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
- * here, its line, then Show the steps or Hide the steps once it has steps. That button folds in the History, closed at
- * first, a table of every step with no paging, newest first, see docs/reference/ai-authoring-in-studio.md#the-history. A
+ * here, then, once it has steps, the History. Proposed (#4012): the History always shows, with no line of the steps'
+ * count and time and no fold, a table of every step with no paging, newest first, see
+ * docs/reference/ai-authoring-in-studio.md#the-history. A
  * run of writes is one row that opens to each write, and a write names its resource, a link when `resources`, the
  * application's resource list, holds it, or, for a resource only the draft adds, a link to its block in the Result's
  * diff, see `ResourceReference`.
@@ -697,13 +676,11 @@ function WorkBody({
 
 /**
  * The body of the Plan item, see docs/reference/ai-authoring-in-studio.md#the-plan: the failure of a request that stopped
- * here, the comments that asked for another plan, oldest first, then what AI is doing while it writes the plan, or the
- * plan's summary with Show the plan or Hide the plan after it, and under the summary the reason of a plan that finds no
- * change, which has no changes and so no Show the plan, under the heading Why no change is needed. The rest of the plan is open while the plan waits for its
- * author and folded in any other state, until the reader folds it. Open, it shows the plan's groups in the order of
- * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something: the questions with their
- * options and the recommended one marked, what changes, the decisions, the risks, the acceptance criteria, the checklist
- * and the implementation notes, which stay behind Show the implementation notes until the reader opens them.
+ * here, then what AI is doing while it writes the plan, or the plan's summary and, under it, the reason of a plan that
+ * finds no change, under the heading Why no change is needed. Proposed (#4012): the rest of the plan always shows in full,
+ * with no fold: the plan's groups in the order of docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only
+ * when it has something: the questions with their options and the recommended one marked, what changes, the decisions,
+ * the risks, the acceptance criteria, the checklist, the suggested split and the implementation notes.
  */
 function PlanBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
   const t = useText()
