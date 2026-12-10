@@ -280,6 +280,11 @@ export function StudioAuthoringRequestPage({
   const lastFinish = (kinds: string[]) => steps.filter((step) => kinds.includes(step.kind)).at(-1)?.finishedAt ?? null
   const firstStart = (kinds: string[]) => steps.find((step) => kinds.includes(step.kind))?.startedAt ?? null
   const split = (request.plan?.parts?.length ?? 0) > 0
+  /** Proposed (#4012): the heading of a timeline entry and its line, which says what the entry is. */
+  const part = (name: 'request' | 'planChange' | 'plan' | 'work' | 'result') => ({
+    title: t(`shell.studio.aiRequest.part.${name}`),
+    line: t(`shell.studio.aiRequest.part.${name}.line`),
+  })
   const paragraph = (text: string) => (
     <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{text}</Typography.Paragraph>
   )
@@ -289,6 +294,7 @@ export function StudioAuthoringRequestPage({
     {
       key: 'request',
       testName: 'studio-ai-request-words',
+      heading: part('request'),
       line: said('shell.studio.aiRequest.sentBy', 'author', request.sentAt),
       body: paragraph(request.text),
     },
@@ -297,6 +303,7 @@ export function StudioAuthoringRequestPage({
         ? [
             {
               key: `planChange-${index}`,
+              heading: part('planChange'),
               line: said('shell.studio.aiRequest.timeline.askedForPlan', 'author', step.startedAt),
               body: paragraph(step.summary),
             },
@@ -309,6 +316,7 @@ export function StudioAuthoringRequestPage({
     if (key === 'plan') {
       timeline.push({
         key: 'plan',
+        heading: part('plan'),
         testName: 'studio-ai-request-plan-entry',
         line:
           request.state === 'planning' || planTime === null
@@ -334,6 +342,7 @@ export function StudioAuthoringRequestPage({
       const started = firstStart(['work', 'write', 'fix'])
       timeline.push({
         key: 'work',
+        heading: part('work'),
         line:
           request.state === 'fixing'
             ? said('shell.studio.aiRequest.timeline.fixing', 'ai', null, { round: request.round })
@@ -354,6 +363,7 @@ export function StudioAuthoringRequestPage({
       const checked = lastFinish(['check', 'review'])
       timeline.push({
         key: 'result',
+        heading: part('result'),
         line:
           checked === null
             ? said('shell.studio.aiRequest.timeline.checking', 'ai', null)

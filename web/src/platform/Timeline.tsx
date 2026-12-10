@@ -12,12 +12,15 @@ export interface TimelineEntry {
   key: string
   line: ReactNode
   body?: ReactNode
+  /** A comment's heading and the line under it that says what the comment is, as every part of a page has. */
+  heading?: { title: string; line: string }
   testName?: string
 }
 
 /**
  * Proposed (#4012): a thing's story as comments and events, oldest first, as an issue reads: the thing as its first
- * comment, then each comment and event that followed. No entry has a mark or an icon. Every entry's line has one look,
+ * comment, then each comment and event that followed. No entry has a mark or an icon. A comment has a heading and
+ * the line under it that says what it is, as every part of a page has. Every entry's line has one look,
  * in `textMuted`, and always ends its entry: a comment's line comes under its body, so who did what and when is read
  * last everywhere. The events after a comment join its line as clauses, such as "Plan proposed on <time> by AI, approved
  * on <time> by Alex Morgan", so a comment ends in one line, never in a stack of lines. Each comment is a `SectionPart`
@@ -38,7 +41,7 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
   return (
     <SectionParts>
       {groups.map(({ comment, events }) => (
-        <SectionPart key={comment.key} testId={comment.testName ?? `timeline-${comment.key}`}>
+        <SectionPart key={comment.key} testId={comment.testName ?? `timeline-${comment.key}`} heading={comment.heading}>
           <Flex vertical gap={spacing.sm}>
             {comment.body}
             <Typography.Text style={{ color: colour.textMuted }}>
