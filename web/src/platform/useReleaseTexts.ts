@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { fetchConsoleReleaseTexts, fetchSiteTexts, type TextCatalog, type TextMap } from './texts'
+import { useEffect, useMemo, useState } from 'react'
+import { fetchConsoleReleaseTexts, fetchSiteTexts, useTextCatalogs, type TextCatalog, type TextCatalogs } from './texts'
 
 const noCatalogs: ReadonlyMap<string, TextCatalog> = new Map()
 
@@ -9,16 +9,8 @@ const noCatalogs: ReadonlyMap<string, TextCatalog> = new Map()
  */
 export type ReleaseTextsSource = { site: string } | 'console'
 
-const sourceKey = (source: ReleaseTextsSource) => (source === 'console' ? 'console' : `site:${source.site}`)
-
-const requestKey = (source: string, ids: string, locale: string, fallbackLocale: string) =>
-  `${source}|${ids}|${locale}|${fallbackLocale}`
-
-function fetchReleaseTexts(source: string, release: string, locale: string, signal: AbortSignal): Promise<TextMap> {
-  return source === 'console'
-    ? fetchConsoleReleaseTexts(release, locale, signal)
-    : fetchSiteTexts(source.slice('site:'.length), locale, signal, release)
-}
+const requestKey = (site: string | undefined, ids: string, locale: string, fallbackLocale: string) =>
+  `${site ?? ''}|${ids}|${locale}|${fallbackLocale}`
 
 /**
  * Loads the texts of the releases a page shows work from, for the current and the fallback locale.
@@ -32,9 +24,10 @@ export function useReleaseTexts(
   locale: string,
   fallbackLocale: string,
 ): { catalogs: ReadonlyMap<string, TextCatalog>; failed: boolean } {
-  const source = sourceKey(from)
+  // The site whose route reads the texts, or none for the console's route.
+  const site = from === 'console' ? undefined : from.site
   const ids = [...new Set(releaseIds)].sort().join(',')
-  const request = requestKey(source, ids, locale, fallbackLocale)
+  const request = requestKey(site, ids, locale, fallbackLocale)
   const [catalogs, setCatalogs] = useState(noCatalogs)
   // The request that failed.
   const [failedRequest, setFailedRequest] = useState<string>()
@@ -51,11 +44,15 @@ export function useReleaseTexts(
     }
     const controller = new AbortController()
     const { signal } = controller
+    const load = (id: string, textsLocale: string) =>
+      site === undefined
+        ? fetchConsoleReleaseTexts(id, textsLocale, signal)
+        : fetchSiteTexts(site, textsLocale, signal, id)
     Promise.all(
       ids.split(',').map(async (id) => {
         const [fallbackTexts, texts] = await Promise.all([
-          fetchReleaseTexts(source, id, fallbackLocale, signal),
-          locale === fallbackLocale ? undefined : fetchReleaseTexts(source, id, locale, signal),
+          load(id, fallbackLocale),
+          locale === fallbackLocale ? undefined : load(id, locale),
         ])
         return [id, { texts: texts ?? fallbackTexts, fallbackTexts }] as const
       }),
@@ -63,12 +60,31 @@ export function useReleaseTexts(
       .then((entries) => setCatalogs(new Map(entries)))
       .catch((error: unknown) => {
         if (!signal.aborted) {
-          console.warn(`Loading the texts of the releases '${ids}' from '${source}' failed`, error)
-          setFailedRequest(requestKey(source, ids, locale, fallbackLocale))
+          console.warn(`Loading the texts of the releases '${ids}' from '${site ?? 'the console'}' failed`, error)
+          setFailedRequest(requestKey(site, ids, locale, fallbackLocale))
         }
       })
     return () => controller.abort()
-  }, [source, ids, locale, fallbackLocale])
+  }, [site, ids, locale, fallbackLocale])
 
   return { catalogs, failed: failedRequest === request }
+}
+
+/**
+ * The texts of the one release a page shows, put before the page's own catalogs: `catalog` once it has loaded,
+ * `catalogs` and `development` for the page's `TextProvider`, and `failed` when it could not be loaded. Shared by a
+ * site's instance and task pages and the operator console's instance page.
+ */
+export function useReleaseCatalogs(
+  from: ReleaseTextsSource,
+  releaseId: string | undefined,
+  locale: string,
+  fallbackLocale: string,
+): TextCatalogs & { catalog: TextCatalog | undefined; failed: boolean } {
+  const outer = useTextCatalogs()
+  const releaseIds = useMemo(() => (releaseId === undefined ? [] : [releaseId]), [releaseId])
+  const releaseTexts = useReleaseTexts(from, releaseIds, locale, fallbackLocale)
+  const catalog = releaseId === undefined ? undefined : releaseTexts.catalogs.get(releaseId)
+  const catalogs = useMemo(() => (catalog ? [catalog, ...outer.catalogs] : outer.catalogs), [catalog, outer.catalogs])
+  return { catalog, catalogs, development: outer.development, failed: releaseTexts.failed }
 }

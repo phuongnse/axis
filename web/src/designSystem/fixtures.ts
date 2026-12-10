@@ -992,6 +992,12 @@ const approveTexts: Record<string, string> = {
 }
 
 /**
+ * A release's texts, as a site reads a release it shows work from and as the operator console reads it by its id: the
+ * site's texts with its process's own.
+ */
+const releaseTextsAnswer = () => ({ locale, texts: { ...siteTexts, ...approveTexts } })
+
+/**
  * The waiting instance that the Process instance state opens. Its path has a decision that took its fallback, a review
  * that a person completed, an order call that succeeded on its third attempt, a sub-process that completed, and an open
  * task, so History has each kind of run. Its Data tab reads that it had no input and has not ended.
@@ -2996,7 +3002,7 @@ export const routes: Record<string, FixtureRoute> = {
   [`/api/console/instances/${parallelInstanceId}`]: () => parallelInstanceDetail,
   [`/api/console/instances/${repeatInstanceId}`]: () => repeatInstanceDetail,
   // Proposed (#4408): the console reads the texts of the instance's release by its id, outside every site.
-  [`/api/console/releases/${releaseId}/texts/${locale}`]: () => ({ locale, texts: { ...siteTexts, ...approveTexts } }),
+  [`/api/console/releases/${releaseId}/texts/${locale}`]: releaseTextsAnswer,
   [deadLettersPath]: () => deadLetterPage,
   [requestsByStatusPath]: () => requestsByStatusPage,
   [requestTotalsPath]: () => requestTotalsPage,
@@ -3008,11 +3014,7 @@ export const routes: Record<string, FixtureRoute> = {
   [`/api/me/tables/site.${sitePath}.tasks`]: () => noTableChoices,
   [`/api/me/tables/site.${sitePath}.instances`]: () => noTableChoices,
   [`/api/sites/${sitePath}/texts/${locale}`]: () => ({ texts: siteTexts }),
-  // A release's texts are the site's texts with its process's own, as a site reads a release it shows work from.
-  [`/api/sites/${sitePath}/texts/${locale}?release=${releaseId}`]: () => ({
-    locale,
-    texts: { ...siteTexts, ...approveTexts },
-  }),
+  [`/api/sites/${sitePath}/texts/${locale}?release=${releaseId}`]: releaseTextsAnswer,
   [`/api/sites/${sitePath}`]: () => applicationSite,
   [`/api/sites/${sitePath}/pages/requests`]: () => requestsPage,
   [`/api/sites/${sitePath}/pages/request`]: () => requestPage,

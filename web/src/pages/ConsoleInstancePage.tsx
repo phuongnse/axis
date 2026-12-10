@@ -1,13 +1,13 @@
 import { Result } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { consoleInstancesPath } from '../platform/console'
 import { fetchInstance, forbidden, type InstanceDetail } from '../platform/inspection'
 import { InstanceDetailView, InstanceLayout } from '../platform/ProcessInstancePage'
 import { TextProvider } from '../platform/TextProvider'
-import { useText, useTextCatalogs } from '../platform/texts'
-import { useReleaseTexts } from '../platform/useReleaseTexts'
+import { useText } from '../platform/texts'
+import { useReleaseCatalogs } from '../platform/useReleaseTexts'
 import { usePlatform } from './context'
 
 /** The instance read, `null` when none has the id, or why it could not be shown. */
@@ -30,16 +30,14 @@ export function ConsoleInstancePage() {
   const { id = '' } = useParams()
   const [instance, setInstance] = useState<InstanceState>()
   const detail = typeof instance === 'object' && instance !== null ? instance : undefined
-  const outer = useTextCatalogs()
-  const releaseIds = useMemo(() => (detail ? [detail.releaseId] : []), [detail])
-  const releaseTexts = useReleaseTexts('console', releaseIds, platform.current.locale, platform.site.locales.fallback)
-  const releaseCatalog = detail ? releaseTexts.catalogs.get(detail.releaseId) : undefined
-  const catalogs = useMemo(
-    () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),
-    [releaseCatalog, outer.catalogs],
+  const releaseTexts = useReleaseCatalogs(
+    'console',
+    detail?.releaseId,
+    platform.current.locale,
+    platform.site.locales.fallback,
   )
   // The detail waits for the release texts, so its labels never swap in after its names. It shows names when they fail.
-  const shown = releaseCatalog || releaseTexts.failed ? detail : undefined
+  const shown = releaseTexts.catalog || releaseTexts.failed ? detail : undefined
 
   const load = useCallback(
     (signal?: AbortSignal) =>
@@ -61,7 +59,7 @@ export function ConsoleInstancePage() {
   }, [load])
 
   return (
-    <TextProvider catalogs={catalogs} development={outer.development}>
+    <TextProvider catalogs={releaseTexts.catalogs} development={releaseTexts.development}>
       <InstanceLayout instance={shown} title={id} band>
         {instance === forbidden && (
           <div data-testid="console-forbidden">
@@ -91,7 +89,6 @@ export function ConsoleInstancePage() {
             inspectors={undefined}
             locale={platform.current.locale}
             onChanged={() => void load()}
-            stepNames={!releaseCatalog}
           />
         )}
       </InstanceLayout>

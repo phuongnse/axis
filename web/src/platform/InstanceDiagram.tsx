@@ -43,10 +43,8 @@ interface InstanceDiagramProps {
   chosen: string
   /** Called with a step that a click or Find a step chooses, and with the current step that Go to the current step chooses. */
   onChoose: (step: string) => void
-  /** The words of a step: its label, or its name where the page has no release texts. */
+  /** The words of a step: its label, or its name where the release has none. */
   stepLabel: (name: string) => string
-  /** Shows the author's branch and outcome names and not their labels, for a page with no release texts. */
-  stepNames: boolean
   locale: string
 }
 
@@ -112,7 +110,6 @@ export default function InstanceDiagram({
   chosen,
   onChoose,
   stepLabel,
-  stepNames,
   locale,
 }: InstanceDiagramProps) {
   const t = useText()
@@ -333,11 +330,11 @@ export default function InstanceDiagram({
           source: step.name,
           target: transition.next,
           name: fillText(edgeText, { source: stepLabel(step.name), target: stepLabel(transition.next) }),
-          label: transitionLabel(step, transition, stepNames, locale, t),
+          label: transitionLabel(step, transition, locale, t),
           error: errorPathKind(transition.on) !== null,
         })),
       ),
-    [instance.graph.steps, edgeText, stepLabel, stepNames, locale, t],
+    [instance.graph.steps, edgeText, stepLabel, locale, t],
   )
 
   return (
@@ -362,12 +359,10 @@ export default function InstanceDiagram({
  * or an outcome where the release has its text, else a decision branch's name or a task outcome's name. The fallback
  * reads Otherwise, a wait's next line its event's label or its name where it has none, a timeout "After {duration}",
  * and an `onError` entry (`error:<kind>`) its plain-language error label. A transition with none of these has no label.
- * With `names`, the author's label is left out, as the page has no release texts.
  */
 function transitionLabel(
   step: InstanceStep,
   transition: InstanceTransition,
-  names: boolean,
   locale: string,
   t: (key: string) => string,
 ): string | undefined {
@@ -384,7 +379,7 @@ function transitionLabel(
       duration: ms === null ? transition.after : formatDuration(ms, locale, t),
     })
   }
-  const labelled = names ? undefined : authoredText(t, transition.labelKey)
+  const labelled = authoredText(t, transition.labelKey)
   if (labelled !== undefined) {
     return labelled
   }

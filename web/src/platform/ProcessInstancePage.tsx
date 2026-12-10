@@ -8,6 +8,7 @@ import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
 import {
   activePathSteps,
+  authoredText,
   fetchInstance,
   forbidden,
   instanceCommands,
@@ -36,11 +37,11 @@ import { studioResourceAddress } from './studioAddress'
 import { TermList, type Term } from './TermList'
 import type { WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
-import { useText, useTextCatalogs } from './texts'
+import { useText } from './texts'
 import { useAddressTab } from './useAddressTab'
 import { useEmptyStyle } from './useEmptyStyle'
 import { useInstanceCommands } from './useInstanceCommands'
-import { useReleaseTexts } from './useReleaseTexts'
+import { useReleaseCatalogs } from './useReleaseTexts'
 import { useStepRunAddress } from './useStepRunAddress'
 import { namedValues } from './valueRows'
 import { ValueTable } from './ValueTable'
@@ -101,14 +102,13 @@ export function ProcessInstancePage({
   // The server sets the path on every process inspector.
   const instancesPath = widget.instancesPath!
   const [instance, setInstance] = useState<InstanceState>()
-  const outer = useTextCatalogs()
-  const releaseIds = useMemo(() => (isInstanceDetail(instance) ? [instance.releaseId] : []), [instance])
-  const releaseTexts = useReleaseTexts({ site: sitePath }, releaseIds, locale, fallbackLocale)
-  const releaseCatalog = isInstanceDetail(instance) ? releaseTexts.catalogs.get(instance.releaseId) : undefined
-  const catalogs = useMemo(
-    () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),
-    [releaseCatalog, outer.catalogs],
+  const releaseTexts = useReleaseCatalogs(
+    { site: sitePath },
+    isInstanceDetail(instance) ? instance.releaseId : undefined,
+    locale,
+    fallbackLocale,
   )
+  const releaseCatalog = releaseTexts.catalog
 
   const hasRelatives = isInstanceDetail(instance) && (instance.parent !== null || instance.subProcesses.length > 0)
   const inspectors = useInspectorPages(sitePath, pages, hasRelatives)
@@ -159,7 +159,7 @@ export function ProcessInstancePage({
   }
 
   return (
-    <TextProvider catalogs={catalogs} development={outer.development}>
+    <TextProvider catalogs={releaseTexts.catalogs} development={releaseTexts.development}>
       <InstanceLayout instance={detail} title={title}>
         {body}
       </InstanceLayout>
@@ -209,11 +209,9 @@ interface InstanceDetailViewProps {
   locale: string
   /** Called after a command was accepted, so the page reads the instance again. */
   onChanged: () => void
-  /** Shows the name of a step and not its label, for the operator console's page when the release texts failed to load. */
-  stepNames?: boolean
 }
 
-/** The facts and the tabs of an instance. It reads the release texts, unless `stepNames` is set. */
+/** The facts and the tabs of an instance. It reads the release texts, and a step without a label shows its name. */
 export function InstanceDetailView({
   instance,
   instancesPath,
@@ -221,7 +219,6 @@ export function InstanceDetailView({
   inspectors,
   locale,
   onChanged,
-  stepNames = false,
 }: InstanceDetailViewProps) {
   const t = useText()
   const [tab, selectTab] = useAddressTab('tab', instanceTabs)
@@ -242,10 +239,9 @@ export function InstanceDetailView({
   )
   const stepLabel = useCallback(
     (name: string) => {
-      const labelKey = stepNames ? undefined : stepsByName.get(name)?.labelKey
-      return labelKey ? t(labelKey) : name
+      return authoredText(t, stepsByName.get(name)?.labelKey) ?? name
     },
-    [stepNames, stepsByName, t],
+    [stepsByName, t],
   )
   const time = (name: string, value: string | null) =>
     value === null ? null : formatValue(dateTime(name), value, {}, { locale, text: t })
@@ -348,7 +344,6 @@ export function InstanceDetailView({
             chosen={chosen}
             onChoose={choose}
             stepLabel={stepLabel}
-            stepNames={stepNames}
             locale={locale}
           />
         </Suspense>
