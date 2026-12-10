@@ -1,25 +1,23 @@
 import { Flex, Typography } from 'antd'
 import type { ReactNode } from 'react'
-import { EventTime } from './EventTime'
 import { useDesignTokens } from './themeMode'
 
 /**
- * One entry of a {@link Timeline}. `line` says who did what, as a sentence with the person's name in it. `time` is when,
- * or null while it goes on. An entry with a `body` is a comment, and one without is an event.
+ * One entry of a {@link Timeline}. `line` is one sentence that ends with who did it and when, such as "Approved by Alex
+ * Morgan on <time>". An entry with a `body` is a comment, and one without is an event.
  */
 export interface TimelineEntry {
   key: string
   line: ReactNode
-  time: string | null
   body?: ReactNode
   testName?: string
 }
 
 /**
  * Proposed (#4012): a thing's story as a list of comments and events, oldest first, as an issue reads: the thing as its
- * first comment, then each comment and event that followed. No entry has a mark or an icon. A comment is its line and
- * its time, then its body, a `borderSubtle` rule apart from the comment above. An event is one line in `textMuted`
- * between comments.
+ * first comment, then each comment and event that followed. No entry has a mark or an icon. Every entry's line has one
+ * look, in `textMuted`. A comment's body follows its line, and a comment sits a `borderSubtle` rule apart from the
+ * entry above. An event is its line alone.
  */
 export function Timeline({ entries, testId }: { entries: TimelineEntry[]; testId?: string }) {
   const { colour, spacing } = useDesignTokens()
@@ -27,16 +25,7 @@ export function Timeline({ entries, testId }: { entries: TimelineEntry[]; testId
     <ol data-testid={testId} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {entries.map((entry, index) => {
         const comment = entry.body !== undefined
-        const head = (
-          <Flex wrap gap={spacing.sm} align="baseline">
-            <Typography.Text style={comment ? undefined : { color: colour.textMuted }}>{entry.line}</Typography.Text>
-            {entry.time !== null && (
-              <Typography.Text style={{ color: colour.textMuted }}>
-                <EventTime value={entry.time} />
-              </Typography.Text>
-            )}
-          </Flex>
-        )
+        const line = <Typography.Text style={{ color: colour.textMuted }}>{entry.line}</Typography.Text>
         return (
           <li
             key={entry.key}
@@ -49,11 +38,11 @@ export function Timeline({ entries, testId }: { entries: TimelineEntry[]; testId
           >
             {comment ? (
               <Flex vertical gap={spacing.sm}>
-                {head}
+                {line}
                 {entry.body}
               </Flex>
             ) : (
-              head
+              line
             )}
           </li>
         )

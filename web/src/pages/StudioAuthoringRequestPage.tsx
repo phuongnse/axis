@@ -143,6 +143,7 @@ export function StudioAuthoringRequestPage({
   previewHost: string | null
 }) {
   const t = useText()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const navigate = useNavigate()
@@ -247,10 +248,23 @@ export function StudioAuthoringRequestPage({
   const words = guideWords(request.state, isAuthor, accepting, conflicted, questions, parts > 0)
   const result = requestResult(request, isAuthor)
   const author = <PersonName id={request.author} name={request.authorName ?? request.author} />
-  const ai = <strong>{t('shell.studio.aiRequest.timeline.ai')}</strong>
-  /** A line of the timeline: its text with the author's or AI's name in bold. */
-  const said = (key: string, who: 'author' | 'ai', values: Record<string, string | number> = {}) => (
-    <FilledText text={fillText(t(key), values)} parts={{ name: who === 'ai' ? ai : <strong>{author}</strong> }} />
+  const ai = t('shell.studio.aiRequest.timeline.ai')
+  const formatTime = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
+  /**
+   * Proposed (#4012): a line of the timeline, one sentence that ends with who and when, such as "Approved by Alex Morgan
+   * on <time>", as the request's "Sent by" line reads. `time` is null while the thing goes on, and its text then has no
+   * time.
+   */
+  const said = (
+    key: string,
+    who: 'author' | 'ai',
+    time: string | null,
+    values: Record<string, string | number> = {},
+  ) => (
+    <FilledText
+      text={fillText(t(key), values)}
+      parts={{ name: who === 'ai' ? ai : author, ...(time === null ? {} : { time: formatTime(time) }) }}
+    />
   )
   const feed = requestFeed(request)
   const failure =
@@ -266,49 +280,48 @@ export function StudioAuthoringRequestPage({
   const lastFinish = (kinds: string[]) => steps.filter((step) => kinds.includes(step.kind)).at(-1)?.finishedAt ?? null
   const firstStart = (kinds: string[]) => steps.find((step) => kinds.includes(step.kind))?.startedAt ?? null
   const split = (request.plan?.parts?.length ?? 0) > 0
+  const paragraph = (text: string) => (
+    <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{text}</Typography.Paragraph>
+  )
   // Proposed (#4012): the page reads as an issue: the request as its first comment, then each comment and event that
   // followed, oldest first, with no marks.
   const timeline: TimelineEntry[] = [
     {
       key: 'request',
       testName: 'studio-ai-request-words',
-      line: said('shell.studio.aiRequest.timeline.asked', 'author'),
-      time: request.sentAt,
-      body: <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{request.text}</Typography.Paragraph>,
+      line: said('shell.studio.aiRequest.sentBy', 'author', request.sentAt),
+      body: paragraph(request.text),
     },
     ...steps.flatMap((step, index): TimelineEntry[] =>
       step.kind === 'planChange' && step.summary !== null && step.summary !== ''
         ? [
             {
               key: `planChange-${index}`,
-              line: said('shell.studio.aiRequest.timeline.askedForPlan', 'author'),
-              time: step.startedAt,
-              body: (
-                <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                  {step.summary}
-                </Typography.Paragraph>
-              ),
+              line: said('shell.studio.aiRequest.timeline.askedForPlan', 'author', step.startedAt),
+              body: paragraph(step.summary),
             },
           ]
         : [],
     ),
   ]
+  const planTime = lastFinish(['plan'])
   for (const { key } of feed) {
     if (key === 'plan') {
       timeline.push({
         key: 'plan',
         testName: 'studio-ai-request-plan-entry',
-        line: said(
-          request.state === 'planning'
-            ? 'shell.studio.aiRequest.timeline.planning'
-            : request.plan?.noChange?.trim()
-              ? 'shell.studio.aiRequest.timeline.noChange'
-              : split
-                ? 'shell.studio.aiRequest.timeline.split'
-                : 'shell.studio.aiRequest.timeline.plan',
-          'ai',
-        ),
-        time: request.state === 'planning' ? null : lastFinish(['plan']),
+        line:
+          request.state === 'planning' || planTime === null
+            ? said('shell.studio.aiRequest.timeline.planning', 'ai', null)
+            : said(
+                request.plan?.noChange?.trim()
+                  ? 'shell.studio.aiRequest.timeline.noChange'
+                  : split
+                    ? 'shell.studio.aiRequest.timeline.split'
+                    : 'shell.studio.aiRequest.timeline.plan',
+                'ai',
+                planTime,
+              ),
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
       if (request.approvedAt !== null) {
@@ -317,23 +330,20 @@ export function StudioAuthoringRequestPage({
           line: said(
             split ? 'shell.studio.aiRequest.timeline.approvedSplit' : 'shell.studio.aiRequest.timeline.approved',
             'author',
+            request.approvedAt,
           ),
-          time: request.approvedAt,
         })
       }
     } else if (key === 'work') {
+      const started = firstStart(['work', 'write', 'fix'])
       timeline.push({
         key: 'work',
-        line: said(
+        line:
           request.state === 'fixing'
-            ? 'shell.studio.aiRequest.timeline.fixing'
-            : workingStates.has(request.state)
-              ? 'shell.studio.aiRequest.timeline.working'
-              : 'shell.studio.aiRequest.timeline.worked',
-          'ai',
-          { round: request.round },
-        ),
-        time: firstStart(['work', 'write', 'fix']),
+            ? said('shell.studio.aiRequest.timeline.fixing', 'ai', null, { round: request.round })
+            : workingStates.has(request.state) || started === null
+              ? said('shell.studio.aiRequest.timeline.working', 'ai', null)
+              : said('shell.studio.aiRequest.timeline.worked', 'ai', started),
         body: (
           <WorkBody
             key={request.id}
@@ -345,10 +355,13 @@ export function StudioAuthoringRequestPage({
         ),
       })
     } else if (key === 'result') {
+      const checked = lastFinish(['check', 'review'])
       timeline.push({
         key: 'result',
-        line: said('shell.studio.aiRequest.timeline.checked', 'ai'),
-        time: lastFinish(['check', 'review']),
+        line:
+          checked === null
+            ? said('shell.studio.aiRequest.timeline.checking', 'ai', null)
+            : said('shell.studio.aiRequest.timeline.checked', 'ai', checked),
         body: (
           <Flex vertical gap={spacing.sm}>
             {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
@@ -369,18 +382,16 @@ export function StudioAuthoringRequestPage({
           </Flex>
         ),
       })
-      if (request.state === 'accepted') {
+      if (request.state === 'accepted' && request.finishedAt !== null) {
         timeline.push({
           key: 'accepted',
-          line: said('shell.studio.aiRequest.timeline.accepted', 'author'),
-          time: request.finishedAt,
+          line: said('shell.studio.aiRequest.timeline.accepted', 'author', request.finishedAt),
         })
       }
-    } else {
+    } else if (request.finishedAt !== null) {
       timeline.push({
         key: 'dropped',
-        line: said('shell.studio.aiRequest.timeline.dropped', 'author'),
-        time: request.finishedAt,
+        line: said('shell.studio.aiRequest.timeline.dropped', 'author', request.finishedAt),
       })
     }
   }
