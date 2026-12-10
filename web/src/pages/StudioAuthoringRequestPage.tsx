@@ -327,11 +327,7 @@ export function StudioAuthoringRequestPage({
       if (request.approvedAt !== null) {
         timeline.push({
           key: 'approved',
-          line: said(
-            split ? 'shell.studio.aiRequest.timeline.approvedSplit' : 'shell.studio.aiRequest.timeline.approved',
-            'author',
-            request.approvedAt,
-          ),
+          line: said('shell.studio.aiRequest.timeline.approved', 'author', request.approvedAt),
         })
       }
     } else if (key === 'work') {
