@@ -51,7 +51,6 @@ import {
   requestHistory,
   requestResult,
   requestTitle,
-  workLine,
 } from './studioAuthoringRequest'
 import { StudioAuthoringRequestResult } from './StudioAuthoringRequestResult'
 import { StudioRequestStatus } from './StudioRequestStatus'
@@ -248,23 +247,13 @@ export function StudioAuthoringRequestPage({
   const words = guideWords(request.state, isAuthor, accepting, conflicted, questions, parts > 0)
   const result = requestResult(request, isAuthor)
   const author = <PersonName id={request.author} name={request.authorName ?? request.author} />
-  const ai = t('shell.studio.aiRequest.timeline.ai')
   const formatTime = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
   /**
-   * Proposed (#4012): a line of the timeline, one sentence that ends with who and when, such as "Approved by Alex Morgan
-   * on <time>", as the request's "Sent by" line reads. `time` is null while the thing goes on, and its text then has no
-   * time.
+   * Proposed (#4012): the line of what the request's author did, one sentence that ends with when and then who, such as
+   * "Approved on <time> by Alex Morgan". What AI did has no such line.
    */
-  const said = (
-    key: string,
-    who: 'author' | 'ai',
-    time: string | null,
-    values: Record<string, string | number> = {},
-  ) => (
-    <FilledText
-      text={fillText(t(key), values)}
-      parts={{ name: who === 'ai' ? ai : author, ...(time === null ? {} : { time: formatTime(time) }) }}
-    />
+  const did = (key: string, time: string) => (
+    <FilledText text={t(key)} parts={{ name: author, time: formatTime(time) }} />
   )
   const feed = requestFeed(request)
   const failure =
@@ -277,25 +266,26 @@ export function StudioAuthoringRequestPage({
     )
   const stopped = feed.find((entry) => entry.mark === 'stopped')?.key
   const steps = request.steps ?? []
-  const lastFinish = (kinds: string[]) => steps.filter((step) => kinds.includes(step.kind)).at(-1)?.finishedAt ?? null
-  const firstStart = (kinds: string[]) => steps.find((step) => kinds.includes(step.kind))?.startedAt ?? null
-  const split = (request.plan?.parts?.length ?? 0) > 0
-  /** Proposed (#4012): the heading of a timeline entry and its line, which says what the entry is. */
-  const part = (name: 'request' | 'planChange' | 'plan' | 'work' | 'result') => ({
+  const split = parts > 0
+  /**
+   * Proposed (#4012): the heading of a part of the timeline and its line, which says what the part holds for this reader
+   * now: `line` is the key of the line under `shell.studio.aiRequest.part.<name>.line.`.
+   */
+  const heading = (name: 'planChange' | 'plan' | 'work' | 'result', line: string) => ({
     title: t(`shell.studio.aiRequest.part.${name}`),
-    line: t(`shell.studio.aiRequest.part.${name}.line`),
+    line: t(`shell.studio.aiRequest.part.${name}.line.${line}`),
   })
+  const reader = isAuthor ? 'mine' : 'other'
   const paragraph = (text: string) => (
     <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{text}</Typography.Paragraph>
   )
-  // Proposed (#4012): the page reads as an issue: the request as its first comment, then each comment and event that
-  // followed, oldest first, with no marks.
+  // Proposed (#4012): the page reads as an issue: the request as its first part, under the page's heading and with no
+  // heading of its own, then each part and event that followed, oldest first, with no marks.
   const timeline: TimelineEntry[] = [
     {
       key: 'request',
       testName: 'studio-ai-request-words',
-      heading: part('request'),
-      line: said('shell.studio.aiRequest.sentBy', 'author', request.sentAt),
+      line: did('shell.studio.aiRequest.sentBy', request.sentAt),
       body: paragraph(request.text),
     },
     ...steps.flatMap((step, index): TimelineEntry[] =>
@@ -303,52 +293,50 @@ export function StudioAuthoringRequestPage({
         ? [
             {
               key: `planChange-${index}`,
-              heading: part('planChange'),
-              line: said('shell.studio.aiRequest.timeline.askedForPlan', 'author', step.startedAt),
+              heading: heading('planChange', reader),
+              line: did('shell.studio.aiRequest.timeline.askedForPlan', step.startedAt),
               body: paragraph(step.summary),
             },
           ]
         : [],
     ),
   ]
-  const planTime = lastFinish(['plan'])
   for (const { key } of feed) {
     if (key === 'plan') {
       timeline.push({
         key: 'plan',
-        heading: part('plan'),
+        heading: heading(
+          'plan',
+          request.state === 'planning'
+            ? 'planning'
+            : request.approvedAt !== null
+              ? 'approved'
+              : stopped === 'plan'
+                ? 'failed'
+                : request.plan?.noChange?.trim()
+                  ? 'noChange'
+                  : request.state !== 'awaitingApproval'
+                    ? 'ended'
+                    : split
+                      ? `split.${reader}`
+                      : reader,
+        ),
         testName: 'studio-ai-request-plan-entry',
-        line:
-          request.state === 'planning' || planTime === null
-            ? said('shell.studio.aiRequest.timeline.planning', 'ai', null)
-            : said(
-                request.plan?.noChange?.trim()
-                  ? 'shell.studio.aiRequest.timeline.noChange'
-                  : split
-                    ? 'shell.studio.aiRequest.timeline.split'
-                    : 'shell.studio.aiRequest.timeline.plan',
-                'ai',
-                planTime,
-              ),
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
       if (request.approvedAt !== null) {
         timeline.push({
           key: 'approved',
-          line: said('shell.studio.aiRequest.timeline.approved', 'author', request.approvedAt),
+          line: did(
+            split ? 'shell.studio.aiRequest.timeline.approvedSplit' : 'shell.studio.aiRequest.timeline.approved',
+            request.approvedAt,
+          ),
         })
       }
     } else if (key === 'work') {
-      const started = firstStart(['work', 'write', 'fix'])
       timeline.push({
         key: 'work',
-        heading: part('work'),
-        line:
-          request.state === 'fixing'
-            ? said('shell.studio.aiRequest.timeline.fixing', 'ai', null, { round: request.round })
-            : workingStates.has(request.state) || started === null
-              ? said('shell.studio.aiRequest.timeline.working', 'ai', null)
-              : said('shell.studio.aiRequest.timeline.worked', 'ai', started),
+        heading: heading('work', workingStates.has(request.state) ? 'running' : stopped === 'work' ? 'failed' : 'done'),
         body: (
           <WorkBody
             key={request.id}
@@ -360,14 +348,12 @@ export function StudioAuthoringRequestPage({
         ),
       })
     } else if (key === 'result') {
-      const checked = lastFinish(['check', 'review'])
       timeline.push({
         key: 'result',
-        heading: part('result'),
-        line:
-          checked === null
-            ? said('shell.studio.aiRequest.timeline.checking', 'ai', null)
-            : said('shell.studio.aiRequest.timeline.checked', 'ai', checked),
+        heading: heading(
+          'result',
+          request.state === 'accepted' ? 'accepted' : request.state === 'failed' ? 'failed' : reader,
+        ),
         body: (
           <Flex vertical gap={spacing.sm}>
             {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
@@ -389,16 +375,10 @@ export function StudioAuthoringRequestPage({
         ),
       })
       if (request.state === 'accepted' && request.finishedAt !== null) {
-        timeline.push({
-          key: 'accepted',
-          line: said('shell.studio.aiRequest.timeline.accepted', 'author', request.finishedAt),
-        })
+        timeline.push({ key: 'accepted', line: did('shell.studio.aiRequest.timeline.accepted', request.finishedAt) })
       }
     } else if (request.finishedAt !== null) {
-      timeline.push({
-        key: 'dropped',
-        line: said('shell.studio.aiRequest.timeline.dropped', 'author', request.finishedAt),
-      })
+      timeline.push({ key: 'dropped', line: did('shell.studio.aiRequest.timeline.dropped', request.finishedAt) })
     }
   }
 
@@ -457,6 +437,7 @@ export function StudioAuthoringRequestPage({
     <div data-testid="studio-ai-request">
       <PageLayout
         title={requestTitle(request)}
+        line={t('shell.studio.aiRequest.kind')}
         tags={
           <StatusTag tone={state.tone} data-testid="studio-ai-request-state">
             {t(state.word)}
@@ -648,7 +629,6 @@ function WorkBody({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { spacing } = useDesignTokens()
-  const line = workLine(request)
   const hasSteps = (request.steps ?? []).length > 0
   const columns: AxisColumn<HistoryRow>[] = [
     {
@@ -700,22 +680,7 @@ function WorkBody({
   return (
     <Flex vertical gap={spacing.xs}>
       {failure}
-      <Flex wrap gap="small" align="center">
-        {line !== null && (
-          <Typography.Text>
-            {'key' in line
-              ? t(line.key)
-              : fillText(
-                  t(line.count === 1 ? 'shell.studio.aiRequest.work.doneOne' : 'shell.studio.aiRequest.work.done'),
-                  {
-                    count: line.count,
-                    duration: formatDuration(line.ms, locale, t),
-                  },
-                )}
-          </Typography.Text>
-        )}
-      </Flex>
-      {/* Proposed (#4012): the steps show in full, with no Show the steps. */}
+      {/* Proposed (#4012): the steps show in full, with no line of their count and time and no Show the steps. */}
       {hasSteps && (
         <AxisTable<HistoryRow>
           testId="studio-ai-request-history"
