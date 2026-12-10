@@ -775,9 +775,6 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                       ))}
                     </ul>,
                   )}
-                {plan.parts !== undefined &&
-                  plan.parts.length > 0 &&
-                  group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
                 {group('changes', 'shell.studio.aiRequest.plan.changes', list(changes))}
                 {plan.decisions.length > 0 &&
                   group(
@@ -793,6 +790,9 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                     'shell.studio.aiRequest.plan.checklist',
                     list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
                   )}
+                {plan.parts !== undefined &&
+                  plan.parts.length > 0 &&
+                  group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
                 {plan.details.length > 0 &&
                   group(
                     'notes',
@@ -819,56 +819,28 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
   )
 }
 
-/** One part that a plan proposes, with its number counting from 1. */
-interface PlanPartRow {
-  number: number
-  title: string
-  summary: string
-  needs: number[]
-}
-
 /**
- * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as a table of their
- * own in the plan's groups, in order. Each row is a part: its number, the title of the request it becomes, what it
- * changes, and the earlier parts it waits for.
+ * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
+ * Suggested split, a numbered list in order. Each part is its title in bold, then "(after 1)" with the earlier parts it
+ * waits for, and on the next line what it changes.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const t = useText()
-  const partName = (number: number) => fillText(t('shell.studio.aiRequest.plan.parts.name'), { number })
-  const columns: AxisColumn<PlanPartRow>[] = [
-    {
-      key: 'number',
-      title: t('shell.studio.aiRequest.plan.parts.part'),
-      kind: 'fixed',
-      render: (_, row) => row.number,
-    },
-    {
-      key: 'title',
-      title: t('shell.studio.aiRequest.plan.parts.request'),
-      kind: 'freeText',
-      render: (_, row) => row.title,
-    },
-    {
-      key: 'summary',
-      title: t('shell.studio.aiRequest.plan.parts.changes'),
-      kind: 'freeText',
-      render: (_, row) => row.summary,
-    },
-    {
-      key: 'needs',
-      title: t('shell.studio.aiRequest.plan.parts.needs'),
-      kind: 'fixed',
-      render: (_, row) => (row.needs.length === 0 ? null : row.needs.map(partName).join(', ')),
-    },
-  ]
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const bullets = useBulletList()
+  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
   return (
-    <AxisTable<PlanPartRow>
-      testId="studio-ai-request-plan-parts"
-      pagination={false}
-      rowKey={(row) => String(row.number)}
-      dataSource={parts.map((part, index) => ({ ...part, number: index + 1 }))}
-      columns={columns}
-    />
+    <ol style={bullets.numbered} data-testid="studio-ai-request-plan-parts">
+      {parts.map((part, index) => (
+        <li key={index} style={bullets.item}>
+          <Typography.Text strong>{part.title}</Typography.Text>
+          {part.needs.length > 0 &&
+            ` ${fillText(t('shell.studio.aiRequest.plan.parts.after'), { parts: and.format(part.needs.map(String)) })}`}
+          <br />
+          {part.summary}
+        </li>
+      ))}
+    </ol>
   )
 }
 

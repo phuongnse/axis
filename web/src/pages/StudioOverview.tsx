@@ -10,6 +10,7 @@ import { kindName, studioKinds } from '../platform/studioKinds'
 import { useText } from '../platform/texts'
 import { TileFocusStyle } from '../platform/Tile'
 import { useDesignTokens } from '../platform/themeMode'
+import { useBulletList } from '../platform/useBulletList'
 import { PlatformContext } from './context'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SiteTiles } from './SiteTiles'
@@ -43,6 +44,7 @@ export function StudioOverview({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { colour, spacing } = useDesignTokens()
+  const bullets = useBulletList()
   const loaded = history === undefined || history === 'failed' ? undefined : history
   const releaseId = loaded?.active?.releaseId ?? null
   const parts = loaded?.partChanges ?? []
@@ -59,7 +61,7 @@ export function StudioOverview({
       <SectionParts>
         {getStarted && (
           <SectionPart testName="get-started" heading={{ title: t('shell.studio.overview.getStarted') }}>
-            <ol style={{ margin: 0, paddingInlineStart: spacing.lg }}>
+            <ol style={bullets.numbered}>
               <li>
                 <Link to={studioKindAddress(application, 'entity')}>{t('shell.studio.overview.start.entity')}</Link>
               </li>

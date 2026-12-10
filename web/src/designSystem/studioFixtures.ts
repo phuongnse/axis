@@ -1222,7 +1222,7 @@ const readyRequest = {
 
 /**
  * Proposed (#4012): a plan that finds its request too large for one change and proposes three parts, the second waiting
- * for the first and the third for the second. Its other groups are about the whole request.
+ * for the first and the third for both. Its other groups are about the whole request.
  */
 const splitPlan = {
   summary:
@@ -1257,7 +1257,7 @@ const splitPlan = {
     {
       title: 'Report spend by supplier',
       summary: 'Adds a weekly report of approved spend for each supplier to the purchasing dashboard.',
-      needs: [2],
+      needs: [1, 2],
     },
   ],
 } satisfies AuthoringPlan
