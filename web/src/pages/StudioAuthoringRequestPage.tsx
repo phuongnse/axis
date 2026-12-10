@@ -15,7 +15,6 @@ import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { StatusTag } from '../platform/StatusTag'
-import { StepsBar, type StepsBarItem } from '../platform/StepsBar'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
@@ -37,6 +36,7 @@ import {
   type StudioResourceItem,
 } from '../platform/studio'
 import { useText } from '../platform/texts'
+import { Timeline, type TimelineEntry } from '../platform/Timeline'
 import { useDesignTokens } from '../platform/themeMode'
 import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
@@ -45,10 +45,8 @@ import { changeAnchorOf, type DraftResources, DraftResourcesContext } from './dr
 import { ResourceReference } from './ResourceReference'
 import {
   authoringRequestStates,
-  type FeedEntry,
   type HistoryRow,
   endedAuthoringRequestStates,
-  planChanges,
   requestFeed,
   requestHistory,
   requestResult,
@@ -71,14 +69,6 @@ const workingStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringReque
  * docs/reference/ai-authoring-in-studio.md#accepting.
  */
 const acceptConflict = 'AXC0377'
-
-/** The title of each item of the feed. */
-const feedTitles: Record<FeedEntry['key'], string> = {
-  plan: 'shell.studio.aiRequest.plan',
-  work: 'shell.studio.aiRequest.work',
-  result: 'shell.studio.aiRequest.result',
-  dropped: 'shell.studio.aiRequest.dropped',
-}
 
 /**
  * The words of the guide bar for a state, see docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while
@@ -153,8 +143,7 @@ export function StudioAuthoringRequestPage({
   previewHost: string | null
 }) {
   const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const { colour, size, spacing } = useDesignTokens()
+  const { size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const navigate = useNavigate()
   const [loaded, setLoaded] = useState<{ requestId: string; value: AuthoringRequest | null }>()
@@ -257,14 +246,12 @@ export function StudioAuthoringRequestPage({
   const parts = request.plan?.parts?.length ?? 0
   const words = guideWords(request.state, isAuthor, accepting, conflicted, questions, parts > 0)
   const result = requestResult(request, isAuthor)
-  const time = formatValue({ name: 'sentAt', type: 'date-time' }, request.sentAt, {}, { locale, text: t })
-  const sender = (
-    <FilledText
-      text={t('shell.studio.aiRequest.sentBy')}
-      parts={{ name: <PersonName id={request.author} name={request.authorName ?? request.author} />, time }}
-    />
+  const author = <PersonName id={request.author} name={request.authorName ?? request.author} />
+  const ai = <strong>{t('shell.studio.aiRequest.timeline.ai')}</strong>
+  /** A line of the timeline: its text with the author's or AI's name in bold. */
+  const said = (key: string, who: 'author' | 'ai', values: Record<string, string | number> = {}) => (
+    <FilledText text={fillText(t(key), values)} parts={{ name: who === 'ai' ? ai : <strong>{author}</strong> }} />
   )
-
   const feed = requestFeed(request)
   const failure =
     result.failureKey === null ? null : (
@@ -274,43 +261,94 @@ export function StudioAuthoringRequestPage({
         message={fillText(t('shell.studio.aiRequest.failure.line'), { reason: t(result.failureKey) })}
       />
     )
-  const formatTime = (name: string, value: string | null) =>
-    formatValue({ name, type: 'date-time' }, value, {}, { locale, text: t })
-  /** The mark, standing and body of one item of the feed. */
-  const feedItem = ({ key, mark }: FeedEntry): StepsBarItem => {
+  const stopped = feed.find((entry) => entry.mark === 'stopped')?.key
+  const steps = request.steps ?? []
+  const lastFinish = (kinds: string[]) => steps.filter((step) => kinds.includes(step.kind)).at(-1)?.finishedAt ?? null
+  const firstStart = (kinds: string[]) => steps.find((step) => kinds.includes(step.kind))?.startedAt ?? null
+  const split = (request.plan?.parts?.length ?? 0) > 0
+  // Proposed (#4012): the page reads as an issue: the request as its first comment, then each comment and event that
+  // followed, oldest first, with no marks.
+  const timeline: TimelineEntry[] = [
+    {
+      key: 'request',
+      testName: 'studio-ai-request-words',
+      line: said('shell.studio.aiRequest.timeline.asked', 'author'),
+      time: request.sentAt,
+      body: <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{request.text}</Typography.Paragraph>,
+    },
+    ...steps.flatMap((step, index): TimelineEntry[] =>
+      step.kind === 'planChange' && step.summary !== null && step.summary !== ''
+        ? [
+            {
+              key: `planChange-${index}`,
+              line: said('shell.studio.aiRequest.timeline.askedForPlan', 'author'),
+              time: step.startedAt,
+              body: (
+                <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                  {step.summary}
+                </Typography.Paragraph>
+              ),
+            },
+          ]
+        : [],
+    ),
+  ]
+  for (const { key } of feed) {
     if (key === 'plan') {
-      return {
-        mark,
-        standing:
-          request.approvedAt === null
-            ? undefined
-            : fillText(t('shell.studio.aiRequest.plan.approved'), {
-                time: formatTime('approvedAt', request.approvedAt),
-              }),
-        body: <PlanBody key={request.id} request={request} failure={mark === 'stopped' ? failure : null} />,
+      timeline.push({
+        key: 'plan',
+        testName: 'studio-ai-request-plan-entry',
+        line: said(
+          request.state === 'planning'
+            ? 'shell.studio.aiRequest.timeline.planning'
+            : request.plan?.noChange?.trim()
+              ? 'shell.studio.aiRequest.timeline.noChange'
+              : split
+                ? 'shell.studio.aiRequest.timeline.split'
+                : 'shell.studio.aiRequest.timeline.plan',
+          'ai',
+        ),
+        time: request.state === 'planning' ? null : lastFinish(['plan']),
+        body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
+      })
+      if (request.approvedAt !== null) {
+        timeline.push({
+          key: 'approved',
+          line: said(
+            split ? 'shell.studio.aiRequest.timeline.approvedSplit' : 'shell.studio.aiRequest.timeline.approved',
+            'author',
+          ),
+          time: request.approvedAt,
+        })
       }
-    }
-    if (key === 'work') {
-      return {
-        mark,
-        standing:
+    } else if (key === 'work') {
+      timeline.push({
+        key: 'work',
+        line: said(
           request.state === 'fixing'
-            ? fillText(t('shell.studio.aiRequest.work.fixRound'), { round: request.round })
-            : undefined,
+            ? 'shell.studio.aiRequest.timeline.fixing'
+            : workingStates.has(request.state)
+              ? 'shell.studio.aiRequest.timeline.working'
+              : 'shell.studio.aiRequest.timeline.worked',
+          'ai',
+          { round: request.round },
+        ),
+        time: firstStart(['work', 'write', 'fix']),
         body: (
           <WorkBody
             key={request.id}
             application={application}
             request={request}
             resources={resources}
-            failure={mark === 'stopped' ? failure : null}
+            failure={stopped === 'work' ? failure : null}
           />
         ),
-      }
-    }
-    if (key === 'result') {
-      return {
-        mark,
+      })
+    } else if (key === 'result') {
+      timeline.push({
+        key: 'result',
+        line: said('shell.studio.aiRequest.timeline.checked', 'ai'),
+        time: lastFinish(['check', 'review']),
         body: (
           <Flex vertical gap={spacing.sm}>
             {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
@@ -330,11 +368,20 @@ export function StudioAuthoringRequestPage({
             />
           </Flex>
         ),
+      })
+      if (request.state === 'accepted') {
+        timeline.push({
+          key: 'accepted',
+          line: said('shell.studio.aiRequest.timeline.accepted', 'author'),
+          time: request.finishedAt,
+        })
       }
-    }
-    return {
-      mark,
-      standing: request.finishedAt === null ? undefined : formatTime('finishedAt', request.finishedAt),
+    } else {
+      timeline.push({
+        key: 'dropped',
+        line: said('shell.studio.aiRequest.timeline.dropped', 'author'),
+        time: request.finishedAt,
+      })
     }
   }
 
@@ -399,14 +446,12 @@ export function StudioAuthoringRequestPage({
           </StatusTag>
         }
       >
-        <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{request.text}</Typography.Paragraph>
-        <Typography.Text style={{ color: colour.textMuted }}>{sender}</Typography.Text>
         {actionError && (
           <AxisAlert data-testid="studio-ai-request-error" kind="error" message={t('shell.studio.aiRequest.failed')} />
         )}
         <div data-testid="studio-ai-request-feed">
           <DraftResourcesContext.Provider value={draftResources}>
-            <StepsBar vertical titles={feed.map((entry) => t(feedTitles[entry.key]))} items={feed.map(feedItem)} />
+            <Timeline entries={timeline} />
           </DraftResourcesContext.Provider>
         </div>
         <ShellBarSlot>
@@ -723,15 +768,6 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}
-      {planChanges(request).length > 0 && (
-        <Flex vertical gap={spacing.xs}>
-          {planChanges(request).map((comment, index) => (
-            <Typography.Text key={index} style={{ whiteSpace: 'pre-wrap' }}>
-              {fillText(t('shell.studio.aiRequest.plan.asked'), { comment })}
-            </Typography.Text>
-          ))}
-        </Flex>
-      )}
       {request.state === 'planning' ? (
         <Typography.Text>{t('shell.studio.aiRequest.plan.writing')}</Typography.Text>
       ) : (
@@ -821,12 +857,13 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
 
 /**
  * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a numbered list in order. Each part is its title in bold, then "(after 1)" with the earlier parts it
- * waits for, and on the next line what it changes.
+ * Suggested split, a numbered list in order. Each part is its title in bold, what it changes on the next line, and, for
+ * a part that waits, "Blocked by part 1" in `textMuted` under it, naming the earlier parts it waits for.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const { colour } = useDesignTokens()
   const bullets = useBulletList()
   const and = new Intl.ListFormat(locale, { type: 'conjunction' })
   return (
@@ -834,10 +871,23 @@ function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
       {parts.map((part, index) => (
         <li key={index} style={bullets.item}>
           <Typography.Text strong>{part.title}</Typography.Text>
-          {part.needs.length > 0 &&
-            ` ${fillText(t('shell.studio.aiRequest.plan.parts.after'), { parts: and.format(part.needs.map(String)) })}`}
           <br />
           {part.summary}
+          {part.needs.length > 0 && (
+            <>
+              <br />
+              <Typography.Text style={{ color: colour.textMuted }}>
+                {fillText(
+                  t(
+                    part.needs.length === 1
+                      ? 'shell.studio.aiRequest.plan.parts.blockedByOne'
+                      : 'shell.studio.aiRequest.plan.parts.blockedBy',
+                  ),
+                  { parts: and.format(part.needs.map(String)) },
+                )}
+              </Typography.Text>
+            </>
+          )}
         </li>
       ))}
     </ol>
