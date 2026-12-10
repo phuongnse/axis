@@ -2995,6 +2995,8 @@ export const routes: Record<string, FixtureRoute> = {
   // docs/reference/operator-console.md#views, so its blocks' instances are the same fixtures.
   [`/api/console/instances/${parallelInstanceId}`]: () => parallelInstanceDetail,
   [`/api/console/instances/${repeatInstanceId}`]: () => repeatInstanceDetail,
+  // Proposed (#4408): the console reads the texts of the instance's release by its id, outside every site.
+  [`/api/console/releases/${releaseId}/texts/${locale}`]: () => ({ locale, texts: { ...siteTexts, ...approveTexts } }),
   [deadLettersPath]: () => deadLetterPage,
   [requestsByStatusPath]: () => requestsByStatusPage,
   [requestTotalsPath]: () => requestTotalsPage,

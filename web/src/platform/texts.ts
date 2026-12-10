@@ -35,6 +35,27 @@ export async function fetchSiteTexts(
   return body.texts
 }
 
+/**
+ * Loads the texts of one stored release, active or not, for one locale, from
+ * `GET /api/console/releases/{releaseId}/texts/{locale}`: the operator console's page is outside every site, so it reads a
+ * release by its id. Proposed (#4408): the console's instance shows its steps' labels, as a site's page does.
+ */
+export async function fetchConsoleReleaseTexts(
+  release: string,
+  locale: string,
+  signal?: AbortSignal,
+): Promise<TextMap> {
+  const response = await apiFetch(
+    `/api/console/releases/${encodeURIComponent(release)}/texts/${encodeURIComponent(locale)}`,
+    { signal },
+  )
+  if (!response.ok) {
+    throw new Error(`Loading the texts of release '${release}' in '${locale}' failed with status ${response.status}.`)
+  }
+  const body = (await response.json()) as { texts: TextMap }
+  return body.texts
+}
+
 /** The texts of one site: the current locale and the fallback locale. */
 export interface TextCatalog {
   texts: TextMap

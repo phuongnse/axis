@@ -108,7 +108,7 @@ export function TaskPage({ sitePath, pageName, titleKey, widget, taskId, locale,
   const [decided, setDecided] = useState(false)
   const outer = useTextCatalogs()
   const releaseIds = useMemo(() => (isTaskItem(task) ? [task.releaseId] : []), [task])
-  const releaseTexts = useReleaseTexts(sitePath, releaseIds, locale, fallbackLocale)
+  const releaseTexts = useReleaseTexts({ site: sitePath }, releaseIds, locale, fallbackLocale)
   const releaseCatalog = isTaskItem(task) ? releaseTexts.catalogs.get(task.releaseId) : undefined
   const catalogs = useMemo(
     () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),

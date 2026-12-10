@@ -103,7 +103,7 @@ export function ProcessInstancePage({
   const [instance, setInstance] = useState<InstanceState>()
   const outer = useTextCatalogs()
   const releaseIds = useMemo(() => (isInstanceDetail(instance) ? [instance.releaseId] : []), [instance])
-  const releaseTexts = useReleaseTexts(sitePath, releaseIds, locale, fallbackLocale)
+  const releaseTexts = useReleaseTexts({ site: sitePath }, releaseIds, locale, fallbackLocale)
   const releaseCatalog = isInstanceDetail(instance) ? releaseTexts.catalogs.get(instance.releaseId) : undefined
   const catalogs = useMemo(
     () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),
@@ -209,7 +209,7 @@ interface InstanceDetailViewProps {
   locale: string
   /** Called after a command was accepted, so the page reads the instance again. */
   onChanged: () => void
-  /** Shows the name of a step and not its label, for a page outside every site, which has no release texts. */
+  /** Shows the name of a step and not its label, for the operator console's page when the release texts failed to load. */
   stepNames?: boolean
 }
 
