@@ -180,6 +180,13 @@ in any state. The body has these parts:
     `type` is `parallel` or `repeat`, and its transition is `{ "next", "on": null }`. Each `onError` entry adds a
     transition `{ "next", "on": "error:<kind>" }`, such as `error:call`. A top-level step has `block` and `branch`
     set to `null`.
+  - **Completion of a block.** _(planned for M38, #6114)_ A `parallel` block's step has `completion`, which is
+    `{ "rule", "count"? }` with `rule` one of `all`, `any`, `count` and `condition`, and `count` only for `count`.
+    It is `null` for a block that names no rule, which means `all`. The diagram words it with the block's progress,
+    see [process graph](process-inspector-widget.md#process-graph).
+  - **Completion of a task for several people.** _(planned for M38, #6115)_ A `task` step with several assignees has
+    `completion` in the same shape, and its `rule` also takes `majority`. The run panel words it with the answers
+    so far, see [a step's run](process-inspector-widget.md#instance-page). A step of any other kind has none.
 - `path` is the history rows of the instance, ordered by `finished_at`, then
   by `id`. Each is
   `{ "step", "startedAt", "finishedAt", "decision", "output", "error", "problem", "traceId", "read", "made" }`.
