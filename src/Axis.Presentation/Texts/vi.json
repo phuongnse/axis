@@ -2833,7 +2833,7 @@
   "shell.studio.aiRequest.part.work": "Thực hiện",
   "shell.studio.aiRequest.part.work.line": "Các bước AI làm trên bản nháp",
   "shell.studio.aiRequest.part.parts": "Các phần",
-  "shell.studio.aiRequest.part.parts.line": "Các yêu cầu được tách ra từ kế hoạch",
+  "shell.studio.aiRequest.part.parts.line": "Yêu cầu quá lớn cho một lần thay đổi nên được tách thành các phần dưới đây",
   "shell.studio.aiRequest.part.result": "Kết quả",
   "shell.studio.aiRequest.part.result.line": "Kết quả kiểm tra, đánh giá và những gì bản nháp thay đổi",
   "shell.studio.aiRequest.timeline.askedForPlan": "Yêu cầu kế hoạch khác lúc {time} bởi {name}",
