@@ -102,7 +102,7 @@ export function TaskInboxWidget({ sitePath, pageName, widget, locale, fallbackLo
   const totalCount = loading ? undefined : state.page?.totalCount
   const items = state.page?.items
   const releaseIds = useMemo(() => items?.map((task) => task.releaseId) ?? [], [items])
-  const releaseTexts = useReleaseTexts(sitePath, releaseIds, locale, fallbackLocale)
+  const releaseTexts = useReleaseTexts({ site: sitePath }, releaseIds, locale, fallbackLocale)
   const releaseCatalogs = releaseTexts.catalogs
   const textsLoading = releaseIds.some((id) => !releaseCatalogs.has(id))
 

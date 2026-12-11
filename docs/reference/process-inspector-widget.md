@@ -251,8 +251,10 @@ wrong form show the not-found page, and the instance is not requested.
   What a person needs shows at once, see [tab bars](actions-and-controls.md#tab-bars).
 
 - **Labels.** Step labels come from the texts of the instance's `releaseId`, loaded with
-  `GET /api/sites/{path}/texts/{locale}?release={releaseId}`, as the inbox does. A step without a label
-  shows its name. Event labels come from the same texts, and an event without a label shows its name.
+  `GET /api/sites/{path}/texts/{locale}?release={releaseId}`, as the inbox does. The operator console's
+  instance reads the same texts from `GET /api/console/releases/{releaseId}/texts/{locale}`, see the
+  [console's routes](operator-console.md#api). A step without a label shows its name. Event labels come from
+  the same texts, and an event without a label shows its name.
 
 ## Process graph
 

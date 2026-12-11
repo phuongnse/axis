@@ -46,7 +46,12 @@ public sealed class ConsoleRouteGuardTests(TaskApiFixture fixture) : IClassFixtu
             factory.CreateClient,
             Host(TenantA),
             "pia",
-            new Dictionary<string, string> { ["id"] = instance.ToString("D") },
+            new Dictionary<string, string>
+            {
+                ["id"] = instance.ToString("D"),
+                ["releaseId"] = release.ToString("D"),
+                ["locale"] = "en",
+            },
             [sensitive, body, .. bindings],
             CancellationToken);
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));

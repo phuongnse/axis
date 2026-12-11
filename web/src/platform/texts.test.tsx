@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { TextProvider } from './TextProvider'
-import { resolveText, useText, type TextCatalog } from './texts'
+import { authoredText, resolveText, useText, type TextCatalog } from './texts'
 
 const fallbackTexts = { 'test.home.title': 'Welcome to Axis', 'test.nav.home': 'Home' }
 const texts = { 'test.nav.home': 'Trang chủ' }
@@ -12,6 +12,24 @@ const site: TextCatalog = {
   fallbackTexts: { 'nav.notes': 'Notes', 'nav.categories': 'Categories', 'test.nav.home': 'Start' },
 }
 const siteThenPlatform: TextCatalog[] = [site, ...platform]
+
+describe('authoredText', () => {
+  const t = (key: string) => resolveText(key, platform, false)
+
+  it('gives the text of a key the catalogs hold', () => {
+    expect(authoredText(t, 'test.nav.home')).toBe('Trang chủ')
+  })
+
+  it('gives nothing for a key no catalog holds, so the caller shows the name', () => {
+    expect(authoredText(t, 'purchaseRequest.managerApproval')).toBeUndefined()
+  })
+
+  it('gives nothing for an empty key', () => {
+    expect(authoredText(t, null)).toBeUndefined()
+    expect(authoredText(t, undefined)).toBeUndefined()
+    expect(authoredText(t, '')).toBeUndefined()
+  })
+})
 
 describe('resolveText', () => {
   it('returns the text of the current locale', () => {

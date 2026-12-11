@@ -9,8 +9,9 @@ import { useSession } from '../sessions'
 import { escapeRegExp, text } from '../texts'
 
 const instancesPath = `${appPath}/processes/PurchaseRequestApproval/instances`
-// The History row of the failed manager approval, whose state is the run state that the platform writes as "Failed".
-const failedApproval = new RegExp(`managerApproval.*${escapeRegExp(text('shell.inspector.runStates.failed'))}`)
+// The History row of the failed manager approval, which shows the step's label from the texts of the instance's release
+// and whose state is the run state that the platform writes as "Failed".
+const failedApproval = new RegExp(`Manager approval.*${escapeRegExp(text('shell.inspector.runStates.failed'))}`)
 
 /**
  * Starts the approval of a new request as the requester and waits, as the operator, until the instance waits at
@@ -86,6 +87,7 @@ test('the platform operator opens a failed instance from Failed work and sees it
   await expect(page).toHaveURL(new RegExp(`/console/instances/${instanceId}$`))
   await expect(page.getByTestId('rf__node-submit').getByRole('img', { name: text('shell.inspector.runStates.done'), exact: true })).toBeVisible()
   const failed = page.getByTestId('rf__node-managerApproval')
+  await expect(failed).toContainText('Manager approval')
   await expect(failed.getByRole('img', { name: text('shell.inspector.runStates.failed'), exact: true })).toBeVisible()
   await page.getByRole('tab', { name: text('shell.inspector.tabs.history'), exact: true }).click()
   await expect(page.getByRole('row', { name: failedApproval })).toBeVisible()

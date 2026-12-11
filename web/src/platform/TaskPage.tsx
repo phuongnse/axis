@@ -31,8 +31,8 @@ import {
   type TaskItem,
 } from './tasks'
 import { TextProvider } from './TextProvider'
-import { useText, useTextCatalogs } from './texts'
-import { useReleaseTexts } from './useReleaseTexts'
+import { useText } from './texts'
+import { useReleaseCatalogs } from './useReleaseTexts'
 import { useFormSteps } from './useFormSteps'
 import { sectionsOf, useRecordForm } from './useRecordForm'
 import { siteAddress } from './siteLinks'
@@ -106,13 +106,11 @@ export function TaskPage({ sitePath, pageName, titleKey, widget, taskId, locale,
   const [task, setTask] = useState<TaskState>()
   // Set when completing answered that another completion came first.
   const [decided, setDecided] = useState(false)
-  const outer = useTextCatalogs()
-  const releaseIds = useMemo(() => (isTaskItem(task) ? [task.releaseId] : []), [task])
-  const releaseTexts = useReleaseTexts(sitePath, releaseIds, locale, fallbackLocale)
-  const releaseCatalog = isTaskItem(task) ? releaseTexts.catalogs.get(task.releaseId) : undefined
-  const catalogs = useMemo(
-    () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),
-    [releaseCatalog, outer.catalogs],
+  const texts = useReleaseCatalogs(
+    { site: sitePath },
+    isTaskItem(task) ? task.releaseId : undefined,
+    locale,
+    fallbackLocale,
   )
 
   useEffect(() => {
@@ -186,17 +184,17 @@ export function TaskPage({ sitePath, pageName, titleKey, widget, taskId, locale,
       <AxisAlert data-testid="task-assigned-elsewhere" kind="warning" message={t('shell.task.assignedElsewhere')} />,
     )
   }
-  if (task === 'failed' || releaseTexts.failed) {
+  if (task === 'failed' || texts.failed) {
     return inboxHeading(<AxisAlert data-testid="task-load-error" kind="error" message={t('shell.task.loadFailed')} />)
   }
   // The previous release texts stay on screen while a new locale loads, so the form is not remounted.
-  if (!releaseCatalog) {
+  if (!texts.loaded) {
     return null
   }
 
   return (
     <RecordList value={inbox}>
-      <TextProvider catalogs={catalogs} development={outer.development}>
+      <TextProvider catalogs={texts.catalogs} development={texts.development}>
         <TaskHeading task={task}>
           <TaskBody
             task={task}
