@@ -29,7 +29,8 @@ Three actors take part in the work, the owner, the local agent session and NexKi
   settings as hand-made pull requests, runs design reviews and publishes the Design System artifact in
   Claude from the repository, as [design changes](#design-changes) describes. When the owner asks, it
   also lists what waits for the owner, merges by hand the conflicts in paths NexKit may not change, and
-  makes the hand-made changes that a plan lists under *Needs a hand-made change*, opening their pull
+  makes the hand-made changes that a plan lists under *Needs a hand-made change* and the fix that
+  setup needs on `main`, as [hand-made pull requests](#hand-made-pull-requests) say, opening their pull
   requests. It runs the command-line tool from its clone of NexKit at the pinned release. It asks the
   owner before it pushes, and it never approves or merges. Its runbooks are the
   [`axis-nexkit` skill](../.agents/skills/axis-nexkit/SKILL.md) and the
@@ -251,15 +252,26 @@ that holds it.
 
 ### Hand-made pull requests
 
-- **Everything goes through NexKit, except changes in paths NexKit may not change and upgrades of
-  NexKit.** NexKit's
+- **Everything goes through NexKit, except changes in paths NexKit may not change, upgrades of
+  NexKit and a fix that setup needs on `main`.** NexKit's
   `protected_paths` setting names those paths. Such changes are hand-made pull requests on any branch
-  name. Hand-made pull requests are only for those paths, with one exception: an upgrade of NexKit is
+  name. Hand-made pull requests are only for those paths, with two exceptions. An upgrade of NexKit is
   one hand-made pull request that moves every pin of NexKit together, the workflow's, its cache action's,
-  and the engine image's with its conformance suite, so Axis never runs two NexKit releases at once. A design
+  and the engine image's with its conformance suite, so Axis never runs two NexKit releases at once. The
+  fix that setup needs is the next bullet's. A design
   change and the docs change that ends a design review are NexKit issues, see
   [design changes](#design-changes). Work that waits for one follows [follow-ups](#the-life-of-an-issue).
   The owner or the local agent session opens them, and the owner merges them.
+- **A fix that setup needs on `main` is a hand-made pull request.** NexKit's implement and fix stages
+  run `scripts/setup.sh` on the base before the agent starts. So when setup fails on `main` for a cause
+  that repeats on every try, such as a new advisory or a removed package, no issue can run, the one
+  that fixes setup included. The fix that makes setup pass is then a hand-made pull request, and it
+  closes an issue with the `hand-made` label. It stays as small as its plan or issue names, and it
+  loosens no check, as [how pull requests merge](#how-pull-requests-merge) says. Other work waits for it
+  through NexKit as usual, as [follow-ups](#the-life-of-an-issue) say. An outage of an outside service is
+  not this case: NexKit's retry runs the round again, as
+  [D147](decisions/d147-a-run-downloads-only-what-the-caches-miss-and-a-transient-stop-runs-again-after-a-wait.md)
+  agrees.
 - **NexKit checks and reviews them on request.** Whoever pushes to one comments
   [`/nexkit review`][nexkit-person-review] on it after the push. NexKit runs its checks and its review
   on the head and sets the two statuses that the rules on `main` require, and it pushes nothing and
@@ -545,7 +557,7 @@ issues, pull requests and sub-issues.
   | ------------------------------------- | ---------------------------------------------------------- | -------------- |
   | `nexkit/issue-<number>`               | A NexKit issue's work                                      | NexKit         |
   | `claude/<words>`                      | A Claude session in the cloud                              | The session    |
-  | `ops/<topic>`                         | A change in a path NexKit may not change, such as a NexKit upgrade | The owner or the local session |
+  | `ops/<topic>`                         | A change in a path NexKit may not change, such as a NexKit upgrade, or a fix that setup needs on main | The owner or the local session |
   | `design/<yyyy-mm-dd>-<topic>`         | A design review's prototype                                | The local session |
   | `design-review/<yyyy-mm-dd>-<topic>`  | The tag on a prototype's last commit, same date and topic  | The local session |
   | `v<version>`                          | A release tag, once Axis has releases                      |                |
