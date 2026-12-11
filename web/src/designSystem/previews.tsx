@@ -777,6 +777,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: studioRequestAddress(application, splitRequestId),
     },
     {
+      caption: 'Authoring request first part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, partIds[0]),
+    },
+    {
       caption: 'Authoring request part',
       fixtures: studioFixtures.authoringRequestSplit,
       entry: studioRequestAddress(application, partIds[1]),

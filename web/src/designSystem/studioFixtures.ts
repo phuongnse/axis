@@ -1379,8 +1379,8 @@ function partSteps(working: boolean): AuthoringRequestStep[] {
 
 /**
  * Proposed (#4012): the three parts of the split request, each a request of its own whose words are what its part
- * changes. Each names the split request it belongs to, and the blocked third names the parts it still waits for: the
- * second, as the first is accepted.
+ * changes. Each names the split request it belongs to, the parts it needs and the parts that need it, as the split's plan
+ * fixes them: the first is needed by the second and the third, and the blocked third needs the first two.
  */
 const partRequests = splitRequest.parts.map(
   (part, index) =>
@@ -1392,14 +1392,9 @@ const partRequests = splitRequest.parts.map(
       text: splitPlan.parts[index].summary,
       title: part.title,
       state: part.state,
-      partOf: { id: splitRequest.id, title: splitRequest.title },
-      blockedBy:
-        part.state === 'blocked'
-          ? splitPlan.parts[index].needs
-              .map((need) => splitRequest.parts[need - 1])
-              .filter((need) => need.state !== 'accepted')
-              .map((need) => ({ id: need.id, title: need.title }))
-          : [],
+      partOf: { id: splitRequest.id, title: splitRequest.title, state: splitRequest.state },
+      blockedBy: splitPlan.parts[index].needs.map((need) => splitRequest.parts[need - 1]),
+      blocking: splitRequest.parts.filter((_, later) => splitPlan.parts[later].needs.includes(index + 1)),
       plan: part.state === 'blocked' ? null : partPlans[index],
       round: part.state === 'blocked' ? 0 : 1,
       tokens: 0,
@@ -1456,8 +1451,8 @@ const splitPlanRoutes: Record<string, FixtureRoute> = {
 }
 
 /**
- * Proposed (#4012): the routes of the Authoring request split into parts state: Typical's, with the split request and
- * each of its parts.
+ * Proposed (#4012): the routes of the Authoring request split into parts state: Typical's, with the split request, each
+ * of its parts and the changes of the accepted first part, which its Result shows.
  */
 const splitRoutes: Record<string, FixtureRoute> = {
   ...workspaceRoutes(typicalFolder),
@@ -1465,6 +1460,7 @@ const splitRoutes: Record<string, FixtureRoute> = {
   ...Object.fromEntries(
     partRequests.map((part) => [`${folderPath}/authoring-requests/${part.id}`, (): AuthoringRequest => part]),
   ),
+  [`${folderPath}/authoring-requests/${partIds[0]}/diff`]: () => draftDiff,
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 

@@ -23,7 +23,6 @@ import {
   approveAuthoringRequest,
   type AuthoringRequest,
   type AuthoringRequestLink,
-  type AuthoringRequestPart,
   type AuthoringRequestState,
   changeAuthoringRequestPlan,
   dropAuthoringRequest,
@@ -287,7 +286,7 @@ export function StudioAuthoringRequestPage({
     )
   const stopped = stoppedPart(request)
   /** Proposed (#4012): the heading of a part of the timeline and its line, one sentence that says what the part holds. */
-  const heading = (name: 'planChange' | 'plan' | 'work' | 'parts' | 'result') => ({
+  const heading = (name: 'request' | 'planChange' | 'plan' | 'work' | 'parts' | 'result') => ({
     title: t(`shell.studio.aiRequest.part.${name}`),
     line: t(`shell.studio.aiRequest.part.${name}.line`),
   })
@@ -298,8 +297,8 @@ export function StudioAuthoringRequestPage({
   // heading of its own, then each part and event that followed, oldest first, with no marks.
   const timeline: TimelineEntry[] = [
     // Proposed (#4012): a part's facts come first, as a page's first part, see docs/reference/shell.md#page-header ('Facts
-    // as the first part'): the split request it belongs to and, while it is blocked, the parts it still waits for, each a
-    // link to its request's page.
+    // as the first part'): the split request it belongs to, the parts it needs and the parts that need it, each a link to
+    // its request with its state.
     ...(request.partOf === undefined
       ? []
       : [
@@ -309,9 +308,12 @@ export function StudioAuthoringRequestPage({
             body: <PartFacts application={application} request={request} partOf={request.partOf} />,
           },
         ]),
+    // Proposed (#4012): the request's words have a heading once they are no longer the first part, as every part after
+    // the first has, see the Timeline's heading.
     {
       key: 'request',
       testName: 'studio-ai-request-words',
+      heading: request.partOf === undefined ? undefined : heading('request'),
       line: did('shell.studio.aiRequest.sentBy', request.sentAt),
       body: paragraph(request.text),
     },
@@ -821,26 +823,18 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
  * link to its own request with its state's status tag right after it, as a page's heading has its title then its tag. No
  * number and no header. A part that waits for earlier parts reads Blocked, and its tag alone says so.
  */
-function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
+function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestLink[] }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
-  const columns: AxisColumn<AuthoringRequestPart>[] = [
+  const columns: AxisColumn<AuthoringRequestLink>[] = [
     {
       key: 'title',
       title: t('shell.studio.aiRequests.request'),
       kind: 'freeText',
-      render: (_, row) => (
-        <Flex align="center" gap={spacing.xs} wrap>
-          <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
-            {row.title}
-          </Link>
-          <AuthoringRequestStateTag state={row.state} />
-        </Flex>
-      ),
+      render: (_, row) => <RequestLink application={application} target={row} testId="studio-ai-request-part-link" />,
     },
   ]
   return (
-    <AxisTable<AuthoringRequestPart>
+    <AxisTable<AuthoringRequestLink>
       testId="studio-ai-request-parts"
       headless
       pagination={false}
@@ -852,9 +846,35 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 }
 
 /**
+ * Proposed (#4012): a link to another authoring request with its state, as the Parts list and a part's facts show each
+ * request they name: its title, which opens its page, then its state's tag.
+ */
+function RequestLink({
+  application,
+  target,
+  testId,
+}: {
+  application: string
+  target: AuthoringRequestLink
+  testId?: string
+}) {
+  const { spacing } = useDesignTokens()
+  return (
+    <Flex align="center" gap={spacing.xs} wrap>
+      <Link data-testid={testId} to={studioRequestAddress(application, target.id)}>
+        {target.title}
+      </Link>
+      <AuthoringRequestStateTag state={target.state} />
+    </Flex>
+  )
+}
+
+/**
  * Proposed (#4012): the facts of a part of a split request, as a strip of `TermList`, see
- * docs/reference/actions-and-controls.md#facts: Parent request, a link to the split request it belongs to, and, while it
- * is blocked, Blocked by, the links to the parts it still waits for in a row, as a references field shows its links.
+ * docs/reference/actions-and-controls.md#facts: Parent request, the split request it belongs to; Blocked by, the parts it
+ * needs; and Blocking, the parts that need it. The split's plan fixes them, so each shows for as long as it has a part,
+ * whatever the part's state, and the bar says what the part waits for. Several links sit in a row, as a references field
+ * shows its links.
  */
 function PartFacts({
   application,
@@ -866,27 +886,22 @@ function PartFacts({
   partOf: AuthoringRequestLink
 }) {
   const t = useText()
-  const blockedBy = request.blockedBy ?? []
-  const link = (target: AuthoringRequestLink) => (
-    <Link key={target.id} to={studioRequestAddress(application, target.id)}>
-      {target.title}
-    </Link>
+  const { spacing } = useDesignTokens()
+  const links = (targets: AuthoringRequestLink[]) => (
+    <Flex wrap gap={spacing.md}>
+      {targets.map((target) => (
+        <RequestLink key={target.id} application={application} target={target} />
+      ))}
+    </Flex>
   )
+  const related = (key: 'blockedBy' | 'blocking', targets: AuthoringRequestLink[] | undefined): Term[] =>
+    targets === undefined || targets.length === 0
+      ? []
+      : [{ key, term: t(`shell.studio.aiRequest.facts.${key}`), value: links(targets) }]
   const terms: Term[] = [
-    { key: 'partOf', term: t('shell.studio.aiRequest.facts.partOf'), value: link(partOf) },
-    ...(request.state === 'blocked' && blockedBy.length > 0
-      ? [
-          {
-            key: 'blockedBy',
-            term: t('shell.studio.aiRequest.facts.blockedBy'),
-            value: (
-              <Flex wrap gap="small">
-                {blockedBy.map(link)}
-              </Flex>
-            ),
-          },
-        ]
-      : []),
+    { key: 'partOf', term: t('shell.studio.aiRequest.facts.partOf'), value: links([partOf]) },
+    ...related('blockedBy', request.blockedBy),
+    ...related('blocking', request.blocking),
   ]
   return <TermList row terms={terms} />
 }
