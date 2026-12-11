@@ -7,6 +7,8 @@
     { "advisory": "CVE-2026-119379", "package": "sqlite-libs", "found": "2026-11-09", "until": "2026-12-31", "assessment": "Axis runs Keycloak on PostgreSQL (KC_DB is postgres), and the Keycloak process does not load sqlite-libs: a running Keycloak 26.8.2 has no libsqlite in its memory maps. The library is an operating system package that no Axis code calls. The flaw is in SQLite's session extension, reached only through changesets on a SQLite database, and Keycloak opens none.", "reason": "No Keycloak image ships a fixed sqlite-libs for EL9 yet" },
     { "advisory": "CVE-2026-109518", "package": "apt", "found": "2026-11-05", "reason": "In the .NET 10 aspnet and runtime base images; no rebuilt image with a fixed apt yet" },
     { "advisory": "CVE-2026-109518", "package": "libapt-pkg6.0t64", "found": "2026-11-05", "reason": "In the .NET 10 aspnet and runtime base images; no rebuilt image with a fixed apt yet" },
+    { "advisory": "CVE-2026-136270", "package": "libc6", "found": "2026-12-11", "reason": "glibc in the .NET 10 aspnet and runtime base images; no rebuilt image with a fixed glibc yet" },
+    { "advisory": "CVE-2026-136270", "package": "libc-bin", "found": "2026-12-11", "reason": "glibc in the .NET 10 aspnet and runtime base images; no rebuilt image with a fixed glibc yet" },
     { "advisory": "CVE-2026-112366", "package": "picomatch", "found": "2026-11-17", "reason": "Bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; no fixed picomatch version yet" },
     { "advisory": "CVE-2026-140234", "package": "tar", "found": "2026-12-02", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-140235", "package": "tar", "found": "2026-12-02", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
@@ -30,6 +32,7 @@
     { "advisory": "CVE-2026-140229", "package": "tar", "found": "2026-12-06", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-140118", "package": "tar", "found": "2026-12-09", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-140119", "package": "tar", "found": "2026-12-09", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
-    { "advisory": "CVE-2026-97054", "package": "stdlib", "found": "2026-11-19", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" }
+    { "advisory": "CVE-2026-97054", "package": "stdlib", "found": "2026-11-19", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" },
+    { "advisory": "CVE-2026-116591", "package": "github.com/klauspost/compress", "found": "2026-12-11", "reason": "Go module in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed klauspost/compress yet" }
   ]
 }
