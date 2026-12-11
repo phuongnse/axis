@@ -800,10 +800,11 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
 
 /**
  * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request, as an issue
- * lists its sub-issues: a `headless` table of its parts in the plan's order, each row the part's title as a link to its own
- * request and its state as a status tag, with no number and no header. A part that waits for earlier parts reads Blocked
- * and has the blocked icon after its title, in its state's icon colour. The icon's tooltip and accessible name,
- * "Blocked by <titles>", name the parts it still waits for, and it takes keyboard focus so its tooltip opens there too.
+ * lists its sub-issues: a `headless` table of one column, its parts in the plan's order, each row the part's title as a
+ * link to its own request with its state's status tag right after it, as a page's heading has its title then its tag. No
+ * number and no header. A part that waits for earlier parts reads Blocked and has the blocked icon after its tag, in its
+ * state's icon colour. The icon's tooltip and accessible name, "Blocked by <titles>", name the parts it still waits for,
+ * and it takes keyboard focus so its tooltip opens there too.
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
   const t = useText()
@@ -827,6 +828,9 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
           <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
             {row.title}
           </Link>
+          <StatusTag tone={authoringRequestStates[row.state].tone}>
+            {t(authoringRequestStates[row.state].word)}
+          </StatusTag>
           {row.state === 'blocked' && (
             <Tooltip title={blockedBy(row)} trigger={['hover', 'focus']}>
               <span
@@ -841,14 +845,6 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
             </Tooltip>
           )}
         </Flex>
-      ),
-    },
-    {
-      key: 'state',
-      title: t('shell.studio.aiRequests.state'),
-      kind: 'fixed',
-      render: (_, row) => (
-        <StatusTag tone={authoringRequestStates[row.state].tone}>{t(authoringRequestStates[row.state].word)}</StatusTag>
       ),
     },
   ]
@@ -866,8 +862,8 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 
 /**
  * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a bulleted list in order, with no numbers. Each part is its title in bold and what it changes on the
- * next line. Which parts a part is blocked by shows once the split is approved, on the Parts of the request.
+ * Suggested split, a bulleted list of their titles in order, with no numbers. What each part changes and which parts it is
+ * blocked by show once the split is approved, on the Parts of the request and each part's own page.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const bullets = useBulletList()
@@ -875,9 +871,7 @@ function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
     <ul style={bullets.list} data-testid="studio-ai-request-plan-parts">
       {parts.map((part, index) => (
         <li key={index} style={bullets.item}>
-          <Typography.Text strong>{part.title}</Typography.Text>
-          <br />
-          {part.summary}
+          {part.title}
         </li>
       ))}
     </ul>
