@@ -19,7 +19,8 @@ change:
 
 When the latest plan says the change is in paths NexKit may not change, under
 *Needs a hand-made change*, or a `/nexkit go` or fix round stopped as blocked
-because its change needs those paths:
+because its change needs those paths, or setup fails on `main` for a cause that
+another try cannot clear, so NexKit stops every round at setup:
 
 1. Add the `hand-made` label to the issue, as
    [hand-made pull requests](../../../docs/delivery.md#hand-made-pull-requests)
@@ -29,7 +30,8 @@ because its change needs those paths:
    item against the bullet **Every plan and review answers Axis's checklist** in
    [how pull requests merge](../../../docs/delivery.md#how-pull-requests-merge).
    Bring the owner an item that the bullet does not allow, and do not make it.
-3. Make the change on that branch, exactly as the plan says.
+3. Make the change on that branch, exactly as the plan says, or as the issue
+   says when it has no plan.
 4. Run at least the plan's check commands, `node scripts/check-links.mjs` and
    `node scripts/check-docs.mjs`.
 5. Ask the owner before you push.
