@@ -29,6 +29,7 @@ import {
   authoringRequestId,
   splitPlanRequestId,
   splitRequestId,
+  partIds,
   packageRevisionId,
   studioFixtures,
   typicalEntityId,
@@ -774,6 +775,16 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'Authoring request split into parts',
       fixtures: studioFixtures.authoringRequestSplit,
       entry: studioRequestAddress(application, splitRequestId),
+    },
+    {
+      caption: 'Authoring request part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, partIds[1]),
+    },
+    {
+      caption: 'Authoring request blocked part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, partIds[2]),
     },
     {
       caption: 'Ask AI without a connection',

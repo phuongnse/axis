@@ -16,11 +16,13 @@ import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
+import { TermList, type Term } from '../platform/TermList'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
   acceptAuthoringRequest,
   approveAuthoringRequest,
   type AuthoringRequest,
+  type AuthoringRequestLink,
   type AuthoringRequestPart,
   type AuthoringRequestState,
   changeAuthoringRequestPlan,
@@ -295,6 +297,18 @@ export function StudioAuthoringRequestPage({
   // Proposed (#4012): the page reads as an issue: the request as its first part, under the page's heading and with no
   // heading of its own, then each part and event that followed, oldest first, with no marks.
   const timeline: TimelineEntry[] = [
+    // Proposed (#4012): a part's facts come first, as a page's first part, see docs/reference/shell.md#page-header ('Facts
+    // as the first part'): the split request it belongs to and, while it is blocked, the parts it still waits for, each a
+    // link to its request's page.
+    ...(request.partOf === undefined
+      ? []
+      : [
+          {
+            key: 'facts',
+            testName: 'studio-ai-request-facts',
+            body: <PartFacts application={application} request={request} partOf={request.partOf} />,
+          },
+        ]),
     {
       key: 'request',
       testName: 'studio-ai-request-words',
@@ -835,6 +849,46 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
       columns={columns}
     />
   )
+}
+
+/**
+ * Proposed (#4012): the facts of a part of a split request, as a strip of `TermList`, see
+ * docs/reference/actions-and-controls.md#facts: Parent request, a link to the split request it belongs to, and, while it
+ * is blocked, Blocked by, the links to the parts it still waits for in a row, as a references field shows its links.
+ */
+function PartFacts({
+  application,
+  request,
+  partOf,
+}: {
+  application: string
+  request: AuthoringRequest
+  partOf: AuthoringRequestLink
+}) {
+  const t = useText()
+  const blockedBy = request.blockedBy ?? []
+  const link = (target: AuthoringRequestLink) => (
+    <Link key={target.id} to={studioRequestAddress(application, target.id)}>
+      {target.title}
+    </Link>
+  )
+  const terms: Term[] = [
+    { key: 'partOf', term: t('shell.studio.aiRequest.facts.partOf'), value: link(partOf) },
+    ...(request.state === 'blocked' && blockedBy.length > 0
+      ? [
+          {
+            key: 'blockedBy',
+            term: t('shell.studio.aiRequest.facts.blockedBy'),
+            value: (
+              <Flex wrap gap="small">
+                {blockedBy.map(link)}
+              </Flex>
+            ),
+          },
+        ]
+      : []),
+  ]
+  return <TermList row terms={terms} />
 }
 
 /**

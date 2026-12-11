@@ -2211,10 +2211,22 @@ export interface AuthoringRequest {
   steps?: AuthoringRequestStep[]
   /**
    * Proposed (#4012): the parts of a split request, in the order of its plan's parts, set only on a request whose split
-   * was approved. Each part is a request of its own: `id` opens it, `title` and `state` are its own, and `needs` holds the
-   * numbers of the earlier parts it is blocked by, counting from 1.
+   * was approved. Each part is a request of its own: `id` opens it, and `title` and `state` are its own.
    */
   parts?: AuthoringRequestPart[]
+  /** Proposed (#4012): the split request a part belongs to, set only on a part. */
+  partOf?: AuthoringRequestLink
+  /**
+   * Proposed (#4012): the earlier parts of the same split that a blocked part still waits for, in the plan's order, set
+   * only on a part.
+   */
+  blockedBy?: AuthoringRequestLink[]
+}
+
+/** Proposed (#4012): another authoring request that a request names, by its id and its title. */
+export interface AuthoringRequestLink {
+  id: string
+  title: string
 }
 
 /** Proposed (#4012): one part of a split request, as the read route gives it in the request's `parts`. */
@@ -2222,7 +2234,6 @@ export interface AuthoringRequestPart {
   id: string
   title: string
   state: AuthoringRequestState
-  needs: number[]
 }
 
 /**

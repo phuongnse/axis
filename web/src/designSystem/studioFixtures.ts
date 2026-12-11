@@ -992,8 +992,11 @@ export const splitPlanRequestId = id(52)
  */
 export const splitRequestId = id(53)
 
-/** The ids of the three parts of that request, each a request of its own. Proposed (#4012). */
-const partIds = [id(54), id(55), id(56)]
+/**
+ * The ids of the three parts of that request, each a request of its own, which the Authoring request part states open.
+ * Proposed (#4012).
+ */
+export const partIds = [id(54), id(55), id(56)]
 
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
@@ -1315,13 +1318,69 @@ const splitRequest = {
     id: partIds[index],
     title: part.title,
     state: (['accepted', 'working', 'blocked'] as const)[index],
-    needs: part.needs,
   })),
 } satisfies AuthoringRequest
 
 /**
+ * Proposed (#4012): the plans of the first two parts, each its own: what that part changes, and the decisions and risks
+ * that belong to it. The third part is blocked and has no plan yet.
+ */
+const partPlans = [
+  {
+    summary: 'Add suppliers with their name, tax code and contacts, and a page to list and edit them.',
+    questions: [],
+    changes: ['Add a Supplier entity with its name, tax code and contacts, and a page to list and edit suppliers.'],
+    decisions: [],
+    risks: [],
+    checks: [],
+    checklist: [],
+    details: [],
+  },
+  {
+    summary: 'Add a required Supplier field to purchase requests, chosen before a request goes to approval.',
+    questions: [],
+    changes: ['Add a required Supplier field to Purchase request, chosen before the request goes to approval.'],
+    decisions: splitPlan.decisions,
+    risks: [],
+    checks: [],
+    checklist: [],
+    details: [],
+  },
+] satisfies AuthoringPlan[]
+
+/**
+ * Proposed (#4012): the steps of a part that has a plan: AI wrote the plan, then changed the draft, which is still
+ * going on while the part reads Working.
+ */
+function partSteps(working: boolean): AuthoringRequestStep[] {
+  return [
+    {
+      kind: 'plan',
+      summary: null,
+      outcome: null,
+      tokens: 3100,
+      startedAt: '2026-11-23T10:04:10Z',
+      finishedAt: '2026-11-23T10:05:00Z',
+      checks: null,
+      resource: null,
+    },
+    {
+      kind: 'work',
+      summary: null,
+      outcome: null,
+      tokens: 9200,
+      startedAt: '2026-11-23T10:06:10Z',
+      finishedAt: working ? null : '2026-11-23T10:12:00Z',
+      checks: null,
+      resource: null,
+    },
+  ]
+}
+
+/**
  * Proposed (#4012): the three parts of the split request, each a request of its own whose words are what its part
- * changes. How a part's page shows the request it belongs to is a later step of #4012.
+ * changes. Each names the split request it belongs to, and the blocked third names the parts it still waits for: the
+ * second, as the first is accepted.
  */
 const partRequests = splitRequest.parts.map(
   (part, index) =>
@@ -1333,8 +1392,15 @@ const partRequests = splitRequest.parts.map(
       text: splitPlan.parts[index].summary,
       title: part.title,
       state: part.state,
-      plan:
-        part.state === 'blocked' ? null : { ...splitPlan, parts: undefined, summary: splitPlan.parts[index].summary },
+      partOf: { id: splitRequest.id, title: splitRequest.title },
+      blockedBy:
+        part.state === 'blocked'
+          ? splitPlan.parts[index].needs
+              .map((need) => splitRequest.parts[need - 1])
+              .filter((need) => need.state !== 'accepted')
+              .map((need) => ({ id: need.id, title: need.title }))
+          : [],
+      plan: part.state === 'blocked' ? null : partPlans[index],
       round: part.state === 'blocked' ? 0 : 1,
       tokens: 0,
       autoAccept: false,
@@ -1342,7 +1408,7 @@ const partRequests = splitRequest.parts.map(
       approvedAt: part.state === 'blocked' ? null : '2026-11-23T10:06:00Z',
       finishedAt: part.state === 'accepted' ? '2026-11-23T10:30:00Z' : null,
       draft: null,
-      steps: [],
+      steps: part.state === 'blocked' ? [] : partSteps(part.state === 'working'),
     }) satisfies AuthoringRequest,
 )
 
