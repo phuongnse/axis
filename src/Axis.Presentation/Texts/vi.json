@@ -2796,7 +2796,7 @@
   "shell.studio.aiRequest.state.ready": "Sẵn sàng",
   "shell.studio.aiRequest.state.accepted": "Đã chấp nhận",
   "shell.studio.aiRequest.state.split": "Đã tách",
-  "shell.studio.aiRequest.state.blocked": "Bị chặn",
+  "shell.studio.aiRequest.state.blocked": "Chờ phần trước",
   "shell.studio.aiRequest.state.noChange": "Không cần thay đổi",
   "shell.studio.aiRequest.state.dropped": "Đã hủy",
   "shell.studio.aiRequest.state.failed": "Thất bại",
