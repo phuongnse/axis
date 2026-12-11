@@ -187,8 +187,8 @@ wrong form show the not-found page, and the instance is not requested.
 - **A run number on its own path.** _(planned for M38, #6115)_ A step named in the Overview, such as in Came from, Went
   to or the Step of a branch or pass, has "(run 2)" after it only when the step ran more than once on that run's own
   path, as the chooser names a run. A step inside a pass that ran once on it shows no run number, even when other
-  passes ran it too. On the root path a step ran more than once keeps it. A `repeat` block's Pass and Completion read
-  `totalPasses` from the block's run that shows, not from its latest run.
+  passes ran it too. On the root path, a step that ran more than once keeps its run number. A `repeat` block's Pass and
+  Completion read `totalPasses` from the block's run that shows, not from its latest run.
 
 - **A task for several people.** _(planned for M38, #6115)_ A task step with more than one task shows, in this order:
   - **Completion** ("Điều kiện hoàn tất"), the rule with its progress: "Needs majority, {answered} of {total}

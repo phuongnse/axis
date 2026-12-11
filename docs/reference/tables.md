@@ -183,6 +183,8 @@ be kept right.
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
 - **Change value is the edit icon**. Its meaning is `change`, for a row action that replaces a write-only
   value, such as a secret's.
+- **Cancel is the stop icon** _(planned, #6115)_. Its meaning is `cancel`, for Cancel branch, Cancel pass and Cancel
+  task, as [commands](process-inspector-widget.md#commands) says.
 - **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
   buttons with a "…" menu. It shows only icon buttons when every action has an icon and the row has fewer than four.
   Otherwise it shows one "…" menu of text entries: when any action has no icon, even when it is the row's only one;
