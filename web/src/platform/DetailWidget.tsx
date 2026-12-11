@@ -21,6 +21,7 @@ import {
   type RecordValue,
   type RowLabels,
 } from './records'
+import { LinkList } from './LinkList'
 import { RecordLink } from './RecordLink'
 import { RecordNotFound } from './RecordNotFound'
 import type { EntityWidgetMetadata, FieldMetadata, NavigateAction, StartProcessAction } from './site'
@@ -225,18 +226,23 @@ export function DetailWidget({ widget, sitePath, recordId, locale, namesPage }: 
         locale={locale}
       />
     ) : field.type === 'references' ? (
-      <Flex wrap gap="small" data-testid={`detail-references-${field.name}`}>
-        {(Array.isArray(value) ? (value as string[]) : []).map((target, index) => (
-          <span key={target}>
-            <RecordLink
-              entity={field.target?.entity ?? ''}
-              id={target}
-              label={referenceLabels(record.labels[field.name])[index] ?? null}
-            />
-          </span>
-        ))}
-        {!Array.isArray(value) || value.length === 0 ? <NotSet /> : null}
-      </Flex>
+      !Array.isArray(value) || value.length === 0 ? (
+        <NotSet />
+      ) : (
+        <LinkList
+          testId={`detail-references-${field.name}`}
+          links={(value as string[]).map((target, index) => ({
+            key: target,
+            link: (
+              <RecordLink
+                entity={field.target?.entity ?? ''}
+                id={target}
+                label={referenceLabels(record.labels[field.name])[index] ?? null}
+              />
+            ),
+          }))}
+        />
+      )
     ) : field.type === 'reference' && typeof value === 'string' ? (
       <RecordLink
         entity={field.target?.entity ?? ''}

@@ -14,6 +14,7 @@ import { PersonName } from '../platform/PersonName'
 import { formatDuration, formatValue } from '../platform/formatValue'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
+import { LinkList } from '../platform/LinkList'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { TermList, type Term } from '../platform/TermList'
@@ -298,7 +299,7 @@ export function StudioAuthoringRequestPage({
   const timeline: TimelineEntry[] = [
     // Proposed (#4012): a part's facts come first, as a page's first part, see docs/reference/shell.md#page-header ('Facts
     // as the first part'): the split request it belongs to, the parts it needs and the parts that need it, each a link to
-    // its request with its state.
+    // its request.
     ...(request.partOf === undefined
       ? []
       : [
@@ -825,12 +826,20 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestLink[] }) {
   const t = useText()
+  const { spacing } = useDesignTokens()
   const columns: AxisColumn<AuthoringRequestLink>[] = [
     {
       key: 'title',
       title: t('shell.studio.aiRequests.request'),
       kind: 'freeText',
-      render: (_, row) => <RequestLink application={application} target={row} testId="studio-ai-request-part-link" />,
+      render: (_, row) => (
+        <Flex align="center" gap={spacing.xs} wrap>
+          <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
+            {row.title}
+          </Link>
+          <AuthoringRequestStateTag state={row.state} />
+        </Flex>
+      ),
     },
   ]
   return (
@@ -846,35 +855,10 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 }
 
 /**
- * Proposed (#4012): a link to another authoring request with its state, as the Parts list and a part's facts show each
- * request they name: its title, which opens its page, then its state's tag.
- */
-function RequestLink({
-  application,
-  target,
-  testId,
-}: {
-  application: string
-  target: AuthoringRequestLink
-  testId?: string
-}) {
-  const { spacing } = useDesignTokens()
-  return (
-    <Flex align="center" gap={spacing.xs} wrap>
-      <Link data-testid={testId} to={studioRequestAddress(application, target.id)}>
-        {target.title}
-      </Link>
-      <AuthoringRequestStateTag state={target.state} />
-    </Flex>
-  )
-}
-
-/**
  * Proposed (#4012): the facts of a part of a split request, as a strip of `TermList`, see
  * docs/reference/actions-and-controls.md#facts: Parent request, the split request it belongs to; Blocked by, the parts it
- * needs; and Blocking, the parts that need it. The split's plan fixes them, so each shows for as long as it has a part,
- * whatever the part's state, and the bar says what the part waits for. Several links sit in a row, as a references field
- * shows its links.
+ * needs; and Blocking, the parts that need it, each a link to its request. The split's plan fixes them, so each shows for
+ * as long as it has a part, whatever the part's state, and the bar says what the part waits for.
  */
 function PartFacts({
   application,
@@ -886,13 +870,13 @@ function PartFacts({
   partOf: AuthoringRequestLink
 }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
   const links = (targets: AuthoringRequestLink[]) => (
-    <Flex wrap gap={spacing.md}>
-      {targets.map((target) => (
-        <RequestLink key={target.id} application={application} target={target} />
-      ))}
-    </Flex>
+    <LinkList
+      links={targets.map((target) => ({
+        key: target.id,
+        link: <Link to={studioRequestAddress(application, target.id)}>{target.title}</Link>,
+      }))}
+    />
   )
   const related = (key: 'blockedBy' | 'blocking', targets: AuthoringRequestLink[] | undefined): Term[] =>
     targets === undefined || targets.length === 0
