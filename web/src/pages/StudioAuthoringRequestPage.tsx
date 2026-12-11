@@ -73,56 +73,36 @@ const workingStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringReque
 const acceptConflict = 'AXC0377'
 
 /**
- * The words of the guide bar for a state, see docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while
- * the author's accept is queued or running, or has succeeded and the request still reads ready. `conflicted` is true when
- * the accept the page follows met a conflict. `questions` is how many questions the plan has, which the author's words
- * count while the plan waits. `split` is true when the plan proposes parts. Proposed (#4012): a split plan without
- * questions says so to its author and counts its parts, and a split request counts its parts that are done while they
- * run, as it has no state of its own. Gives the
- * words' text key and the values that fill it.
+ * The words of the guide bar for its author, see docs/reference/ai-authoring-in-studio.md#the-guide. Proposed (#4012): the
+ * words say only what the heading's state tag cannot: the reason for the main action, what happened, how far the parts
+ * are or how many questions wait. A state the tag says in full has no words, and the bar holds its actions alone.
+ * `conflicted` is true when the accept the page follows met a conflict. `questions` is how many questions the plan has.
+ * `split` is true when the plan proposes parts. Gives the words' text key and the values that fill it, or null.
  */
 function guideWords(
   request: AuthoringRequest,
-  isAuthor: boolean,
-  accepting: boolean,
   conflicted: boolean,
   questions: number,
   split: boolean,
-): { key: string; values: Record<string, number> } {
+): { key: string; values: Record<string, number> } | null {
+  // Proposed (#4012): a split request counts its parts that are done while they run, as it has no state of its own.
   if (request.parts !== undefined && request.state === 'working') {
     return { key: 'shell.studio.aiRequest.guide.parts', values: partsDone(request) }
   }
-  const key = guideKey(request.state, isAuthor, accepting, conflicted, questions, split)
-  return { key, values: { count: questions > 0 ? questions : (request.plan?.parts?.length ?? 0) } }
-}
-
-/** The text key of the guide bar's words for a state, as `guideWords` gives it. */
-function guideKey(
-  state: AuthoringRequestState,
-  isAuthor: boolean,
-  accepting: boolean,
-  conflicted: boolean,
-  questions: number,
-  split: boolean,
-): string {
-  if (state === 'planning') return 'shell.studio.aiRequest.guide.planning'
-  if (state === 'awaitingApproval') {
-    if (!isAuthor) return 'shell.studio.aiRequest.guide.awaitingApprovalOther'
-    if (questions === 0 && split) return 'shell.studio.aiRequest.guide.awaitingSplit'
-    if (questions === 0) return 'shell.studio.aiRequest.guide.awaitingApproval'
-    return questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
+  if (request.state === 'awaitingApproval' && questions > 0) {
+    const key = questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
+    return { key, values: { count: questions } }
   }
-  if (workingStates.has(state)) return 'shell.studio.aiRequest.guide.working'
-  if (state === 'ready') {
-    if (accepting) return 'shell.studio.aiRequest.guide.accepting'
-    if (!isAuthor) return 'shell.studio.aiRequest.guide.readyOther'
-    return conflicted ? 'shell.studio.aiRequest.guide.conflict' : 'shell.studio.aiRequest.guide.ready'
+  if (request.state === 'awaitingApproval' && split) {
+    return { key: 'shell.studio.aiRequest.guide.awaitingSplit', values: { count: request.plan?.parts?.length ?? 0 } }
   }
-  // Proposed (#4012): a part that waits says what it waits for.
-  if (state === 'blocked') return 'shell.studio.aiRequest.guide.blocked'
-  if (state === 'accepted') return 'shell.studio.aiRequest.guide.accepted'
-  if (state === 'dropped') return 'shell.studio.aiRequest.guide.dropped'
-  return 'shell.studio.aiRequest.guide.failed'
+  if (request.state === 'ready') {
+    return {
+      key: conflicted ? 'shell.studio.aiRequest.guide.conflict' : 'shell.studio.aiRequest.guide.ready',
+      values: {},
+    }
+  }
+  return null
 }
 
 /**
@@ -265,7 +245,6 @@ export function StudioAuthoringRequestPage({
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
   // Proposed (#4012): a plan that proposes parts is approved as a split, see #4012.
   const split = (request.plan?.parts?.length ?? 0) > 0
-  const words = guideWords(request, isAuthor, accepting, conflicted, questions, split)
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
   const failure =
@@ -421,6 +400,15 @@ export function StudioAuthoringRequestPage({
     })
   }
 
+  // Proposed (#4012): the guide shows only to a reader who has an action, as a bar holds actions: the heading's state tag
+  // says where the request stands, see docs/reference/actions-and-controls.md#what-comes-next.
+  const mainAction =
+    asking ||
+    (isAuthor && request.state === 'awaitingApproval') ||
+    (isAuthor && request.state === 'ready' && (conflicted || !accepting)) ||
+    (isAuthor && request.state === 'failed')
+  const words = isAuthor ? guideWords(request, conflicted, questions, split) : null
+
   return (
     <div data-testid="studio-ai-request">
       <PageLayout
@@ -436,79 +424,81 @@ export function StudioAuthoringRequestPage({
             <Timeline entries={timeline} />
           </DraftResourcesContext.Provider>
         </div>
-        <ShellBarSlot>
-          <ActionBar
-            data-testid="studio-ai-request-guide"
-            start={<span>{fillText(t(words.key), words.values)}</span>}
-            fold={fold}
-            end={
-              asking ? (
-                <AxisButton
-                  role="finish"
-                  data-testid="studio-ai-request-answer"
-                  disabled={acting}
-                  onClick={() => setAnswerOpen(true)}
-                >
-                  {t('shell.studio.aiRequest.answer')}
-                </AxisButton>
-              ) : isAuthor && request.state === 'awaitingApproval' ? (
-                <AxisButton
-                  role="finish"
-                  data-testid="studio-ai-request-approve"
-                  disabled={acting}
-                  onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
-                >
-                  {t(split ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
-                </AxisButton>
-              ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
-                <AxisButton
-                  role="finish"
-                  data-testid="studio-ai-request-accept"
-                  disabled={acting}
-                  onClick={() =>
-                    void act(
-                      () => acceptAuthoringRequest(application, requestId),
-                      (sent) => setAccept({ requestId, value: sent }),
-                    )
-                  }
-                >
-                  {t('shell.studio.aiRequest.accept')}
-                </AxisButton>
-              ) : isAuthor && request.state === 'ready' && conflicted ? (
-                <AxisButton
-                  role="finish"
-                  data-testid="studio-ai-request-retry"
-                  disabled={acting}
-                  onClick={() =>
-                    void act(
-                      () => retryAuthoringRequest(application, requestId),
-                      (answered) => {
-                        setAccept(undefined)
-                        adopt(answered)
-                      },
-                    )
-                  }
-                >
-                  {t('shell.studio.aiRequest.retry')}
-                </AxisButton>
-              ) : isAuthor && request.state === 'failed' ? (
-                <AxisButton
-                  role="finish"
-                  data-testid="studio-ai-request-send-again"
-                  disabled={acting}
-                  onClick={() =>
-                    void act(
-                      () => sendAuthoringRequest(application, { text: request.text, autoAccept: request.autoAccept }),
-                      (sent) => navigate(studioRequestAddress(application, sent.id)),
-                    )
-                  }
-                >
-                  {t('shell.studio.aiRequest.sendAgain')}
-                </AxisButton>
-              ) : undefined
-            }
-          />
-        </ShellBarSlot>
+        {(mainAction || fold.length > 0) && (
+          <ShellBarSlot>
+            <ActionBar
+              data-testid="studio-ai-request-guide"
+              start={words === null ? undefined : <span>{fillText(t(words.key), words.values)}</span>}
+              fold={fold}
+              end={
+                asking ? (
+                  <AxisButton
+                    role="finish"
+                    data-testid="studio-ai-request-answer"
+                    disabled={acting}
+                    onClick={() => setAnswerOpen(true)}
+                  >
+                    {t('shell.studio.aiRequest.answer')}
+                  </AxisButton>
+                ) : isAuthor && request.state === 'awaitingApproval' ? (
+                  <AxisButton
+                    role="finish"
+                    data-testid="studio-ai-request-approve"
+                    disabled={acting}
+                    onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
+                  >
+                    {t(split ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
+                  </AxisButton>
+                ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
+                  <AxisButton
+                    role="finish"
+                    data-testid="studio-ai-request-accept"
+                    disabled={acting}
+                    onClick={() =>
+                      void act(
+                        () => acceptAuthoringRequest(application, requestId),
+                        (sent) => setAccept({ requestId, value: sent }),
+                      )
+                    }
+                  >
+                    {t('shell.studio.aiRequest.accept')}
+                  </AxisButton>
+                ) : isAuthor && request.state === 'ready' && conflicted ? (
+                  <AxisButton
+                    role="finish"
+                    data-testid="studio-ai-request-retry"
+                    disabled={acting}
+                    onClick={() =>
+                      void act(
+                        () => retryAuthoringRequest(application, requestId),
+                        (answered) => {
+                          setAccept(undefined)
+                          adopt(answered)
+                        },
+                      )
+                    }
+                  >
+                    {t('shell.studio.aiRequest.retry')}
+                  </AxisButton>
+                ) : isAuthor && request.state === 'failed' ? (
+                  <AxisButton
+                    role="finish"
+                    data-testid="studio-ai-request-send-again"
+                    disabled={acting}
+                    onClick={() =>
+                      void act(
+                        () => sendAuthoringRequest(application, { text: request.text, autoAccept: request.autoAccept }),
+                        (sent) => navigate(studioRequestAddress(application, sent.id)),
+                      )
+                    }
+                  >
+                    {t('shell.studio.aiRequest.sendAgain')}
+                  </AxisButton>
+                ) : undefined
+              }
+            />
+          </ShellBarSlot>
+        )}
         {changePlanOpen && (
           <ReasonDialog
             title={t('shell.studio.aiRequest.changePlan.title')}
