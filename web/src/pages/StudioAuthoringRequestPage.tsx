@@ -1,3 +1,4 @@
+import { AuthoringRequestStateTag } from './AuthoringRequestStateTag'
 import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -14,13 +15,11 @@ import { formatDuration, formatValue } from '../platform/formatValue'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
-import { StatusTag } from '../platform/StatusTag'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
   acceptAuthoringRequest,
   approveAuthoringRequest,
-  type AuthoringPlan,
   type AuthoringRequest,
   type AuthoringRequestPart,
   type AuthoringRequestState,
@@ -45,7 +44,6 @@ import { PlatformContext } from './context'
 import { changeAnchorOf, type DraftResources, DraftResourcesContext } from './draftResourcesContext'
 import { ResourceReference } from './ResourceReference'
 import {
-  authoringRequestStates,
   type HistoryRow,
   endedAuthoringRequestStates,
   partsDone,
@@ -78,9 +76,24 @@ const acceptConflict = 'AXC0377'
  * the author's accept is queued or running, or has succeeded and the request still reads ready. `conflicted` is true when
  * the accept the page follows met a conflict. `questions` is how many questions the plan has, which the author's words
  * count while the plan waits. `split` is true when the plan proposes parts. Proposed (#4012): a split plan without
- * questions says so to its author, and the words count its parts.
+ * questions says so to its author and counts its parts, and a split request counts its parts that are done. Gives the
+ * words' text key and the values that fill it.
  */
 function guideWords(
+  request: AuthoringRequest,
+  isAuthor: boolean,
+  accepting: boolean,
+  conflicted: boolean,
+  questions: number,
+  split: boolean,
+): { key: string; values: Record<string, number> } {
+  const key = guideKey(request.state, isAuthor, accepting, conflicted, questions, split)
+  if (request.state === 'split') return { key, values: partsDone(request) }
+  return { key, values: { count: questions > 0 ? questions : (request.plan?.parts?.length ?? 0) } }
+}
+
+/** The text key of the guide bar's words for a state, as `guideWords` gives it. */
+function guideKey(
   state: AuthoringRequestState,
   isAuthor: boolean,
   accepting: boolean,
@@ -111,8 +124,8 @@ function guideWords(
 
 /**
  * One authoring request, from its name to its state. The heading shows the name, the state as a status tag and the words
- * in full, then the sender's line and the alert of an action that failed. Under them comes the feed, one `StepsBar` of
- * the Plan, Work, Result and Dropped items that the request has, each with its mark. A failed request shows its failure
+ * in full, then the sender's line and the alert of an action that failed. Under them comes the feed, one `Timeline` of
+ * the request, then the Plan, Work or Parts, Result and Dropped parts that the request has. A failed request shows its failure
  * in the item where it stopped, and the Result item of a ready, failed or accepted request ends with the status of the
  * accept that the page follows. The Work item's Show the steps folds open the request's History, a table of its steps. The
  * guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
@@ -234,7 +247,6 @@ export function StudioAuthoringRequestPage({
     )
   }
 
-  const state = authoringRequestStates[request.state]
   const isAuthor = request.author === userId
   const accepting =
     isAuthor && request.state === 'ready' && followed !== null && (pending || followed.status === 'succeeded')
@@ -250,8 +262,8 @@ export function StudioAuthoringRequestPage({
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
   // Proposed (#4012): a plan that proposes parts is approved as a split, see #4012.
-  const parts = request.plan?.parts?.length ?? 0
-  const words = guideWords(request.state, isAuthor, accepting, conflicted, questions, parts > 0)
+  const split = (request.plan?.parts?.length ?? 0) > 0
+  const words = guideWords(request, isAuthor, accepting, conflicted, questions, split)
   const result = requestResult(request, isAuthor)
   const author = <PersonName id={request.author} name={request.authorName ?? request.author} />
   const formatTime = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
@@ -272,7 +284,6 @@ export function StudioAuthoringRequestPage({
       />
     )
   const stopped = stoppedPart(request)
-  const split = parts > 0
   /** Proposed (#4012): the heading of a part of the timeline and its line, one sentence that says what the part holds. */
   const heading = (name: 'planChange' | 'plan' | 'work' | 'parts' | 'result') => ({
     title: t(`shell.studio.aiRequest.part.${name}`),
@@ -424,11 +435,7 @@ export function StudioAuthoringRequestPage({
       <PageLayout
         title={requestTitle(request)}
         line={t('shell.studio.aiRequest.kind')}
-        tags={
-          <StatusTag tone={state.tone} data-testid="studio-ai-request-state">
-            {t(state.word)}
-          </StatusTag>
-        }
+        tags={<AuthoringRequestStateTag state={request.state} testId="studio-ai-request-state" />}
       >
         {actionError && (
           <AxisAlert data-testid="studio-ai-request-error" kind="error" message={t('shell.studio.aiRequest.failed')} />
@@ -441,13 +448,7 @@ export function StudioAuthoringRequestPage({
         <ShellBarSlot>
           <ActionBar
             data-testid="studio-ai-request-guide"
-            start={
-              <span>
-                {request.state === 'split'
-                  ? fillText(t(words), partsDone(request))
-                  : fillText(t(words), { count: questions > 0 ? questions : parts })}
-              </span>
-            }
+            start={<span>{fillText(t(words.key), words.values)}</span>}
             fold={fold}
             end={
               asking ? (
@@ -466,7 +467,7 @@ export function StudioAuthoringRequestPage({
                   disabled={acting}
                   onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
                 >
-                  {t(parts > 0 ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
+                  {t(split ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
                 </AxisButton>
               ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
                 <AxisButton
@@ -709,8 +710,8 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
       {content}
     </Flex>
   )
-  const list = (items: ReactNode[]) => (
-    <ul style={bullets.list}>
+  const list = (items: ReactNode[], testId?: string) => (
+    <ul style={bullets.list} data-testid={testId}>
       {items.map((item, index) => (
         <li key={index} style={bullets.item}>
           {item}
@@ -777,11 +778,19 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                     'shell.studio.aiRequest.plan.checklist',
                     list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
                   )}
-                {/* Proposed (#4012): once the split is approved, its Parts show the parts, so the plan drops them. */}
+                {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
+                    split is approved, when the request's Parts show the parts. */}
                 {request.parts === undefined &&
                   plan.parts !== undefined &&
                   plan.parts.length > 0 &&
-                  group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
+                  group(
+                    'parts',
+                    'shell.studio.aiRequest.plan.parts',
+                    list(
+                      plan.parts.map((part) => part.title),
+                      'studio-ai-request-plan-parts',
+                    ),
+                  )}
                 {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', list(plan.details))}
               </Flex>
             )}
@@ -811,9 +820,7 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
           <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
             {row.title}
           </Link>
-          <StatusTag tone={authoringRequestStates[row.state].tone}>
-            {t(authoringRequestStates[row.state].word)}
-          </StatusTag>
+          <AuthoringRequestStateTag state={row.state} />
         </Flex>
       ),
     },
@@ -827,24 +834,6 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
       dataSource={parts}
       columns={columns}
     />
-  )
-}
-
-/**
- * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a bulleted list of their titles in order, with no numbers. It shows until the split is approved, when
- * the request's Parts show the parts in its place, and each part's own page says what it changes.
- */
-function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
-  const bullets = useBulletList()
-  return (
-    <ul style={bullets.list} data-testid="studio-ai-request-plan-parts">
-      {parts.map((part, index) => (
-        <li key={index} style={bullets.item}>
-          {part.title}
-        </li>
-      ))}
-    </ul>
   )
 }
 

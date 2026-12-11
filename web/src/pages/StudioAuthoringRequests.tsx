@@ -2,9 +2,9 @@ import { useEffect, useState, type HTMLAttributes } from 'react'
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { AuthoringRequestStateTag } from './AuthoringRequestStateTag'
 import { EventTime } from '../platform/EventTime'
 import { PersonName } from '../platform/PersonName'
-import { StatusTag } from '../platform/StatusTag'
 import { studioRequestAddress } from '../platform/studioAddress'
 import {
   fetchAuthoringRequests,
@@ -73,11 +73,7 @@ export function StudioAuthoringRequests({ application }: { application: string }
         options: filterStates.map((state) => ({ value: state, label: t(authoringRequestStates[state].word) })),
       },
       sorter: true,
-      render: (_, row) => (
-        <StatusTag tone={authoringRequestStates[row.state].tone} data-testid="studio-ai-requests-state">
-          {t(authoringRequestStates[row.state].word)}
-        </StatusTag>
-      ),
+      render: (_, row) => <AuthoringRequestStateTag state={row.state} testId="studio-ai-requests-state" />,
     },
     {
       key: 'author',
