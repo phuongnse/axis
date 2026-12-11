@@ -826,14 +826,13 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestLink[] }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
   const columns: AxisColumn<AuthoringRequestLink>[] = [
     {
       key: 'title',
       title: t('shell.studio.aiRequests.request'),
       kind: 'freeText',
       render: (_, row) => (
-        <Flex align="center" gap={spacing.xs} wrap>
+        <Flex align="center" gap="small" wrap>
           <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
             {row.title}
           </Link>
