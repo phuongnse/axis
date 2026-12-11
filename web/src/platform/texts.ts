@@ -4,35 +4,45 @@ import { apiFetch } from './api'
 /** A flat map from text key to text, for one locale. */
 export type TextMap = Record<string, string>
 
-export async function fetchTexts(locale: string, signal?: AbortSignal): Promise<TextMap> {
-  const response = await apiFetch(`/api/texts/${encodeURIComponent(locale)}`, { signal })
+/** Reads the `texts` of a text route's answer, or throws for a refusal, naming `what` it was loading. */
+async function fetchTextMap(url: string, what: string, signal?: AbortSignal): Promise<TextMap> {
+  const response = await apiFetch(url, { signal })
   if (!response.ok) {
-    throw new Error(`Loading the texts of '${locale}' failed with status ${response.status}.`)
+    throw new Error(`Loading ${what} failed with status ${response.status}.`)
   }
   const body = (await response.json()) as { texts: TextMap }
   return body.texts
+}
+
+const enc = encodeURIComponent
+
+export function fetchTexts(locale: string, signal?: AbortSignal): Promise<TextMap> {
+  return fetchTextMap(`/api/texts/${enc(locale)}`, `the texts of '${locale}'`, signal)
 }
 
 /**
  * Loads the texts of an application site for one locale. With `release`, it loads the texts of that
  * stored release of the site's application, active or not, instead of the active release's.
  */
-export async function fetchSiteTexts(
-  path: string,
-  locale: string,
-  signal?: AbortSignal,
-  release?: string,
-): Promise<TextMap> {
-  const query = release === undefined ? '' : `?release=${encodeURIComponent(release)}`
-  const response = await apiFetch(
-    `/api/sites/${encodeURIComponent(path)}/texts/${encodeURIComponent(locale)}${query}`,
-    { signal },
+export function fetchSiteTexts(path: string, locale: string, signal?: AbortSignal, release?: string): Promise<TextMap> {
+  const query = release === undefined ? '' : `?release=${enc(release)}`
+  return fetchTextMap(
+    `/api/sites/${enc(path)}/texts/${enc(locale)}${query}`,
+    `the texts of site '${path}' in '${locale}'`,
+    signal,
   )
-  if (!response.ok) {
-    throw new Error(`Loading the texts of site '${path}' in '${locale}' failed with status ${response.status}.`)
-  }
-  const body = (await response.json()) as { texts: TextMap }
-  return body.texts
+}
+
+/**
+ * Loads the texts of one stored release of the tenant, active or not, for one locale, from the operator console's
+ * route, see docs/reference/operator-console.md#api.
+ */
+export function fetchConsoleReleaseTexts(release: string, locale: string, signal?: AbortSignal): Promise<TextMap> {
+  return fetchTextMap(
+    `/api/console/releases/${enc(release)}/texts/${enc(locale)}`,
+    `the texts of release '${release}' in '${locale}'`,
+    signal,
+  )
 }
 
 /** The texts of one site: the current locale and the fallback locale. */
@@ -57,6 +67,19 @@ export function resolveText(key: string, catalogs: readonly TextCatalog[], devel
     }
   }
   return key
+}
+
+/**
+ * The text of an author's label in the reader's language, or `undefined` where the catalogs hold no text for the key,
+ * so the caller shows the name. A catalog without the key answers the key itself, see
+ * docs/reference/process-inspector-widget.md#instance-page.
+ */
+export function authoredText(t: (key: string) => string, key: string | null | undefined): string | undefined {
+  if (!key) {
+    return undefined
+  }
+  const text = t(key)
+  return text === key ? undefined : text
 }
 
 export const TextContext = createContext<((key: string) => string) | null>(null)

@@ -619,7 +619,7 @@ to the frame shows in every state. How previews work is in
   Approve, one task is open past the group's Due, and one is cancelled. The Tasks table shows each person with their
   state and outcome, and Completion and Due show once for the group. The diagram's Legal review is a decided task of
   three people with a Closed row and no Overdue.
-- **Console instance states.** _(planned, #6117)_ The `shell` preview gains Console instance parallel block and Console
+- **Console instance states.** _(planned for M38, #6114)_ The `shell` preview gains Console instance parallel block and Console
   instance repeat history, the operator console's instance at `/console/instances/{id}` over the same instances as
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.

@@ -33,7 +33,7 @@ header, as the other session routes do. They are checked on the server whatever 
 | `GET /api/console/failed-work`                            | Lists one page of the failed work of the tenant, searched, filtered and sorted in PostgreSQL |
 | `GET /api/console/webhook-deliveries`                     | Lists one page of the tenant's webhook deliveries, searched, filtered and sorted in PostgreSQL |
 | `GET /api/console/instances/{id}`                         | Answers one instance of the tenant, in the process inspection shape       |
-| `GET /api/console/releases/{releaseId}/texts/{locale}` _(planned, #6117)_ | Answers the texts of one stored release of the tenant in one locale |
+| `GET /api/console/releases/{releaseId}/texts/{locale}`    | Answers the texts of one stored release of the tenant in one locale |
 | `POST /api/console/instances/{id}/retry`                  | Runs the retry command of an instance on its active release               |
 | `POST /api/console/instances/{id}/cancel`                 | Runs the cancel command of an instance on its active release              |
 | `POST /api/console/instances/{id}/paths/{pathId}/cancel` _(planned for M38)_ | Runs the cancel command of one path of an instance |
@@ -107,7 +107,7 @@ header, as the other session routes do. They are checked on the server whatever 
   lists none, as in the process inspector. Otherwise `commands` is empty and no call is
   `resolvable`. When the application has no active release, the release the instance is pinned
   to stands in for the active one.
-- **`GET /api/console/releases/{releaseId}/texts/{locale}`.** _(planned, #6117)_ Answers `{ "locale", "texts" }` of
+- **`GET /api/console/releases/{releaseId}/texts/{locale}`.** Answers `{ "locale", "texts" }` of
   that stored release of the tenant, active or not, in the shape of `GET /api/sites/{path}/texts/{locale}?release={releaseId}`.
   The operator role alone may read it, and any other user gets `403`, as on the other console routes. An id that is not a
   hyphenated UUID, an id that names no release of the tenant and a release with no texts in the locale are one `404`.
@@ -215,7 +215,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   `failedWork.pageSize` and `failedWork.columns`, because the page has other tables.
 - **Instance view**. The console shows the instance as the [instance page](process-inspector-widget.md#instance-page)
   does.
-- **Labels.** _(planned, #6117)_ The instance view reads the texts of the instance's release for the operator's locale
+- **Labels.** The instance view reads the texts of the instance's release for the operator's locale
   and the platform's fallback locale, from the [texts route](#api), as a site's page does, see
   [labels](process-inspector-widget.md#instance-page). The heading shows the process's title, and the diagram, the run
   panel and History show step and event labels. A step or an event without a label shows its name, and a branch always

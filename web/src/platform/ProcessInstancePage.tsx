@@ -37,10 +37,10 @@ import { studioResourceAddress } from './studioAddress'
 import { TermList, type Term } from './TermList'
 import type { WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
-import { useText, useTextCatalogs } from './texts'
+import { authoredText, useText } from './texts'
 import { useAddressTab } from './useAddressTab'
 import { useEmptyStyle } from './useEmptyStyle'
-import { useReleaseTexts } from './useReleaseTexts'
+import { useReleaseCatalogs } from './useReleaseTexts'
 import { useStepRunAddress } from './useStepRunAddress'
 import { namedValues } from './valueRows'
 import { ValueTable } from './ValueTable'
@@ -101,13 +101,11 @@ export function ProcessInstancePage({
   // The server sets the path on every process inspector.
   const instancesPath = widget.instancesPath!
   const [instance, setInstance] = useState<InstanceState>()
-  const outer = useTextCatalogs()
-  const releaseIds = useMemo(() => (isInstanceDetail(instance) ? [instance.releaseId] : []), [instance])
-  const releaseTexts = useReleaseTexts(sitePath, releaseIds, locale, fallbackLocale)
-  const releaseCatalog = isInstanceDetail(instance) ? releaseTexts.catalogs.get(instance.releaseId) : undefined
-  const catalogs = useMemo(
-    () => (releaseCatalog ? [releaseCatalog, ...outer.catalogs] : outer.catalogs),
-    [releaseCatalog, outer.catalogs],
+  const texts = useReleaseCatalogs(
+    { site: sitePath },
+    isInstanceDetail(instance) ? instance.releaseId : undefined,
+    locale,
+    fallbackLocale,
   )
 
   const hasRelatives = isInstanceDetail(instance) && (instance.parent !== null || instance.subProcesses.length > 0)
@@ -137,13 +135,13 @@ export function ProcessInstancePage({
   }, [instancesPath, instanceId])
 
   // The previous release texts stay on screen while a new locale loads. The heading takes the title once they are in.
-  const detail = isInstanceDetail(instance) && releaseCatalog ? instance : undefined
+  const detail = isInstanceDetail(instance) && texts.loaded ? instance : undefined
   let body: ReactNode = null
   if (instance === null) {
     body = <RecordNotFound textKey="shell.inspector.notFound" />
   } else if (instance === forbidden) {
     body = <AxisAlert data-testid="inspector-forbidden" kind="warning" message={t('shell.inspector.forbidden')} />
-  } else if (instance === 'failed' || releaseTexts.failed) {
+  } else if (instance === 'failed' || texts.failed) {
     body = <AxisAlert data-testid="inspector-error" kind="error" message={t('shell.inspector.loadFailed')} />
   } else if (detail) {
     body = (
@@ -159,7 +157,7 @@ export function ProcessInstancePage({
   }
 
   return (
-    <TextProvider catalogs={catalogs} development={outer.development}>
+    <TextProvider catalogs={texts.catalogs} development={texts.development}>
       <InstanceLayout instance={detail} title={title}>
         {body}
       </InstanceLayout>
@@ -209,11 +207,9 @@ interface InstanceDetailViewProps {
   locale: string
   /** Called after a command was accepted, so the page reads the instance again. */
   onChanged: () => void
-  /** Shows the name of a step and not its label, for a page outside every site, which has no release texts. */
-  stepNames?: boolean
 }
 
-/** The facts and the tabs of an instance. It reads the release texts, unless `stepNames` is set. */
+/** The facts and the tabs of an instance. A step shows its label from the texts around it, else its name. */
 export function InstanceDetailView({
   instance,
   instancesPath,
@@ -221,7 +217,6 @@ export function InstanceDetailView({
   inspectors,
   locale,
   onChanged,
-  stepNames = false,
 }: InstanceDetailViewProps) {
   const t = useText()
   const [tab, selectTab] = useAddressTab('tab', instanceTabs)
@@ -241,11 +236,8 @@ export function InstanceDetailView({
     [instance.graph.steps],
   )
   const stepLabel = useCallback(
-    (name: string) => {
-      const labelKey = stepNames ? undefined : stepsByName.get(name)?.labelKey
-      return labelKey ? t(labelKey) : name
-    },
-    [stepNames, stepsByName, t],
+    (name: string) => authoredText(t, stepsByName.get(name)?.labelKey) ?? name,
+    [stepsByName, t],
   )
   const time = (name: string, value: string | null) =>
     value === null ? null : formatValue(dateTime(name), value, {}, { locale, text: t })
@@ -348,7 +340,6 @@ export function InstanceDetailView({
             chosen={chosen}
             onChoose={choose}
             stepLabel={stepLabel}
-            stepNames={stepNames}
             locale={locale}
           />
         </Suspense>

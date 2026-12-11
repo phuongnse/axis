@@ -26,7 +26,8 @@ const platform: Platform = {
   development: false,
 }
 
-// A failed instance at the step "managerApproval", whose task step has a label key that the console cannot translate.
+// A failed instance at the step "managerApproval", whose task step, process and outcome have label keys that only the
+// texts of its release translate.
 const detail = {
   id: instanceId,
   process: 'PurchaseRequestApproval',
@@ -91,11 +92,32 @@ const detail = {
   commands: [],
 }
 
-function stubServer(answer: () => Response) {
-  const fetchMock = vi.fn(async (_url: string) => answer())
+// The texts of the instance's release, as the console's texts route answers them.
+const releaseTexts = {
+  locale: 'en',
+  texts: {
+    'processes.purchaseRequestApproval.title': 'Purchase request approval',
+    'purchaseRequest.managerApproval': 'Manager approval',
+    'task.approve': 'Approve',
+  },
+}
+
+const textsUrl = `/api/console/releases/${detail.releaseId}/texts/en`
+
+/**
+ * Answers the instance routes with `answer`, and the texts of the instance's release with `texts`: the release's texts
+ * by default, which tests that read names answer with a 404.
+ */
+function stubServer(answer: () => Response, texts: () => Response = () => json(releaseTexts)) {
+  const fetchMock = vi.fn(async (url: string) => (url.startsWith('/api/console/releases/') ? texts() : answer()))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
+
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+const noTexts = () => new Response(null, { status: 404 })
 
 function renderPage(search = '') {
   render(
@@ -120,10 +142,45 @@ afterEach(() => {
 })
 
 describe('ConsoleInstancePage', () => {
-  it('holds the process title alone in the band', async () => {
-    stubServer(
-      () => new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  it("shows the process's title, a step's label and a transition's label from the texts of the instance's release", async () => {
+    const fetchMock = stubServer(() => json(detail))
+    renderPage()
+
+    const heading = within(screen.getByTestId('page-heading'))
+    expect(await heading.findByRole('heading', { level: 1, name: 'Purchase request approval' })).toBeVisible()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(textsUrl)
+    const step = await screen.findByTestId('rf__node-managerApproval')
+    expect(within(step).getByText('Manager approval')).toBeVisible()
+    expect(within(step).queryByText('managerApproval')).toBeNull()
+    expect(within(screen.getByTestId('rf__edge-managerApproval|0')).getByText('Approve')).toBeVisible()
+    expect(screen.queryByTestId('console-instance-error')).toBeNull()
+  })
+
+  it('waits for the texts of the release, so a label does not replace a name after the page has drawn', async () => {
+    let answerTexts: () => void = () => {}
+    const pending = new Promise<void>((resolve) => (answerTexts = resolve))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/api/console/releases/')) {
+          await pending
+          return json(releaseTexts)
+        }
+        return json(detail)
+      }),
     )
+    renderPage()
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(textsUrl, expect.anything()))
+    expect(screen.queryByTestId('inspector-instance')).toBeNull()
+    expect(screen.queryByRole('heading', { level: 1, name: 'PurchaseRequestApproval' })).toBeNull()
+
+    answerTexts()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Purchase request approval' })).toBeVisible()
+  })
+
+  it('holds the process title alone in the band', async () => {
+    stubServer(() => json(detail), noTexts)
     renderPage()
 
     await screen.findByRole('heading', { level: 1, name: 'PurchaseRequestApproval' })
@@ -132,9 +189,7 @@ describe('ConsoleInstancePage', () => {
   })
 
   it('draws the steps by name with the failed step current, and the stored error in the banner and not in History', async () => {
-    const fetchMock = stubServer(
-      () => new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    )
+    const fetchMock = stubServer(() => json(detail), noTexts)
     renderPage()
 
     const step = await screen.findByTestId('rf__node-managerApproval')
@@ -147,6 +202,8 @@ describe('ConsoleInstancePage', () => {
     expect(within(step).getByRole('button', { name: 'managerApproval' })).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByText('purchaseRequest.managerApproval')).toBeNull()
     expect(screen.queryByText('Approve')).toBeNull()
+    expect(screen.queryByTestId('console-instance-error')).toBeNull()
+    expect(screen.queryByTestId('inspector-error')).toBeNull()
 
     await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.history') }))
 
@@ -172,13 +229,7 @@ describe('ConsoleInstancePage', () => {
       createdAt: '2026-10-10T02:05:10.000000Z',
       endedAt: null,
     }
-    stubServer(
-      () =>
-        new Response(JSON.stringify({ ...detail, subProcesses: [child] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    )
+    stubServer(() => json({ ...detail, subProcesses: [child] }), noTexts)
     renderPage('?step=managerApproval')
 
     const panel = within(await screen.findByTestId('inspector-step-run'))
@@ -194,9 +245,7 @@ describe('ConsoleInstancePage', () => {
   })
 
   it('is headed by the name of its process, with its state as a tag and Process as its line', async () => {
-    stubServer(
-      () => new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    )
+    stubServer(() => json(detail), noTexts)
     renderPage()
 
     const heading = within(screen.getByTestId('page-heading'))
@@ -209,9 +258,7 @@ describe('ConsoleInstancePage', () => {
   })
 
   it('shows the instance in parts: its facts, then the tabs, with a rule before every part but the first', async () => {
-    stubServer(
-      () => new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-    )
+    stubServer(() => json(detail))
     renderPage('?tab=history')
 
     const page = await screen.findByTestId('inspector-instance')
@@ -225,10 +272,11 @@ describe('ConsoleInstancePage', () => {
   })
 
   it('posts the reason of a retry to the console route and shows the instance read again', async () => {
-    const json = (body: unknown) =>
-      new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     let reads = 0
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/console/releases/')) {
+        return json(releaseTexts)
+      }
       if (init?.method === 'POST') {
         return json({ id: instanceId })
       }
@@ -249,6 +297,19 @@ describe('ConsoleInstancePage', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(post[0]).toBe(`/api/console/instances/${instanceId}/retry`)
     expect(JSON.parse(post[1]!.body as string)).toEqual({ reason: 'The manager is set now' })
+  })
+
+  it('shows the names of the process and its steps, and no error, when the texts of the release cannot be loaded', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetchMock = stubServer(() => json(detail), noTexts)
+    renderPage()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'PurchaseRequestApproval' })).toBeVisible()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(textsUrl)
+    const step = await screen.findByTestId('rf__node-managerApproval')
+    expect(within(step).getByText('managerApproval')).toBeVisible()
+    expect(screen.queryByTestId('console-instance-error')).toBeNull()
+    expect(screen.queryByTestId('inspector-error')).toBeNull()
   })
 
   it('shows a not-found message when the instance does not exist', async () => {

@@ -3,6 +3,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Hosting.Problems;
+using Axis.Presentation.Sites;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -65,6 +66,12 @@ namespace Axis.Server.Console;
 /// <see cref="ConsoleOperatorEndpoints"/>.
 /// </para>
 /// <para>
+/// <c>GET /api/console/releases/{releaseId}/texts/{locale}</c> answers the <c>locale</c> and <c>texts</c> of any stored release
+/// of the tenant, active or not, in the shape of a site's texts route, so the instance page shows the labels of the instance's
+/// release, see docs/reference/operator-console.md#api. A malformed id, an id that names no release of the tenant and a locale
+/// the release has no texts in are one 404.
+/// </para>
+/// <para>
 /// <c>GET /api/console/applications/{id}/publishing</c> answers one application's release history and publish requests, read
 /// only, see <see cref="ConsolePublishingEndpoints"/>.
 /// </para>
@@ -79,6 +86,7 @@ internal static class ConsoleEndpoints
         console.MapGet("/failed-work", ListFailedWorkAsync);
         console.MapGet("/webhook-deliveries", ListWebhookDeliveriesAsync);
         console.MapGet("/instances/{id}", GetInstanceAsync);
+        console.MapGet("/releases/{releaseId}/texts/{locale}", GetReleaseTextsAsync);
         console.MapConsoleDeadLetterEndpoints();
         console.MapConsoleOperatorEndpoints();
         console.MapConsolePublishingEndpoints();
@@ -296,6 +304,24 @@ internal static class ConsoleEndpoints
 
         errors[name] = ["Must be a hyphenated UUID."];
         return null;
+    }
+
+    private static async Task<IResult> GetReleaseTextsAsync(
+        string releaseId,
+        string locale,
+        ActiveApplicationResolver resolver,
+        CancellationToken cancellationToken)
+    {
+        // Only the hyphenated form names a release; any other text is no release.
+        if (releaseId is not { Length: 36 } || !Guid.TryParseExact(releaseId, "D", out var id)
+            || await resolver.FindReleaseModelAsync(id, cancellationToken) is not { } model)
+        {
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No release exists with this id.");
+        }
+
+        return ApplicationSites.FindTexts(model, locale) is { } texts
+            ? Results.Ok(texts)
+            : ProblemAnswer.Of(ProblemTypes.NotFound, "No text resources exist for this locale.");
     }
 
     private static async Task<IResult> GetInstanceAsync(
