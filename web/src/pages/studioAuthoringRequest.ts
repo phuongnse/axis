@@ -27,7 +27,6 @@ export const authoringRequestStates: Record<AuthoringRequestState, { word: strin
   reviewing: { word: 'shell.studio.aiRequest.state.reviewing', tone: 'neutral' },
   ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
   accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
-  split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
   blocked: { word: 'shell.studio.aiRequest.state.blocked', tone: 'muted' },
   noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
   dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
@@ -214,13 +213,12 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
 }
 
 /** A part of a request's page, see docs/reference/ai-authoring-in-studio.md#the-feed. */
-export type FeedKey = 'plan' | 'work' | 'parts' | 'result' | 'dropped'
+export type FeedKey = 'plan' | 'work' | 'parts' | 'result'
 
 /**
  * The parts of a request's page in order, see docs/reference/ai-authoring-in-studio.md#the-feed. Plan shows while AI writes
  * it, once it exists and when the request failed before it was approved. Work shows once the plan is approved, or Parts
- * once a split is. Result shows on an accepted request and on a ready or failed one that has checks. Dropped shows on a
- * dropped request.
+ * once a split is. Result shows on an accepted request and on a ready or failed one that has checks.
  */
 export function requestFeed(request: AuthoringRequest): FeedKey[] {
   const feed: FeedKey[] = []
@@ -234,11 +232,9 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
   }
   const hasChecks =
     (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
-  if (request.state === 'accepted' || hasChecks) {
+  // Proposed (#4012): a split request has no Result of its own, as it has no draft: each part has its own.
+  if ((request.state === 'accepted' && request.parts === undefined) || hasChecks) {
     feed.push('result')
-  }
-  if (request.state === 'dropped') {
-    feed.push('dropped')
   }
   return feed
 }

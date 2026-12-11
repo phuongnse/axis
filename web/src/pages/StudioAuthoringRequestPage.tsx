@@ -10,7 +10,6 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FilledText } from '../platform/FilledText'
 import { fillText } from '../platform/fillText'
-import { PersonName } from '../platform/PersonName'
 import { formatDuration, formatValue } from '../platform/formatValue'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
@@ -78,7 +77,8 @@ const acceptConflict = 'AXC0377'
  * the author's accept is queued or running, or has succeeded and the request still reads ready. `conflicted` is true when
  * the accept the page follows met a conflict. `questions` is how many questions the plan has, which the author's words
  * count while the plan waits. `split` is true when the plan proposes parts. Proposed (#4012): a split plan without
- * questions says so to its author and counts its parts, and a split request counts its parts that are done. Gives the
+ * questions says so to its author and counts its parts, and a split request counts its parts that are done while they
+ * run, as it has no state of its own. Gives the
  * words' text key and the values that fill it.
  */
 function guideWords(
@@ -89,8 +89,10 @@ function guideWords(
   questions: number,
   split: boolean,
 ): { key: string; values: Record<string, number> } {
+  if (request.parts !== undefined && request.state === 'working') {
+    return { key: 'shell.studio.aiRequest.guide.parts', values: partsDone(request) }
+  }
   const key = guideKey(request.state, isAuthor, accepting, conflicted, questions, split)
-  if (request.state === 'split') return { key, values: partsDone(request) }
   return { key, values: { count: questions > 0 ? questions : (request.plan?.parts?.length ?? 0) } }
 }
 
@@ -116,8 +118,7 @@ function guideKey(
     if (!isAuthor) return 'shell.studio.aiRequest.guide.readyOther'
     return conflicted ? 'shell.studio.aiRequest.guide.conflict' : 'shell.studio.aiRequest.guide.ready'
   }
-  // Proposed (#4012): a split request counts its parts that are done, and a part that waits says what it waits for.
-  if (state === 'split') return 'shell.studio.aiRequest.guide.parts'
+  // Proposed (#4012): a part that waits says what it waits for.
   if (state === 'blocked') return 'shell.studio.aiRequest.guide.blocked'
   if (state === 'accepted') return 'shell.studio.aiRequest.guide.accepted'
   if (state === 'dropped') return 'shell.studio.aiRequest.guide.dropped'
@@ -164,7 +165,6 @@ export function StudioAuthoringRequestPage({
   previewHost: string | null
 }) {
   const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const navigate = useNavigate()
@@ -267,15 +267,6 @@ export function StudioAuthoringRequestPage({
   const split = (request.plan?.parts?.length ?? 0) > 0
   const words = guideWords(request, isAuthor, accepting, conflicted, questions, split)
   const result = requestResult(request, isAuthor)
-  const author = <PersonName id={request.author} name={request.authorName ?? request.author} />
-  const formatTime = (value: string) => formatValue({ name: 'time', type: 'date-time' }, value, {}, { locale, text: t })
-  /**
-   * Proposed (#4012): the line of what the request's author did, one sentence that ends with when and then who, such as
-   * "Approved on <time> by Alex Morgan". What AI did has no such line.
-   */
-  const did = (key: string, time: string) => (
-    <FilledText text={t(key)} parts={{ name: author, time: formatTime(time) }} />
-  )
   const feed = requestFeed(request)
   const failure =
     result.failureKey === null ? null : (
@@ -315,13 +306,11 @@ export function StudioAuthoringRequestPage({
       key: 'request',
       testName: 'studio-ai-request-words',
       heading: request.partOf === undefined ? undefined : heading('request'),
-      line: did('shell.studio.aiRequest.sentBy', request.sentAt),
       body: paragraph(request.text),
     },
     ...planChanges(request).map((step, index): TimelineEntry => ({
       key: `planChange-${index}`,
       heading: heading('planChange'),
-      line: did('shell.studio.aiRequest.timeline.askedForPlan', step.startedAt),
       body: paragraph(step.summary),
     })),
   ]
@@ -333,15 +322,6 @@ export function StudioAuthoringRequestPage({
         testName: 'studio-ai-request-plan-entry',
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
-      if (request.approvedAt !== null) {
-        timeline.push({
-          key: 'approved',
-          line: did(
-            split ? 'shell.studio.aiRequest.timeline.approvedSplit' : 'shell.studio.aiRequest.timeline.approved',
-            request.approvedAt,
-          ),
-        })
-      }
     } else if (key === 'work') {
       timeline.push({
         key: 'work',
@@ -386,11 +366,6 @@ export function StudioAuthoringRequestPage({
           </Flex>
         ),
       })
-      if (request.state === 'accepted' && request.finishedAt !== null) {
-        timeline.push({ key: 'accepted', line: did('shell.studio.aiRequest.timeline.accepted', request.finishedAt) })
-      }
-    } else if (request.finishedAt !== null) {
-      timeline.push({ key: 'dropped', line: did('shell.studio.aiRequest.timeline.dropped', request.finishedAt) })
     }
   }
 
@@ -435,7 +410,6 @@ export function StudioAuthoringRequestPage({
       request.state === 'awaitingApproval' ||
       workingStates.has(request.state) ||
       request.state === 'failed' ||
-      request.state === 'split' ||
       request.state === 'blocked' ||
       (request.state === 'ready' && !accepting))
   ) {

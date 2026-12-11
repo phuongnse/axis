@@ -1307,12 +1307,12 @@ const splitPlanRequest = {
 
 /**
  * Proposed (#4012): the same request once its author approved the split: it waits for its three parts, the first
- * accepted, the second being worked on and the third blocked by the first two.
+ * accepted, the second being worked on and the third blocked by the first two, so it reads working.
  */
 const splitRequest = {
   ...splitPlanRequest,
   id: splitRequestId,
-  state: 'split',
+  state: 'working',
   approvedAt: '2026-11-23T10:04:00Z',
   parts: splitPlan.parts.map((part, index) => ({
     id: partIds[index],

@@ -2088,7 +2088,6 @@ export type AuthoringRequestState =
   | 'fixing'
   | 'ready'
   | 'accepted'
-  | 'split'
   /** Proposed (#4012): a part of a split request that waits for the earlier parts it is blocked by. */
   | 'blocked'
   | 'noChange'
@@ -2211,7 +2210,9 @@ export interface AuthoringRequest {
   steps?: AuthoringRequestStep[]
   /**
    * Proposed (#4012): the parts of a split request, in the order of its plan's parts, set only on a request whose split
-   * was approved. Each part is a request of its own: `id` opens it, and `title` and `state` are its own.
+   * was approved. A split request has no state of its own: it is `working` while one of its parts has not ended, then
+   * `accepted` once its parts ended and one was accepted, else `noChange` if one found no change is needed, else
+   * `dropped`. Each part is a request of its own: `id` opens it, and `title` and `state` are its own.
    */
   parts?: AuthoringRequestLink[]
   /** Proposed (#4012): the split request a part belongs to, set only on a part. */
