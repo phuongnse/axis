@@ -1,4 +1,5 @@
-import { Flex, Modal, Spin, Typography } from 'antd'
+import { StopOutlined } from '@ant-design/icons'
+import { Flex, Modal, Spin, Tooltip, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
@@ -15,6 +16,7 @@ import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { StatusTag } from '../platform/StatusTag'
+import { toneIconColours } from '../platform/statusTones'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
@@ -48,6 +50,7 @@ import {
   authoringRequestStates,
   type HistoryRow,
   endedAuthoringRequestStates,
+  partDone,
   partsDone,
   planChanges,
   requestFeed,
@@ -798,20 +801,46 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
 /**
  * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request, as an issue
  * lists its sub-issues: a `headless` table of its parts in the plan's order, each row the part's title as a link to its own
- * request and its state as a status tag, with no number and no header. A part that waits for earlier parts reads Blocked,
- * and which parts it waits for shows on its own page.
+ * request and its state as a status tag, with no number and no header. A part that waits for earlier parts reads Blocked
+ * and has the blocked icon after its title, in its state's icon colour. The icon's tooltip and accessible name,
+ * "Blocked by <titles>", name the parts it still waits for, and it takes keyboard focus so its tooltip opens there too.
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
   const t = useText()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const { colour, spacing } = useDesignTokens()
+  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
+  /** The words of a blocked part's icon, which name the parts it waits for by their titles. */
+  const blockedBy = (part: AuthoringRequestPart) =>
+    fillText(t('shell.studio.aiRequest.parts.blockedBy'), {
+      parts: and.format(
+        part.needs.filter((need) => !partDone(parts[need - 1])).map((need) => parts[need - 1]?.title ?? ''),
+      ),
+    })
   const columns: AxisColumn<AuthoringRequestPart>[] = [
     {
       key: 'title',
       title: t('shell.studio.aiRequests.request'),
       kind: 'freeText',
       render: (_, row) => (
-        <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
-          {row.title}
-        </Link>
+        <Flex align="center" gap={spacing.xs} wrap>
+          <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
+            {row.title}
+          </Link>
+          {row.state === 'blocked' && (
+            <Tooltip title={blockedBy(row)} trigger={['hover', 'focus']}>
+              <span
+                role="img"
+                tabIndex={0}
+                aria-label={blockedBy(row)}
+                data-testid="studio-ai-request-part-blocked"
+                style={{ display: 'inline-flex', color: colour[toneIconColours[authoringRequestStates.blocked.tone]] }}
+              >
+                <StopOutlined />
+              </span>
+            </Tooltip>
+          )}
+        </Flex>
       ),
     },
     {
@@ -837,16 +866,11 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 
 /**
  * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a bulleted list in order, with no numbers. Each part is its title in bold, what it changes on the next line, and, for
- * a part that waits, "Blocked by Add suppliers" in `textMuted` under it, naming the earlier parts it waits for by their
- * titles, as an issue names the issues it is blocked by.
+ * Suggested split, a bulleted list in order, with no numbers. Each part is its title in bold and what it changes on the
+ * next line. Which parts a part is blocked by shows once the split is approved, on the Parts of the request.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
-  const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const { colour } = useDesignTokens()
   const bullets = useBulletList()
-  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
   return (
     <ul style={bullets.list} data-testid="studio-ai-request-plan-parts">
       {parts.map((part, index) => (
@@ -854,16 +878,6 @@ function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
           <Typography.Text strong>{part.title}</Typography.Text>
           <br />
           {part.summary}
-          {part.needs.length > 0 && (
-            <>
-              <br />
-              <Typography.Text style={{ color: colour.textMuted }}>
-                {fillText(t('shell.studio.aiRequest.plan.parts.blockedBy'), {
-                  parts: and.format(part.needs.map((need) => parts[need - 1]?.title ?? String(need))),
-                })}
-              </Typography.Text>
-            </>
-          )}
         </li>
       ))}
     </ul>

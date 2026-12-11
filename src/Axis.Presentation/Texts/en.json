@@ -2821,7 +2821,7 @@
   "shell.studio.aiRequest.plan.recommended": "{option} (recommended)",
   "shell.studio.aiRequest.plan.questions": "Questions",
   "shell.studio.aiRequest.plan.parts": "Suggested split",
-  "shell.studio.aiRequest.plan.parts.blockedBy": "Blocked by {parts}",
+  "shell.studio.aiRequest.parts.blockedBy": "Blocked by {parts}",
   "shell.studio.aiRequest.timeline.approved": "Approved on {time} by {name}",
   "shell.studio.aiRequest.timeline.approvedSplit": "Split approved on {time} by {name}",
   "shell.studio.aiRequest.timeline.accepted": "Accepted on {time} by {name}",

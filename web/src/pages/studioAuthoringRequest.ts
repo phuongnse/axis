@@ -2,6 +2,7 @@ import type { StatusTone } from '../platform/StatusTag'
 import type {
   AuthoringRequest,
   AuthoringRequestChecks,
+  AuthoringRequestPart,
   AuthoringRequestReviewChecks,
   AuthoringRequestState,
   AuthoringRequestStep,
@@ -249,10 +250,12 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
  */
 export function partsDone(request: AuthoringRequest): { done: number; count: number } {
   const parts = request.parts ?? []
-  return {
-    done: parts.filter((part) => part.state === 'accepted' || part.state === 'noChange').length,
-    count: parts.length,
-  }
+  return { done: parts.filter(partDone).length, count: parts.length }
+}
+
+/** Proposed (#4012): whether a part of a split request is done, accepted or with no change needed. */
+export function partDone(part: AuthoringRequestPart | undefined): boolean {
+  return part?.state === 'accepted' || part?.state === 'noChange'
 }
 
 /** The part where a failure stopped the request: Plan before its approval and Work after it, or null. */

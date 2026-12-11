@@ -2821,7 +2821,7 @@
   "shell.studio.aiRequest.plan.recommended": "{option} (nên chọn)",
   "shell.studio.aiRequest.plan.questions": "Câu hỏi",
   "shell.studio.aiRequest.plan.parts": "Đề xuất tách",
-  "shell.studio.aiRequest.plan.parts.blockedBy": "Bị chặn bởi {parts}",
+  "shell.studio.aiRequest.parts.blockedBy": "Bị chặn bởi {parts}",
   "shell.studio.aiRequest.timeline.approved": "Duyệt lúc {time} bởi {name}",
   "shell.studio.aiRequest.timeline.approvedSplit": "Duyệt cách tách lúc {time} bởi {name}",
   "shell.studio.aiRequest.timeline.accepted": "Chấp nhận lúc {time} bởi {name}",
