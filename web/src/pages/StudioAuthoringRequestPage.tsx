@@ -305,8 +305,7 @@ export function StudioAuthoringRequestPage({
         testName: 'studio-ai-request-plan-entry',
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
-      // Proposed (#4012): an approved split's line ends the Parts it made, after them.
-      if (request.approvedAt !== null && !feed.includes('parts')) {
+      if (request.approvedAt !== null) {
         timeline.push({
           key: 'approved',
           line: did(
@@ -335,12 +334,6 @@ export function StudioAuthoringRequestPage({
         heading: heading('parts'),
         body: <PartsBody application={application} parts={request.parts ?? []} />,
       })
-      if (request.approvedAt !== null) {
-        timeline.push({
-          key: 'approved',
-          line: did('shell.studio.aiRequest.timeline.approvedSplit', request.approvedAt),
-        })
-      }
     } else if (key === 'result') {
       timeline.push({
         key: 'result',
