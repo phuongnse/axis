@@ -341,6 +341,11 @@ Design's padding above the label reads as a gap too wide.
   same look. Its rule reaches the page's edges, past the content area's padding. The row sits `spacing-sm` into the
   gap above it, and its content starts `spacing-md` under its rule.
 - **Tabs**. Tabs switch between areas or views of one content, such as Form, JSON and Used by.
+- **What a person needs shows at once.** _(planned for M38, #6115)_ What a person needs to read a thing shows where
+  the thing opens, with no further click: its state, its error, its progress and the parts it is made of. A tab holds
+  another view of the same content, or a part a person opens on purpose, such as Input, Output, Attempts or JSON. So
+  a failed run's Error, the Tasks of a task for several people and a block's branches or passes are facts of the
+  run's Overview, never tabs of their own, see [a step's run](process-inspector-widget.md#instance-page).
 - **A segmented control**. It is one choice of two to five options that changes what shows in place, at
   once, such as a chart's period. It never holds an action.
 - **A group of buttons never shows a selection**. A chosen item of choices drawn as buttons is on the
@@ -359,18 +364,21 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   of their own, such as when a release was published and by whom. A "·" glues facts of different
   kinds into one line with no order, and a screen reader may read it out.
 - **No dash between facts either**. Neither a middle dot nor a dash joins facts. A fact of a different
-  kind takes its own term or line, such as a run's Branch beside Went to, or Started via under Started by. What
+  kind takes its own term or line, such as Started via under Started by. What
   qualifies one thing sits in parentheses, with peers in them joined by a comma, such as "(run 2)" or an
   operation's "(ERP)".
 - **Names and values as a table**. Names and their values, such as a request's headers or a run's input,
   are a table of two columns with no header row. A name in `textMuted` takes 5 of 12 columns and its value 7, so the
   tables a view stacks line up at any width. A nested value is a row of its own, named by its path, such as
-  `lines[0].description`. A number keeps its source digits. A word written in place of a value, such as `null`, Empty,
+  `lines[0].description`. A number keeps its source digits. A word written in place of a value, such as Empty,
   a count of fields or items, or Hidden ("Đã ẩn") for a secret or a value the reader may not read, takes the
   [empty value's](frontend.md#shown-values) style, as Not set does. The server's `[secret]` stays its placeholder in
   logs, JSON and the API, and reads Hidden in the table. A value in the table has no copy button. A JSON body is a table
   by default, with Table and JSON as line tabs right above it, see [tab bars](#tab-bars). Other text shows as it is in
   the code font.
+- **A `null` value is the muted dash.** _(planned for M38, #6116)_ In every table of names and values, a `null` value
+  and an empty string read as the muted dash of a table cell, never the word `null`. A JSON body keeps `null` and `""`
+  exactly on its JSON tab.
 - **A person by name**. A person is always named, so a page read by someone else, or seen in a screenshot,
   still says who. The signed-in person's own name is followed by "(you)" ("(bạn)") in `textMuted`, and is never
   replaced by You or Me. "Me" stays for the reader's own voice, such as a filter Assigned to me. A name is a link only

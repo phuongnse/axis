@@ -115,7 +115,8 @@ The `output` column holds what each step or event wrote:
 | Task whose deadline expired it | `{ "taskId", "next" }` |
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `end` step | `{ "state": "completed" }` |
-| `parallel` or `repeat` step that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
+| `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
+| `forEach` or `times` `repeat` step that started its passes _(planned for M38, #6114)_ | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
 | Step that took an error path _(planned for M38)_ | `{ "error", "next" }` |

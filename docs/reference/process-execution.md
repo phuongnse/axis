@@ -271,8 +271,9 @@ for it as written. This section says what changes when paths run at once.
   `while`, `until` and `maxPasses`. With `waitBetween`, the transaction that ends a pass queues a
   `process.timer` item for the path that waits on the repeat, and its resume starts the next pass. With
   `atOnce`, the first `atOnce` passes start together, the others wait for their turn, and each pass that
-  ends starts the next waiting one. When the repeat ends, the transaction cancels the passes still
-  running, as under Cancelling.
+  ends starts the next waiting one. A `forEach` or `times` repeat also records the number of its passes in its
+  history row, as `totalPasses`, see [history output](process-tables.md#history-output). When the repeat ends,
+  the transaction cancels the passes still running, as under Cancelling.
 - **Gathering.** A pass that ends without a skip stores the value of `gather` in the `gathered` column
   of its path row. When the repeat ends, its transaction writes the values to the variable in the order
   of the passes, so the list follows the items, see [variables](processes.md#variables).
