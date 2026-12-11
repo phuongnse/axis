@@ -123,15 +123,27 @@ internal sealed class ActiveApplicationResolver(TenantDatabase database, ITenant
     /// <exception cref="InvalidOperationException">No tenant context is set.</exception>
     public async Task<ApplicationModel?> FindReleaseModelAsync(Guid applicationId, Guid releaseId, CancellationToken cancellationToken = default)
     {
+        var model = await FindReleaseModelAsync(releaseId, cancellationToken);
+        return model?.Manifest.Id == applicationId ? model : null;
+    }
+
+    /// <summary>
+    /// Returns the model of the current tenant's release <paramref name="releaseId"/>, whichever
+    /// application it belongs to, active or not, or <see langword="null"/> when the tenant has no
+    /// such release. The tenant's configuration database stores only that tenant's releases.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No tenant context is set.</exception>
+    public async Task<ApplicationModel?> FindReleaseModelAsync(Guid releaseId, CancellationToken cancellationToken = default)
+    {
         var tenantId = CurrentTenantId();
         if (cache.TryGet(tenantId, releaseId, out var cached))
         {
-            return cached.Manifest.Id == applicationId ? cached : null;
+            return cached;
         }
 
         var store = new ActiveReleaseStore(await database.GetConfigurationAsync(cancellationToken));
         var release = await store.GetReleaseAsync(releaseId, cancellationToken);
-        return release is null || release.ApplicationId != applicationId
+        return release is null
             ? null
             : cache.GetOrAdd(tenantId, releaseId, ReleaseCompiler.BuildModel(release, packages.Versions));
     }

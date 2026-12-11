@@ -261,9 +261,9 @@
     {
       "concept": "Pass (of a repeat)",
       "en": "pass",
-      "vi": "lượt lặp",
+      "vi": "lượt chạy",
       "status": "proposed",
-      "note": "One run of a repeat's body. \"lượt chạy quy trình\" names a process instance, so it never names a pass."
+      "note": "One run of a repeat's body. \"lượt chạy quy trình\" names a process instance, so \"lượt chạy\" alone names a pass only beside a repeat's body. Cancel pass keeps \"Hủy lượt lặp\", because \"Hủy lượt chạy\" is Cancel instance."
     },
     {
       "concept": "Process variable",

@@ -4,6 +4,7 @@ import { formatDuration } from './formatValue'
 import { parseRecordJson, type RecordProblem } from './records'
 import type { AxisAction } from './menuActions'
 import type { StatusTone } from './statusTones'
+import { authoredText } from './texts'
 
 /** The states of a process instance, as the inspection API's `state` filter takes them. */
 export const instanceStates = ['running', 'waiting', 'completed', 'failed', 'cancelled'] as const
@@ -113,8 +114,7 @@ export function startKindText(t: (key: string) => string, kind: string): string 
  * catalog answers the key, and a catalog without it answers the key itself, see docs/reference/shared-widgets.md#which-widget.
  */
 export function processTitle(t: (key: string) => string, titleKey: string, name: string): string {
-  const text = t(titleKey)
-  return text === titleKey ? name : text
+  return authoredText(t, titleKey) ?? name
 }
 
 /**
@@ -123,14 +123,7 @@ export function processTitle(t: (key: string) => string, titleKey: string, name:
  * docs/reference/process-inspector-widget.md#instance-page.
  */
 export function eventText(t: (key: string) => string, step: GraphStep | undefined): string | undefined {
-  const labelKey = step?.eventLabelKey
-  if (labelKey) {
-    const text = t(labelKey)
-    if (text !== labelKey) {
-      return text
-    }
-  }
-  return step?.event ?? undefined
+  return authoredText(t, step?.eventLabelKey) ?? step?.event ?? undefined
 }
 
 /** The states of a process call, see docs/reference/process-inspection.md#instance-detail. */

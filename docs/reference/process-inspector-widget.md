@@ -93,19 +93,35 @@ wrong form show the not-found page, and the instance is not requested.
   in the address as `tab`, through `useAddressTab`. Its value is `history` or `data`, and Diagram, the first tab,
   is left out. Diagram shows the process's graph with the steps the instance ran, see [process graph](#process-graph).
 
-- **Data**. A `TermList` of two facts, each name above its value. Input is the parameters the instance
+- **Data**. A `TermList` of Input and Output, each name above its value. Input is the parameters the instance
   started with, as a `ValueTable`, or "It started with no input.". Output is the step that ended the instance and
   the values it ended with, as `result` gives them, or "The instance has not ended yet." while it runs or waits.
   Output reads Not set for an instance that failed or was cancelled. A hidden value follows
   [values and masking](process-inspection.md#values-and-masking).
 
+- **Variables.** _(planned for M38, #6116)_ The Data tab's facts read in the order the instance holds them, Input, then
+  Variables ("Biến", `shell.inspector.variables`), then Output. Variables is a `ValueTable` over `namedValues` of the
+  instance's `variables`, as Input is, in the order the pinned release declares the variables. A list reads its count,
+  then one row for each item, and a value the reader may not read reads Hidden in the empty value's style. It shows
+  only when the process declares a variable, and then it always shows. It has no Type column, because a variable's
+  type is declared once in the release and its value always fits it, so the type tells nothing about the instance.
+  The table of names and values has no header row, see [text](actions-and-controls.md#text).
+
 - **History**. One timeline of the instance's runs, newest first, through `AxisTable`'s group rows, in
   place of separate history, task, call and sub-process tables. A run of a step is a row. It opens to a row for each
   task, call and sub-process it started, in the same columns, and a call opens to a row for each attempt. A call's
   row holds its Resolve button, see [Resolve](#resolve). Its columns are:
-  - **Step**, the step's label with its kind under it, and "(run 2)" after the kind where the step ran more than once.
-    In a row inside a run, Step names what the row is: the task's type, the call's operation, the sub-process's
-    title, or the attempt or lookup, such as "Attempt 3".
+  - **Step**, the step's label with its kind under it. In a row inside a run, Step names what the row is: the task's
+    type, the call's operation, the sub-process's title, or the attempt or lookup, such as "Attempt 3".
+  - **Branch and Pass.** _(planned for M38, #6116)_ A Branch ("Nhánh", `shell.inspector.run.branch`) and a Pass
+    ("Lượt chạy", `shell.inspector.run.pass`) column follow Step, worded as the run panel's Branch and Pass facts are:
+    the branch names along the run's path, and the pass numbers, as "{pass} of {total}", such as "4 of 5", when the
+    block records `totalPasses`, each joined with " / " when nested. Each column shows only for an instance that has
+    a path of its kind, Branch once a `parallel` block started a branch and Pass once a `repeat` block started a pass,
+    and an instance with no path has neither. A run on the root path shows the muted dash. A row inside a run, such as
+    a task, a call, a sub-process or an attempt, keeps its run's path and shows none. Each column has search, sort and a
+    text filter on the text its cell shows, and Columns can hide it. Their view keys are `branch` and `pass` under the
+    `history.` prefix. A branch and a pass are two columns because a person reads them as two things.
   - **What happened**, one sentence from fixed texts through `useRunWords`, never free text, such as "createPurchaseOrder (ERP) succeeded on attempt 3."
   - **State**, a `StatusTag` in the tone that `stateText` gives. A kind, such as a call's, is plain text.
   - **Started**, through `EventTime`, and **Duration**.
@@ -119,6 +135,10 @@ wrong form show the not-found page, and the instance is not requested.
 - **The timeline's columns.** The timeline has Columns, which hides and orders its columns, with Step
   always first.
 
+- **A run number on its own path in History.** _(planned for M38, #6116)_ History's Step reads "(run 2)" after the kind
+  only where the step ran more than once on the run's own path, as the run panel names a step. A run in Pass 4 that ran
+  once on it reads no run number, even when other passes ran the step.
+
 - **A step's run**. A click on a step, or on a run's step in History, chooses the step and opens
   `StepRunPanel` in the page's `SidePanel`, see [layout](shell.md#layout). The page opens no panel at first, and
   Close shuts the panel while the step stays chosen. The address keeps `step`, the step's name, `run`, the run's
@@ -127,8 +147,8 @@ wrong form show the not-found page, and the instance is not requested.
   operation's when it has one, such as Calls a connector. An operation is named by what its run did: a call reads
   Calls a connector or Calls an extension package, a child instance Starts a sub-process, and what the run made
   reads Raises an event, Sends a notification, Creates a record or Changes the record. A step run more than once
-  has a run chooser on top. Its tabs are the parts below that apply to the run, in their order, and Error only for a
-  failed run. A run with one part has no tab bar. A step the instance has not reached opens the panel with its
+  has a run chooser on top. Its tabs are the parts below that apply to the run, in their order. A run with one part has
+  no tab bar. A step the instance has not reached opens the panel with its
   title and its line, and says "This step has not run." ("Bước này chưa chạy.") in place of the parts.
 
 - **Overview**. The run's facts, each a term above its value in `TermList`, each on a row of its own
@@ -141,13 +161,66 @@ wrong form show the not-found page, and the instance is not requested.
     names only the children whose process the user may inspect.
   - A wait's Waits for and the event's label, then Gives up at, beside Then goes to. A timer's Goes on at. A time set
     ahead is the system's date and time alone.
-  - Came from, then a decision's Branch ("Nhánh") or a task's Outcome, beside Went to. With no such fact, Came from
-    sits beside Went to. A decision's branch shows only where its author labelled it.
+  - **The order of how a run left.** _(planned for M38, #6115)_ Came from sits beside Went to on the last row before
+    the Trace ID, for every run. Above them, each on a row of its own, a failed run's Error comes first, then its Error
+    path ("Call error", "Record error", "Expression error", "Limit reached" or "Any error"), then the decision's Branch
+    ("Nhánh") or the task's Outcome that the run took. Error reads before Error path, cause before consequence, so the
+    row right above Came from and Went to is how the run left. Error and Error path keep a row each, because an
+    error's words run long. A decision's branch shows only where its author labelled it.
   - Trace ID, its first 8 characters, copying whole.
 
-  A step named here is an inline link to its run, with "(run 2)" after it where it ran more than once. Connector and
+  A step named here is an inline link to its run. Connector and
   operation are plain text, see [opening things](actions-and-controls.md#opening-things). A fact the run always has
   reads Not set while empty, Ended and Went to included, see [fields](actions-and-controls.md#fields).
+
+- **Branch and Pass of a run.** _(planned for M38, #6115)_ A run on a path shows where it ran as the first facts of
+  its Overview: Branch ("Nhánh"), the name of the `parallel` branch, and Pass ("Lượt chạy"), the pass of the `repeat`.
+  Both are found by walking the run's path up through its parents, so a run inside both shows both side by side, and
+  nested ones join with " / ". A run on the root path shows neither. Pass reads "{pass} of {total}" when the block
+  records `totalPasses`, which `forEach` and `times` do, and the pass number alone otherwise.
+
+- **The run and pass chooser.** _(planned for M38, #6115)_ The chooser on top of the panel is a searchable choice. Each
+  option names the run by its path and its state: "Pass 2 (Failed)", "Run 2, Pass 2 (Done)" where a step ran more
+  than once on one path, and "Run {number}" on the root path. A run's tasks, calls and sub-processes are those of its
+  own path, so passes and branches that run at once never mix.
+
+- **A run number on its own path.** _(planned for M38, #6115)_ A step named in the Overview, such as in Came from, Went
+  to or the Step of a branch or pass, has "(run 2)" after it only when the step ran more than once on that run's own
+  path, as the chooser names a run. A step inside a pass that ran once on it shows no run number, even when other
+  passes ran it too. On the root path, a step that ran more than once keeps its run number. A `repeat` block's Pass and
+  Completion read `totalPasses` from the block's run that shows, not from its latest run.
+
+- **A task for several people.** _(planned for M38, #6115)_ A task step with more than one task shows, in this order:
+  - **Completion** ("Điều kiện hoàn tất"), the rule with its progress: "Needs majority, {answered} of {total}
+    answered", "Needs all, {answered} of {total} answered", "Needs any, {answered} answered", "Needs 1 person,
+    {answered} answered" or "Needs {count} people, {answered} answered".
+  - **Due** beside Completion, once for the group, with the Overdue `StatusTag` in the `attention` tone while any task of
+    the group is `open` past it. Every task of a group shares its `due_at`, see
+    [a task for several people](task-api.md#a-task-for-several-people), so a due date on each row would repeat one
+    value. A single task's Due is drawn by the same `DueTime`, see [which widget](shared-widgets.md#which-widget).
+  - **Tasks**, a `compact` `AxisTable` with Assigned to (`PersonName`), State (one `StatusTag` for each row) and
+    Outcome, the author's outcome label as text, never a tag, because Axis does not know an outcome's tone. A row folds
+    open to Completed by and Ended.
+
+  A task whose state is `closed` ("Đã đóng") shows in the `muted` tone.
+
+- **A block's run.** _(planned for M38, #6115)_ A run of a `parallel` or `repeat` block shows, after Started, Ended and
+  Duration:
+  - **Completion** ("Điều kiện hoàn tất"), worded as the block's header in the diagram words it: a `parallel` block's
+    rule and progress, such as "Needs 2 branches, 1 done", and a `repeat` block's pass progress, such as "2 of 5 done,
+    3 active".
+  - **Branches** ("Các nhánh") for a `parallel` block, or **Passes** ("Các lượt") for a `repeat` block, a `compact`
+    `AxisTable` as the Tasks of a task for several people are, with the columns Branch ("Nhánh") with the branch's
+    name, or Pass ("Lượt chạy") with "Pass {pass}", then Step, the step the path is at or ended at, a link to its
+    latest run on that path, then State, one `StatusTag` in the tone of the path's state, worded as the instance's
+    states. Passes are in pass order, as the pass switcher lists them. A row folds open to Started and Ended, Ended
+    reading Not set while the path runs. With no row, the table says "No branch has started." ("Chưa nhánh nào bắt
+    đầu.") or "No pass has run." ("Chưa có lượt nào chạy.").
+  - The rows are the paths the run started: each path of the instance's `paths` whose `block` is the run's step and
+    whose `parentPathId` is the run's own path, created between the run's start and its end. A path's `revision`
+    shows nowhere on the page.
+  - A list longer than one page, `recordPageSize`, pages and filters by State, with its view in the address under the
+    `paths.` prefix and no Columns button. A shorter list has no toolbar.
 
 - **Input and Output**. Both are terms, each name above its value, and a value's table is `ValueTable`.
   A JSON body is a `BodyView`. Hidden values follow [values and masking](process-inspection.md#values-and-masking)
@@ -170,28 +243,18 @@ wrong form show the not-found page, and the instance is not requested.
   made, never the step's retry policy, which is the author's setting. A call with no attempts shows "No attempts
   yet." in place of the table. An empty cell shows `EmptyDash`.
 
-- **Error**. The run's `problem` worded through `shell.stepProblem.<code>` in the reader's language,
-  falling back to the stored error. No stack trace or exception message shows, see
-  [step errors](process-inspection.md#step-errors-in-inspection).
+- **A failed run's Error.** _(planned for M38, #6115)_ The run panel has no Error tab. A failed run's Overview shows an
+  Error fact ("Lỗi"), the run's `problem` worded through `shell.stepProblem.<code>` in the reader's language, falling
+  back to the stored error. No stack trace or exception message shows, see
+  [step errors](process-inspection.md#step-errors-in-inspection). A failed run with no other part has no tab bar. It
+  reaches every failed run, on a site's page and on the console's instance, and the instance's failure banner stays.
+  What a person needs shows at once, see [tab bars](actions-and-controls.md#tab-bars).
 
-- **Every current step.** _(planned for M38)_ A step is marked Current when the root path is at it, or when a
-  running or waiting path is at it. A step that several paths are at is marked once, with the number of paths, as in
-  "Current, 3 paths". Steps inside a block are listed under the block, indented, each with its branch's name. A
-  repeat's steps show no branch.
-- **Paths.** _(planned for M38)_ After the calls, a Paths part is a table of the instance's `paths`. Its columns are
-  Branch or pass, Step, State, Revision, Started and Ended. A branch shows its name, and a pass shows "Pass 3". Step
-  shows the step's label, as History does. Each column has Filter under the `paths.` prefix.
-- **Variables.** _(planned for M38)_ After the Paths part, a Variables part lists each variable with its Name, Type and
-  Value. A list shows its values as a list, a `null` value shows the muted dash, and a hidden value shows "hidden", as
-  a call input does.
-- **Parts left out.** _(planned for M38)_ A part is left out only when it does not apply: Paths when the pinned graph
-  has no block, and Variables when the process declares no variables. Otherwise a part with no rows shows its empty text.
-- **Path column.** _(planned for M38)_ History, tasks and calls have a Path column with the path of their `pathId`,
-  shown as Paths shows it, and the muted dash for the root path. Filter on the column works on the text the cell shows,
-  as a step's does.
 - **Labels.** Step labels come from the texts of the instance's `releaseId`, loaded with
-  `GET /api/sites/{path}/texts/{locale}?release={releaseId}`, as the inbox does. A step without a label
-  shows its name. Event labels come from the same texts, and an event without a label shows its name.
+  `GET /api/sites/{path}/texts/{locale}?release={releaseId}`, as the inbox does. The operator console's
+  instance reads the same texts from `GET /api/console/releases/{releaseId}/texts/{locale}`, see the
+  [console's routes](operator-console.md#api). A step without a label shows its name. Event labels come from
+  the same texts, and an event without a label shows its name.
 
 ## Process graph
 
@@ -230,6 +293,73 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   Otherwise. A wait for an event shows the event's label, or its name where it has none. A timeout shows "After {duration}" ("Sau {duration}"). A
   condition is not written in words, since a generated sentence explains a branch less well than the author's own
   words. The labels come from the [instance detail](process-inspection.md#instance-detail).
+- **A `parallel` block's frame.** _(planned for M38, #6114)_ A `parallel` block is a compound frame on `surface` with a
+  `borderSubtle` border and `radius-base` corners. ELK lays it out with its children inside it, so a transition into
+  or out of the block connects to the block as a whole and never crosses its boundary. Its header sits at the top of
+  the frame: the icon tile of the `parallel` step type, the block's label in bold on the left, and its completion rule
+  with its progress on the right in `textMuted`, clear of the state badge at the top-right corner. A click on the
+  header chooses the block and opens its run in the side panel. The frame's body takes no click, so the cards inside
+  stay clickable.
+- **A `parallel` block's completion progress.** _(planned for M38, #6114)_ Before any branch runs, the header words the
+  rule alone: "Needs all branches" ("Cần mọi nhánh"), "Needs any branch" ("Cần 1 nhánh bất kỳ"), "Needs 1 branch"
+  ("Cần 1 nhánh") or "Needs {count} branches" ("Cần {count} nhánh"), or "Until condition" ("Khi đạt điều kiện"). Once
+  branches run, it adds the progress: "Needs all branches, {done} of {total} done" ("Cần mọi nhánh, xong
+  {done}/{total}"), "Needs any branch, {done} done" ("Cần 1 nhánh bất kỳ, xong {done}"), "Needs 1 branch, {done}
+  done" ("Cần 1 nhánh, xong {done}"), "Needs {count} branches, {done} done" ("Cần {count} nhánh, xong {done}") or
+  "Until condition, {done} of {total} done" ("Khi đạt điều kiện, xong {done}/{total}"). A branch that its `when` skipped
+  is left out of `total`, and `count` is at most `total`, as [the parallel step](process-blocks.md#parallel-step)
+  says. Peers join with a comma, see [text](actions-and-controls.md#text). The rule is the step's `completion`, see
+  [instance detail](process-inspection.md#instance-detail).
+- **Branch lanes.** _(planned for M38, #6114)_ Each branch of a `parallel` block is a lane inside the frame, full width,
+  on `fillSubtle` with a dashed `borderSubtle` border and `radius-base` corners, stacked top to bottom in the order the
+  process declares the branches. A lane's header shows the branch's name, in `text` when the branch ran and in
+  `textMuted` when it was cancelled or never reached, beside its state as a `StatusTag`: Waiting, Running, Completed,
+  Failed or Cancelled in the tones that `stateTone` gives, or Skipped ("Đã bỏ qua") in the `muted` tone when the block
+  ran and the branch has no path because its `when` was false. The steps in a lane keep room between their layers, so
+  a transition's label shows whole.
+- **A block's state and a cancelled step.** _(planned for M38, #6114)_ A `parallel` or `repeat` block that waits on its
+  paths takes the `waiting` run state: Waiting ("Đang chờ"), the `neutral` tone and a clock in `infoText`. The amber
+  exclamation mark of waiting for a person stays on the human task steps inside its branches, so a reader sees where a
+  person must act. A cancelled step or block is muted, its icon and title in `textMuted` and a grey minus on its badge,
+  like a step the instance never reached, so a cancelled branch never looks done.
+- **A `repeat` block's frame.** _(planned for M38, #6114)_ A `repeat` block is a compound frame like a `parallel`
+  block's, with the steps of its body directly inside it and no lanes. Its header has the icon tile of the `repeat`
+  step type, the block's label in bold on the left, its pass progress on the right in `textMuted` and, when it has
+  more than one pass, the pass switcher. The state badge sits at the top-right corner. A block's frame is never
+  narrower than its header needs.
+- **A `repeat` block's pass progress.** _(planned for M38, #6114)_ When the repeat's history entry records
+  `totalPasses`, as `forEach` and `times` do, the header shows "{done} of {total} done", or "{done} of {total} done,
+  {active} active" while passes run or wait, and "0 passes" when the total is 0 and no pass ran. Without a total, as
+  for `while` and `until`, it never implies one: "{done} done, {active} active" while passes are open, "{done} done"
+  while the block waits, such as between passes, "{count} passes done" or "1 pass done" once it completed, and "0
+  passes" when it ran no pass. The total is the `totalPasses` of the [history output](process-tables.md#history-output).
+- **The pass switcher.** _(planned for M38, #6114)_ A `repeat` block with more than one pass has a searchable choice in
+  its header. It offers "All {count} passes", the default, and each pass as "Pass {pass} ({state})", and its list
+  scrolls for a block of many passes. An image that Download makes leaves the switcher out.
+  - **All passes.** Each step inside shows its most severe state across the passes, in the order failed, waiting for a
+    person, waiting for an event, waiting, running, done and cancelled. A step run again on the same path counts its
+    latest run only, so a retry replaces its earlier failure. A card's second line says what goes on before it gives
+    its run count and last duration: "{count} passes waiting", "{count} passes running", "{count} runs, 1 failed" or
+    "{count} runs, {failed} failed".
+  - **One pass.** The states, durations, nested blocks, branches and taken transitions inside the block are those of
+    that pass alone, and the steps and transitions it did not reach are muted.
+- **Error paths.** _(planned for M38, #6114)_ A transition that an `onError` entry makes is an error transition, and
+  its label names the kind of error: "Call error", "Record error", "Expression error", "Limit reached" or "Any error".
+  A taken error transition is drawn solid in `dangerText`, its arrowhead too, never in `successText`, and one not taken
+  stays muted, dashed and thin. The instance took the one that matches its run's error kind, or the "Any error" one
+  that leads to the same step. A transition's label sits on the middle of the longest straight stretch of its route,
+  so a bent route never puts its label on a corner's badge, and it cuts the line on `surface` between steps inside a
+  block's frame.
+- **Block icons and nested frames.** _(planned for M38, #6114)_ A block's header takes the same icon tile as a step's
+  card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
+  above its branch's lane. Only a `parallel` block stacks lanes.
+- **Multiple active steps.** _(planned for M38, #6114)_ Every active path marks its step, so an instance inside a block
+  shows one marked step for each running or waiting path. The transitions taken, and the run panel's Came from and
+  Went to, are worked out for each path, falling back to the enclosing block for a branch's first run. When two or
+  more steps are active inside one block, the Diagram opens framed on that block, never zoomed in past its own size.
+  Go to the current step is then a menu of the active steps, each as "{label} ({branch})", that moves the view to the
+  step and chooses it. With one active step it stays a plain icon button. Download is a menu of the same widget,
+  `AxisMenuButton`, so both menus are one mechanism.
 - **Controls**. `ProcessGraphControls` gives each control a tooltip in the reader's language:
   - Zoom in and Zoom out.
   - Show the whole process.
@@ -268,12 +398,17 @@ The instance page runs the operator's commands on the instance and its calls, ea
   `failed`, and that call is a package call whose `idempotent` is not `true`. A failed connector call
   gets no warning.
 
-- **Cancel branch, Cancel pass and Cancel task.** _(planned for M38)_ A row of Paths whose `commands` lists `cancel`
-  has a Cancel branch icon button for a branch, or a Cancel pass icon button for a pass. A task row whose `commands`
-  lists `cancel` has a Cancel task icon button. Each is a stop icon with its name as a tooltip, as the dead letters'
-  buttons are. Each button opens the shared reason dialog, titled with its own name, and posts the reason to
-  `{instancesPath}/{id}/paths/{pathId}/cancel` or `{instancesPath}/{id}/tasks/{taskId}/cancel`. The reason rules
-  and the answer are those of Cancel instance.
+- **Cancel branch and Cancel pass.** _(planned for M38, #6115)_ A row of the run panel's Branches or Passes table whose
+  `commands` lists `cancel` has one icon button: Cancel branch ("Hủy nhánh") on a branch, or Cancel pass ("Hủy lượt
+  lặp") on a pass. Vietnamese says "lượt lặp" here because "Hủy lượt chạy" is Cancel instance. The icon is the stop
+  icon of the `cancel` meaning in `meaningLooks`, named by its tooltip as a row's actions are. The button opens the
+  shared reason dialog, titled with its own name, and posts the reason to `{instancesPath}/{id}/paths/{pathId}/cancel`.
+  The reason rules and the answer are those of Cancel instance.
+- **Cancel task.** _(planned for M38, #6116)_ A row of the run's Tasks table whose `commands` lists `cancel` has one
+  icon button, Cancel task ("Hủy công việc"), the same stop icon named by its tooltip. It opens the shared reason
+  dialog, titled with its name, and posts the reason to `{instancesPath}/{id}/tasks/{taskId}/cancel`, with the reason
+  rules and the answer of Cancel instance. History has no command on a task's row: a person cancels a task, a branch
+  or a pass where its part is listed, in the run panel, which a run's Step in History opens.
 
 ### Resolve
 
@@ -344,7 +479,12 @@ The widget shows a failure where it happens, and its words come from the platfor
   section's title, column headers, empty text and load error. `shell.inspector.commands.*` hold the
   command buttons, the dialog's labels, the reason errors, the retry warning and the resolve labels and
   errors.
-- **New texts.** _(planned for M38)_ The Current mark, the Paths and Variables labels and the Path column are platform
-  texts under `shell.inspector.*`. The three cancel buttons and their dialog titles are under `shell.inspector.commands.*`.
+- **New texts of the run panel.** _(planned for M38, #6115)_ The platform texts under `shell.inspector.*` gain
+  `run.passOf`, `run.pathOption`, `run.runPathOption`, `run.error`, `run.branches`,
+  `run.passes`, `run.branch` and `run.pass`. The cancel buttons of a branch and a pass are
+  `shell.inspector.commands.cancelBranch` and `cancelPass`. The tabs stay Diagram, History and Data, and a path's
+  `revision` shows nowhere.
+- **New texts of History and Data.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.variables`, and
+  `shell.inspector.commands.cancelTask` for Cancel task.
 - **Page texts**. The tabs, the facts, the Data texts, the timeline's columns and sentences, and the step
   run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run duration and the timeout's label.

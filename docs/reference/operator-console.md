@@ -33,6 +33,7 @@ header, as the other session routes do. They are checked on the server whatever 
 | `GET /api/console/failed-work`                            | Lists one page of the failed work of the tenant, searched, filtered and sorted in PostgreSQL |
 | `GET /api/console/webhook-deliveries`                     | Lists one page of the tenant's webhook deliveries, searched, filtered and sorted in PostgreSQL |
 | `GET /api/console/instances/{id}`                         | Answers one instance of the tenant, in the process inspection shape       |
+| `GET /api/console/releases/{releaseId}/texts/{locale}`    | Answers the texts of one stored release of the tenant in one locale |
 | `POST /api/console/instances/{id}/retry`                  | Runs the retry command of an instance on its active release               |
 | `POST /api/console/instances/{id}/cancel`                 | Runs the cancel command of an instance on its active release              |
 | `POST /api/console/instances/{id}/paths/{pathId}/cancel` _(planned for M38)_ | Runs the cancel command of one path of an instance |
@@ -106,6 +107,12 @@ header, as the other session routes do. They are checked on the server whatever 
   lists none, as in the process inspector. Otherwise `commands` is empty and no call is
   `resolvable`. When the application has no active release, the release the instance is pinned
   to stands in for the active one.
+- **`GET /api/console/releases/{releaseId}/texts/{locale}`.** Answers `{ "locale", "texts" }` of
+  that stored release of the tenant, active or not, in the shape of `GET /api/sites/{path}/texts/{locale}?release={releaseId}`.
+  The operator role alone may read it, and any other user gets `403`, as on the other console routes. An id that is not a
+  hyphenated UUID, an id that names no release of the tenant and a release with no texts in the locale are one `404`.
+  Texts are configuration, not tenant data, so the route gives the operator nothing that
+  [what the console never shows](#what-the-console-never-shows) holds back.
 - **Paths and variables.** _(planned for M38)_ The detail also answers `paths`, `variables` and the `commands`
   of each path and task, as for a holder of the grants, with the operator role standing in for them.
 - **`POST /api/console/instances/{id}/paths/{pathId}/cancel` and `…/tasks/{taskId}/cancel`.** _(planned for M38)_
@@ -196,8 +203,8 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
 - **Failed work.** Process instances that are `failed`, and connector and package calls whose
   outcome is `unknown`, across every process of every application. An entry opens the
   [instance detail](process-inspection.md#instance-detail) at `/console/instances/{id}`. The page is outside
-  every site, so it has no release texts and shows step and event names, not their labels. It is headed by its process's name,
-  with its state as a tag and Process as its line, as a site's instance page is, see [page header](shell.md#page-header).
+  every site. It is headed by its process, with its state as a tag and Process as its line, as a site's instance page is,
+  see [page header](shell.md#page-header).
   It offers the commands that the
   detail lists. The view is paged on the server. Its table has the toolbar of
   [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on
@@ -207,9 +214,17 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   as `failedWork.search`, `failedWork.filter`, `failedWork.sort`, `failedWork.page`,
   `failedWork.pageSize` and `failedWork.columns`, because the page has other tables.
 - **Instance view**. The console shows the instance as the [instance page](process-inspector-widget.md#instance-page)
-  does, with the process's name in place of its title.
-- **Paths, variables and cancels.** _(planned for M38)_ The instance detail that a failed-work entry opens
-  shows the paths, the variables and the cancel of one path or one task, as the
+  does.
+- **Labels.** The instance view reads the texts of the instance's release for the operator's locale
+  and the platform's fallback locale, from the [texts route](#api), as a site's page does, see
+  [labels](process-inspector-widget.md#instance-page). The heading shows the process's title, and the diagram, the run
+  panel and History show step and event labels. A step or an event without a label shows its name, and a branch always
+  shows its name. The detail waits for the texts, so a label never replaces a name after the page has drawn. When the
+  texts cannot be loaded, such as when the release has none in either locale, the page shows the names of the process,
+  its steps and its events, and no error, because labels help the operator but are not needed to find and fix failed
+  work.
+- **Branches, passes, variables and cancels.** _(planned for M38)_ The instance detail that a failed-work entry opens
+  shows a block's branches or passes, the variables and the cancel of one branch, one pass or one task, as the
   [instance page](process-inspector-widget.md#instance-page) does.
 - **Dead letters.** Event deliveries that reached the event delivery limit,
   including [webhook deliveries](outbound-webhooks.md#outbound-webhooks) and those that belong to

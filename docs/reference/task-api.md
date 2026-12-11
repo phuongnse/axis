@@ -301,8 +301,9 @@ person has a task of their own, and the step's rule of completion says when enou
 answered. Everything else on this page holds for each of these tasks, as for any other.
 
 - **Creating.** The step's transaction evaluates `users.from` and `user`, and inserts one `open` task
-  for each distinct user id, all with one `group_id`, see [process tables](process-tables.md#tasks). A
-  `null` or blank id, and an empty list, fail the step.
+  for each distinct user id, all with one `group_id` and one `due_at`, because the deadline is the group's, see
+  [process tables](process-tables.md#tasks). A person added later and a reassigned task keep it, see
+  [add a person](task-deadlines.md#add-a-person). A `null` or blank id, and an empty list, fail the step.
 - **Each answer is kept.** Every answer completes its person's task as
   [Completing a task](#completing-a-task) says, values included, and the person's outcome stays on
   their task. The transaction first locks every task of the group in id order, then the instance, then
