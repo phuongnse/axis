@@ -986,6 +986,15 @@ const authoringDraftId = id(51)
  */
 export const splitPlanRequestId = id(52)
 
+/**
+ * The id of the AI request of the Authoring request split into parts state, whose approved split made three parts.
+ * Proposed (#4012).
+ */
+export const splitRequestId = id(53)
+
+/** The ids of the three parts of that request, each a request of its own. Proposed (#4012). */
+const partIds = [id(54), id(55), id(56)]
+
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
 
@@ -1294,6 +1303,50 @@ const splitPlanRequest = {
 } satisfies AuthoringRequest
 
 /**
+ * Proposed (#4012): the same request once its author approved the split: it waits for its three parts, the first
+ * accepted, the second being worked on and the third blocked by the first two.
+ */
+const splitRequest = {
+  ...splitPlanRequest,
+  id: splitRequestId,
+  state: 'split',
+  approvedAt: '2026-11-23T10:04:00Z',
+  parts: splitPlan.parts.map((part, index) => ({
+    id: partIds[index],
+    title: part.title,
+    state: (['accepted', 'working', 'blocked'] as const)[index],
+    needs: part.needs,
+  })),
+} satisfies AuthoringRequest
+
+/**
+ * Proposed (#4012): the three parts of the split request, each a request of its own whose words are what its part
+ * changes. How a part's page shows the request it belongs to is a later step of #4012.
+ */
+const partRequests = splitRequest.parts.map(
+  (part, index) =>
+    ({
+      id: part.id,
+      application,
+      author: currentUser.id,
+      authorName: currentUser.displayName,
+      text: splitPlan.parts[index].summary,
+      title: part.title,
+      state: part.state,
+      plan:
+        part.state === 'blocked' ? null : { ...splitPlan, parts: undefined, summary: splitPlan.parts[index].summary },
+      round: part.state === 'blocked' ? 0 : 1,
+      tokens: 0,
+      autoAccept: false,
+      sentAt: '2026-11-23T10:04:00Z',
+      approvedAt: part.state === 'blocked' ? null : '2026-11-23T10:06:00Z',
+      finishedAt: part.state === 'accepted' ? '2026-11-23T10:30:00Z' : null,
+      draft: null,
+      steps: [],
+    }) satisfies AuthoringRequest,
+)
+
+/**
  * The draft's changes, which start from revision r4 and change the package's three files, as the request's diff gives
  * them.
  */
@@ -1336,6 +1389,19 @@ const splitPlanRoutes: Record<string, FixtureRoute> = {
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
+/**
+ * Proposed (#4012): the routes of the Authoring request split into parts state: Typical's, with the split request and
+ * each of its parts.
+ */
+const splitRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  [`${folderPath}/authoring-requests/${splitRequestId}`]: () => splitRequest,
+  ...Object.fromEntries(
+    partRequests.map((part) => [`${folderPath}/authoring-requests/${part.id}`, (): AuthoringRequest => part]),
+  ),
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
+
 /** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
 const previewMcp = 'https://contoso.example.com/mcp'
 
@@ -1365,6 +1431,7 @@ export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,
+  authoringRequestSplit: splitRoutes,
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

@@ -28,6 +28,7 @@ export const authoringRequestStates: Record<AuthoringRequestState, { word: strin
   ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
   accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
   split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
+  blocked: { word: 'shell.studio.aiRequest.state.blocked', tone: 'muted' },
   noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
   dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
   failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
@@ -213,12 +214,13 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
 }
 
 /** A part of a request's page, see docs/reference/ai-authoring-in-studio.md#the-feed. */
-export type FeedKey = 'plan' | 'work' | 'result' | 'dropped'
+export type FeedKey = 'plan' | 'work' | 'parts' | 'result' | 'dropped'
 
 /**
  * The parts of a request's page in order, see docs/reference/ai-authoring-in-studio.md#the-feed. Plan shows while AI writes
- * it, once it exists and when the request failed before it was approved. Work shows once the plan is approved. Result
- * shows on an accepted request and on a ready or failed one that has checks. Dropped shows on a dropped request.
+ * it, once it exists and when the request failed before it was approved. Work shows once the plan is approved, or Parts
+ * once a split is. Result shows on an accepted request and on a ready or failed one that has checks. Dropped shows on a
+ * dropped request.
  */
 export function requestFeed(request: AuthoringRequest): FeedKey[] {
   const feed: FeedKey[] = []
@@ -226,8 +228,9 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
   if (request.state === 'planning' || request.plan !== null || (request.state === 'failed' && !approved)) {
     feed.push('plan')
   }
+  // Proposed (#4012): a split request shows its Parts in place of Work, as it has no draft of its own.
   if (approved) {
-    feed.push('work')
+    feed.push(request.parts === undefined ? 'work' : 'parts')
   }
   const hasChecks =
     (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
@@ -238,6 +241,18 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
     feed.push('dropped')
   }
   return feed
+}
+
+/**
+ * Proposed (#4012): how many parts of a split request are done, which are those accepted or that found no change is
+ * needed, and how many it has.
+ */
+export function partsDone(request: AuthoringRequest): { done: number; count: number } {
+  const parts = request.parts ?? []
+  return {
+    done: parts.filter((part) => part.state === 'accepted' || part.state === 'noChange').length,
+    count: parts.length,
+  }
 }
 
 /** The part where a failure stopped the request: Plan before its approval and Work after it, or null. */

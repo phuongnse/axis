@@ -2089,6 +2089,8 @@ export type AuthoringRequestState =
   | 'ready'
   | 'accepted'
   | 'split'
+  /** Proposed (#4012): a part of a split request that waits for the earlier parts it is blocked by. */
+  | 'blocked'
   | 'noChange'
   | 'dropped'
   | 'failed'
@@ -2207,6 +2209,20 @@ export interface AuthoringRequest {
   /** The id of the request's draft, or `null` when it has none. */
   draft: string | null
   steps?: AuthoringRequestStep[]
+  /**
+   * Proposed (#4012): the parts of a split request, in the order of its plan's parts, set only on a request whose split
+   * was approved. Each part is a request of its own: `id` opens it, `title` and `state` are its own, and `needs` holds the
+   * numbers of the earlier parts it is blocked by, counting from 1.
+   */
+  parts?: AuthoringRequestPart[]
+}
+
+/** Proposed (#4012): one part of a split request, as the read route gives it in the request's `parts`. */
+export interface AuthoringRequestPart {
+  id: string
+  title: string
+  state: AuthoringRequestState
+  needs: number[]
 }
 
 /**

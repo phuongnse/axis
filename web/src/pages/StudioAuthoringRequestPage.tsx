@@ -1,6 +1,6 @@
 import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
@@ -22,6 +22,7 @@ import {
   approveAuthoringRequest,
   type AuthoringPlan,
   type AuthoringRequest,
+  type AuthoringRequestPart,
   type AuthoringRequestState,
   changeAuthoringRequestPlan,
   dropAuthoringRequest,
@@ -47,6 +48,7 @@ import {
   authoringRequestStates,
   type HistoryRow,
   endedAuthoringRequestStates,
+  partsDone,
   planChanges,
   requestFeed,
   requestHistory,
@@ -99,6 +101,9 @@ function guideWords(
     if (!isAuthor) return 'shell.studio.aiRequest.guide.readyOther'
     return conflicted ? 'shell.studio.aiRequest.guide.conflict' : 'shell.studio.aiRequest.guide.ready'
   }
+  // Proposed (#4012): a split request counts its parts that are done, and a part that waits says what it waits for.
+  if (state === 'split') return 'shell.studio.aiRequest.guide.parts'
+  if (state === 'blocked') return 'shell.studio.aiRequest.guide.blocked'
   if (state === 'accepted') return 'shell.studio.aiRequest.guide.accepted'
   if (state === 'dropped') return 'shell.studio.aiRequest.guide.dropped'
   return 'shell.studio.aiRequest.guide.failed'
@@ -269,7 +274,7 @@ export function StudioAuthoringRequestPage({
   const stopped = stoppedPart(request)
   const split = parts > 0
   /** Proposed (#4012): the heading of a part of the timeline and its line, one sentence that says what the part holds. */
-  const heading = (name: 'planChange' | 'plan' | 'work' | 'result') => ({
+  const heading = (name: 'planChange' | 'plan' | 'work' | 'parts' | 'result') => ({
     title: t(`shell.studio.aiRequest.part.${name}`),
     line: t(`shell.studio.aiRequest.part.${name}.line`),
   })
@@ -322,6 +327,12 @@ export function StudioAuthoringRequestPage({
             failure={stopped === 'work' ? failure : null}
           />
         ),
+      })
+    } else if (key === 'parts') {
+      timeline.push({
+        key: 'parts',
+        heading: heading('parts'),
+        body: <PartsBody application={application} parts={request.parts ?? []} />,
       })
     } else if (key === 'result') {
       timeline.push({
@@ -396,6 +407,8 @@ export function StudioAuthoringRequestPage({
       request.state === 'awaitingApproval' ||
       workingStates.has(request.state) ||
       request.state === 'failed' ||
+      request.state === 'split' ||
+      request.state === 'blocked' ||
       (request.state === 'ready' && !accepting))
   ) {
     fold.push({
@@ -428,7 +441,13 @@ export function StudioAuthoringRequestPage({
         <ShellBarSlot>
           <ActionBar
             data-testid="studio-ai-request-guide"
-            start={<span>{fillText(t(words), { count: questions > 0 ? questions : parts })}</span>}
+            start={
+              <span>
+                {request.state === 'split'
+                  ? fillText(t(words), partsDone(request))
+                  : fillText(t(words), { count: questions > 0 ? questions : parts })}
+              </span>
+            }
             fold={fold}
             end={
               asking ? (
@@ -773,6 +792,62 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
         )
       )}
     </Flex>
+  )
+}
+
+/**
+ * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request: a table of
+ * its parts in the plan's order, each with its number, its title as a link to its own request, its state as a status tag
+ * and the earlier parts it is blocked by, in the words of the plan's Suggested split. A part that still waits for them reads
+ * Blocked.
+ */
+function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
+  const t = useText()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
+  const columns: AxisColumn<AuthoringRequestPart & { number: number }>[] = [
+    { key: 'number', title: t('shell.studio.aiRequest.parts.part'), kind: 'fixed', render: (_, row) => row.number },
+    {
+      key: 'title',
+      title: t('shell.studio.aiRequests.request'),
+      kind: 'freeText',
+      render: (_, row) => (
+        <Link data-testid="studio-ai-request-part-link" to={studioRequestAddress(application, row.id)}>
+          {row.title}
+        </Link>
+      ),
+    },
+    {
+      key: 'state',
+      title: t('shell.studio.aiRequests.state'),
+      kind: 'fixed',
+      render: (_, row) => (
+        <StatusTag tone={authoringRequestStates[row.state].tone}>{t(authoringRequestStates[row.state].word)}</StatusTag>
+      ),
+    },
+    {
+      key: 'needs',
+      title: t('shell.studio.aiRequest.parts.blockedBy'),
+      kind: 'fixed',
+      render: (_, row) =>
+        row.needs.length === 0
+          ? null
+          : fillText(
+              t(
+                row.needs.length === 1 ? 'shell.studio.aiRequest.parts.needsOne' : 'shell.studio.aiRequest.parts.needs',
+              ),
+              { parts: and.format(row.needs.map(String)) },
+            ),
+    },
+  ]
+  return (
+    <AxisTable<AuthoringRequestPart & { number: number }>
+      testId="studio-ai-request-parts"
+      pagination={false}
+      rowKey={(row) => row.id}
+      dataSource={parts.map((part, index) => ({ ...part, number: index + 1 }))}
+      columns={columns}
+    />
   )
 }
 
