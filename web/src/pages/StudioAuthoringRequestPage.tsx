@@ -796,17 +796,14 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
 }
 
 /**
- * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request: a table of
- * its parts in the plan's order, each with its number, its title as a link to its own request, its state as a status tag
- * and the earlier parts it is blocked by, in the words of the plan's Suggested split. A part that still waits for them reads
- * Blocked.
+ * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request, as an issue
+ * lists its sub-issues: a `headless` table of its parts in the plan's order, each row the part's title as a link to its own
+ * request and its state as a status tag, with no number and no header. A part that waits for earlier parts reads Blocked,
+ * and which parts it waits for shows on its own page.
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
   const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
-  const columns: AxisColumn<AuthoringRequestPart & { number: number }>[] = [
-    { key: 'number', title: t('shell.studio.aiRequest.parts.part'), kind: 'fixed', render: (_, row) => row.number },
+  const columns: AxisColumn<AuthoringRequestPart>[] = [
     {
       key: 'title',
       title: t('shell.studio.aiRequests.request'),
@@ -825,27 +822,14 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
         <StatusTag tone={authoringRequestStates[row.state].tone}>{t(authoringRequestStates[row.state].word)}</StatusTag>
       ),
     },
-    {
-      key: 'needs',
-      title: t('shell.studio.aiRequest.parts.blockedBy'),
-      kind: 'fixed',
-      render: (_, row) =>
-        row.needs.length === 0
-          ? null
-          : fillText(
-              t(
-                row.needs.length === 1 ? 'shell.studio.aiRequest.parts.needsOne' : 'shell.studio.aiRequest.parts.needs',
-              ),
-              { parts: and.format(row.needs.map(String)) },
-            ),
-    },
   ]
   return (
-    <AxisTable<AuthoringRequestPart & { number: number }>
+    <AxisTable<AuthoringRequestPart>
       testId="studio-ai-request-parts"
+      headless
       pagination={false}
       rowKey={(row) => row.id}
-      dataSource={parts.map((part, index) => ({ ...part, number: index + 1 }))}
+      dataSource={parts}
       columns={columns}
     />
   )
@@ -853,8 +837,9 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 
 /**
  * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a numbered list in order. Each part is its title in bold, what it changes on the next line, and, for
- * a part that waits, "Blocked by part 1" in `textMuted` under it, naming the earlier parts it waits for.
+ * Suggested split, a bulleted list in order, with no numbers. Each part is its title in bold, what it changes on the next line, and, for
+ * a part that waits, "Blocked by Add suppliers" in `textMuted` under it, naming the earlier parts it waits for by their
+ * titles, as an issue names the issues it is blocked by.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const t = useText()
@@ -863,7 +848,7 @@ function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const bullets = useBulletList()
   const and = new Intl.ListFormat(locale, { type: 'conjunction' })
   return (
-    <ol style={bullets.numbered} data-testid="studio-ai-request-plan-parts">
+    <ul style={bullets.list} data-testid="studio-ai-request-plan-parts">
       {parts.map((part, index) => (
         <li key={index} style={bullets.item}>
           <Typography.Text strong>{part.title}</Typography.Text>
@@ -873,20 +858,15 @@ function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
             <>
               <br />
               <Typography.Text style={{ color: colour.textMuted }}>
-                {fillText(
-                  t(
-                    part.needs.length === 1
-                      ? 'shell.studio.aiRequest.plan.parts.blockedByOne'
-                      : 'shell.studio.aiRequest.plan.parts.blockedBy',
-                  ),
-                  { parts: and.format(part.needs.map(String)) },
-                )}
+                {fillText(t('shell.studio.aiRequest.plan.parts.blockedBy'), {
+                  parts: and.format(part.needs.map((need) => parts[need - 1]?.title ?? String(need))),
+                })}
               </Typography.Text>
             </>
           )}
         </li>
       ))}
-    </ol>
+    </ul>
   )
 }
 

@@ -1248,7 +1248,7 @@ const splitPlan = {
       reason: 'The request does not say which supplier each one had, and the field is required only for new requests.',
     },
   ],
-  risks: ['The report counts only requests approved after part 2 is accepted, because older ones have no supplier.'],
+  risks: ['The report counts only requests approved once they name a supplier, as older ones have none.'],
   checks: [],
   checklist: [],
   details: [],
