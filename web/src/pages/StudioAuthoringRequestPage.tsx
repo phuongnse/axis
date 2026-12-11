@@ -1,5 +1,4 @@
-import { StopOutlined } from '@ant-design/icons'
-import { Flex, Modal, Spin, Tooltip, Typography } from 'antd'
+import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
@@ -16,7 +15,6 @@ import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { StatusTag } from '../platform/StatusTag'
-import { toneIconColours } from '../platform/statusTones'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
@@ -50,7 +48,6 @@ import {
   authoringRequestStates,
   type HistoryRow,
   endedAuthoringRequestStates,
-  partDone,
   partsDone,
   planChanges,
   requestFeed,
@@ -308,7 +305,8 @@ export function StudioAuthoringRequestPage({
         testName: 'studio-ai-request-plan-entry',
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
-      if (request.approvedAt !== null) {
+      // Proposed (#4012): an approved split's line ends the Parts it made, after them.
+      if (request.approvedAt !== null && !feed.includes('parts')) {
         timeline.push({
           key: 'approved',
           line: did(
@@ -337,6 +335,12 @@ export function StudioAuthoringRequestPage({
         heading: heading('parts'),
         body: <PartsBody application={application} parts={request.parts ?? []} />,
       })
+      if (request.approvedAt !== null) {
+        timeline.push({
+          key: 'approved',
+          line: did('shell.studio.aiRequest.timeline.approvedSplit', request.approvedAt),
+        })
+      }
     } else if (key === 'result') {
       timeline.push({
         key: 'result',
@@ -721,13 +725,8 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
       ))}
     </ul>
   )
-  const lines = (first: string, second: string) => (
-    <>
-      {first}
-      <br />
-      {second}
-    </>
-  )
+  /** Proposed (#4012): an entry of two sentences, such as a decision then why, reads as one line that wraps. */
+  const lines = (first: string, second: string) => `${first} ${second}`
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}
@@ -785,7 +784,9 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                     'shell.studio.aiRequest.plan.checklist',
                     list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
                   )}
-                {plan.parts !== undefined &&
+                {/* Proposed (#4012): once the split is approved, its Parts show the parts, so the plan drops them. */}
+                {request.parts === undefined &&
+                  plan.parts !== undefined &&
                   plan.parts.length > 0 &&
                   group('parts', 'shell.studio.aiRequest.plan.parts', <PlanParts parts={plan.parts} />)}
                 {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', list(plan.details))}
@@ -802,22 +803,11 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
  * Proposed (#4012): the Parts of a split request, see docs/reference/ai-authoring-in-studio.md#a-split-request, as an issue
  * lists its sub-issues: a `headless` table of one column, its parts in the plan's order, each row the part's title as a
  * link to its own request with its state's status tag right after it, as a page's heading has its title then its tag. No
- * number and no header. A part that waits for earlier parts reads Blocked and has the blocked icon after its tag, in its
- * state's icon colour. The icon's tooltip and accessible name, "Blocked by <titles>", name the parts it still waits for,
- * and it takes keyboard focus so its tooltip opens there too.
+ * number and no header. A part that waits for earlier parts reads Blocked, and its tag alone says so.
  */
 function PartsBody({ application, parts }: { application: string; parts: AuthoringRequestPart[] }) {
   const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const { colour, spacing } = useDesignTokens()
-  const and = new Intl.ListFormat(locale, { type: 'conjunction' })
-  /** The words of a blocked part's icon, which name the parts it waits for by their titles. */
-  const blockedBy = (part: AuthoringRequestPart) =>
-    fillText(t('shell.studio.aiRequest.parts.blockedBy'), {
-      parts: and.format(
-        part.needs.filter((need) => !partDone(parts[need - 1])).map((need) => parts[need - 1]?.title ?? ''),
-      ),
-    })
+  const { spacing } = useDesignTokens()
   const columns: AxisColumn<AuthoringRequestPart>[] = [
     {
       key: 'title',
@@ -831,19 +821,6 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
           <StatusTag tone={authoringRequestStates[row.state].tone}>
             {t(authoringRequestStates[row.state].word)}
           </StatusTag>
-          {row.state === 'blocked' && (
-            <Tooltip title={blockedBy(row)} trigger={['hover', 'focus']}>
-              <span
-                role="img"
-                tabIndex={0}
-                aria-label={blockedBy(row)}
-                data-testid="studio-ai-request-part-blocked"
-                style={{ display: 'inline-flex', color: colour[toneIconColours[authoringRequestStates.blocked.tone]] }}
-              >
-                <StopOutlined />
-              </span>
-            </Tooltip>
-          )}
         </Flex>
       ),
     },
@@ -862,8 +839,8 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
 
 /**
  * Proposed (#4012): the parts that a plan proposes when it finds its request too large for one change, as the plan's
- * Suggested split, a bulleted list of their titles in order, with no numbers. What each part changes and which parts it is
- * blocked by show once the split is approved, on the Parts of the request and each part's own page.
+ * Suggested split, a bulleted list of their titles in order, with no numbers. It shows until the split is approved, when
+ * the request's Parts show the parts in its place, and each part's own page says what it changes.
  */
 function PlanParts({ parts }: { parts: NonNullable<AuthoringPlan['parts']> }) {
   const bullets = useBulletList()

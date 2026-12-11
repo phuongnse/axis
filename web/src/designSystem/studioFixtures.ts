@@ -1235,7 +1235,7 @@ const readyRequest = {
  */
 const splitPlan = {
   summary:
-    'This request is too large for one change, so the plan splits it into three parts, each a request you approve, check and accept on its own.',
+    'Add suppliers with their contacts, a supplier on each purchase request, and a weekly report of spend by supplier.',
   questions: [],
   changes: [
     'Add a Supplier entity with its name, tax code and contacts, and a page to list and edit suppliers.',
