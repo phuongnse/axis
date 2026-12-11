@@ -416,7 +416,9 @@ Axis keeps its third-party packages current, and sets how fast a vulnerable one 
 
 **Inventory.** These files list every dependency and its version.
 
-- `Directory.Packages.props` holds the central version of each direct NuGet package.
+- `Directory.Packages.props` holds the central version of each direct NuGet package. Transitive
+  pinning is on, so an indirect copy of a listed package resolves to its central version too, and the
+  file also lists a transitive package that needs a patched version.
   `dotnet list package --include-transitive` lists the transitive ones, which the scan reads too.
 - `web/package-lock.json` and `tests/e2e/package-lock.json` pin every npm package.
 - `global.json` pins the .NET SDK.
