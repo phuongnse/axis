@@ -1146,6 +1146,14 @@ const withExpressions: Record<string, FixtureRoute> = {
     ({ type: null, fields: [], functions: [] } satisfies ExpressionScope),
 }
 
+/** Axis's checklist, word for word as the plan and the review answer it, see docs/reference/authoring-requests.md#states. */
+const axisChecklist = [
+  'The draft does what the request and the approved plan say, and nothing more.',
+  'A change that a built-in module covers uses it, with a customization layer.',
+  'Each behaviour that the draft adds or changes has a scenario.',
+  'Every text the draft adds has each locale the application offers.',
+]
+
 /** The plan the author approved: a summary and the three changes that the draft makes to the package's files. */
 const approvedPlan = {
   summary: 'Raise the first approval limit to 1000, and move the review limit into its own file.',
@@ -1162,7 +1170,12 @@ const approvedPlan = {
     'A request over 1000 still goes to review.',
     'The review limit is read from new.py.',
   ],
-  checklist: [],
+  checklist: [
+    { item: axisChecklist[0], how: 'It changes only the two limits and the file that holds the review limit.' },
+    { item: axisChecklist[1], how: 'No built-in module covers approval limits, so the package changes.' },
+    { item: axisChecklist[2], how: 'The three approval scenarios cover the first limit, review and the budget.' },
+    { item: axisChecklist[3], how: 'The draft adds no text.' },
+  ],
   details: [],
 } satisfies AuthoringPlan
 
@@ -1218,14 +1231,6 @@ const draftChecks = {
     items: approvalScenarios(['passed', 'passed', 'passed']),
   },
 } satisfies AuthoringRequestChecks
-
-/** Axis's checklist, word for word as the review answers it, see docs/reference/authoring-requests.md#states. */
-const axisChecklist = [
-  'The draft does what the request and the approved plan say, and nothing more.',
-  'A change that a built-in module covers uses it, with a customization layer.',
-  'Each behaviour that the draft adds or changes has a scenario.',
-  'Every text the draft adds has each locale the application offers.',
-]
 
 /** The review of the ready request: every criterion and checklist item met, and one suggestion left open. */
 const draftReview = {

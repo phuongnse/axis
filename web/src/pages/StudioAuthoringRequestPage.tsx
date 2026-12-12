@@ -719,7 +719,14 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
     </ul>
   )
   /** Proposed (#4012): an entry of two sentences, such as a decision then why, reads as one line that wraps. */
-  const lines = (first: string, second: string) => `${first} ${second}`
+  // Proposed (#4012): an entry's reason or how is a line of its own under it, as a review's reason is, so it never reads
+  // as part of the entry.
+  const lines = (first: string, second: string) => (
+    <>
+      {first}
+      <div>{second}</div>
+    </>
+  )
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}

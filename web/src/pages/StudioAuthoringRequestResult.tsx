@@ -112,7 +112,12 @@ export function StudioAuthoringRequestResult({
     }
   }
 
-  const { checks, review, checkGates, reviewGates } = result
+  const { checks, review, reviewGates } = result
+  // Proposed (#4012): Package tests show only for a draft that changes a package's files, as only those are tested, see
+  // docs/reference/authoring-requests.md#states.
+  const changesPackages =
+    (checks?.packages.items.length ?? 0) > 0 || files.some((file) => file.file.startsWith('packages/'))
+  const checkGates = result.checkGates.filter((gate) => gate.key !== 'packages' || changesPackages)
   const findings = review === null ? [] : reviewFindings(review)
   const resourceOf = (file: string) => resources.find((item) => item.file === file)
   const details = (gate: ResultGate): ReactNode =>
