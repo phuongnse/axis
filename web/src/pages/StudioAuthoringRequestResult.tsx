@@ -37,7 +37,7 @@ import { StudioTestResults } from './StudioTestResults'
  * two groups, Checks (Compile, Package tests for a draft that changes a package, Scenarios) and Review (Outcome,
  * Acceptance criteria, Checklist), a row each with its name and its verdict, which folds open to its details when it has
  * some: the compile's problems, each package's tests, the scenario results, whose names link to Studio, or to their block
- * in the changes when the draft adds the scenario, the review's summary and findings, and its outcomes. A row that failed
+ * in the changes when the draft adds the scenario, the review's summary and findings, and its outcomes not met or skipped. A row that failed
  * or asks for a look is open at first. `resources` is the application's resource list, which names a finding's resource.
  * A ready request's author sees Preview the draft after the changes when `previewHost` is set. It sends the draft's
  * preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it
@@ -210,7 +210,7 @@ function FindingPlace({
 
 /**
  * Proposed (#4012): what a row of Checks and review folds open to, or null for a row with nothing more to show: the
- * compile's problems, each tested package's tests, the scenario results, the review's outcomes, or its summary and the
+ * compile's problems, each tested package's tests, the scenario results, the review's outcomes not met or skipped, or its summary and the
  * findings it leaves to look at, blocking ones first.
  */
 function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
@@ -255,8 +255,12 @@ function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
       )
     case 'criteria':
     case 'checklist': {
-      // The review's outcomes, each led by its outcome, with the reviewer's reason for one not met or skipped under it.
-      const entries = review === null ? [] : gate.key === 'criteria' ? review.criteria : review.checklist
+      // Proposed (#4012): the plan states the criteria and the Result says whether they hold, so only the ones not met or
+      // skipped show again, each led by its outcome with the reviewer's reason under it. A row whose every entry is met
+      // has nothing to show and does not fold.
+      const entries = (review === null ? [] : gate.key === 'criteria' ? review.criteria : review.checklist).filter(
+        (entry) => entry.outcome !== 'met',
+      )
       return entries.length === 0 ? null : (
         <EntryList
           entries={entries.map((entry, index) => ({

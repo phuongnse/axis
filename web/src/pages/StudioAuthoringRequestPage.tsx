@@ -695,7 +695,7 @@ function WorkBody({
  * finds no change, under the heading Why no change is needed. Proposed (#4012): the rest of the plan always shows in full,
  * with no fold: the plan's groups in the order of docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only
  * when it has something: the questions with their options and the recommended one marked, what changes, the decisions,
- * the risks, the acceptance criteria, the checklist, the suggested split and the implementation notes.
+ * the risks, the acceptance criteria, the suggested split and the implementation notes.
  */
 function PlanBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
   const t = useText()
@@ -774,12 +774,8 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                   )}
                 {plan.risks.length > 0 && group('risks', 'shell.studio.aiRequest.plan.risks', list(plan.risks))}
                 {plan.checks.length > 0 && group('checks', 'shell.studio.aiRequest.plan.checks', list(plan.checks))}
-                {plan.checklist.length > 0 &&
-                  group(
-                    'checklist',
-                    'shell.studio.aiRequest.plan.checklist',
-                    entries(plan.checklist.map((entry) => [entry.item, entry.how])),
-                  )}
+                {/* Proposed (#4012): the plan says what is to be done, and the Result whether it was: Axis's checklist,
+                    the same for every request, does not show here. The plan's answers to it are for the review. */}
                 {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
                     split is approved, when the request's Parts show the parts. */}
                 {!isSplitRequest(request) &&
