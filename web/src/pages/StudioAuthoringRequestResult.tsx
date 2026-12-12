@@ -1,9 +1,8 @@
 import { Flex, Typography } from 'antd'
 import type { ReactNode } from 'react'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
-import { fillText } from '../platform/fillText'
 import { StatusTag } from '../platform/StatusTag'
 import {
   type AuthoringRequest,
@@ -25,7 +24,6 @@ import { useFollowJob } from '../platform/useFollowJob'
 import { AxisTable } from '../platform/AxisTable'
 import { ReviewMark } from '../platform/ReviewMark'
 import { useBulletList } from '../platform/useBulletList'
-import { PlatformContext } from './context'
 import { ResourceReference } from './ResourceReference'
 import { type RequestReview, type ResultGate, requestResult, reviewFindings } from './studioAuthoringRequest'
 import { StudioChanges } from './StudioChanges'
@@ -224,7 +222,10 @@ function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
       return entries.length === 0 ? null : <OutcomeList entries={entries} />
     }
     case 'review':
-      return review === null || (review.summary === '' && findings.length === 0) ? null : (
+      if (review === null) {
+        return gate.noteKey === null ? null : <NoteLine textKey={gate.noteKey} />
+      }
+      return review.summary === '' && findings.length === 0 ? null : (
         <ReviewDetails review={review} findings={findings} resourceOf={resourceOf} application={application} />
       )
   }
@@ -317,8 +318,8 @@ function FindingList({
 
 /**
  * Proposed (#4012): one group of the Result's rows, Checks or Review, under its bold name: a headless, compact `AxisTable`
- * of a row's name, its verdict as a `StatusTag` and its summary, whose parts read as one list in the locale's words. Each
- * row folds open to its `details`, at first when it failed or asks for a look.
+ * of one column, a row's name with its verdict as a `StatusTag` right after it, `spacing-xs` apart. Each row folds open to
+ * its `details`, at first when it failed or asks for a look.
  */
 function GateTable({
   testId,
@@ -333,7 +334,6 @@ function GateTable({
 }) {
   const t = useText()
   const { spacing } = useDesignTokens()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   return (
     <Flex vertical gap={spacing.xs}>
       <Typography.Text strong>{t(titleKey)}</Typography.Text>
@@ -350,28 +350,22 @@ function GateTable({
           {
             key: 'name',
             title: t('shell.studio.aiRequest.gate.name'),
-            kind: 'fixed',
-            render: (_, gate) => t(gate.nameKey),
-          },
-          {
-            key: 'verdict',
-            title: t('shell.studio.aiRequest.gate.verdict'),
-            kind: 'fixed',
-            render: (_, gate) => <StatusTag tone={gate.tone}>{t(gate.verdictKey)}</StatusTag>,
-          },
-          {
-            key: 'summary',
-            title: t('shell.studio.aiRequest.gate.summary'),
             kind: 'freeText',
-            render: (_, gate) =>
-              gate.summary.length === 0
-                ? null
-                : new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-                    gate.summary.map((part) => fillText(t(part.key), part.values)),
-                  ),
+            render: (_, gate) => (
+              <Flex wrap gap={spacing.xs} align="center">
+                {t(gate.nameKey)}
+                <StatusTag tone={gate.tone}>{t(gate.verdictKey)}</StatusTag>
+              </Flex>
+            ),
           },
         ]}
       />
     </Flex>
   )
+}
+
+/** Proposed (#4012): a row's details that are one sentence, such as why no second AI reviewed the change. */
+function NoteLine({ textKey }: { textKey: string }) {
+  const t = useText()
+  return <Typography.Text>{t(textKey)}</Typography.Text>
 }

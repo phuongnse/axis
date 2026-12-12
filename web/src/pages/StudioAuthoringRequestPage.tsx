@@ -108,11 +108,10 @@ function guideWords(
   if (request.state === 'awaitingApproval' && planParts > 0) {
     return { key: 'shell.studio.aiRequest.guide.awaitingSplit', values: { count: planParts } }
   }
-  if (request.state === 'ready') {
-    return {
-      key: conflicted ? 'shell.studio.aiRequest.guide.conflict' : 'shell.studio.aiRequest.guide.ready',
-      values: {},
-    }
+  // Proposed (#4012): a ready request's checks and review show their verdicts in its Result, so the bar says only that
+  // resources changed since AI read them, which nothing above says.
+  if (request.state === 'ready' && conflicted) {
+    return { key: 'shell.studio.aiRequest.guide.conflict', values: {} }
   }
   return null
 }
