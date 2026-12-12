@@ -22,6 +22,7 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowJob } from '../platform/useFollowJob'
 import { AxisTable } from '../platform/AxisTable'
+import { EmptyState } from '../platform/EmptyState'
 import { ReviewMark } from '../platform/ReviewMark'
 import { useBulletList } from '../platform/useBulletList'
 import { ResourceReference } from './ResourceReference'
@@ -116,7 +117,7 @@ export function StudioAuthoringRequestResult({
   const findings = review === null ? [] : reviewFindings(review)
   const resourceOf = (file: string) => resources.find((item) => item.file === file)
   const details = (gate: ResultGate): ReactNode =>
-    gateDetails(gate, { application, checks, review, findings, resourceOf })
+    gateDetails(gate, { application, checks, review, findings, resourceOf, t })
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-result">
       {/* Proposed (#4012): what was checked before Accept, in two groups as a pull request's checks and reviews are:
@@ -174,6 +175,7 @@ interface GateSources {
   review: RequestReview | null
   findings: RequestReview['findings']
   resourceOf: (file: string) => StudioResourceItem | undefined
+  t: (key: string) => string
 }
 
 /**
@@ -182,10 +184,17 @@ interface GateSources {
  * findings it leaves to look at, blocking ones first.
  */
 function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
-  const { application, checks, review, findings, resourceOf } = sources
+  const { application, checks, review, findings, resourceOf, t } = sources
+  // A row that did not run, or that no review checked, says why in one sentence.
+  if (gate.noteKey !== null) {
+    return <NoteLine textKey={gate.noteKey} />
+  }
   switch (gate.key) {
     case 'compile':
-      return checks === null || checks.compile.diagnostics.length === 0 ? null : (
+      // A compile with no problem says so, as the Problems panel does.
+      return checks === null ? null : checks.compile.diagnostics.length === 0 ? (
+        <EmptyState text={t('shell.studio.problems.none')} />
+      ) : (
         <StudioProblemList diagnostics={checks.compile.diagnostics} />
       )
     case 'packages':
@@ -222,10 +231,7 @@ function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
       return entries.length === 0 ? null : <OutcomeList entries={entries} />
     }
     case 'review':
-      if (review === null) {
-        return gate.noteKey === null ? null : <NoteLine textKey={gate.noteKey} />
-      }
-      return review.summary === '' && findings.length === 0 ? null : (
+      return review === null ? null : review.summary === '' && findings.length === 0 ? null : (
         <ReviewDetails review={review} findings={findings} resourceOf={resourceOf} application={application} />
       )
   }

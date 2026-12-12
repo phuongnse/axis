@@ -3554,5 +3554,9 @@
   "shell.studio.aiRequest.reviewMark.notMet": "Chưa đạt",
   "shell.studio.aiRequest.reviewMark.skipped": "Bỏ qua",
   "shell.studio.aiRequest.gate.outcome": "Kết quả",
-  "shell.studio.aiRequest.gate.toFix": "Cần sửa"
+  "shell.studio.aiRequest.gate.toFix": "Cần sửa",
+  "shell.studio.aiRequest.gate.waitsCompile": "Chạy khi bản nháp biên dịch được.",
+  "shell.studio.aiRequest.gate.noPackage": "Không gói nào thay đổi, nên không có kiểm thử gói nào chạy.",
+  "shell.studio.aiRequest.gate.waitsChecks": "Chạy khi các mục kiểm tra đạt.",
+  "shell.studio.aiRequest.gate.noReview": "Không có AI thứ hai nào đánh giá thay đổi này, nên chưa có gì được kiểm."
 }
