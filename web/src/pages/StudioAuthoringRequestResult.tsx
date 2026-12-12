@@ -256,7 +256,7 @@ function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
     case 'criteria':
     case 'checklist': {
       // Proposed (#4012): the plan states the criteria and the Result says whether they hold, so only the ones not met or
-      // skipped show again, each led by its outcome with the reviewer's reason under it. A row whose every entry is met
+      // skipped show again, each led by its outcome with the reviewer's reason after it. A row whose every entry is met
       // has nothing to show and does not fold.
       const entries = (review === null ? [] : gate.key === 'criteria' ? review.criteria : review.checklist).filter(
         (entry) => entry.outcome !== 'met',

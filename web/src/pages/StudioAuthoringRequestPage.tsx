@@ -719,7 +719,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
       ))}
     </ul>
   )
-  // Proposed (#4012): an entry's reason or how is a line of its own under it, through `EntryList`, as a review's reason is.
+  // Proposed (#4012): a decision's reason goes on after it, through `EntryList`, as a review's reason does.
   const entries = (pairs: [string, string][]) => (
     <EntryList entries={pairs.map(([text, note], index) => ({ key: index, text, note }))} />
   )
