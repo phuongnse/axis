@@ -185,9 +185,9 @@ interface GateSources {
  */
 function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
   const { application, checks, review, findings, resourceOf, t } = sources
-  // A row that did not run, or that no review checked, says why in one sentence.
+  // A row that did not run, or that no review checked, says why as an empty state, as a clean compile does.
   if (gate.noteKey !== null) {
-    return <NoteLine textKey={gate.noteKey} />
+    return <EmptyState text={t(gate.noteKey)} />
   }
   switch (gate.key) {
     case 'compile':
@@ -368,10 +368,4 @@ function GateTable({
       />
     </Flex>
   )
-}
-
-/** Proposed (#4012): a row's details that are one sentence, such as why no second AI reviewed the change. */
-function NoteLine({ textKey }: { textKey: string }) {
-  const t = useText()
-  return <Typography.Text>{t(textKey)}</Typography.Text>
 }
