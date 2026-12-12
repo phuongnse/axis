@@ -447,8 +447,9 @@ const historyResultKeys: Record<string, string> = {
   'work:null': 'shell.studio.aiRequest.history.result.saved',
   'write:saved': 'shell.studio.aiRequest.history.result.saved',
   'fix:null': 'shell.studio.aiRequest.history.result.saved',
-  'review:passed': 'shell.studio.aiRequest.review.passed',
-  'review:findings': 'shell.studio.aiRequest.review.findings',
+  // Proposed (#4012): a review step reads as the Result's Outcome row does, Passed or To fix.
+  'review:passed': passedKey,
+  'review:findings': gateKey('toFix'),
   'review:notReviewed': 'shell.studio.aiRequest.review.notReviewed',
   'accept:accepted': 'shell.studio.aiRequest.history.result.accepted',
   'accept:conflict': 'shell.studio.aiRequest.history.result.conflict',

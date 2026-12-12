@@ -2934,8 +2934,6 @@
   "shell.studio.aiRequest.checks.packages": "Kiểm thử gói không đạt",
   "shell.studio.aiRequest.checks.runFailed": "Chạy kịch bản kiểm thử không thành công.",
   "shell.studio.aiRequest.review": "Đánh giá",
-  "shell.studio.aiRequest.review.passed": "Không yêu cầu thay đổi",
-  "shell.studio.aiRequest.review.findings": "Yêu cầu thay đổi",
   "shell.studio.aiRequest.review.notReviewed": "Chưa được đánh giá",
   "shell.studio.aiRequest.review.notReviewedAuthor": "Kết nối AI của bạn để một AI thứ hai đánh giá thay đổi.",
   "shell.studio.aiRequest.review.notReviewedOther": "Không có AI thứ hai nào đánh giá thay đổi này, vì người gửi chưa kết nối AI của họ.",

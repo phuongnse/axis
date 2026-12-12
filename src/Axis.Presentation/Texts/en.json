@@ -2934,8 +2934,6 @@
   "shell.studio.aiRequest.checks.packages": "Package tests fail",
   "shell.studio.aiRequest.checks.runFailed": "The scenario run failed.",
   "shell.studio.aiRequest.review": "Review",
-  "shell.studio.aiRequest.review.passed": "No changes requested",
-  "shell.studio.aiRequest.review.findings": "Changes requested",
   "shell.studio.aiRequest.review.notReviewed": "Not reviewed",
   "shell.studio.aiRequest.review.notReviewedAuthor": "Connect your AI to have a second AI review changes.",
   "shell.studio.aiRequest.review.notReviewedOther": "No second AI reviewed this change, as its author has not connected their AI.",
