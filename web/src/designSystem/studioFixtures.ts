@@ -1316,8 +1316,8 @@ const readyRequest = {
 } satisfies AuthoringRequest
 
 /**
- * Proposed (#4012): the same request once its fix rounds ran out on its checks: it compiles with a warning, the package's
- * tests pass, and one of the three scenarios fails, so the review never ran.
+ * Proposed (#4012): the same request once its fix rounds ran out on its checks: it compiles with a warning, one of the
+ * package's tests and one of the three scenarios fail, so the review never ran.
  */
 const failedChecksRequest = {
   ...readyRequest,
@@ -1342,6 +1342,27 @@ const failedChecksRequest = {
               file: 'policies/requester.json',
               path: '/grants',
               resourceId: policyId,
+            },
+          ],
+        },
+        packages: {
+          outcome: 'failed',
+          items: [
+            {
+              ...draftChecks.packages.items[0],
+              status: 'failed',
+              tests: [
+                approvalRulesTests[0],
+                {
+                  name: 'test_review_limit_from_new',
+                  outcome: 'failed',
+                  message: 'AssertionError: expected the review limit 1000, got 5000.',
+                  durationMs: 11,
+                  file: 'test_adapter.py',
+                  line: 24,
+                },
+                approvalRulesTests[2],
+              ],
             },
           ],
         },

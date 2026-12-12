@@ -1,5 +1,5 @@
 import { Flex, Typography } from 'antd'
-import { useContext } from 'react'
+import { type ReactNode, useContext } from 'react'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
 import { formatDuration } from '../platform/formatValue'
@@ -47,7 +47,6 @@ export function StudioTestResults({
   titled?: boolean
 }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
   const pending = request.status === 'queued' || request.status === 'running'
   const scenarios = request.scenarios ?? []
   const packageTests = request.packageTests ?? null
@@ -64,40 +63,61 @@ export function StudioTestResults({
         packageTests.length === 0 ? (
           <EmptyState text={t('shell.studio.tests.noPackageTests')} />
         ) : (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <ResultList>
             {packageTests.map((test, index) => (
-              <li key={`${index}:${test.name}`} data-testid="studio-test-result" data-outcome={test.outcome}>
+              <ResultItem key={`${index}:${test.name}`} outcome={test.outcome}>
                 <PackageTestRow test={test} packageId={request.package ?? ''} fileAddressOf={fileAddressOf} />
-              </li>
+              </ResultItem>
             ))}
-          </ul>
+          </ResultList>
         )
       ) : scenarios.length === 0 ? (
         <EmptyState text={t('shell.studio.tests.none')} />
       ) : (
-        <ul
-          style={{
-            listStyle: 'none',
-            margin: 0,
-            padding: 0,
-            display: 'grid',
-            gridTemplateColumns: 'max-content minmax(0, 1fr)',
-            columnGap: spacing.sm,
-          }}
-        >
+        <ResultList>
           {scenarios.map((scenario) => (
-            <li
-              key={scenario.file}
-              data-testid="studio-test-result"
-              data-outcome={scenario.outcome}
-              style={{ display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1', padding: '4px 15px' }}
-            >
+            <ResultItem key={scenario.file} outcome={scenario.outcome}>
               <ScenarioRow scenario={scenario} scenarioAddressOf={scenarioAddressOf} />
-            </li>
+            </ResultItem>
           ))}
-        </ul>
+        </ResultList>
       )}
     </section>
+  )
+}
+
+/**
+ * Proposed (#4012): the list of a run's results, a scenario's or a package test's alike: one grid whose first column holds
+ * each outcome tag, so the tags line up, and whose second holds the rest of the row.
+ */
+function ResultList({ children }: { children: ReactNode }) {
+  const { spacing } = useDesignTokens()
+  return (
+    <ul
+      style={{
+        listStyle: 'none',
+        margin: 0,
+        padding: 0,
+        display: 'grid',
+        gridTemplateColumns: 'max-content minmax(0, 1fr)',
+        columnGap: spacing.sm,
+      }}
+    >
+      {children}
+    </ul>
+  )
+}
+
+/** Proposed (#4012): one row of a {@link ResultList}, its two cells on the list's grid. */
+function ResultItem({ outcome, children }: { outcome: string; children: ReactNode }) {
+  return (
+    <li
+      data-testid="studio-test-result"
+      data-outcome={outcome}
+      style={{ display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1', padding: '4px 15px' }}
+    >
+      {children}
+    </li>
   )
 }
 
@@ -134,7 +154,7 @@ function ScenarioRow({
           <StatusTag tone="muted">{t('shell.studio.tests.skipped')}</StatusTag>
         </div>
         <Flex vertical align="flex-start" data-testid="studio-test-result-detail">
-          <strong>{scenario.name}</strong>
+          <Typography.Text>{scenario.name}</Typography.Text>
           <Typography.Text type="secondary">
             {fillText(t('shell.studio.tests.relaxedPoint'), { point: scenario.point })}
           </Typography.Text>
@@ -169,6 +189,11 @@ function ScenarioRow({
   )
 }
 
+/**
+ * A package test's two cells in the list's grid, as a scenario's are: its outcome tag alone, then its name, its place
+ * and its time, then its message under them in the text colour, as a scenario's failure is. The place, `packages/<id>/<file>, line N`,
+ * is a link through `FileAtLine` when `fileAddressOf` gives an address for the file.
+ */
 function PackageTestRow({
   test,
   packageId,
@@ -180,29 +205,28 @@ function PackageTestRow({
 }) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const { colour, spacing } = useDesignTokens()
   const failed = test.outcome === 'failed'
   const file = test.file === undefined ? null : `packages/${packageId}/${test.file}`
   return (
-    <div style={{ padding: '4px 15px' }}>
-      <Flex vertical align="flex-start">
-        <Flex gap="small" align="center" wrap>
-          <StatusTag tone={failed ? 'danger' : 'success'}>
-            {t(failed ? 'shell.studio.tests.failed' : 'shell.studio.tests.passed')}
-          </StatusTag>
-          <strong>{test.name}</strong>
+    <>
+      <div data-testid="studio-test-result-outcome">
+        <StatusTag tone={failed ? 'danger' : 'success'}>
+          {t(failed ? 'shell.studio.tests.failed' : 'shell.studio.tests.passed')}
+        </StatusTag>
+      </div>
+      <Flex vertical align="flex-start" data-testid="studio-test-result-detail">
+        <Flex gap={spacing.xs} align="center" wrap>
+          <Typography.Text>{test.name}</Typography.Text>
+          {file !== null && <FileAtLine file={file} line={test.line} href={fileAddressOf?.(file, test.line)} />}
           {test.durationMs !== undefined && (
-            <Typography.Text type="secondary">{formatDuration(test.durationMs, locale, t)}</Typography.Text>
+            <Typography.Text style={{ color: colour.textMuted }}>
+              {formatDuration(test.durationMs, locale, t)}
+            </Typography.Text>
           )}
         </Flex>
-        {(test.message !== null || file !== null) && (
-          <Flex gap="small" align="baseline" wrap>
-            {test.message !== null && (
-              <Typography.Text type={failed ? 'danger' : 'secondary'}>{test.message}</Typography.Text>
-            )}
-            {file !== null && <FileAtLine file={file} line={test.line} href={fileAddressOf?.(file, test.line)} />}
-          </Flex>
-        )}
+        {test.message !== null && <Typography.Text style={{ color: colour.text }}>{test.message}</Typography.Text>}
       </Flex>
-    </div>
+    </>
   )
 }
