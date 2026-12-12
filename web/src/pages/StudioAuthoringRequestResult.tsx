@@ -61,7 +61,6 @@ export function StudioAuthoringRequestResult({
   resources: StudioResourceItem[]
 }) {
   const sites = resources.filter((item) => item.kind === 'site')
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const t = useText()
   const { spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
@@ -115,54 +114,29 @@ export function StudioAuthoringRequestResult({
     }
   }
 
-  const { checks, review, gates } = result
+  const { checks, review, checkGates, reviewGates } = result
   const findings = review === null ? [] : reviewFindings(review)
   const resourceOf = (file: string) => resources.find((item) => item.file === file)
   const details = (gate: ResultGate): ReactNode =>
     gateDetails(gate, { application, checks, review, findings, resourceOf })
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-result">
-      {/* Proposed (#4012): Checks and review is one list of what was checked before Accept, a row each, its verdict as a
-          tag and what the tag cannot say as its summary. A row that failed or asks for a look shows its details at
-          first, as a pull request's failed checks do, and every other row folds them. */}
-      <Flex vertical gap={spacing.xs}>
-        <Typography.Text strong>{t('shell.studio.aiRequest.gate.title')}</Typography.Text>
-        <AxisTable<ResultGate>
-          testId="studio-ai-request-checks"
-          headless
-          compact
-          pagination={false}
-          rowKey={(gate) => gate.key}
-          dataSource={gates}
-          details={(gate) => details(gate)}
-          openAtFirst={(gate) => gate.open}
-          columns={[
-            {
-              key: 'name',
-              title: t('shell.studio.aiRequest.gate.name'),
-              kind: 'fixed',
-              render: (_, gate) => t(gate.nameKey),
-            },
-            {
-              key: 'verdict',
-              title: t('shell.studio.aiRequest.gate.verdict'),
-              kind: 'fixed',
-              render: (_, gate) => <StatusTag tone={gate.tone}>{t(gate.verdictKey)}</StatusTag>,
-            },
-            {
-              key: 'summary',
-              title: t('shell.studio.aiRequest.gate.summary'),
-              kind: 'freeText',
-              render: (_, gate) =>
-                gate.summary.length === 0
-                  ? null
-                  : new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-                      gate.summary.map((part) => fillText(t(part.key), part.values)),
-                    ),
-            },
-          ]}
-        />
-      </Flex>
+      {/* Proposed (#4012): what was checked before Accept, in two groups as a pull request's checks and reviews are:
+          Checks, what a machine ran, and Review, what a second AI judged, so a judgement never reads as a test that
+          ran. A row each, its verdict as a tag and what the tag cannot say as its summary. A row that failed or asks for a
+          look shows its details at first, as a pull request's failed checks do, and every other row folds them. */}
+      <GateTable
+        testId="studio-ai-request-checks"
+        titleKey="shell.studio.aiRequest.checks"
+        gates={checkGates}
+        details={details}
+      />
+      <GateTable
+        testId="studio-ai-request-review"
+        titleKey="shell.studio.aiRequest.review"
+        gates={reviewGates}
+        details={details}
+      />
       {files.length > 0 && (
         <Flex vertical gap={spacing.xs}>
           <Typography.Text strong>{t('shell.studio.aiRequest.changes')}</Typography.Text>
@@ -338,5 +312,66 @@ function FindingList({
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * Proposed (#4012): one group of the Result's rows, Checks or Review, under its bold name: a headless, compact `AxisTable`
+ * of a row's name, its verdict as a `StatusTag` and its summary, whose parts read as one list in the locale's words. Each
+ * row folds open to its `details`, at first when it failed or asks for a look.
+ */
+function GateTable({
+  testId,
+  titleKey,
+  gates,
+  details,
+}: {
+  testId: string
+  titleKey: string
+  gates: ResultGate[]
+  details: (gate: ResultGate) => ReactNode
+}) {
+  const t = useText()
+  const { spacing } = useDesignTokens()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  return (
+    <Flex vertical gap={spacing.xs}>
+      <Typography.Text strong>{t(titleKey)}</Typography.Text>
+      <AxisTable<ResultGate>
+        testId={testId}
+        headless
+        compact
+        pagination={false}
+        rowKey={(gate) => gate.key}
+        dataSource={gates}
+        details={details}
+        openAtFirst={(gate) => gate.open}
+        columns={[
+          {
+            key: 'name',
+            title: t('shell.studio.aiRequest.gate.name'),
+            kind: 'fixed',
+            render: (_, gate) => t(gate.nameKey),
+          },
+          {
+            key: 'verdict',
+            title: t('shell.studio.aiRequest.gate.verdict'),
+            kind: 'fixed',
+            render: (_, gate) => <StatusTag tone={gate.tone}>{t(gate.verdictKey)}</StatusTag>,
+          },
+          {
+            key: 'summary',
+            title: t('shell.studio.aiRequest.gate.summary'),
+            kind: 'freeText',
+            render: (_, gate) =>
+              gate.summary.length === 0
+                ? null
+                : new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+                    gate.summary.map((part) => fillText(t(part.key), part.values)),
+                  ),
+          },
+        ]}
+      />
+    </Flex>
   )
 }

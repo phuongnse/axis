@@ -3540,7 +3540,6 @@
   "notices.authoringAccepted.body": "AI đã chấp nhận bản nháp cho yêu cầu của bạn trong {application}. Thay đổi có hiệu lực khi có người phát hành.",
   "notices.authoringFailed.subject": "Yêu cầu đã dừng",
   "notices.authoringFailed.body": "Yêu cầu của bạn trong {application} đã dừng trước khi xong. Hãy mở yêu cầu để xem lý do.",
-  "shell.studio.aiRequest.gate.title": "Kiểm tra và đánh giá",
   "shell.studio.aiRequest.gate.name": "Mục kiểm tra",
   "shell.studio.aiRequest.gate.verdict": "Kết quả",
   "shell.studio.aiRequest.gate.summary": "Tóm tắt",
@@ -3577,5 +3576,6 @@
   "shell.studio.aiRequest.reviewMark.suggestion": "Gợi ý",
   "shell.studio.aiRequest.reviewMark.met": "Đạt",
   "shell.studio.aiRequest.reviewMark.notMet": "Chưa đạt",
-  "shell.studio.aiRequest.reviewMark.skipped": "Bỏ qua"
+  "shell.studio.aiRequest.reviewMark.skipped": "Bỏ qua",
+  "shell.studio.aiRequest.gate.findings": "Phát hiện"
 }

@@ -86,9 +86,9 @@ export interface FilledKey {
 export type RequestReview = AuthoringRequestReviewChecks['review']
 
 /**
- * Proposed (#4012): one row of the Result's Checks and review, a list an author reads before Accept, as a pull request's
- * checks are read beside its merge button: what was checked, its verdict as a status tag and a summary that says what the
- * tag cannot, such as how many passed. `open` is true for a row that failed or asks for a look, which shows its details at
+ * Proposed (#4012): one row of the Result's Checks or Review, which an author reads before Accept, as a pull request's
+ * checks and reviews are read beside its merge button: what was checked or judged, its verdict as a status tag and a
+ * summary that says what the tag cannot, such as how many passed. `open` is true for a row that failed or asks for a look, which shows its details at
  * first. Each `key` names the detail the row folds open to.
  */
 export interface ResultGate {
@@ -107,8 +107,16 @@ export interface RequestResult {
   checks: AuthoringRequestChecks | null
   /** The newest review after those checks that gave a verdict, or null when none did. */
   review: RequestReview | null
-  /** Proposed (#4012): the rows of the Result's Checks and review, in the order the request ran them. */
-  gates: ResultGate[]
+  /**
+   * Proposed (#4012): the rows of the Result's Checks, what a machine checked: Compile, Package tests and Scenarios, in the
+   * order they ran.
+   */
+  checkGates: ResultGate[]
+  /**
+   * Proposed (#4012): the rows of the Result's Review, what a second AI judged: its findings, then the plan's Acceptance
+   * criteria and Axis's Checklist, so a judgement never reads as a check that ran.
+   */
+  reviewGates: ResultGate[]
   /** The text key of why a failed request failed, and null on any other state. */
   failureKey: string | null
 }
@@ -293,12 +301,12 @@ function outcomesGate(
 }
 
 /**
- * Proposed (#4012): the Review row: Changes requested while a blocking finding is open, else No changes requested, with how
+ * Proposed (#4012): the Findings row, the first of Review: Changes requested while a blocking finding is open, else No changes requested, with how
  * many findings are left to look at. A ready or accepted request with no review was not reviewed, and `isAuthor` picks its
  * words. On a failed request whose review did not run, the review waits for the checks.
  */
 function reviewGate(request: AuthoringRequest, review: RequestReview | null, isAuthor: boolean): ResultGate {
-  const nameKey = 'shell.studio.aiRequest.review'
+  const nameKey = gateKey('findings')
   if (review === null) {
     if (request.state !== 'ready' && request.state !== 'accepted') {
       return notRun('review', nameKey, gateKey('review.waits'))
@@ -369,7 +377,7 @@ function failureKeyOf(request: AuthoringRequest, steps: AuthoringRequestStep[]):
 /**
  * What the Result item of a request shows, from its steps: the newest `check` step that has checks, the newest review after
  * it that gave a verdict, and Proposed (#4012) the rows of Checks and review they make, in the order the request ran
- * them. `isAuthor` picks the words of a review that did not run. See docs/reference/ai-authoring-in-studio.md#checks-and-review.
+ * them, in two groups: what a machine checked and what the review judged. `isAuthor` picks the words of a review that did not run. See docs/reference/ai-authoring-in-studio.md#checks-and-review.
  */
 export function requestResult(request: AuthoringRequest, isAuthor: boolean): RequestResult {
   const steps = request.steps ?? []
@@ -381,10 +389,9 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
   const review = (verdict?.checks as AuthoringRequestReviewChecks | null | undefined)?.review ?? null
   // The review waits for the checks on a request that has not reached it, as its row says.
   const reviewWaits = review === null && request.state !== 'ready' && request.state !== 'accepted'
-  const gates = [
-    compileGate(checks),
-    packagesGate(checks),
-    scenariosGate(checks),
+  const checkGates = [compileGate(checks), packagesGate(checks), scenariosGate(checks)]
+  const reviewGates = [
+    reviewGate(request, review, isAuthor),
     outcomesGate(
       'criteria',
       'shell.studio.aiRequest.plan.checks',
@@ -393,9 +400,8 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
       reviewWaits,
     ),
     outcomesGate('checklist', 'shell.studio.aiRequest.plan.checklist', review?.checklist ?? null, 1, reviewWaits),
-    reviewGate(request, review, isAuthor),
   ].filter((gate): gate is ResultGate => gate !== null)
-  return { checks, review, gates, failureKey: failureKeyOf(request, steps) }
+  return { checks, review, checkGates, reviewGates, failureKey: failureKeyOf(request, steps) }
 }
 
 /** A part of a request's page, see docs/reference/ai-authoring-in-studio.md#the-feed. */

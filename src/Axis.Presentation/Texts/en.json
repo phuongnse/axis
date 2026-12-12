@@ -3540,7 +3540,6 @@
   "notices.authoringAccepted.body": "AI accepted the draft for your request in {application}. It goes live when someone publishes it.",
   "notices.authoringFailed.subject": "Request stopped",
   "notices.authoringFailed.body": "Your request in {application} stopped before it was done. Open it to see why.",
-  "shell.studio.aiRequest.gate.title": "Checks and review",
   "shell.studio.aiRequest.gate.name": "Check",
   "shell.studio.aiRequest.gate.verdict": "Outcome",
   "shell.studio.aiRequest.gate.summary": "Summary",
@@ -3577,5 +3576,6 @@
   "shell.studio.aiRequest.reviewMark.suggestion": "Suggestion",
   "shell.studio.aiRequest.reviewMark.met": "Met",
   "shell.studio.aiRequest.reviewMark.notMet": "Not met",
-  "shell.studio.aiRequest.reviewMark.skipped": "Skipped"
+  "shell.studio.aiRequest.reviewMark.skipped": "Skipped",
+  "shell.studio.aiRequest.gate.findings": "Findings"
 }
