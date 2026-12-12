@@ -228,15 +228,20 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
   }
   // Proposed (#4012): a split request shows its Parts in place of Work, as it has no draft of its own.
   if (approved) {
-    feed.push(request.parts === undefined ? 'work' : 'parts')
+    feed.push(isSplitRequest(request) ? 'parts' : 'work')
   }
   const hasChecks =
     (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
   // Proposed (#4012): a split request has no Result of its own, as it has no draft: each part has its own.
-  if ((request.state === 'accepted' && request.parts === undefined) || hasChecks) {
+  if ((request.state === 'accepted' && !isSplitRequest(request)) || hasChecks) {
     feed.push('result')
   }
   return feed
+}
+
+/** Proposed (#4012): whether a request is a split request, whose read route gives its parts. */
+export function isSplitRequest(request: AuthoringRequest): boolean {
+  return request.parts !== undefined
 }
 
 /**

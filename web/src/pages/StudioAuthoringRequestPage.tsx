@@ -13,6 +13,7 @@ import { fillText } from '../platform/fillText'
 import { formatDuration, formatValue } from '../platform/formatValue'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { LinkList } from '../platform/LinkList'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
@@ -37,7 +38,6 @@ import {
   type StudioResourceItem,
 } from '../platform/studio'
 import { useText } from '../platform/texts'
-import { Timeline, type TimelineEntry } from '../platform/Timeline'
 import { useDesignTokens } from '../platform/themeMode'
 import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
@@ -47,6 +47,7 @@ import { ResourceReference } from './ResourceReference'
 import {
   type HistoryRow,
   endedAuthoringRequestStates,
+  isSplitRequest,
   partsDone,
   planChanges,
   requestFeed,
@@ -73,28 +74,39 @@ const workingStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringReque
 const acceptConflict = 'AXC0377'
 
 /**
+ * Proposed (#4012): one part of a request's page, which `SectionPart` draws: its heading and the line under it, none for
+ * the first part, which sits under the page's own heading, and its body.
+ */
+interface FeedPart {
+  key: string
+  body: ReactNode
+  heading?: { title: string; line: string }
+  testName?: string
+}
+
+/**
  * The words of the guide bar for its author, see docs/reference/ai-authoring-in-studio.md#the-guide. Proposed (#4012): the
  * words say only what the heading's state tag cannot: the reason for the main action, what happened, how far the parts
  * are or how many questions wait. A state the tag says in full has no words, and the bar holds its actions alone.
  * `conflicted` is true when the accept the page follows met a conflict. `questions` is how many questions the plan has.
- * `split` is true when the plan proposes parts. Gives the words' text key and the values that fill it, or null.
+ * `planParts` is how many parts the plan proposes. Gives the words' text key and the values that fill it, or null.
  */
 function guideWords(
   request: AuthoringRequest,
   conflicted: boolean,
   questions: number,
-  split: boolean,
+  planParts: number,
 ): { key: string; values: Record<string, number> } | null {
   // Proposed (#4012): a split request counts its parts that are done while they run, as it has no state of its own.
-  if (request.parts !== undefined && request.state === 'working') {
+  if (isSplitRequest(request) && request.state === 'working') {
     return { key: 'shell.studio.aiRequest.guide.parts', values: partsDone(request) }
   }
   if (request.state === 'awaitingApproval' && questions > 0) {
     const key = questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
     return { key, values: { count: questions } }
   }
-  if (request.state === 'awaitingApproval' && split) {
-    return { key: 'shell.studio.aiRequest.guide.awaitingSplit', values: { count: request.plan?.parts?.length ?? 0 } }
+  if (request.state === 'awaitingApproval' && planParts > 0) {
+    return { key: 'shell.studio.aiRequest.guide.awaitingSplit', values: { count: planParts } }
   }
   if (request.state === 'ready') {
     return {
@@ -107,10 +119,10 @@ function guideWords(
 
 /**
  * One authoring request, from its name to its state. The heading shows the name, the state as a status tag and the words
- * in full, then the sender's line and the alert of an action that failed. Under them comes the feed, one `Timeline` of
- * the request, then the Plan, Work or Parts, Result and Dropped parts that the request has. A failed request shows its failure
+ * in full, then the alert of an action that failed. Under them come the page's parts, a rule apart: the request's words,
+ * then the Plan, Work or Parts and Result that the request has. A failed request shows its failure
  * in the item where it stopped, and the Result item of a ready, failed or accepted request ends with the status of the
- * accept that the page follows. The Work item's Show the steps folds open the request's History, a table of its steps. The
+ * accept that the page follows. The Work part shows the request's History, a table of its steps. The
  * guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
  * has questions, Answer… and Drop…, where Answer… opens a dialog for the author's answers that sends them as a change of
  * plan, and Accept,
@@ -120,7 +132,7 @@ function guideWords(
  * met conflicts shows a warning in place of its status, which names each changed resource with who changed it and when,
  * and the bar offers Make the change again and Drop…. Make the change again sends the retry route, which clears the
  * draft and sends the request back to work, and the page forgets that accept. A failed request's bar gives its author Send
- * again and Drop…, and gives every other reader the words "AI could not finish" with no actions. Send again posts the
+ * again and Drop…. Proposed (#4012): only the author has actions, so no other reader sees the bar. Send again posts the
  * request's words and its auto-accept choice as a new request, and opens that request's address.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
  * fails. A request that does not exist shows its line and, when `onAskAi` is given, an Ask AI link that opens the request
@@ -244,7 +256,8 @@ export function StudioAuthoringRequestPage({
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
   // Proposed (#4012): a plan that proposes parts is approved as a split, see #4012.
-  const split = (request.plan?.parts?.length ?? 0) > 0
+  const planParts = request.plan?.parts?.length ?? 0
+  const split = planParts > 0
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
   const failure =
@@ -265,8 +278,9 @@ export function StudioAuthoringRequestPage({
     <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{text}</Typography.Paragraph>
   )
   // Proposed (#4012): the page reads as an issue: the request as its first part, under the page's heading and with no
-  // heading of its own, then each part and event that followed, oldest first, with no marks.
-  const timeline: TimelineEntry[] = [
+  // heading of its own, then each part that followed, oldest first, with no marks. Each is a `SectionPart`, a rule apart,
+  // see docs/reference/shell.md#layout ('Parts a rule apart').
+  const parts: FeedPart[] = [
     // Proposed (#4012): a part's facts come first, as a page's first part, see docs/reference/shell.md#page-header ('Facts
     // as the first part'): the split request it belongs to, the parts it needs and the parts that need it, each a link to
     // its request.
@@ -280,14 +294,14 @@ export function StudioAuthoringRequestPage({
           },
         ]),
     // Proposed (#4012): the request's words have a heading once they are no longer the first part, as every part after
-    // the first has, see the Timeline's heading.
+    // the first has.
     {
       key: 'request',
       testName: 'studio-ai-request-words',
       heading: request.partOf === undefined ? undefined : heading('request'),
       body: paragraph(request.text),
     },
-    ...planChanges(request).map((step, index): TimelineEntry => ({
+    ...planChanges(request).map((step, index): FeedPart => ({
       key: `planChange-${index}`,
       heading: heading('planChange'),
       body: paragraph(step.summary),
@@ -295,14 +309,14 @@ export function StudioAuthoringRequestPage({
   ]
   for (const key of feed) {
     if (key === 'plan') {
-      timeline.push({
+      parts.push({
         key: 'plan',
         heading: heading('plan'),
         testName: 'studio-ai-request-plan-entry',
         body: <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />,
       })
     } else if (key === 'work') {
-      timeline.push({
+      parts.push({
         key: 'work',
         heading: heading('work'),
         body: (
@@ -316,13 +330,13 @@ export function StudioAuthoringRequestPage({
         ),
       })
     } else if (key === 'parts') {
-      timeline.push({
+      parts.push({
         key: 'parts',
         heading: heading('parts'),
         body: <PartsBody application={application} parts={request.parts ?? []} />,
       })
     } else if (key === 'result') {
-      timeline.push({
+      parts.push({
         key: 'result',
         heading: heading('result'),
         body: (
@@ -402,12 +416,72 @@ export function StudioAuthoringRequestPage({
 
   // Proposed (#4012): the guide shows only to a reader who has an action, as a bar holds actions: the heading's state tag
   // says where the request stands, see docs/reference/actions-and-controls.md#what-comes-next.
-  const mainAction =
-    asking ||
-    (isAuthor && request.state === 'awaitingApproval') ||
-    (isAuthor && request.state === 'ready' && (conflicted || !accepting)) ||
-    (isAuthor && request.state === 'failed')
-  const words = isAuthor ? guideWords(request, conflicted, questions, split) : null
+  const main = asking ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-answer"
+      disabled={acting}
+      onClick={() => setAnswerOpen(true)}
+    >
+      {t('shell.studio.aiRequest.answer')}
+    </AxisButton>
+  ) : isAuthor && request.state === 'awaitingApproval' ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-approve"
+      disabled={acting}
+      onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
+    >
+      {t(split ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
+    </AxisButton>
+  ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-accept"
+      disabled={acting}
+      onClick={() =>
+        void act(
+          () => acceptAuthoringRequest(application, requestId),
+          (sent) => setAccept({ requestId, value: sent }),
+        )
+      }
+    >
+      {t('shell.studio.aiRequest.accept')}
+    </AxisButton>
+  ) : isAuthor && request.state === 'ready' && conflicted ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-retry"
+      disabled={acting}
+      onClick={() =>
+        void act(
+          () => retryAuthoringRequest(application, requestId),
+          (answered) => {
+            setAccept(undefined)
+            adopt(answered)
+          },
+        )
+      }
+    >
+      {t('shell.studio.aiRequest.retry')}
+    </AxisButton>
+  ) : isAuthor && request.state === 'failed' ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-send-again"
+      disabled={acting}
+      onClick={() =>
+        void act(
+          () => sendAuthoringRequest(application, { text: request.text, autoAccept: request.autoAccept }),
+          (sent) => navigate(studioRequestAddress(application, sent.id)),
+        )
+      }
+    >
+      {t('shell.studio.aiRequest.sendAgain')}
+    </AxisButton>
+  ) : undefined
+  // Only the author has actions, so only the author sees the bar and its words.
+  const words = guideWords(request, conflicted, questions, planParts)
 
   return (
     <div data-testid="studio-ai-request">
@@ -421,81 +495,26 @@ export function StudioAuthoringRequestPage({
         )}
         <div data-testid="studio-ai-request-feed">
           <DraftResourcesContext.Provider value={draftResources}>
-            <Timeline entries={timeline} />
+            <SectionParts>
+              {parts.map((part) => (
+                <SectionPart
+                  key={part.key}
+                  testId={part.testName ?? `studio-ai-request-part-${part.key}`}
+                  heading={part.heading}
+                >
+                  {part.body}
+                </SectionPart>
+              ))}
+            </SectionParts>
           </DraftResourcesContext.Provider>
         </div>
-        {(mainAction || fold.length > 0) && (
+        {(main !== undefined || fold.length > 0) && (
           <ShellBarSlot>
             <ActionBar
               data-testid="studio-ai-request-guide"
               start={words === null ? undefined : <span>{fillText(t(words.key), words.values)}</span>}
               fold={fold}
-              end={
-                asking ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-answer"
-                    disabled={acting}
-                    onClick={() => setAnswerOpen(true)}
-                  >
-                    {t('shell.studio.aiRequest.answer')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'awaitingApproval' ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-approve"
-                    disabled={acting}
-                    onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
-                  >
-                    {t(split ? 'shell.studio.aiRequest.approveSplit' : 'shell.studio.aiRequest.approve')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-accept"
-                    disabled={acting}
-                    onClick={() =>
-                      void act(
-                        () => acceptAuthoringRequest(application, requestId),
-                        (sent) => setAccept({ requestId, value: sent }),
-                      )
-                    }
-                  >
-                    {t('shell.studio.aiRequest.accept')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'ready' && conflicted ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-retry"
-                    disabled={acting}
-                    onClick={() =>
-                      void act(
-                        () => retryAuthoringRequest(application, requestId),
-                        (answered) => {
-                          setAccept(undefined)
-                          adopt(answered)
-                        },
-                      )
-                    }
-                  >
-                    {t('shell.studio.aiRequest.retry')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'failed' ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-send-again"
-                    disabled={acting}
-                    onClick={() =>
-                      void act(
-                        () => sendAuthoringRequest(application, { text: request.text, autoAccept: request.autoAccept }),
-                        (sent) => navigate(studioRequestAddress(application, sent.id)),
-                      )
-                    }
-                  >
-                    {t('shell.studio.aiRequest.sendAgain')}
-                  </AxisButton>
-                ) : undefined
-              }
+              end={main}
             />
           </ShellBarSlot>
         )}
@@ -761,7 +780,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                   )}
                 {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
                     split is approved, when the request's Parts show the parts. */}
-                {request.parts === undefined &&
+                {!isSplitRequest(request) &&
                   plan.parts !== undefined &&
                   plan.parts.length > 0 &&
                   group(
@@ -821,7 +840,7 @@ function PartsBody({ application, parts }: { application: string; parts: Authori
  * Proposed (#4012): the facts of a part of a split request, as a strip of `TermList`, see
  * docs/reference/actions-and-controls.md#facts: Parent request, the split request it belongs to; Blocked by, the parts it
  * needs; and Blocking, the parts that need it, each a link to its request. The split's plan fixes them, so each shows for
- * as long as it has a part, whatever the part's state, and the bar says what the part waits for.
+ * as long as it has a part, whatever the part's state. The state tag says that a part waits.
  */
 function PartFacts({
   application,
