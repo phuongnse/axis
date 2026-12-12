@@ -193,6 +193,8 @@ function checkGatesOf(checks: AuthoringRequestChecks | null, changesPackages: bo
     ].filter((gate) => gate.key !== 'packages' || changesPackages)
   }
   const { compile, packages, scenarios } = checks
+  // A draft whose checks tested a package changes one, even when the diff's page at hand does not show it.
+  const tested = changesPackages || packages.items.length > 0
   const gates = [
     ran('compile', names.compile, compile.outcome === 'failed'),
     packages.outcome === 'notRun'
@@ -202,7 +204,7 @@ function checkGatesOf(checks: AuthoringRequestChecks | null, changesPackages: bo
       ? notRun('scenarios', names.scenarios)
       : ran('scenarios', names.scenarios, scenarios.outcome === 'failed'),
   ]
-  return gates.filter((gate) => gate.key !== 'packages' || changesPackages || checks.packages.items.length > 0)
+  return gates.filter((gate) => gate.key !== 'packages' || tested)
 }
 
 /**

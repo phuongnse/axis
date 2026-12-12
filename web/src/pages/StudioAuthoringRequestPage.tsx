@@ -711,13 +711,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
     </Flex>
   )
   const list = (items: ReactNode[], testId?: string) => (
-    <ul style={bullets.list} data-testid={testId}>
-      {items.map((item, index) => (
-        <li key={index} style={bullets.item}>
-          {item}
-        </li>
-      ))}
-    </ul>
+    <EntryList entries={items.map((text, index) => ({ key: index, text }))} testId={testId} />
   )
   // Proposed (#4012): a decision's reason goes on after it, through `EntryList`, as a review's reason does.
   const entries = (pairs: [string, string][]) => (
