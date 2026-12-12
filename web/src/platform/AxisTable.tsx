@@ -307,10 +307,12 @@ export function AxisTable<T extends object>({
     setDraft(query?.search ?? '')
   }
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
+  /** Whether a row folds open to details. */
+  const hasDetails = (row: T) => details !== undefined && details(row) != null
   const [openRows, setOpenRows] = useState<string[]>(() =>
-    openAtFirst === undefined || details === undefined
+    openAtFirst === undefined
       ? []
-      : (dataSource ?? []).filter((row) => openAtFirst(row) && details(row) != null).map((row) => rowKey(row)),
+      : (dataSource ?? []).filter((row) => openAtFirst(row) && hasDetails(row)).map((row) => rowKey(row)),
   )
   const [openGroups, setOpenGroups] = useState<string[]>([])
   const tableRef = useRef<HTMLDivElement>(null)
@@ -325,13 +327,9 @@ export function AxisTable<T extends object>({
   const theme = useMemo(() => tableTheme(tokens, compact), [tokens, compact])
   const cellPadding = compact ? tokens.spacing.sm : tokens.spacing.lg
   // A table with folds gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it.
-  // Proposed (#4012): only a table that has a row to fold does, so a table whose rows have no rows in them and no details
-  // starts its words at the cell's own padding.
-  const foldable =
-    foldRoom ||
-    (dataSource ?? []).some(
-      (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) !== null),
-    )
+  // Proposed (#4012): only a table that has a row to fold does, or one given `foldRoom`, so a table whose rows have no rows
+  // in them and no details starts its words at the cell's own padding.
+  const foldable = foldRoom || (dataSource ?? []).some((row) => (rowsIn?.(row)?.length ?? 0) > 0 || hasDetails(row))
   const foldWidth = tokens.size.smallControl
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.
@@ -624,7 +622,7 @@ export function AxisTable<T extends object>({
             }
             const key = rowKey(row)
             const group = (rowsIn?.(row)?.length ?? 0) > 0
-            if (!group && (details === undefined || details(row) == null)) {
+            if (!group && !hasDetails(row)) {
               return cell
             }
             const [folded, setFolded] = group ? [openGroups, setOpenGroups] : [openRows, setOpenRows]
@@ -777,7 +775,7 @@ export function AxisTable<T extends object>({
                 expandedRowRender: (row) => (
                   <div style={{ padding: `${tokens.spacing.xs}px ${cellPadding}px` }}>{details(row)}</div>
                 ),
-                rowExpandable: (row) => details(row) != null,
+                rowExpandable: hasDetails,
                 showExpandColumn: false,
               }
             : undefined

@@ -1638,21 +1638,11 @@ const liveDiff = {
 } satisfies StudioLiveDiff & { cursor: string | null }
 
 /**
- * The routes of the Authoring request state: Typical's, with the ready request, its draft's changes and the author's
- * Ask AI.
+ * The routes of a request's states: Typical's, with the request, its draft's changes and the author's Ask AI. The
+ * Authoring request state has the ready request, and Proposed (#4012) the Authoring request with failed checks and
+ * Authoring request with changes requested states their failed requests.
  */
-const authoringRequestRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
-  [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
-  [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
-}
-
-/**
- * Proposed (#4012): the routes of the Authoring request with failed checks and Authoring request with changes requested
- * states: Typical's, with the failed request and its draft's changes.
- */
-function failedRequestRoutes(request: AuthoringRequest): Record<string, FixtureRoute> {
+function requestRoutes(request: AuthoringRequest): Record<string, FixtureRoute> {
   return {
     ...workspaceRoutes(typicalFolder),
     [`${folderPath}/authoring-requests/${request.id}`]: () => request,
@@ -1709,11 +1699,11 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 /** The applications Studio lists in each state, with the routes of the open application where the state opens one. */
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
-  authoringRequest: authoringRequestRoutes,
+  authoringRequest: requestRoutes(readyRequest),
   authoringRequestSplitPlan: splitPlanRoutes,
   authoringRequestSplit: splitRoutes,
-  authoringRequestFailedChecks: failedRequestRoutes(failedChecksRequest),
-  authoringRequestChangesRequested: failedRequestRoutes(changesRequestedRequest),
+  authoringRequestFailedChecks: requestRoutes(failedChecksRequest),
+  authoringRequestChangesRequested: requestRoutes(changesRequestedRequest),
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

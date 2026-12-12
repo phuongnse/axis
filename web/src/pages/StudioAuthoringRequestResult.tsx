@@ -23,7 +23,7 @@ import { useDesignTokens } from '../platform/themeMode'
 import { useFollowJob } from '../platform/useFollowJob'
 import { AxisTable } from '../platform/AxisTable'
 import { ReviewMark } from '../platform/ReviewMark'
-import { useBulletList } from '../platform/useBulletList'
+import { type Entry, EntryList } from '../platform/EntryList'
 import { ResourceReference } from './ResourceReference'
 import { type RequestReview, type ResultGate, requestResult, reviewFindings } from './studioAuthoringRequest'
 import { StudioChanges } from './StudioChanges'
@@ -33,14 +33,15 @@ import { StudioTestResults } from './StudioTestResults'
 
 /**
  * The body of the Result item of a ready, failed or accepted request: Checks and review, then the request's changes,
- * `files`, which the page reads with `useRequestDiff`, folded resource by resource. Proposed (#4012): Checks and review is a
- * table of a row for each thing checked, Compile, Package tests, Scenarios, Acceptance criteria, Checklist and Review, with
- * its verdict and a summary, which folds open to its details: the compile's problems, each package's tests, the scenario
- * results, whose names link to Studio, or to their block in the changes when the draft adds the scenario, the review's
- * outcomes and its summary and findings. A row that failed or asks for a look is open at first. `resources` is the application's resource list, which names a
- * finding's resource. A ready request's author sees Preview the draft after the changes when
- * `previewHost` is set. It sends the draft's preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it runs.
- * Its status line ends with a link to each of `sites` on the preview host, as the band's Preview does. See
+ * `files`, which the page reads with `useRequestDiff`, folded resource by resource. Proposed (#4012): Checks and review are
+ * two groups, Checks (Compile, Package tests for a draft that changes a package, Scenarios) and Review (Outcome,
+ * Acceptance criteria, Checklist), a row each with its name and its verdict, which folds open to its details when it has
+ * some: the compile's problems, each package's tests, the scenario results, whose names link to Studio, or to their block
+ * in the changes when the draft adds the scenario, the review's summary and findings, and its outcomes. A row that failed
+ * or asks for a look is open at first. `resources` is the application's resource list, which names a finding's resource.
+ * A ready request's author sees Preview the draft after the changes when `previewHost` is set. It sends the draft's
+ * preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it
+ * runs. Its status line ends with a link to each site of `resources` on the preview host, as the band's Preview does. See
  * docs/reference/ai-authoring-in-studio.md#the-diff and #preview-the-draft.
  */
 export function StudioAuthoringRequestResult({
@@ -73,7 +74,7 @@ export function StudioAuthoringRequestResult({
   useEffect(() => {
     sitesRef.current = sites
   })
-  const result = requestResult(request, isAuthor)
+  const result = requestResult(request, isAuthor, files)
 
   useFollowJob(previewId === null ? null : `${application}/${previewId}/${generation}`, {
     read: (signal) => fetchStudioRequest(application, previewId!, signal),
@@ -112,22 +113,16 @@ export function StudioAuthoringRequestResult({
     }
   }
 
-  const { checks, review, reviewGates } = result
-  // Proposed (#4012): Package tests show only for a draft that changes a package's files, as only those are tested, see
-  // docs/reference/authoring-requests.md#states.
-  const changesPackages =
-    (checks?.packages.items.length ?? 0) > 0 || files.some((file) => file.file.startsWith('packages/'))
-  const checkGates = result.checkGates.filter((gate) => gate.key !== 'packages' || changesPackages)
+  const { checks, review, checkGates, reviewGates } = result
   const findings = review === null ? [] : reviewFindings(review)
-  const resourceOf = (file: string) => resources.find((item) => item.file === file)
   const details = (gate: ResultGate): ReactNode =>
-    gateDetails(gate, { application, checks, review, findings, resourceOf, t })
+    gateDetails(gate, { application, checks, review, findings, t, resources, files })
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-result">
       {/* Proposed (#4012): what was checked before Accept, in two groups as a pull request's checks and reviews are:
           Checks, what a machine ran, and Review, what a second AI judged, so a judgement never reads as a test that
-          ran. A row each, its verdict as a tag and what the tag cannot say as its summary. A row that failed or asks for a
-          look shows its details at first, as a pull request's failed checks do, and every other row folds them. */}
+          ran. A row each, its name with its verdict as a tag. A row that failed or asks for a look shows its details at
+          first, as a pull request's failed checks do, and a row with nothing to show does not fold. */}
       <GateTable
         testId="studio-ai-request-checks"
         titleKey="shell.studio.aiRequest.checks"
@@ -173,13 +168,44 @@ export function StudioAuthoringRequestResult({
 }
 
 /** What a row of Checks and review needs to show its details. */
-interface GateSources {
-  application: string
+interface GateSources extends Places {
   checks: AuthoringRequestChecks | null
   review: RequestReview | null
   findings: RequestReview['findings']
-  resourceOf: (file: string) => StudioResourceItem | undefined
   t: (key: string) => string
+}
+
+/** What names a finding's resource: the application's resources and the request's diff. */
+interface Places {
+  application: string
+  resources: StudioResourceItem[]
+  files: AuthoringRequestDiffEntry[]
+}
+
+/**
+ * Proposed (#4012): the resource a finding is about, which opens at the finding's path, or the file itself when Studio
+ * cannot name it. A resource only the draft adds is named by the diff, so its pointer links to its block in the changes,
+ * as `ResourceReference` does under a `DraftResourcesContext`.
+ */
+function FindingPlace({
+  finding,
+  application,
+  resources,
+  files,
+}: { finding: RequestReview['findings'][number] } & Places) {
+  const file = finding.file!
+  const resource = resources.find((item) => item.file === file)
+  const id = resource?.id ?? files.find((entry) => entry.file === file)?.id ?? undefined
+  return (
+    <ResourceReference
+      file={file}
+      resource={resource}
+      id={id}
+      href={
+        resource === undefined ? undefined : studioResourceAddress(application, resource.id, finding.path ?? undefined)
+      }
+    />
+  )
 }
 
 /**
@@ -188,7 +214,8 @@ interface GateSources {
  * findings it leaves to look at, blocking ones first.
  */
 function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
-  const { application, checks, review, findings, resourceOf, t } = sources
+  const { checks, review, findings, t, ...places } = sources
+  const { application } = places
   // A row with nothing to show has no details, so it does not fold. Not reviewed has the sentence that says why.
   if (gate.noteKey !== null) {
     return <Typography.Text>{t(gate.noteKey)}</Typography.Text>
@@ -228,98 +255,44 @@ function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
       )
     case 'criteria':
     case 'checklist': {
+      // The review's outcomes, each led by its outcome, with the reviewer's reason for one not met or skipped under it.
       const entries = review === null ? [] : gate.key === 'criteria' ? review.criteria : review.checklist
-      return entries.length === 0 ? null : <OutcomeList entries={entries} />
+      return entries.length === 0 ? null : (
+        <EntryList
+          entries={entries.map((entry, index) => ({
+            key: index,
+            lead: <ReviewMark kind={entry.outcome} />,
+            text: entry.check ?? entry.item,
+            note: entry.note,
+          }))}
+        />
+      )
     }
     case 'review':
       return review === null ? null : review.summary === '' && findings.length === 0 ? null : (
-        <ReviewDetails review={review} findings={findings} resourceOf={resourceOf} application={application} />
+        <ReviewDetails
+          review={review}
+          findings={findings.map((finding, index) => ({
+            key: index,
+            lead: <ReviewMark kind={finding.severity} />,
+            text: finding.text,
+            after: finding.file === null ? undefined : <FindingPlace finding={finding} {...places} />,
+          }))}
+        />
       )
   }
 }
 
-/**
- * Proposed (#4012): the review's outcomes for the plan's criteria or Axis's checklist, each led by its outcome. The
- * reviewer's reason for one not met or skipped is a line of its own under it, in the text colour, so it never reads as
- * part of the criterion.
- */
-function OutcomeList({ entries }: { entries: RequestReview['criteria'] }) {
-  const bullets = useBulletList()
-  return (
-    <ul style={bullets.list}>
-      {entries.map((entry, index) => (
-        <li key={index} style={bullets.item}>
-          <ReviewMark kind={entry.outcome} /> {entry.check ?? entry.item}
-          {entry.note !== null && <div>{entry.note}</div>}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** Proposed (#4012): the review's own summary, then the findings it leaves to look at, each ending with its resource. */
-function ReviewDetails({
-  review,
-  findings,
-  resourceOf,
-  application,
-}: {
-  review: RequestReview
-  findings: RequestReview['findings']
-  resourceOf: (file: string) => StudioResourceItem | undefined
-  application: string
-}) {
+/** Proposed (#4012): the review's own summary, then the findings it leaves to look at. */
+function ReviewDetails({ review, findings }: { review: RequestReview; findings: Entry[] }) {
   const { spacing } = useDesignTokens()
   return (
     <Flex vertical gap={spacing.sm}>
       {review.summary !== '' && (
         <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{review.summary}</Typography.Paragraph>
       )}
-      {findings.length > 0 && <FindingList findings={findings} resourceOf={resourceOf} application={application} />}
+      {findings.length > 0 && <EntryList entries={findings} testId="studio-ai-request-findings" />}
     </Flex>
-  )
-}
-
-/**
- * Proposed (#4012): a review's findings, each led by its kind, Blocking or Suggestion. A finding about a file ends with its
- * resource, which opens at the finding's path, or the file itself when Studio cannot name it.
- */
-function FindingList({
-  findings,
-  resourceOf,
-  application,
-}: {
-  findings: RequestReview['findings']
-  resourceOf: (file: string) => StudioResourceItem | undefined
-  application: string
-}) {
-  const bullets = useBulletList()
-  return (
-    <ul style={bullets.list} data-testid="studio-ai-request-findings">
-      {findings.map((finding, index) => {
-        const resource = finding.file === null ? undefined : resourceOf(finding.file)
-        return (
-          <li key={index} style={bullets.item}>
-            <ReviewMark kind={finding.severity} /> {finding.text}
-            {finding.file !== null && (
-              <>
-                {' '}
-                <ResourceReference
-                  file={finding.file}
-                  resource={resource}
-                  id={resource?.id}
-                  href={
-                    resource === undefined
-                      ? undefined
-                      : studioResourceAddress(application, resource.id, finding.path ?? undefined)
-                  }
-                />
-              </>
-            )}
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 
@@ -358,7 +331,7 @@ function GateTable({
         columns={[
           {
             key: 'name',
-            title: t('shell.studio.aiRequest.gate.name'),
+            title: t(titleKey),
             kind: 'freeText',
             render: (_, gate) => (
               <Flex wrap gap={spacing.xs} align="center">

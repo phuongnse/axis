@@ -8,6 +8,7 @@ import { AxisButton } from '../platform/AxisButton'
 import type { AxisAction } from '../platform/menuActions'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
+import { EntryList } from '../platform/EntryList'
 import { FilledText } from '../platform/FilledText'
 import { fillText } from '../platform/fillText'
 import { formatDuration, formatValue } from '../platform/formatValue'
@@ -718,14 +719,9 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
       ))}
     </ul>
   )
-  /** Proposed (#4012): an entry of two sentences, such as a decision then why, reads as one line that wraps. */
-  // Proposed (#4012): an entry's reason or how is a line of its own under it, as a review's reason is, so it never reads
-  // as part of the entry.
-  const lines = (first: string, second: string) => (
-    <>
-      {first}
-      <div>{second}</div>
-    </>
+  // Proposed (#4012): an entry's reason or how is a line of its own under it, through `EntryList`, as a review's reason is.
+  const entries = (pairs: [string, string][]) => (
+    <EntryList entries={pairs.map(([text, note], index) => ({ key: index, text, note }))} />
   )
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
@@ -774,7 +770,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                   group(
                     'decisions',
                     'shell.studio.aiRequest.plan.decisions',
-                    list(plan.decisions.map((entry) => lines(entry.decision, entry.reason))),
+                    entries(plan.decisions.map((entry) => [entry.decision, entry.reason])),
                   )}
                 {plan.risks.length > 0 && group('risks', 'shell.studio.aiRequest.plan.risks', list(plan.risks))}
                 {plan.checks.length > 0 && group('checks', 'shell.studio.aiRequest.plan.checks', list(plan.checks))}
@@ -782,7 +778,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                   group(
                     'checklist',
                     'shell.studio.aiRequest.plan.checklist',
-                    list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
+                    entries(plan.checklist.map((entry) => [entry.item, entry.how])),
                   )}
                 {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
                     split is approved, when the request's Parts show the parts. */}

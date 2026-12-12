@@ -29,8 +29,8 @@ import { ResourceReference } from './ResourceReference'
  * opens nothing. While the request is queued or running it shows a note instead of rows, so an empty list never reads as
  * a pass. An ended request with no scenario results says that no scenario ran.
  *
- * A package's `test` request, which holds `packageTests`, shows one row a test instead: passed or failed, the name, the
- * duration when the host sent it, and for a failure its message with its place after it, `packages/<id>/<file>, line N`.
+ * A package's `test` request, which holds `packageTests`, shows one row a test instead, as a scenario's: its outcome tag,
+ * then its name, its place, `packages/<id>/<file>, line N`, and its time when the host sent it, with its message under them.
  * The place is a link through `FileAtLine` when `fileAddressOf` gives an address for the file, which opens the file at
  * the line. An ended run with no test says that no test ran. With `titled` false the section has no heading, for a place
  * that is named already, such as the Tests tab. See docs/reference/studio-packages.md#a-packages-files.

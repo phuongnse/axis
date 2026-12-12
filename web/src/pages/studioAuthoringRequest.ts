@@ -161,7 +161,7 @@ const gateKey = (name: string) => `shell.studio.aiRequest.gate.${name}`
 const passedKey = 'shell.studio.aiRequest.checks.passed'
 const failedKey = 'shell.studio.aiRequest.checks.failed'
 
-/** A row whose check did not run, because the one before it failed or did not run. It has nothing to fold open to. */
+/** A row whose check or review did not run, because what it waits for failed or did not run. It has nothing to fold open to. */
 function notRun(key: ResultGate['key'], nameKey: string): ResultGate {
   return { key, nameKey, tone: 'muted', verdictKey: gateKey('notRun'), noteKey: null, open: false }
 }
@@ -179,16 +179,21 @@ function ran(key: ResultGate['key'], nameKey: string, failed: boolean): ResultGa
 }
 
 /**
- * Proposed (#4012): the rows of Checks: Compile, Package tests and Scenarios. Package tests are Not run when no package
- * changed or the draft does not compile, and Scenarios when it does not compile.
+ * Proposed (#4012): the rows of Checks: Compile, Package tests and Scenarios. Package tests show only for a draft that
+ * changes a package's files, `changesPackages`, as only those are tested, and are Not run when the draft does not
+ * compile. Scenarios are Not run when it does not compile.
  */
-function checkGatesOf(checks: AuthoringRequestChecks | null): ResultGate[] {
+function checkGatesOf(checks: AuthoringRequestChecks | null, changesPackages: boolean): ResultGate[] {
   const names = { compile: gateKey('compile'), packages: gateKey('packages'), scenarios: gateKey('scenarios') }
   if (checks === null) {
-    return [notRun('compile', names.compile), notRun('packages', names.packages), notRun('scenarios', names.scenarios)]
+    return [
+      notRun('compile', names.compile),
+      notRun('packages', names.packages),
+      notRun('scenarios', names.scenarios),
+    ].filter((gate) => gate.key !== 'packages' || changesPackages)
   }
   const { compile, packages, scenarios } = checks
-  return [
+  const gates = [
     ran('compile', names.compile, compile.outcome === 'failed'),
     packages.outcome === 'notRun'
       ? notRun('packages', names.packages)
@@ -197,6 +202,7 @@ function checkGatesOf(checks: AuthoringRequestChecks | null): ResultGate[] {
       ? notRun('scenarios', names.scenarios)
       : ran('scenarios', names.scenarios, scenarios.outcome === 'failed'),
   ]
+  return gates.filter((gate) => gate.key !== 'packages' || changesPackages || checks.packages.items.length > 0)
 }
 
 /**
@@ -294,9 +300,14 @@ function failureKeyOf(request: AuthoringRequest, steps: AuthoringRequestStep[]):
 /**
  * What the Result item of a request shows, from its steps: the newest `check` step that has checks, the newest review after
  * it that gave a verdict, and Proposed (#4012) the rows of Checks and review they make, in the order the request ran
- * them, in two groups: what a machine checked and what the review judged. `isAuthor` picks the words of a review that did not run. See docs/reference/ai-authoring-in-studio.md#checks-and-review.
+ * them, in two groups: what a machine checked and what the review judged. `isAuthor` picks the words of a review that did
+ * not run, and `files`, the request's diff, says whether it changes a package's files. See docs/reference/ai-authoring-in-studio.md#checks-and-review.
  */
-export function requestResult(request: AuthoringRequest, isAuthor: boolean): RequestResult {
+export function requestResult(
+  request: AuthoringRequest,
+  isAuthor: boolean,
+  files: readonly { file: string }[] = [],
+): RequestResult {
   const steps = request.steps ?? []
   const checkIndex = steps.findLastIndex((step) => step.kind === 'check' && step.checks !== null)
   const checks = checkIndex < 0 ? null : (steps[checkIndex].checks as AuthoringRequestChecks)
@@ -306,7 +317,10 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
   const review = (verdict?.checks as AuthoringRequestReviewChecks | null | undefined)?.review ?? null
   // The review waits for the checks on a request that has not reached it, as its row says.
   const reviewWaits = review === null && request.state !== 'ready' && request.state !== 'accepted'
-  const checkGates = checkGatesOf(checks)
+  const checkGates = checkGatesOf(
+    checks,
+    files.some((file) => file.file.startsWith('packages/')),
+  )
   const reviewGates = [
     reviewGate(request, review, isAuthor),
     outcomesGate(
@@ -426,7 +440,7 @@ const historyDifferKey = 'shell.studio.aiRequest.history.result.differ'
 
 /**
  * The result of a step, keyed by its kind and outcome, as `kind:outcome`, or by its outcome alone. A step with no outcome
- * is keyed as `kind:null`. A check with checks reads its words from `checksResult` first, see `historyResultOf`.
+ * is keyed as `kind:null`. A check with checks reads its words from `checksSummary` first, see `historyResultOf`.
  */
 const historyResultKeys: Record<string, string> = {
   'plan:null': 'shell.studio.aiRequest.history.result.planWritten',

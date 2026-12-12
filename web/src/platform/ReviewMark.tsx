@@ -1,10 +1,20 @@
 import { BulbOutlined, CheckOutlined, CloseOutlined, ExclamationOutlined, MinusOutlined } from '@ant-design/icons'
 import type { ComponentType } from 'react'
+import { type StatusTone, toneIconColours } from './statusTones'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 
 /** The lead of a review's item: a finding's kind or an outcome of a criterion or a checklist item. */
 export type ReviewMarkKind = 'blocking' | 'suggestion' | 'met' | 'notMet' | 'skipped'
+
+/** The tone of each lead, whose icon colour `toneIconColours` gives, see docs/reference/ai-authoring-in-studio.md#what-the-review-found. */
+const reviewMarkTones: Record<ReviewMarkKind, StatusTone> = {
+  blocking: 'danger',
+  suggestion: 'attention',
+  met: 'success',
+  notMet: 'danger',
+  skipped: 'muted',
+}
 
 const icons: Record<ReviewMarkKind, ComponentType<{ style?: React.CSSProperties; 'aria-hidden'?: boolean }>> = {
   blocking: ExclamationOutlined,
@@ -23,17 +33,10 @@ const icons: Record<ReviewMarkKind, ComponentType<{ style?: React.CSSProperties;
 export function ReviewMark({ kind }: { kind: ReviewMarkKind }) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
-  const tint: Record<ReviewMarkKind, string> = {
-    blocking: colour.dangerText,
-    suggestion: colour.warningText,
-    met: colour.successText,
-    notMet: colour.dangerText,
-    skipped: colour.textMuted,
-  }
   const Icon = icons[kind]
   return (
     <span style={{ fontWeight: 600 }}>
-      <Icon aria-hidden style={{ color: tint[kind], marginRight: spacing.xs }} />
+      <Icon aria-hidden style={{ color: colour[toneIconColours[reviewMarkTones[kind]]], marginRight: spacing.xs }} />
       {t(`shell.studio.aiRequest.reviewMark.${kind}`)}:
     </span>
   )
