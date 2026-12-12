@@ -190,6 +190,11 @@ export interface AxisTableProps<T> {
    */
   openAtFirst?: (row: T) => boolean
   /**
+   * Proposed (#4012): keeps the room for folds in the first column even when no row folds, for tables one under another
+   * whose words start in one line, see docs/reference/tables.md#tables.
+   */
+  foldRoom?: boolean
+  /**
    * The rows a row folds open to, or `null` for a row with none: its group rows, closed at first, which open from the
    * fold in its first cell and may have rows of their own, see docs/reference/tables.md#tables. Paging, search,
    * filter and sort work on the rows of `dataSource` alone, and a row's rows follow it. Every row's key must be unique in the
@@ -284,6 +289,7 @@ export function AxisTable<T extends object>({
   blankRow,
   details,
   openAtFirst,
+  foldRoom = false,
   rowsIn,
   reorder,
   rowAttributes,
@@ -321,9 +327,11 @@ export function AxisTable<T extends object>({
   // A table with folds gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it.
   // Proposed (#4012): only a table that has a row to fold does, so a table whose rows have no rows in them and no details
   // starts its words at the cell's own padding.
-  const foldable = (dataSource ?? []).some(
-    (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) !== null),
-  )
+  const foldable =
+    foldRoom ||
+    (dataSource ?? []).some(
+      (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) !== null),
+    )
   const foldWidth = tokens.size.smallControl
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.

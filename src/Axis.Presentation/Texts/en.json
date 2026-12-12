@@ -3554,9 +3554,5 @@
   "shell.studio.aiRequest.reviewMark.notMet": "Not met",
   "shell.studio.aiRequest.reviewMark.skipped": "Skipped",
   "shell.studio.aiRequest.gate.outcome": "Outcome",
-  "shell.studio.aiRequest.gate.toFix": "To fix",
-  "shell.studio.aiRequest.gate.waitsCompile": "Runs once the draft compiles.",
-  "shell.studio.aiRequest.gate.noPackage": "No package changed, so no package test ran.",
-  "shell.studio.aiRequest.gate.waitsChecks": "Runs once the checks pass.",
-  "shell.studio.aiRequest.gate.noReview": "No second AI reviewed this change, so nothing checked it."
+  "shell.studio.aiRequest.gate.toFix": "To fix"
 }

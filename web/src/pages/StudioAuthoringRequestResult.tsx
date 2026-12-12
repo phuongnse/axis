@@ -22,7 +22,6 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowJob } from '../platform/useFollowJob'
 import { AxisTable } from '../platform/AxisTable'
-import { EmptyState } from '../platform/EmptyState'
 import { ReviewMark } from '../platform/ReviewMark'
 import { useBulletList } from '../platform/useBulletList'
 import { ResourceReference } from './ResourceReference'
@@ -185,16 +184,13 @@ interface GateSources {
  */
 function gateDetails(gate: ResultGate, sources: GateSources): ReactNode {
   const { application, checks, review, findings, resourceOf, t } = sources
-  // A row that did not run, or that no review checked, says why as an empty state, as a clean compile does.
+  // A row with nothing to show has no details, so it does not fold. Not reviewed has the sentence that says why.
   if (gate.noteKey !== null) {
-    return <EmptyState text={t(gate.noteKey)} />
+    return <Typography.Text>{t(gate.noteKey)}</Typography.Text>
   }
   switch (gate.key) {
     case 'compile':
-      // A compile with no problem says so, as the Problems panel does.
-      return checks === null ? null : checks.compile.diagnostics.length === 0 ? (
-        <EmptyState text={t('shell.studio.problems.none')} />
-      ) : (
+      return checks === null || checks.compile.diagnostics.length === 0 ? null : (
         <StudioProblemList diagnostics={checks.compile.diagnostics} />
       )
     case 'packages':
@@ -325,7 +321,8 @@ function FindingList({
 /**
  * Proposed (#4012): one group of the Result's rows, Checks or Review, under its bold name: a headless, compact `AxisTable`
  * of one column, a row's name with its verdict as a `StatusTag` right after it, `spacing-xs` apart. Each row folds open to
- * its `details`, at first when it failed or asks for a look.
+ * its `details`, at first when it failed or asks for a look, and a row with nothing to show does not fold. Both groups
+ * keep the room for folds, so their names start in one line.
  */
 function GateTable({
   testId,
@@ -352,6 +349,7 @@ function GateTable({
         dataSource={gates}
         details={details}
         openAtFirst={(gate) => gate.open}
+        foldRoom
         columns={[
           {
             key: 'name',

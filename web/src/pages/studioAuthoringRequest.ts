@@ -161,12 +161,9 @@ const gateKey = (name: string) => `shell.studio.aiRequest.gate.${name}`
 const passedKey = 'shell.studio.aiRequest.checks.passed'
 const failedKey = 'shell.studio.aiRequest.checks.failed'
 
-/**
- * A row whose check did not run, because the one before it failed or did not run. Its details say what it waits for, as
- * `noteKey`, so every row folds open to something.
- */
-function notRun(key: ResultGate['key'], nameKey: string, noteKey: string | null): ResultGate {
-  return { key, nameKey, tone: 'muted', verdictKey: gateKey('notRun'), noteKey, open: false }
+/** A row whose check did not run, because the one before it failed or did not run. It has nothing to fold open to. */
+function notRun(key: ResultGate['key'], nameKey: string): ResultGate {
+  return { key, nameKey, tone: 'muted', verdictKey: gateKey('notRun'), noteKey: null, open: false }
 }
 
 /** Proposed (#4012): a row of a check that ran: Passed, or Failed and open at first. */
@@ -188,24 +185,16 @@ function ran(key: ResultGate['key'], nameKey: string, failed: boolean): ResultGa
 function checkGatesOf(checks: AuthoringRequestChecks | null): ResultGate[] {
   const names = { compile: gateKey('compile'), packages: gateKey('packages'), scenarios: gateKey('scenarios') }
   if (checks === null) {
-    return [
-      notRun('compile', names.compile, null),
-      notRun('packages', names.packages, null),
-      notRun('scenarios', names.scenarios, null),
-    ]
+    return [notRun('compile', names.compile), notRun('packages', names.packages), notRun('scenarios', names.scenarios)]
   }
   const { compile, packages, scenarios } = checks
   return [
     ran('compile', names.compile, compile.outcome === 'failed'),
     packages.outcome === 'notRun'
-      ? notRun(
-          'packages',
-          names.packages,
-          compile.outcome === 'failed' ? gateKey('waitsCompile') : gateKey('noPackage'),
-        )
+      ? notRun('packages', names.packages)
       : ran('packages', names.packages, packages.outcome === 'failed'),
     scenarios.outcome === 'notRun'
-      ? notRun('scenarios', names.scenarios, gateKey('waitsCompile'))
+      ? notRun('scenarios', names.scenarios)
       : ran('scenarios', names.scenarios, scenarios.outcome === 'failed'),
   ]
 }
@@ -224,8 +213,8 @@ function outcomesGate(
 ): ResultGate | null {
   if (entries === null) {
     if (planned === 0) return null
-    if (reviewWaits) return notRun(key, nameKey, gateKey('waitsChecks'))
-    return { key, nameKey, tone: 'muted', verdictKey: gateKey('notChecked'), noteKey: gateKey('noReview'), open: false }
+    if (reviewWaits) return notRun(key, nameKey)
+    return { key, nameKey, tone: 'muted', verdictKey: gateKey('notChecked'), noteKey: null, open: false }
   }
   if (entries.length === 0) return null
   const notMet = entries.some((entry) => entry.outcome === 'notMet')
@@ -248,8 +237,7 @@ function outcomesGate(
 function reviewGate(request: AuthoringRequest, review: RequestReview | null, isAuthor: boolean): ResultGate {
   const nameKey = gateKey('outcome')
   if (review === null) {
-    if (request.state !== 'ready' && request.state !== 'accepted')
-      return notRun('review', nameKey, gateKey('waitsChecks'))
+    if (request.state !== 'ready' && request.state !== 'accepted') return notRun('review', nameKey)
     return {
       key: 'review',
       nameKey,
