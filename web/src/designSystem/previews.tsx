@@ -28,6 +28,8 @@ import { ClickOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
 import {
   authoringRequestId,
   splitPlanRequestId,
+  failedChecksRequestId,
+  changesRequestedRequestId,
   splitRequestId,
   partIds,
   packageRevisionId,
@@ -765,6 +767,16 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'Authoring request',
       fixtures: studioFixtures.authoringRequest,
       entry: studioRequestAddress(application, authoringRequestId),
+    },
+    {
+      caption: 'Authoring request with failed checks',
+      fixtures: studioFixtures.authoringRequestFailedChecks,
+      entry: studioRequestAddress(application, failedChecksRequestId),
+    },
+    {
+      caption: 'Authoring request with changes requested',
+      fixtures: studioFixtures.authoringRequestChangesRequested,
+      entry: studioRequestAddress(application, changesRequestedRequestId),
     },
     {
       caption: 'Authoring request with a split plan',

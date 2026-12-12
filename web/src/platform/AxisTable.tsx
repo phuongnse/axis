@@ -185,6 +185,11 @@ export interface AxisTableProps<T> {
    */
   details?: (row: T) => ReactNode | null
   /**
+   * Proposed (#4012): the rows whose details are open at first, such as a check that failed, see
+   * docs/reference/tables.md#tables. The reader folds them as any other.
+   */
+  openAtFirst?: (row: T) => boolean
+  /**
    * The rows a row folds open to, or `null` for a row with none: its group rows, closed at first, which open from the
    * fold in its first cell and may have rows of their own, see docs/reference/tables.md#tables. Paging, search,
    * filter and sort work on the rows of `dataSource` alone, and a row's rows follow it. Every row's key must be unique in the
@@ -278,6 +283,7 @@ export function AxisTable<T extends object>({
   bulkActions,
   blankRow,
   details,
+  openAtFirst,
   rowsIn,
   reorder,
   rowAttributes,
@@ -295,7 +301,11 @@ export function AxisTable<T extends object>({
     setDraft(query?.search ?? '')
   }
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
-  const [openRows, setOpenRows] = useState<string[]>([])
+  const [openRows, setOpenRows] = useState<string[]>(() =>
+    openAtFirst === undefined || details === undefined
+      ? []
+      : (dataSource ?? []).filter((row) => openAtFirst(row) && details(row) != null).map((row) => rowKey(row)),
+  )
   const [openGroups, setOpenGroups] = useState<string[]>([])
   const tableRef = useRef<HTMLDivElement>(null)
   // Ant Design has no prop for the focus of its scrolling region, so the attribute is set on the element.

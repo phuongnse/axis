@@ -3,6 +3,7 @@ import type {
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestDiff,
+  AuthoringRequestReviewChecks,
   AuthoringRequestStep,
   ExpressionCheck,
   ExpressionReading,
@@ -26,8 +27,10 @@ import type {
   StudioResourceItem,
   StudioResourceReferences,
   StudioRevision,
+  StudioPackageTestResult,
   StudioRevisionChange,
   StudioRevisionDiff,
+  StudioScenarioResult,
 } from '../platform/studio'
 import {
   application,
@@ -998,6 +1001,13 @@ export const splitRequestId = id(53)
  */
 export const partIds = [id(54), id(55), id(56)]
 
+/**
+ * Proposed (#4012): the ids of the failed AI requests of the Authoring request with failed checks and Authoring request
+ * with changes requested states.
+ */
+export const failedChecksRequestId = id(57)
+export const changesRequestedRequestId = id(58)
+
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
 
@@ -1147,17 +1157,99 @@ const approvedPlan = {
   ],
   decisions: [],
   risks: [],
-  checks: [],
+  checks: [
+    'A request of 800 needs only the first approval.',
+    'A request over 1000 still goes to review.',
+    'The review limit is read from new.py.',
+  ],
   checklist: [],
   details: [],
 } satisfies AuthoringPlan
 
-/** The checks of the draft: it compiles and its packages build, and no scenario ran for this change. */
+/** The three scenarios of the approval rules, each ending as `outcomes` says, the second failing at its third step. */
+function approvalScenarios(outcomes: ('passed' | 'failed')[]): StudioScenarioResult[] {
+  const scenarios = [
+    { name: 'Approve under the first limit', slug: 'approve-under-first-limit' },
+    { name: 'Send a large request to review', slug: 'large-request-to-review' },
+    { name: 'Reject over the budget', slug: 'reject-over-budget' },
+  ]
+  return scenarios.map((scenario, index) => ({
+    name: scenario.name,
+    resourceId: `scenario-${scenario.slug}`,
+    file: `scenarios/${scenario.slug}.json`,
+    outcome: outcomes[index],
+    durationMs: 1200 + index * 700,
+    step: outcomes[index] === 'failed' ? 3 : null,
+    path: outcomes[index] === 'failed' ? '/steps/2' : null,
+    message:
+      outcomes[index] === 'failed' ? 'Expected the request to wait for review, but it was approved at once.' : null,
+  }))
+}
+
+/** The tests of the `approval-rules` package, each passed. */
+const approvalRulesTests = [
+  { name: 'test_first_limit_is_1000', outcome: 'passed', message: null, durationMs: 12 },
+  { name: 'test_review_limit_from_new', outcome: 'passed', message: null, durationMs: 9 },
+  { name: 'test_over_budget_rejected', outcome: 'passed', message: null, durationMs: 15 },
+] satisfies StudioPackageTestResult[]
+
+/**
+ * The checks of the draft: it compiles, the tests of the package it changes pass and the approval rules' three scenarios
+ * pass.
+ */
 const draftChecks = {
   compile: { outcome: 'passed', diagnostics: [] },
-  packages: { outcome: 'passed', items: [] },
-  scenarios: { outcome: 'notRun', request: null, diagnostics: [], items: [] },
+  packages: {
+    outcome: 'passed',
+    items: [
+      {
+        package: 'approval-rules',
+        request: 'package-test-1',
+        status: 'succeeded',
+        diagnostics: [],
+        tests: approvalRulesTests,
+      },
+    ],
+  },
+  scenarios: {
+    outcome: 'passed',
+    request: 'scenario-run-1',
+    diagnostics: [],
+    items: approvalScenarios(['passed', 'passed', 'passed']),
+  },
 } satisfies AuthoringRequestChecks
+
+/** Axis's checklist, word for word as the review answers it, see docs/reference/authoring-requests.md#states. */
+const axisChecklist = [
+  'The draft does what the request and the approved plan say, and nothing more.',
+  'A change that a built-in module covers uses it, with a customization layer.',
+  'Each behaviour that the draft adds or changes has a scenario.',
+  'Every text the draft adds has each locale the application offers.',
+]
+
+/** The review of the ready request: every criterion and checklist item met, and one suggestion left open. */
+const draftReview = {
+  outcome: 'passed',
+  summary: 'The draft does the request: the first limit is 1000 and the review limit moved into new.py.',
+  findings: [
+    {
+      severity: 'suggestion',
+      text: 'Name the 1000 as a constant, so the next change of the limit is in one place.',
+      file: 'packages/approval-rules/adapter.py',
+      path: null,
+    },
+  ],
+  criteria: approvedPlan.checks.map((check) => ({ check, outcome: 'met', note: null })),
+  checklist: axisChecklist.map((item) => ({ item, outcome: 'met', note: null })),
+  open: [
+    {
+      severity: 'suggestion',
+      text: 'Name the 1000 as a constant, so the next change of the limit is in one place.',
+      file: 'packages/approval-rules/adapter.py',
+      path: null,
+    },
+  ],
+} satisfies AuthoringRequestReviewChecks['review']
 
 /** The finished steps of the ready request, in order: its plan, the work on the draft, the checks and the review. */
 const draftSteps = [
@@ -1198,16 +1290,7 @@ const draftSteps = [
     tokens: 2400,
     startedAt: '2026-11-23T09:06:00Z',
     finishedAt: '2026-11-23T09:07:00Z',
-    checks: {
-      review: {
-        outcome: 'passed',
-        summary: 'The draft does the request.',
-        findings: [],
-        criteria: [],
-        checklist: [],
-        open: [],
-      },
-    },
+    checks: { review: draftReview },
     resource: null,
   },
 ] satisfies AuthoringRequestStep[]
@@ -1230,6 +1313,102 @@ const readyRequest = {
   finishedAt: null,
   draft: authoringDraftId,
   steps: draftSteps,
+} satisfies AuthoringRequest
+
+/**
+ * Proposed (#4012): the same request once its fix rounds ran out on its checks: it compiles with a warning, the package's
+ * tests pass, and one of the three scenarios fails, so the review never ran.
+ */
+const failedChecksRequest = {
+  ...readyRequest,
+  id: failedChecksRequestId,
+  state: 'failed',
+  round: 3,
+  finishedAt: '2026-11-23T09:20:00Z',
+  steps: [
+    ...draftSteps.slice(0, 2),
+    {
+      ...draftSteps[2],
+      outcome: 'failed',
+      checks: {
+        ...draftChecks,
+        compile: {
+          outcome: 'passed',
+          diagnostics: [
+            {
+              code: 'AX0412',
+              severity: 'warning',
+              message: 'The policy grants no action on any entity.',
+              file: 'policies/requester.json',
+              path: '/grants',
+              resourceId: policyId,
+            },
+          ],
+        },
+        scenarios: {
+          ...draftChecks.scenarios,
+          outcome: 'failed',
+          items: approvalScenarios(['passed', 'failed', 'passed']),
+        },
+      },
+    },
+  ],
+} satisfies AuthoringRequest
+
+/**
+ * Proposed (#4012): the same request once its fix rounds ran out on its review: the checks pass, and the review asks for
+ * changes, with one blocking finding about the draft's file, a suggestion, a criterion not met and a checklist item it could
+ * not check.
+ */
+const changesRequestedRequest = {
+  ...readyRequest,
+  id: changesRequestedRequestId,
+  state: 'failed',
+  round: 3,
+  finishedAt: '2026-11-23T09:20:00Z',
+  steps: [
+    ...draftSteps.slice(0, 3),
+    {
+      ...draftSteps[3],
+      outcome: 'findings',
+      checks: {
+        review: {
+          outcome: 'findings',
+          summary:
+            'The first limit is raised, but a request over 1000 now skips review, as old.py still sets the review limit.',
+          findings: [
+            {
+              severity: 'blocking',
+              text: 'The review limit is still imported from old.py, so a request over 1000 is approved without review.',
+              file: 'packages/approval-rules/adapter.py',
+              path: null,
+            },
+            {
+              severity: 'suggestion',
+              text: 'Name the 1000 as a constant, so the next change of the limit is in one place.',
+              file: 'packages/approval-rules/adapter.py',
+              path: null,
+            },
+          ],
+          criteria: [
+            { check: approvedPlan.checks[0], outcome: 'met', note: null },
+            {
+              check: approvedPlan.checks[1],
+              outcome: 'notMet',
+              note: 'A request of 1200 is approved at the first step.',
+            },
+            { check: approvedPlan.checks[2], outcome: 'met', note: null },
+          ],
+          checklist: axisChecklist.map((item, index) => ({
+            item,
+            outcome: index === 3 ? 'skipped' : 'met',
+            note: index === 3 ? 'The draft adds no text, so there was nothing to check.' : null,
+          })),
+          open: [],
+        },
+      },
+    },
+  ],
 } satisfies AuthoringRequest
 
 /**
@@ -1443,6 +1622,19 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
+/**
+ * Proposed (#4012): the routes of the Authoring request with failed checks and Authoring request with changes requested
+ * states: Typical's, with the failed request and its draft's changes.
+ */
+function failedRequestRoutes(request: AuthoringRequest): Record<string, FixtureRoute> {
+  return {
+    ...workspaceRoutes(typicalFolder),
+    [`${folderPath}/authoring-requests/${request.id}`]: () => request,
+    [`${folderPath}/authoring-requests/${request.id}/diff`]: () => draftDiff,
+    '/api/me': () => ({ ...currentUser, studioAi: true }),
+  }
+}
+
 /** Proposed (#4012): the routes of the Authoring request with a split plan state: Typical's, with the split plan's request. */
 const splitPlanRoutes: Record<string, FixtureRoute> = {
   ...workspaceRoutes(typicalFolder),
@@ -1494,6 +1686,8 @@ export const studioFixtures = {
   authoringRequest: authoringRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,
   authoringRequestSplit: splitRoutes,
+  authoringRequestFailedChecks: failedRequestRoutes(failedChecksRequest),
+  authoringRequestChangesRequested: failedRequestRoutes(changesRequestedRequest),
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

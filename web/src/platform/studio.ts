@@ -2100,13 +2100,25 @@ export type AuthoringRequestState =
  */
 export interface AuthoringRequestChecks {
   compile: { outcome: 'passed' | 'failed'; diagnostics: StudioDiagnostic[] }
-  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: unknown[] }
+  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: AuthoringPackageCheck[] }
   scenarios: {
     outcome: 'passed' | 'failed' | 'notRun'
     request: string | null
     diagnostics: StudioDiagnostic[]
     items: (StudioScenarioResult | StudioSkippedScenarioResult)[]
   }
+}
+
+/**
+ * One package's tests in a `check` step: the package, its test request, how the request ended, its diagnostics and its
+ * tests, as `test_package` returns them, see docs/reference/authoring-requests.md#states.
+ */
+export interface AuthoringPackageCheck {
+  package: string
+  request: string
+  status: StudioRequest['status']
+  diagnostics: StudioDiagnostic[]
+  tests: StudioPackageTestResult[]
 }
 
 /** One finding of a review. `file` and `path` are null for a finding that is about no place in particular. */

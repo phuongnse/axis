@@ -177,6 +177,7 @@ function ChangeFile({
   changedBy,
   anchor,
   openCount,
+  notes,
 }: {
   row: StudioChangeRow
   file: StudioChangedFile | undefined
@@ -184,6 +185,7 @@ function ChangeFile({
   changedBy: ReactNode
   anchor: string | undefined
   openCount: number
+  notes: ReactNode
 }) {
   const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
@@ -243,6 +245,7 @@ function ChangeFile({
         </Flex>
         {changedBy}
         {module !== undefined && <LayerMarks module={module} />}
+        {notes}
       </Flex>
       <div id={bodyId} hidden={!open}>
         <Suspense fallback={null}>
@@ -259,7 +262,8 @@ function ChangeFile({
  * change and its line counts over the line diff of `CodeEditor`, a resource's JSON included, open at first unless
  * `folded`, as the publish page folds them. `resources` are the application's resources, which name a file's kind and
  * title. A layer file is named by its module resource, with the layer's marks under its header. With `changedBy`, the
- * publish page's files also show "Changed by" under their header, from `authors` of each file. A block draws one focus
+ * publish page's files also show "Changed by" under their header, from `authors` of each file. Proposed (#4012): with
+ * `notes`, a file shows what they give for it under its header too, such as a request's review findings. A block draws one focus
  * ring while its diff has focus. Under a `DraftResourcesContext` each block has the anchor of its file as its `id`, and opens
  * and scrolls into view when a pointer asks for it. See docs/reference/shared-widgets.md#which-widget,
  * docs/reference/ai-authoring-in-studio.md#revisions and docs/reference/studio.md#publishing.
@@ -269,11 +273,17 @@ export function StudioChanges<File extends StudioChangedFile>({
   resources,
   folded = false,
   changedBy,
+  notes,
 }: {
   files: File[]
   resources: StudioResourceItem[]
   folded?: boolean
   changedBy?: { application: string; authors: (file: File) => StudioChangeAuthor[] }
+  /**
+   * Proposed (#4012): what a reader should know of a file, under its header, such as the review's findings about it on a
+   * request's diff, or null for none.
+   */
+  notes?: (file: File) => ReactNode
 }) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
@@ -304,6 +314,7 @@ export function StudioChanges<File extends StudioChangedFile>({
             changedBy={by}
             anchor={file && drafts ? drafts.anchorOf(file.file) : undefined}
             openCount={file && drafts?.opened?.file === file.file ? drafts.opened.count : 0}
+            notes={file && notes ? notes(file) : null}
           />
         )
       })}

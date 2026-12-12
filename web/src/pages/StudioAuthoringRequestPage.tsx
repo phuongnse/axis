@@ -354,7 +354,7 @@ export function StudioAuthoringRequestPage({
               files={files}
               isAuthor={isAuthor}
               previewHost={previewHost}
-              sites={resources.filter((item) => item.kind === 'site')}
+              resources={resources}
             />
           </Flex>
         ),
