@@ -177,7 +177,6 @@ function ChangeFile({
   changedBy,
   anchor,
   openCount,
-  notes,
 }: {
   row: StudioChangeRow
   file: StudioChangedFile | undefined
@@ -185,7 +184,6 @@ function ChangeFile({
   changedBy: ReactNode
   anchor: string | undefined
   openCount: number
-  notes: ReactNode
 }) {
   const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
@@ -221,7 +219,9 @@ function ChangeFile({
       data-diff-file
       style={{ border: `1px solid ${colour.borderSubtle}`, borderRadius: radius.base, overflow: 'hidden' }}
     >
-      <Flex vertical gap="small" style={{ padding: `${spacing.sm}px ${spacing.md}px` }}>
+      {/* Proposed (#4012): the header is as tall as a block's title row, `spacing-xs` above and below a fold, and a
+          `borderSubtle` rule parts it from the open diff, as a title row's rule parts it from what it heads. */}
+      <Flex vertical gap="small" style={{ padding: `${spacing.xs}px ${spacing.md}px` }}>
         <Flex wrap gap="small" align="center">
           <FoldButton
             open={open}
@@ -245,9 +245,8 @@ function ChangeFile({
         </Flex>
         {changedBy}
         {module !== undefined && <LayerMarks module={module} />}
-        {notes}
       </Flex>
-      <div id={bodyId} hidden={!open}>
+      <div id={bodyId} hidden={!open} style={{ borderTop: `1px solid ${colour.borderSubtle}` }}>
         <Suspense fallback={null}>
           <CodeEditor label={row.name} value={value} original={original} language={language} readOnly grow />
         </Suspense>
@@ -262,8 +261,7 @@ function ChangeFile({
  * change and its line counts over the line diff of `CodeEditor`, a resource's JSON included, open at first unless
  * `folded`, as the publish page folds them. `resources` are the application's resources, which name a file's kind and
  * title. A layer file is named by its module resource, with the layer's marks under its header. With `changedBy`, the
- * publish page's files also show "Changed by" under their header, from `authors` of each file. Proposed (#4012): with
- * `notes`, a file shows what they give for it under its header too, such as a request's review findings. A block draws one focus
+ * publish page's files also show "Changed by" under their header, from `authors` of each file. A block draws one focus
  * ring while its diff has focus. Under a `DraftResourcesContext` each block has the anchor of its file as its `id`, and opens
  * and scrolls into view when a pointer asks for it. See docs/reference/shared-widgets.md#which-widget,
  * docs/reference/ai-authoring-in-studio.md#revisions and docs/reference/studio.md#publishing.
@@ -273,19 +271,14 @@ export function StudioChanges<File extends StudioChangedFile>({
   resources,
   folded = false,
   changedBy,
-  notes,
 }: {
   files: File[]
   resources: StudioResourceItem[]
   folded?: boolean
   changedBy?: { application: string; authors: (file: File) => StudioChangeAuthor[] }
-  /**
-   * Proposed (#4012): what a reader should know of a file, under its header, such as the review's findings about it on a
-   * request's diff, or null for none.
-   */
-  notes?: (file: File) => ReactNode
 }) {
   const t = useText()
+  const { spacing } = useDesignTokens()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const drafts = useContext(DraftResourcesContext)
   const changes = files.map((file): StudioReleaseChange => ({
@@ -298,7 +291,8 @@ export function StudioChanges<File extends StudioChangedFile>({
   }))
   const byKey = new Map(files.map((file) => [`${file.change}:${file.file}`, file]))
   return (
-    <Flex vertical gap="middle">
+    // Proposed (#4012): the files sit `spacing-sm` apart, so a list of folded files reads as one list.
+    <Flex vertical gap={spacing.sm}>
       <FocusRingStyle selector="[data-diff-file]:has(.cm-editor:focus-within)" />
       {changeRows(changes, resources, locale, t).map((row) => {
         const file = byKey.get(row.key)
@@ -314,7 +308,6 @@ export function StudioChanges<File extends StudioChangedFile>({
             changedBy={by}
             anchor={file && drafts ? drafts.anchorOf(file.file) : undefined}
             openCount={file && drafts?.opened?.file === file.file ? drafts.opened.count : 0}
-            notes={file && notes ? notes(file) : null}
           />
         )
       })}

@@ -39,8 +39,7 @@ import { StudioTestResults } from './StudioTestResults'
  * table of a row for each thing checked, Compile, Package tests, Scenarios, Acceptance criteria, Checklist and Review, with
  * its verdict and a summary, which folds open to its details: the compile's problems, each package's tests, the scenario
  * results, whose names link to Studio, or to their block in the changes when the draft adds the scenario, the review's
- * outcomes and its summary and findings. A row that failed or asks for a look is open at first. A finding about a file
- * shows under that file's header in the changes too. `resources` is the application's resource list, which names a
+ * outcomes and its summary and findings. A row that failed or asks for a look is open at first. `resources` is the application's resource list, which names a
  * finding's resource. A ready request's author sees Preview the draft after the changes when
  * `previewHost` is set. It sends the draft's preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it runs.
  * Its status line ends with a link to each of `sites` on the preview host, as the band's Preview does. See
@@ -167,15 +166,7 @@ export function StudioAuthoringRequestResult({
       {files.length > 0 && (
         <Flex vertical gap={spacing.xs}>
           <Typography.Text strong>{t('shell.studio.aiRequest.changes')}</Typography.Text>
-          <StudioChanges
-            files={files}
-            resources={[]}
-            notes={(file) => {
-              // Proposed (#4012): the review's findings about a file show under its header too, where the reader looks at it.
-              const about = findings.filter((finding) => finding.file === file.file)
-              return about.length === 0 ? null : <FindingList findings={about} />
-            }}
-          />
+          <StudioChanges files={files} resources={[]} />
         </Flex>
       )}
       {isAuthor && request.state === 'ready' && previewHost !== null && request.draft !== null && (
@@ -308,8 +299,8 @@ function ReviewDetails({
 }
 
 /**
- * Proposed (#4012): a review's findings, each led by its kind, Blocking or Suggestion. Given `resourceOf`, a finding about a
- * file ends with its resource, which opens at the finding's path; under a file's header in the changes it needs none.
+ * Proposed (#4012): a review's findings, each led by its kind, Blocking or Suggestion. A finding about a file ends with its
+ * resource, which opens at the finding's path, or the file itself when Studio cannot name it.
  */
 function FindingList({
   findings,
@@ -317,18 +308,18 @@ function FindingList({
   application,
 }: {
   findings: RequestReview['findings']
-  resourceOf?: (file: string) => StudioResourceItem | undefined
-  application?: string
+  resourceOf: (file: string) => StudioResourceItem | undefined
+  application: string
 }) {
   const bullets = useBulletList()
   return (
     <ul style={bullets.list} data-testid="studio-ai-request-findings">
       {findings.map((finding, index) => {
-        const resource = finding.file === null || resourceOf === undefined ? undefined : resourceOf(finding.file)
+        const resource = finding.file === null ? undefined : resourceOf(finding.file)
         return (
           <li key={index} style={bullets.item}>
             <ReviewMark kind={finding.severity} /> {finding.text}
-            {finding.file !== null && resourceOf !== undefined && (
+            {finding.file !== null && (
               <>
                 {' '}
                 <ResourceReference
@@ -336,7 +327,7 @@ function FindingList({
                   resource={resource}
                   id={resource?.id}
                   href={
-                    resource === undefined || application === undefined
+                    resource === undefined
                       ? undefined
                       : studioResourceAddress(application, resource.id, finding.path ?? undefined)
                   }
