@@ -475,12 +475,11 @@ test("a request whose work adds a field to a module entity's layer reaches Ready
     }
 
     await expect(page.getByTestId('studio-ai-request-checks')).toContainText(text('shell.studio.aiRequest.checks.passed'))
-    // The feed marks the approved plan done, and the result waits for its author's accept.
+    // The feed tells the story as parts, the approved plan and the result among them, with no marks.
     const feed = page.getByTestId('studio-ai-request-feed')
-    const item = (title: string) =>
-      feed.getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) })
-    await expect(item('Plan').getByRole('img', { name: text('shell.stepsBar.mark.done'), exact: true })).toBeVisible()
-    await expect(item('Result').getByRole('img', { name: text('shell.stepsBar.mark.waiting'), exact: true })).toBeVisible()
+    await expect(feed.getByRole('region', { name: text('shell.studio.aiRequest.part.plan'), exact: true })).toBeVisible()
+    await expect(feed.getByRole('region', { name: text('shell.studio.aiRequest.part.result'), exact: true })).toBeVisible()
+    await expect(feed.getByRole('img')).toHaveCount(0)
     // The diff lists the module's Department once, with the field the layer added marked.
     const changed = page.getByTestId('studio-changes-file').filter({
       has: page.getByRole('button', { name: 'Hide changes to Department', exact: true }),

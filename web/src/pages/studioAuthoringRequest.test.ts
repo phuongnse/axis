@@ -13,6 +13,7 @@ import {
   requestHistory,
   requestResult,
   requestTitle,
+  stoppedAt,
   workLine,
 } from './studioAuthoringRequest'
 
@@ -311,98 +312,60 @@ describe('requestFeed', () => {
   const withChecks = [check(checksWith())]
 
   it.each([
-    ['writing the plan', { state: 'planning', plan: null }, [['plan', 'now']]],
-    ['a plan that waits', { state: 'awaitingApproval' }, [['plan', 'waiting']]],
+    ['writing the plan', { state: 'planning', plan: null }, [{ key: 'plan' }]],
+    ['a plan that waits', { state: 'awaitingApproval' }, [{ key: 'plan' }]],
     [
       'a plan that is approved and a draft that is changed',
       { state: 'working', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'now'],
-      ],
+      [{ key: 'plan' }, { key: 'work' }],
     ],
-    [
-      'a fix',
-      { state: 'fixing', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'now'],
-      ],
-    ],
-    [
-      'a draft that is checked',
-      { state: 'checking', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'now'],
-      ],
-    ],
-    [
-      'a draft that is reviewed',
-      { state: 'reviewing', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'now'],
-      ],
-    ],
+    ['a fix', { state: 'fixing', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
+    ['a draft that is checked', { state: 'checking', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
+    ['a draft that is reviewed', { state: 'reviewing', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
     [
       'a ready request',
       { state: 'ready', approvedAt, steps: withChecks },
-      [
-        ['plan', 'done'],
-        ['work', 'done'],
-        ['result', 'waiting'],
-      ],
+      [{ key: 'plan' }, { key: 'work' }, { key: 'result' }],
     ],
-    [
-      'a ready request with no checks',
-      { state: 'ready', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'done'],
-      ],
-    ],
-    [
-      'an accepted request',
-      { state: 'accepted', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'done'],
-        ['result', 'done'],
-      ],
-    ],
+    ['a ready request with no checks', { state: 'ready', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
+    ['an accepted request', { state: 'accepted', approvedAt }, [{ key: 'plan' }, { key: 'work' }, { key: 'result' }]],
     [
       'a request that failed after its checks',
       { state: 'failed', approvedAt, steps: withChecks },
-      [
-        ['plan', 'done'],
-        ['work', 'stopped'],
-        ['result', 'idle'],
-      ],
+      [{ key: 'plan' }, { key: 'work' }, { key: 'result' }],
     ],
-    ['a request that failed before its plan was approved', { state: 'failed', plan: null }, [['plan', 'stopped']]],
-    [
-      'a request dropped before approval',
-      { state: 'dropped' },
-      [
-        ['plan', 'idle'],
-        ['dropped', 'idle'],
-      ],
-    ],
-    [
-      'a request dropped after approval',
-      { state: 'dropped', approvedAt },
-      [
-        ['plan', 'done'],
-        ['work', 'idle'],
-        ['dropped', 'idle'],
-      ],
-    ],
-    ['a request dropped while AI wrote the plan', { state: 'dropped', plan: null }, [['dropped', 'idle']]],
-  ] as const)('lists the items of %s with their marks', (_, overrides, expected) => {
-    const feed = requestFeed(requestOf(overrides as Partial<AuthoringRequest>))
+    ['a request that failed before its plan was approved', { state: 'failed', plan: null }, [{ key: 'plan' }]],
+    ['a request dropped before approval', { state: 'dropped' }, [{ key: 'plan' }]],
+    ['a request dropped after approval', { state: 'dropped', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
+    ['a request dropped while AI wrote the plan', { state: 'dropped', plan: null }, []],
+  ] as const)('lists the parts of %s, with no mark and no part for the drop', (_, overrides, expected) => {
+    expect(requestFeed(requestOf(overrides as Partial<AuthoringRequest>))).toEqual(expected)
+  })
 
-    expect(feed.map((entry) => [entry.key, entry.mark])).toEqual(expected)
+  it('puts one Change of plan part for each comment that asked for another plan, oldest first, before the plan', () => {
+    const steps = [
+      step({ kind: 'planChange', summary: 'Add the cost centre.' }),
+      step({ kind: 'plan', summary: 'A plan.' }),
+      step({ kind: 'planChange', summary: 'Also add it to the form.' }),
+    ]
+
+    expect(requestFeed(requestOf({ state: 'awaitingApproval', steps }))).toEqual([
+      { key: 'changeOfPlan', comment: 'Add the cost centre.' },
+      { key: 'changeOfPlan', comment: 'Also add it to the form.' },
+      { key: 'plan' },
+    ])
+  })
+})
+
+describe('stoppedAt', () => {
+  it('names the plan for a request that failed before its plan was approved, and the work after it', () => {
+    expect(stoppedAt(requestOf({ state: 'failed', approvedAt: null }))).toBe('plan')
+    expect(stoppedAt(requestOf({ state: 'failed', approvedAt: '2026-11-18T09:05:00Z' }))).toBe('work')
+  })
+
+  it('names no part for a request that did not fail', () => {
+    expect(stoppedAt(requestOf({ state: 'ready' }))).toBeNull()
+    expect(stoppedAt(requestOf({ state: 'dropped' }))).toBeNull()
   })
 })
 
@@ -416,40 +379,12 @@ describe('workLine', () => {
     },
   )
 
-  it('counts the steps of the work from the first start to the last finish, and leaves out the other steps', () => {
-    const line = workLine(
-      requestOf({
-        steps: [
-          step({ kind: 'plan', startedAt: '2026-11-18T08:00:00Z', finishedAt: '2026-11-18T08:03:00Z' }),
-          step({ kind: 'work', startedAt: '2026-11-18T09:00:00Z', finishedAt: '2026-11-18T09:01:00Z' }),
-          step({ kind: 'check', startedAt: '2026-11-18T09:01:00Z', finishedAt: '2026-11-18T09:02:00Z' }),
-          step({ kind: 'review', startedAt: '2026-11-18T09:02:00Z', finishedAt: '2026-11-18T09:03:30Z' }),
-          step({ kind: 'accept', startedAt: '2026-11-18T10:00:00Z', finishedAt: '2026-11-18T10:00:05Z' }),
-        ],
-      }),
-    )
-
-    expect(line).toEqual({ count: 3, ms: 210_000 })
-  })
-
-  it('reads a step that has not finished as lasting up to the last step that did', () => {
-    const line = workLine(
-      requestOf({
-        state: 'failed',
-        steps: [
-          step({ kind: 'work', finishedAt: null }),
-          step({ kind: 'fix', startedAt: '2026-11-18T09:02:00Z', finishedAt: '2026-11-18T09:03:00Z' }),
-        ],
-      }),
-    )
-
-    expect(line).toEqual({ count: 2, ms: 180_000 })
-  })
-
-  it('has no line for a request with no step of the work', () => {
-    expect(workLine(requestOf({ steps: [step({ kind: 'plan' })] }))).toBeNull()
-    expect(workLine(requestOf({ steps: undefined }))).toBeNull()
-  })
+  it.each(['ready', 'accepted', 'failed', 'awaitingApproval'] as const)(
+    'has no line once the request is %s, so the work shows its steps alone',
+    (state) => {
+      expect(workLine(requestOf({ state, steps: [step({ kind: 'work' })] }))).toBeNull()
+    },
+  )
 })
 
 describe('planChanges', () => {

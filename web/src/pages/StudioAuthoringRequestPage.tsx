@@ -9,13 +9,12 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FilledText } from '../platform/FilledText'
 import { fillText } from '../platform/fillText'
-import { PersonName } from '../platform/PersonName'
 import { formatDuration, formatValue } from '../platform/formatValue'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { StatusTag } from '../platform/StatusTag'
-import { StepsBar, type StepsBarItem } from '../platform/StepsBar'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
@@ -47,11 +46,11 @@ import {
   type FeedEntry,
   type HistoryRow,
   endedAuthoringRequestStates,
-  planChanges,
   requestFeed,
   requestHistory,
   requestResult,
   requestTitle,
+  stoppedAt,
   workLine,
 } from './studioAuthoringRequest'
 import { StudioAuthoringRequestResult } from './StudioAuthoringRequestResult'
@@ -70,14 +69,6 @@ const workingStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringReque
  * docs/reference/ai-authoring-in-studio.md#accepting.
  */
 const acceptConflict = 'AXC0377'
-
-/** The title of each item of the feed. */
-const feedTitles: Record<FeedEntry['key'], string> = {
-  plan: 'shell.studio.aiRequest.plan',
-  work: 'shell.studio.aiRequest.work',
-  result: 'shell.studio.aiRequest.result',
-  dropped: 'shell.studio.aiRequest.dropped',
-}
 
 /**
  * The words of the guide bar for a state, see docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while
@@ -110,11 +101,11 @@ function guideWords(
 }
 
 /**
- * One authoring request, from its name to its state. The heading shows the name, the state as a status tag and the words
- * in full, then the sender's line and the alert of an action that failed. Under them comes the feed, one `StepsBar` of
- * the Plan, Work, Result and Dropped items that the request has, each with its mark. A failed request shows its failure
- * in the item where it stopped, and the Result item of a ready, failed or accepted request ends with the status of the
- * accept that the page follows. The Work item's Show the steps folds open the request's History, a table of its steps. The
+ * One authoring request, from its name to its state. The heading shows the name, the state as a status tag and the line
+ * "AI request". The request's words come first with no heading, then the story of the request as `SectionParts`: one
+ * Change of plan part for each comment that asked for another plan, then Plan, Work and Result, each a part a rule apart,
+ * with no marks, no who-did-what-when lines and no folds. A failed request shows its failure in the part where it
+ * stopped, and an action's alert sits under the words. The Work part's History is a table of its steps, always shown. The
  * guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
  * has questions, Answer… and Drop…, where Answer… opens a dialog for the author's answers that sends them as a change of
  * plan, and Accept,
@@ -149,8 +140,7 @@ export function StudioAuthoringRequestPage({
   previewHost: string | null
 }) {
   const t = useText()
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const { colour, size, spacing } = useDesignTokens()
+  const { size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const navigate = useNavigate()
   const [loaded, setLoaded] = useState<{ requestId: string; value: AuthoringRequest | null }>()
@@ -251,15 +241,8 @@ export function StudioAuthoringRequestPage({
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
   const words = guideWords(request.state, isAuthor, accepting, conflicted, questions)
   const result = requestResult(request, isAuthor)
-  const time = formatValue({ name: 'sentAt', type: 'date-time' }, request.sentAt, {}, { locale, text: t })
-  const sender = (
-    <FilledText
-      text={t('shell.studio.aiRequest.sentBy')}
-      parts={{ name: <PersonName id={request.author} name={request.authorName ?? request.author} />, time }}
-    />
-  )
-
   const feed = requestFeed(request)
+  const stopped = stoppedAt(request)
   const failure =
     result.failureKey === null ? null : (
       <AxisAlert
@@ -268,68 +251,78 @@ export function StudioAuthoringRequestPage({
         message={fillText(t('shell.studio.aiRequest.failure.line'), { reason: t(result.failureKey) })}
       />
     )
-  const formatTime = (name: string, value: string | null) =>
-    formatValue({ name, type: 'date-time' }, value, {}, { locale, text: t })
-  /** The mark, standing and body of one item of the feed. */
-  const feedItem = ({ key, mark }: FeedEntry): StepsBarItem => {
-    if (key === 'plan') {
-      return {
-        mark,
-        standing:
-          request.approvedAt === null
-            ? undefined
-            : fillText(t('shell.studio.aiRequest.plan.approved'), {
-                time: formatTime('approvedAt', request.approvedAt),
-              }),
-        body: <PlanBody key={request.id} request={request} failure={mark === 'stopped' ? failure : null} />,
-      }
+  /** One part of the story after the words, see docs/reference/ai-authoring-in-studio.md#the-feed. */
+  const feedPart = (entry: FeedEntry, index: number) => {
+    if (entry.key === 'changeOfPlan') {
+      return (
+        <SectionPart
+          key={`changeOfPlan-${index}`}
+          testId="studio-ai-request-change-of-plan"
+          heading={{ title: t('shell.studio.aiRequest.part.changeOfPlan') }}
+        >
+          <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{entry.comment}</Typography.Text>
+        </SectionPart>
+      )
     }
-    if (key === 'work') {
-      return {
-        mark,
-        standing:
-          request.state === 'fixing'
-            ? fillText(t('shell.studio.aiRequest.work.fixRound'), { round: request.round })
-            : undefined,
-        body: (
+    if (entry.key === 'plan') {
+      return (
+        <SectionPart
+          key="plan"
+          testId="studio-ai-request-plan-part"
+          heading={{ title: t('shell.studio.aiRequest.part.plan') }}
+        >
+          <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />
+        </SectionPart>
+      )
+    }
+    if (entry.key === 'work') {
+      return (
+        <SectionPart
+          key="work"
+          testId="studio-ai-request-work-part"
+          heading={{
+            title: t('shell.studio.aiRequest.part.work'),
+            line:
+              request.state === 'fixing'
+                ? fillText(t('shell.studio.aiRequest.work.fixRound'), { round: request.round })
+                : undefined,
+          }}
+        >
           <WorkBody
             key={request.id}
             application={application}
             request={request}
             resources={resources}
-            failure={mark === 'stopped' ? failure : null}
+            failure={stopped === 'work' ? failure : null}
           />
-        ),
-      }
+        </SectionPart>
+      )
     }
-    if (key === 'result') {
-      return {
-        mark,
-        body: (
-          <Flex vertical gap={spacing.sm}>
-            {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
-            {followed !== null &&
-              (conflicted ? (
-                <AcceptConflict application={application} conflicts={conflicts} resources={resources} />
-              ) : (
-                <StudioRequestStatus request={followed} releaseNumber={null} />
-              ))}
-            <StudioAuthoringRequestResult
-              application={application}
-              request={request}
-              files={files}
-              isAuthor={isAuthor}
-              previewHost={previewHost}
-              sites={resources.filter((item) => item.kind === 'site')}
-            />
-          </Flex>
-        ),
-      }
-    }
-    return {
-      mark,
-      standing: request.finishedAt === null ? undefined : formatTime('finishedAt', request.finishedAt),
-    }
+    return (
+      <SectionPart
+        key="result"
+        testId="studio-ai-request-result-part"
+        heading={{ title: t('shell.studio.aiRequest.part.result') }}
+      >
+        <Flex vertical gap={spacing.sm}>
+          {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
+          {followed !== null &&
+            (conflicted ? (
+              <AcceptConflict application={application} conflicts={conflicts} resources={resources} />
+            ) : (
+              <StudioRequestStatus request={followed} releaseNumber={null} />
+            ))}
+          <StudioAuthoringRequestResult
+            application={application}
+            request={request}
+            files={files}
+            isAuthor={isAuthor}
+            previewHost={previewHost}
+            sites={resources.filter((item) => item.kind === 'site')}
+          />
+        </Flex>
+      </SectionPart>
+    )
   }
 
   /** Keeps the request that an action answered and follows it again. */
@@ -387,20 +380,32 @@ export function StudioAuthoringRequestPage({
     <div data-testid="studio-ai-request">
       <PageLayout
         title={requestTitle(request)}
+        line={t('shell.studio.aiRequest.kind')}
         tags={
           <StatusTag tone={state.tone} data-testid="studio-ai-request-state">
             {t(state.word)}
           </StatusTag>
         }
       >
-        <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{request.text}</Typography.Paragraph>
-        <Typography.Text style={{ color: colour.textMuted }}>{sender}</Typography.Text>
-        {actionError && (
-          <AxisAlert data-testid="studio-ai-request-error" kind="error" message={t('shell.studio.aiRequest.failed')} />
-        )}
         <div data-testid="studio-ai-request-feed">
           <DraftResourcesContext.Provider value={draftResources}>
-            <StepsBar vertical titles={feed.map((entry) => t(feedTitles[entry.key]))} items={feed.map(feedItem)} />
+            <SectionParts>
+              <SectionPart testId="studio-ai-request-words">
+                <Flex vertical gap={spacing.sm}>
+                  <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                    {request.text}
+                  </Typography.Paragraph>
+                  {actionError && (
+                    <AxisAlert
+                      data-testid="studio-ai-request-error"
+                      kind="error"
+                      message={t('shell.studio.aiRequest.failed')}
+                    />
+                  )}
+                </Flex>
+              </SectionPart>
+              {feed.map(feedPart)}
+            </SectionParts>
           </DraftResourcesContext.Provider>
         </div>
         <ShellBarSlot>
@@ -559,12 +564,11 @@ export function StudioAuthoringRequestPage({
 }
 
 /**
- * The body of the Work item, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
- * here, its line, then Show the steps or Hide the steps once it has steps. That button folds in the History, closed at
- * first, a table of every step with no paging, newest first, see docs/reference/ai-authoring-in-studio.md#the-history. A
- * run of writes is one row that opens to each write, and a write names its resource, a link when `resources`, the
- * application's resource list, holds it, or, for a resource only the draft adds, a link to its block in the Result's
- * diff, see `ResourceReference`.
+ * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
+ * here, then the line of what AI runs now while it works, then the History, a table of every step with no paging, newest
+ * first, once the request has steps, see docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row
+ * that opens to each write, and a write names its resource, a link when `resources`, the application's resource list,
+ * holds it, or, for a resource only the draft adds, a link to its block in the Result's diff, see `ResourceReference`.
  */
 function WorkBody({
   application,
@@ -580,7 +584,6 @@ function WorkBody({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { spacing } = useDesignTokens()
-  const [open, setOpen] = useState<boolean>(false)
   const line = workLine(request)
   const hasSteps = (request.steps ?? []).length > 0
   const columns: AxisColumn<HistoryRow>[] = [
@@ -633,32 +636,8 @@ function WorkBody({
   return (
     <Flex vertical gap={spacing.xs}>
       {failure}
-      <Flex wrap gap="small" align="center">
-        {line !== null && (
-          <Typography.Text>
-            {'key' in line
-              ? t(line.key)
-              : fillText(
-                  t(line.count === 1 ? 'shell.studio.aiRequest.work.doneOne' : 'shell.studio.aiRequest.work.done'),
-                  {
-                    count: line.count,
-                    duration: formatDuration(line.ms, locale, t),
-                  },
-                )}
-          </Typography.Text>
-        )}
-        {hasSteps && (
-          <AxisButton
-            role="secondary"
-            aria-expanded={open}
-            data-testid="studio-ai-request-steps-toggle"
-            onClick={() => setOpen(!open)}
-          >
-            {t(open ? 'shell.studio.aiRequest.history.hide' : 'shell.studio.aiRequest.history.show')}
-          </AxisButton>
-        )}
-      </Flex>
-      {open && (
+      {line !== null && <Typography.Text>{t(line.key)}</Typography.Text>}
+      {hasSteps && (
         <AxisTable<HistoryRow>
           testId="studio-ai-request-history"
           pagination={false}
@@ -673,23 +652,16 @@ function WorkBody({
 }
 
 /**
- * The body of the Plan item, see docs/reference/ai-authoring-in-studio.md#the-plan: the failure of a request that stopped
- * here, the comments that asked for another plan, oldest first, then what AI is doing while it writes the plan, or the
- * plan's summary with Show the plan or Hide the plan after it, and under the summary the reason of a plan that finds no
- * change, which has no changes and so no Show the plan, under the heading Why no change is needed. The rest of the plan is open while the plan waits for its
- * author and folded in any other state, until the reader folds it. Open, it shows the plan's groups in the order of
- * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something: the questions with their
- * options and the recommended one marked, what changes, the decisions, the risks, the acceptance criteria, the checklist
- * and the implementation notes, which stay behind Show the implementation notes until the reader opens them.
+ * The body of the Plan part, see docs/reference/ai-authoring-in-studio.md#the-plan: the failure of a request that stopped
+ * here, then what AI is doing while it writes the plan, or the plan's summary. Under the summary comes the reason of a plan
+ * that finds no change, under the heading Why no change is needed. Its groups follow, in the order of
+ * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something to show. They always show,
+ * with no button, and the implementation notes come last, one bullet each.
  */
 function PlanBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
   const t = useText()
   const { spacing } = useDesignTokens()
-  const [toggled, setToggled] = useState<boolean>()
-  const open = toggled ?? request.state === 'awaitingApproval'
   const bullets = useBulletList()
-  const summary = request.plan?.summary ?? ''
-  const [notesOpen, setNotesOpen] = useState(false)
   const plan = request.plan
   const changes = plan?.changes ?? []
   const group = (key: string, heading: string, content: ReactNode) => (
@@ -717,36 +689,19 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}
-      {planChanges(request).length > 0 && (
-        <Flex vertical gap={spacing.xs}>
-          {planChanges(request).map((comment, index) => (
-            <Typography.Text key={index} style={{ whiteSpace: 'pre-wrap' }}>
-              {fillText(t('shell.studio.aiRequest.plan.asked'), { comment })}
-            </Typography.Text>
-          ))}
-        </Flex>
-      )}
       {request.state === 'planning' ? (
         <Typography.Text>{t('shell.studio.aiRequest.plan.writing')}</Typography.Text>
       ) : (
-        request.plan !== null && (
+        plan !== null && (
           <>
-            <Flex wrap gap="small" align="center">
-              <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{summary}</Typography.Text>
-              {changes.length > 0 && (
-                <AxisButton role="secondary" aria-expanded={open} onClick={() => setToggled(!open)}>
-                  {t(open ? 'shell.studio.aiRequest.plan.hide' : 'shell.studio.aiRequest.plan.show')}
-                </AxisButton>
-              )}
-            </Flex>
-            {plan !== null &&
-              plan.noChange?.trim() &&
+            <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{plan.summary}</Typography.Text>
+            {plan.noChange?.trim() &&
               group(
                 'noChange',
                 'shell.studio.aiRequest.plan.noChange',
                 <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{plan.noChange}</Typography.Text>,
               )}
-            {open && plan !== null && changes.length > 0 && (
+            {changes.length > 0 && (
               <Flex vertical gap={spacing.md}>
                 {plan.questions.length > 0 &&
                   group(
@@ -784,23 +739,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                     'shell.studio.aiRequest.plan.checklist',
                     list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
                   )}
-                {plan.details.length > 0 &&
-                  group(
-                    'notes',
-                    'shell.studio.aiRequest.plan.notes',
-                    <>
-                      <div>
-                        <AxisButton role="secondary" aria-expanded={notesOpen} onClick={() => setNotesOpen(!notesOpen)}>
-                          {t(
-                            notesOpen
-                              ? 'shell.studio.aiRequest.plan.notes.hide'
-                              : 'shell.studio.aiRequest.plan.notes.show',
-                          )}
-                        </AxisButton>
-                      </div>
-                      {notesOpen && list(plan.details)}
-                    </>,
-                  )}
+                {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', list(plan.details))}
               </Flex>
             )}
           </>
