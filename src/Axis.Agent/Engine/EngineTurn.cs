@@ -21,7 +21,7 @@ namespace Axis.Agent.Engine;
 /// not claimed when its <c>wait</c> has not come due. That is also how a usage limit pauses a request: a runner <c>limit</c> goes to the engine in <c>actionFinished</c>, with the
 /// step written as <c>limited</c>, and the engine asks for a <c>wait</c> until the reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The
 /// first turn at the reset sends <c>tick</c> and carries on. Axis never holds a request for a person, so it sends <c>held</c> and <c>released</c> only to ask the engine for the action of a moved request, see below. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
-/// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c>, writes the step of the action as <c>interrupted</c> and carries out the action
+/// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c> with <c>startAgain</c>, so the engine starts a run of the author's round again under <c>lostWaits</c>, writes the step of the action as <c>interrupted</c> and carries out the action
 /// that the engine asks for next, in the same claim. An author whose sign-in ended, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, stops the request:
 /// the turn sends <c>stopped</c> with <c>tokenEnded</c> and writes the step as <c>tokenEnded</c>, and the commit ends the request <c>failed</c> and erases its refresh token.
 /// Before its first turn for a tenant, the turn runs <see cref="OpenRequestMove"/>, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. It does so once per process:
@@ -312,11 +312,12 @@ public sealed partial class EngineTurn
             }
 
             // The claim was free, so a started action lost its lease, see docs/reference/authoring-request-engine.md#events. The engine's answer holds the action again, with
-            // a new id, or holds the restart back, and the next action is read from the new document.
+            // a new id, or holds the restart back, and the next action is read from the new document. The event asks to start again, so a lost run of a round the author started
+            // runs again in its stored draft under lostWaits and does not wait for a person, see docs/reference/authoring-request-engine.md#axiss-policies.
             if (LostAction(state) is { } lost)
             {
                 var lostStep = RunAgentSteps.StepKindOf(lost) is { } lostKind ? new[] { new EngineStepRow(lostKind, "interrupted") } : [];
-                if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow()), lostStep))
+                if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow(), TextOf(lost, "changeVersion")), lostStep))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
                     return true;
