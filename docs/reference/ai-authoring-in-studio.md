@@ -158,7 +158,7 @@ and no line of its steps' count and time.
   Its body is [the History](#the-history), whose newest row is the step that runs.
 - When the work stopped, an alert comes first in the body: "AI could not finish this request.", with the failure as
   its message.
-- **For an outside app's request** _(planned for M35)_. The body line is the [app's line](#an-outside-apps-request).
+- **For an outside app's request.** The body line is the [app's line](#an-outside-apps-request).
 - **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the body line reads
   "AI has a question for you", with the question under it. While a fix round diagnoses the checks, the body line
   reads "Finding out what failed". Findings that the review followed from the round before show with the round's
@@ -209,7 +209,7 @@ screen. Drop… sits in the bar, never in the heading.
 | The plan proposes a split _(planned for M35, #5840)_ | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
 | The parts run _(planned for M35, #5840)_      | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
 | A part is blocked _(planned for M35, #5840)_  | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
-| AI waits for an outside app _(planned for M35)_ | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
+| AI waits for an outside app                     | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
 | Ready, a finding must change _(planned for M35)_ | "1 blocking finding", or "<n> blocking findings"         | Ask AI to fix it, which asks for changes with "Fix what the review found must change:" and each blocking finding as the comment | Drop…, Ask for other changes…, Accept anyway…, see [the diff](#the-diff) |
 | Ready, passed _(planned for M35, #5208)_ | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
 | Ready, an accept met a conflict               | Resources changed since AI read them                     | Make the change again                                                                                             | Drop…                                                               |
@@ -270,15 +270,13 @@ A request whose approved plan is split into parts has no state of its own, see [
 
 ### An outside app's request
 
-_(planned for M35)_
-
-Axis's agent never works on a request that an outside app is working on. The app goes on with its own
-request, also after a reply on the web, see [states](authoring-requests.md#states). A reply on the web is kept
-for the app to read.
-
-While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its author reads
-"Go on in <app>, and it reads what you asked here." Anyone else reads "Its author goes on with it in <app>."
-Only the first line is the bar's words, shown to the author. Both are the first line of the Work part.
+- **Axis's agent stays out** _(planned for M35)_. Axis's agent never works on a request that an outside app is
+  working on. The app goes on with its own request, also after a reply on the web, see
+  [states](authoring-requests.md#states). A reply on the web is kept for the app to read.
+- **The app's line.** While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its
+  author reads "Go on in <app>, and it reads what you asked here." Anyone else reads "Its author goes on with it in
+  <app>." The author's line is also the bar's words, without its full stop. Both are the first line of the Work part.
+  In `planning`, before the Work part shows, the line stands in the Plan part in place of its writing line.
 
 ## The plan
 
@@ -289,7 +287,8 @@ request's words and any Change of plan parts.
 The Plan part shows the plan in each of its states.
 
 - While AI writes the plan, the part reads "AI is reading the application and writing a plan. Nothing changes
-  until the plan is approved."
+  until the plan is approved." For an outside app's request, the part reads the app's line instead, see
+  [an outside app's request](#an-outside-apps-request).
 - **The plan always shows in full.** The plan shows its summary, then its groups, always, as [the plan's groups](#the-plans-groups) gives them, while the plan waits and once it is approved. It has no fold and no line that says when it was approved.
 - **A plan that finds no change.** Its reason shows under the summary, under the bold heading **Why no change is needed**. The plan has no changes, so it shows no groups.
 - **The summary.** The summary sits under the Plan heading in every state once AI has written the plan.

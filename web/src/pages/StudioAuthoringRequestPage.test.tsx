@@ -17,7 +17,7 @@ import type {
 import { studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { alertDescription } from '../test/antd'
+import { alertDescription, busyMark } from '../test/antd'
 import { platformCatalog, text, textPattern } from '../test/texts'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
 import { requestName } from './studioAuthoringRequest'
@@ -1876,5 +1876,77 @@ describe('accepting a ready request', () => {
     expect(screen.queryByTestId('studio-request-status')).toBeNull()
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
     expect(await accept()).toBeVisible()
+  })
+})
+
+describe("an outside app's request", () => {
+  const app = { client: 'claude-desktop', name: 'Claude' }
+  const approvedAt = '2026-11-18T09:05:00Z'
+  const plan = planOf('Add a supplier field.')
+  const authorLine = text('shell.studio.aiRequest.app.author', { app: 'Claude' })
+  const otherLine = text('shell.studio.aiRequest.app.other', { app: 'Claude' })
+  const guideLine = text('shell.studio.aiRequest.guide.app', { app: 'Claude' })
+  const held = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({ app, author: 'u1', state: 'working', plan, approvedAt, ...overrides })
+
+  it.each(['working', 'fixing'] as const)(
+    'gives its author the line in the bar and as the first line of the Work part while the request is %s, with no spinner',
+    async (state) => {
+      vi.stubGlobal('fetch', serverOf(held({ state })).fetch)
+      renderPage()
+
+      // The Work part has no steps yet, so its only body line is the app's line, after the heading and its line.
+      const part = await screen.findByTestId('studio-ai-request-work-part')
+      expect(part.textContent).toBe(
+        `${text('shell.studio.aiRequest.part.work')}${text('shell.studio.aiRequest.part.work.line')}${authorLine}`,
+      )
+      const guide = screen.getByTestId('studio-ai-request-guide')
+      expect(within(guide).getByText(guideLine)).toBeVisible()
+      expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+      expect(within(guide).getAllByRole('button')).toHaveLength(1)
+      expect(busyMark()).toBeNull()
+    },
+  )
+
+  it('shows a reader who is not the author the line in the Work part, and no bar', async () => {
+    vi.stubGlobal('fetch', serverOf(held()).fetch)
+    renderPage({ userId: 'u2' })
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(otherLine)
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('names the app by its client id when the request holds no name', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ app: { client: 'claude-desktop', name: null } })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(
+      text('shell.studio.aiRequest.app.author', { app: 'claude-desktop' }),
+    )
+    expect(screen.getByTestId('studio-ai-request-guide')).toHaveTextContent(
+      text('shell.studio.aiRequest.guide.app', { app: 'claude-desktop' }),
+    )
+  })
+
+  it('stands in the Plan part while the app writes the plan, in place of the writing line', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ state: 'planning', plan: null, approvedAt: null })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-plan-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(authorLine)
+    expect(within(part).queryByText(text('shell.studio.aiRequest.plan.writing'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.getByTestId('studio-ai-request-guide')).toHaveTextContent(guideLine)
+  })
+
+  it('shows neither line for a request that Studio made while it works', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ app: { client: 'studio', name: null } })).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-app-line')).toBeNull()
+    expect(screen.queryByText(/Go on in|goes on with it/)).toBeNull()
   })
 })

@@ -41,6 +41,8 @@ import { PlatformContext } from './context'
 import { changeAnchorOf, type DraftResources, DraftResourcesContext } from './draftResourcesContext'
 import { ResourceReference } from './ResourceReference'
 import {
+  appHolds,
+  appName,
   authoringRequestStates,
   canDrop,
   type FeedEntry,
@@ -64,13 +66,15 @@ const acceptConflict = 'AXC0377'
 
 /**
  * The words of the guide bar, see docs/reference/ai-authoring-in-studio.md#the-guide. They say only what the state tag
- * cannot: the questions the author's plan waits for, while `asking` is true, or the conflict of an accept, while
- * `conflicted` is true. Otherwise the bar has no words, so the result is null. `questions` counts the plan's questions.
+ * cannot: the questions the author's plan waits for, while `asking` is true, the conflict of an accept, while `conflicted`
+ * is true, or the app's line, while `app` is true, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
+ * Otherwise the bar has no words, so the result is null. `questions` counts the plan's questions.
  */
-function guideWords(asking: boolean, questions: number, conflicted: boolean): string | null {
+function guideWords(asking: boolean, questions: number, conflicted: boolean, app: boolean): string | null {
   if (asking)
     return questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
   if (conflicted) return 'shell.studio.aiRequest.guide.conflict'
+  if (app) return 'shell.studio.aiRequest.guide.app'
   return null
 }
 
@@ -92,12 +96,14 @@ function guideWords(asking: boolean, questions: number, conflicted: boolean): st
  * again and Drop…. Send again posts the request's words and its auto-accept choice as a new request, and opens that
  * request's address. The bar shows only to the author, and only while they have an action: no reader who is not the
  * author sees it, and no accepting, accepted, dropped or no-change request shows it.
+ * While an outside app holds the request, the Plan or Work part shows the app's line to every reader, and the bar gives its
+ * author the same words without the full stop, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
  * fails. A request that does not exist shows its line and, when `onAskAi` is given, an Ask AI link that opens the request
  * panel. `resources` is the application's resource list, which names the resources of a conflict and holds the sites that Preview the
  * draft links to on `previewHost`, see `StudioAuthoringRequestResult`. See
  * docs/reference/ai-authoring-in-studio.md#the-heading, #the-feed, #the-work-item, #the-plan, #the-plans-groups, #the-diff, #accepting and
- * #the-guide, #replies and #the-history.
+ * #the-guide, #replies, #the-history and #an-outside-apps-request.
  */
 export function StudioAuthoringRequestPage({
   application,
@@ -214,7 +220,15 @@ export function StudioAuthoringRequestPage({
   // docs/reference/ai-authoring-in-studio.md#the-plans-groups.
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
-  const words = guideWords(asking, questions, conflicted)
+  // An outside app holds the request while it is planned, worked or fixed, so its line says so, see
+  // docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. The bar's words say it to the author only.
+  const holds = appHolds(request)
+  const appLine = holds
+    ? fillText(t(isAuthor ? 'shell.studio.aiRequest.app.author' : 'shell.studio.aiRequest.app.other'), {
+        app: appName(request),
+      })
+    : null
+  const words = guideWords(asking, questions, conflicted, isAuthor && holds)
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
   const stopped = stoppedAt(request)
@@ -249,7 +263,12 @@ export function StudioAuthoringRequestPage({
           testId="studio-ai-request-plan-part"
           heading={{ title: t('shell.studio.aiRequest.part.plan'), line: t('shell.studio.aiRequest.part.plan.line') }}
         >
-          <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />
+          <PlanBody
+            key={request.id}
+            request={request}
+            appLine={appLine}
+            failure={stopped === 'plan' ? failure : null}
+          />
         </SectionPart>
       )
     }
@@ -265,6 +284,7 @@ export function StudioAuthoringRequestPage({
             application={application}
             request={request}
             resources={resources}
+            appLine={appLine}
             failure={stopped === 'work' ? failure : null}
           />
         </SectionPart>
@@ -445,7 +465,11 @@ export function StudioAuthoringRequestPage({
           <ShellBarSlot>
             <ActionBar
               data-testid="studio-ai-request-guide"
-              start={words === null ? undefined : <span>{fillText(t(words), { count: questions })}</span>}
+              start={
+                words === null ? undefined : (
+                  <span>{fillText(t(words), { count: questions, app: appName(request) })}</span>
+                )
+              }
               fold={fold}
               end={main}
             />
@@ -534,9 +558,10 @@ export function StudioAuthoringRequestPage({
 }
 
 /**
- * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
- * here, then the History alone, a table of every step with no paging, newest first, once the request has steps, see
- * docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row that opens to each write, and a write
+ * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the app's line first, while an outside
+ * app holds the request, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request, then the failure of a request
+ * that stopped here, then the History alone, a table of every step with no paging, newest first, once the request has steps,
+ * see docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row that opens to each write, and a write
  * names its resource, a link when `resources`, the application's resource list, holds it, or, for a resource only the draft
  * adds, a link to its block in the Result's diff, see `ResourceReference`.
  */
@@ -544,11 +569,13 @@ function WorkBody({
   application,
   request,
   resources,
+  appLine,
   failure,
 }: {
   application: string
   request: AuthoringRequest
   resources: StudioResourceItem[]
+  appLine: string | null
   failure: ReactNode
 }) {
   const t = useText()
@@ -604,6 +631,7 @@ function WorkBody({
   ]
   return (
     <Flex vertical gap={spacing.xs}>
+      {appLine !== null && <Typography.Text data-testid="studio-ai-request-app-line">{appLine}</Typography.Text>}
       {failure}
       {hasSteps && (
         <AxisTable<HistoryRow>
@@ -621,12 +649,21 @@ function WorkBody({
 
 /**
  * The body of the Plan part, see docs/reference/ai-authoring-in-studio.md#the-plan: the failure of a request that stopped
- * here, then what AI is doing while it writes the plan, or the plan's summary. Under the summary comes the reason of a plan
- * that finds no change, under the heading Why no change is needed. Its groups follow, in the order of
+ * here, then what AI is doing while it writes the plan, or the plan's summary. While it writes the plan, an outside app's
+ * line stands in place of that, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Under the summary comes
+ * the reason of a plan that finds no change, under the heading Why no change is needed. Its groups follow, in the order of
  * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something to show. They always show,
  * with no button, and the implementation notes come last, one bullet each.
  */
-function PlanBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
+function PlanBody({
+  request,
+  appLine,
+  failure,
+}: {
+  request: AuthoringRequest
+  appLine: string | null
+  failure: ReactNode
+}) {
   const t = useText()
   const { spacing } = useDesignTokens()
   const bullets = useBulletList()
@@ -658,7 +695,11 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}
       {request.state === 'planning' ? (
-        <Typography.Text>{t('shell.studio.aiRequest.plan.writing')}</Typography.Text>
+        appLine === null ? (
+          <Typography.Text>{t('shell.studio.aiRequest.plan.writing')}</Typography.Text>
+        ) : (
+          <Typography.Text data-testid="studio-ai-request-app-line">{appLine}</Typography.Text>
+        )
       ) : (
         plan !== null && (
           <>

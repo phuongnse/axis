@@ -60,6 +60,25 @@ export function canDrop(request: Pick<AuthoringRequest, 'state'>, accepting: boo
   return !finalAuthoringRequestStates.has(request.state) && !accepting
 }
 
+/**
+ * Whether an outside app holds a request: its client is not `studio`, and the request is in planning, working or fixing, so
+ * the app goes on with it, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
+ */
+export function appHolds(request: Pick<AuthoringRequest, 'app' | 'state'>): boolean {
+  return (
+    request.app.client !== 'studio' &&
+    (request.state === 'planning' || request.state === 'working' || request.state === 'fixing')
+  )
+}
+
+/**
+ * The name of an outside app on the screens: its registered name, or its client id when the request holds no name, see
+ * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
+ */
+export function appName(request: Pick<AuthoringRequest, 'app'>): string {
+  return request.app.name ?? request.app.client
+}
+
 /** The longest name the heading shows before its ellipsis. */
 const maxNameLength = 80
 
