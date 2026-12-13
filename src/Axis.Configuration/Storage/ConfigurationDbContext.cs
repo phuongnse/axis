@@ -263,6 +263,8 @@ public sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbConte
             request.Property(r => r.ApplicationId).HasColumnName("application_id");
             request.Property(r => r.Author).HasColumnName("author");
             request.Property(r => r.Text).HasColumnName("text");
+            request.Property(r => r.Client).HasColumnName("client").HasDefaultValue(AuthoringRequest.StudioClient);
+            request.Property(r => r.ClientName).HasColumnName("client_name");
             request.Property(r => r.Binding).HasColumnName("binding");
             request.Property(r => r.State).HasColumnName("state");
             request.Property(r => r.DraftId).HasColumnName("draft_id");

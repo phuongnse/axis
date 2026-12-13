@@ -28,7 +28,8 @@ namespace Axis.Integration.Tests;
 /// <see cref="AuthoringRequestEngineRouteTests.StoreDocumentAsync"/> does, so the change routes run on the real engine of <see cref="NexKitEngineFixture"/>, which the send steps too. A send gets the agent
 /// host's token from <see cref="IAuthorTokenExchange"/>. These tests replace it with a stub that gives a fixed token, which the send
 /// stores encrypted on the new row, and the realm's answers are tested with Keycloak in <see cref="AuthoringRequestExchangeTests"/>. A
-/// <c>fapi2</c> tenant has no exchange, so its send answers 409 and writes nothing.
+/// <c>fapi2</c> tenant has no exchange, so its send answers 409 and writes nothing. A send stores the client <c>studio</c>, and the routes answer
+/// it as <c>app</c> with an outside app's client id and name when a row holds them.
 /// </summary>
 public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLifetime
 {
@@ -92,6 +93,57 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
         await AssertQuotaRefusalAsync(refused, used: 1);
         Assert.Equal(1L, await CountRequestsAsync(connectionString));
+    }
+
+    [Fact]
+    public async Task A_sent_request_answers_the_studio_app_on_the_read_and_the_list_route()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("authoring_requests_studio_app", CancellationToken);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+        using var sent = await StudioPublishTests.ReadAsync(accepted);
+        var id = sent.RootElement.GetProperty("id").GetString()!;
+
+        Assert.Equal("studio", await PostgreSqlServer.AdminScalarAsync(connectionString, $"SELECT client FROM axis.authoring_requests WHERE id = '{id}'", CancellationToken));
+        Assert.Equal("studio", sent.RootElement.GetProperty("app").GetProperty("client").GetString());
+        using var read = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+        using var list = await StudioPublishTests.GetJsonAsync(author, Url, Host);
+
+        var listed = list.RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetString() == id);
+        foreach (var app in new[] { read.RootElement.GetProperty("app"), listed.GetProperty("app") })
+        {
+            Assert.Equal("studio", app.GetProperty("client").GetString());
+            Assert.Equal(JsonValueKind.Null, app.GetProperty("name").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task A_request_of_an_outside_app_answers_its_client_and_name_as_app_and_a_studio_request_never_answers_a_name()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("authoring_requests_outside_app", CancellationToken);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+        using var sent = await StudioPublishTests.ReadAsync(accepted);
+        var id = sent.RootElement.GetProperty("id").GetString()!;
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString, $"UPDATE axis.authoring_requests SET client = 'claude-desktop', client_name = 'Claude' WHERE id = '{id}'", CancellationToken);
+
+        using var outside = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+
+        var app = outside.RootElement.GetProperty("app");
+        Assert.Equal("claude-desktop", app.GetProperty("client").GetString());
+        Assert.Equal("Claude", app.GetProperty("name").GetString());
+
+        await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET client = 'studio' WHERE id = '{id}'", CancellationToken);
+
+        using var studio = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+
+        Assert.Equal("studio", studio.RootElement.GetProperty("app").GetProperty("client").GetString());
+        Assert.Equal(JsonValueKind.Null, studio.RootElement.GetProperty("app").GetProperty("name").ValueKind);
     }
 
     [Fact]

@@ -165,7 +165,8 @@ an accept, which [accepting](#accepting) describes.
 - **Answer.** Accept answers `202` with the queued publish request, in the shape of
   `GET /api/studio/apps/{application}/requests/{id}`, and a `Location` for that route. The other
   routes answer a request, which has its `id`, `application`, `author`, `authorName`, `text`, `title`, `state`, `plan`,
-  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt`, `finishedAt` and `draft`. `title` is at most 80 characters and from the plan, and `plan` is
+  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt`, `finishedAt`, `draft` and `app`. `app` is `{ client, name }`: `client` is `studio` or the outside app's client id,
+  and `name` is the app's registered name, always null for `studio`. `title` is at most 80 characters and from the plan, and `plan` is
   [the plan's shape](#states), an object. Both are null until AI has proposed a plan. The read route adds `steps`,
   each with its `kind`, `summary`, `outcome`, `tokens`, `startedAt`, `finishedAt`, `checks` and `resource`.
   `checks` is the results of a `check` step or the review of a `review` step, and null on any other step.
@@ -226,8 +227,7 @@ an accept, which [accepting](#accepting) describes.
   It needs no `ready` request. It then stores a `publish` request with the target `preview`, the draft's files as its
   snapshot and the draft in `draft_id`, and answers `202` with it and a `Location`, as `POST .../preview` does. A refused
   preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
-- **New answer fields** _(planned for M35)_. A request answers `app` as `{ client, name }` (`studio` with a null name
-  for a request sent in Studio) and `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
+- **New answer fields** _(planned for M35)_. A request answers `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
 - **Split answer fields** _(planned for M35, #5840)_. The read route answers a split request's `parts`, its parts in the
   plan's order, and a part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the
   parts that need it. Each is `{ id, title, state }`, with the part's state as [the states](#states) give it. The split's
