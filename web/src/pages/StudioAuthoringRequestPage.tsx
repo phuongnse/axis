@@ -51,6 +51,7 @@ import {
   isSplitRequest,
   partsDone,
   planChanges,
+  proposedParts,
   requestFeed,
   requestHistory,
   requestResult,
@@ -255,8 +256,8 @@ export function StudioAuthoringRequestPage({
   // docs/reference/ai-authoring-in-studio.md#the-plans-groups.
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
-  // Proposed (#4012): a plan that proposes parts is approved as a split, see #4012.
-  const planParts = request.plan?.parts?.length ?? 0
+  // Proposed (#4012): a plan that proposes parts without unanswered questions is approved as a split, see #4012.
+  const planParts = proposedParts(request).length
   const split = planParts > 0
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
@@ -704,6 +705,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
   const summary = request.plan?.summary ?? ''
   const plan = request.plan
   const changes = plan?.changes ?? []
+  const suggestedParts = proposedParts(request)
   const group = (key: string, heading: string, content: ReactNode) => (
     <Flex vertical gap={spacing.xs} key={key} data-testid="studio-ai-request-plan-group">
       <Typography.Text strong>{t(heading)}</Typography.Text>
@@ -772,15 +774,12 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                     the same for every request, does not show here. The plan's answers to it are for the review. */}
                 {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
                     split is approved, when the request's Parts show the parts, and never on a plan with unanswered questions. */}
-                {!isSplitRequest(request) &&
-                  plan.questions.length === 0 &&
-                  plan.parts !== undefined &&
-                  plan.parts.length > 0 &&
+                {suggestedParts.length > 0 &&
                   group(
                     'parts',
                     'shell.studio.aiRequest.plan.parts',
                     list(
-                      plan.parts.map((part) => part.title),
+                      suggestedParts.map((part) => part.title),
                       'studio-ai-request-plan-parts',
                     ),
                   )}

@@ -1,5 +1,6 @@
 import type { StatusTone } from '../platform/StatusTag'
 import type {
+  AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestReviewChecks,
@@ -367,6 +368,18 @@ export function requestFeed(request: AuthoringRequest): FeedKey[] {
 /** Proposed (#4012): whether a request is a split request, whose read route gives its parts. */
 export function isSplitRequest(request: AuthoringRequest): boolean {
   return request.parts !== undefined
+}
+
+/**
+ * Proposed (#4012): the parts a plan proposes to split into, or empty when the plan is already split, has unanswered
+ * questions, or finds no change is needed.
+ */
+export function proposedParts(request: AuthoringRequest): NonNullable<AuthoringPlan['parts']> {
+  const plan = request.plan
+  if (isSplitRequest(request) || plan === null || plan.questions.length > 0 || plan.changes.length === 0) {
+    return []
+  }
+  return plan.parts ?? []
 }
 
 /**
