@@ -13,7 +13,8 @@ namespace Axis.Server.Mcp;
 
 /// <summary>
 /// What a tool needs from the request: the tenant's Studio options, the person, the installed packages and modules, the write lock,
-/// and the tenant database and loggers that a write tool needs for its audit record and its revisions.
+/// and the tenant database and loggers that a write tool needs for its audit record and its revisions. <c>TenantId</c> is the tenant of the host, <c>Origin</c> the
+/// host's own origin that a page address starts with, and <c>Services</c> the request's services, which the authoring request tools resolve what they need from.
 /// </summary>
 internal sealed record McpToolContext(
     StudioOptions Options,
@@ -23,7 +24,10 @@ internal sealed record McpToolContext(
     IStudioWriteLock WriteLock,
     TenantDatabase Database,
     ILoggerFactory Loggers,
-    bool ApplicationPackages);
+    bool ApplicationPackages,
+    string TenantId,
+    string Origin,
+    IServiceProvider Services);
 
 /// <summary>
 /// The read tools of the MCP server, see <c>docs/reference/mcp-server.md#tools</c>. Each answers the output of the matching

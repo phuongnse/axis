@@ -427,26 +427,26 @@ the checks, an independent review and fix rounds.
   [reviewing reads only](#states), for every request.
 - **Open findings when rounds run out** _(planned for M35)_. When the fix rounds run out, the blocking findings stay in
   `open`, and the request moves to `ready` instead of `failed`.
-- **Outside apps** _(planned for M35)_. A request that an outside MCP client proposes follows the frame, and the
+- **Outside apps.** A request that an outside MCP client proposes follows the frame, and the
   app makes the change, as [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md) gives the
   app's own subscription as the reason.
   - **Plan.** The app calls `propose_plan`. The request is stored in `awaitingApproval`, with `app` set to the client
     and `autoAccept` as the call asked.
-  - **Approval.** The author approves on the request's page, which also gets the agent host's token, see
+  - **Approval** _(planned for M35)_. The author approves on the request's page, which also gets the agent host's token, see
     [routes](#routes).
-  - **Change.** The app writes through the write tools on the request. Its Change ends when a `validate_draft` that
+  - **Change** _(planned for M35)_. The app writes through the write tools on the request. Its Change ends when a `validate_draft` that
     it calls has no `error` diagnostic, or a `run_scenarios` run that it calls ends `passed`, on the request's draft
     with at least one change. That call stores the `work` step, or the `fix` step in `fixing`, with no tokens and
     moves the request to `checking`. `accept_draft` never ends a Change.
-  - **Checks.** The agent host runs the `check` step as for any request.
-  - **Review.** The agent host runs the `review` step as for any request, as a second AI on the author's own key,
+  - **Checks** _(planned for M35)_. The agent host runs the `check` step as for any request.
+  - **Review** _(planned for M35)_. The agent host runs the `review` step as for any request, as a second AI on the author's own key,
     with Axis's instructions, its checklist and the read-only tools. The app never reviews its own change. When the
     author has not connected their AI, the step makes no model call, stores the outcome `notReviewed` and moves the
     request to `ready`. The page says that no review ran, and only the author accepts the request on its page.
-  - **Fixing.** A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
+  - **Fixing** _(planned for M35)_. A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
     app reads the results through `read_request` and fixes.
-  - **Claims.** The agent host claims no `planning`, `working` or `fixing` state of an outside app's request.
-  - **Budgets.** The fix rounds and `Ai:RequestTimeout` apply. The token budget applies, and `tokens` count only the
+  - **Claims** _(planned for M35)_. The agent host claims no `planning`, `working` or `fixing` state of an outside app's request.
+  - **Budgets** _(planned for M35)_. The fix rounds and `Ai:RequestTimeout` apply. The token budget applies, and `tokens` count only the
     review's model calls on the author's key, because Axis cannot count the calls of the app's own model.
 
 ### Steps
