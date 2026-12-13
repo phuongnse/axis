@@ -361,7 +361,7 @@ public sealed partial class EngineTurn
             }
             catch (AuthoringKeyStoppedException stop)
             {
-                // The request's binding needs the author's own key and the author has none, see docs/reference/model-bindings.md#a-persons-own-key. The engine fails the request,
+                // The request's binding needs the author's own key and the author has no usable one, or the provider refused it, see docs/reference/model-bindings.md#a-persons-own-key. The engine fails the request,
                 // see docs/reference/authoring-request-engine.md#events. Only the request id and the outcome are logged.
                 LogKeyStopped(request.Id, stop.Outcome);
                 var stopped = new[] { new EngineStepRow(RunAgentSteps.StepKindOf(started) ?? "work", stop.Outcome) };

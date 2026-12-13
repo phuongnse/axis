@@ -50,13 +50,16 @@ public sealed record ModelAnswer(IReadOnlyList<ModelContent> Content, ModelStopR
 /// <summary>
 /// A model call failed. The message names the binding and, for a provider's error, the status code, and never a key, a body or a header.
 /// <see cref="RateLimitReset"/> is set when the provider still answered a rate limit after the last try, and <see cref="Transient"/> when a later turn could get past
-/// the failure, see <c>docs/reference/model-bindings.md#the-runner</c>.
+/// the failure, see <c>docs/reference/model-bindings.md#the-runner</c>. <see cref="Refused"/> is set when the provider answered 401 or 403.
 /// </summary>
-public sealed class ModelCallException(string message, DateTimeOffset? rateLimitReset = null, bool transient = false) : Exception(message)
+public sealed class ModelCallException(string message, DateTimeOffset? rateLimitReset = null, bool transient = false, bool refused = false) : Exception(message)
 {
     /// <summary>When the provider's rate limit ends, or <see langword="null"/> when the failure was no rate limit.</summary>
     public DateTimeOffset? RateLimitReset { get; } = rateLimitReset;
 
     /// <summary>Whether the provider could not be reached or answered a server error, so that a later try could work.</summary>
     public bool Transient { get; } = transient;
+
+    /// <summary>Whether the provider answered 401 or 403, which on the author's own key is a refused key, see <c>docs/reference/model-bindings.md#the-runner</c>.</summary>
+    public bool Refused { get; } = refused;
 }

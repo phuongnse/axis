@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Axis.Agent;
@@ -20,7 +21,8 @@ namespace Axis.Integration.Tests;
 /// stores it: sealed in the way of the browser to the agent host's public key, then wrapped under a data key of its own, see
 /// <c>docs/reference/user-administration.md#a-persons-secrets-and-ai-connections</c>. They run NexKit's engine turn on a binding that has a <c>KeyFile</c> and find the
 /// key sent only to the host of the author's connection, and in no MCP call and no log (threat I33). A request whose author lost the secret ends the step
-/// <c>noKey</c> and the request <c>failed</c>, see <c>docs/reference/authoring-requests.md#states</c>.
+/// <c>noKey</c> and the request <c>failed</c>. A provider that refuses the key ends the step <c>keyRefused</c> and the request <c>failed</c>, and the request keeps its draft, see
+/// <c>docs/reference/authoring-requests.md#states</c>.
 /// </summary>
 public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
@@ -87,6 +89,45 @@ public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFix
                 CancellationToken)));
         // The request made no model call, so no other key paid for it.
         Assert.Equal(calls, model.Keys.Count);
+        AssertHeldNowhere(logs, AuthorsKey, InstallationKey, refreshToken);
+    }
+
+    [Fact]
+    public async Task A_provider_that_refuses_the_authors_key_ends_the_step_keyRefused_the_request_failed_and_keeps_its_draft()
+    {
+        var platform = await CellTestPlatform.CreateAsync(database, new Uri("https://127.0.0.1:1/realms/axis"), CancellationToken);
+        var tenantDatabase = await CellTestPlatform.AddRealmTenantAsync(
+            database, platform, Tenant, "active", new Uri("https://127.0.0.1:1/"), "users-secret-1", CancellationToken, host: "acme.example.test");
+        await AgentTokenUsageTests.AddAgentAccessAsync(platform, Tenant);
+        var hostKey = NewHostKey(_folder);
+        await StoreConnectionAsync(platform, Tenant, UserId, hostKey.Public, AuthorsKey, $"http://{ConnectionHost}");
+        var logs = new LogCollector();
+        var model = new AgentTokenUsageTests.KeyRecordingHandler { Refuse = HttpStatusCode.Unauthorized };
+        var mcp = new AgentTokenUsageTests.ApplicationsMcp();
+        var engineAddress = await engine.BaseAddressAsync();
+        await using var host = Build(platform, hostKey.File, engineAddress, logs, model, mcp);
+        await host.Services.GetRequiredService<BackgroundTenantCatalog>().LoadAsync(CancellationToken);
+        using var http = new HttpClient();
+        var request = await AddRequestAsync(tenantDatabase);
+        var draft = Guid.CreateVersion7();
+        await PostgreSqlServer.AdminScalarAsync(tenantDatabase, $"UPDATE axis.authoring_requests SET draft_id = '{draft}' WHERE id = '{request}' RETURNING 1", CancellationToken);
+        var refreshToken = await StartPlanAsync(host, http, engineAddress, Tenant, tenantDatabase, request, CancellationToken);
+
+        await AgentPlanningTests.RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>(), tenant: Tenant);
+
+        Assert.Equal("failed", await StateAsync(tenantDatabase, request));
+        Assert.Equal(
+            "keyRefused",
+            Convert.ToString(await PostgreSqlServer.AdminScalarAsync(
+                tenantDatabase,
+                $"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{request}' ORDER BY ordinal DESC LIMIT 1",
+                CancellationToken)));
+        Assert.Equal(
+            draft.ToString(),
+            Convert.ToString(await PostgreSqlServer.AdminScalarAsync(tenantDatabase, $"SELECT draft_id FROM axis.authoring_requests WHERE id = '{request}'", CancellationToken)));
+        // One call, with the author's key to the author's host: the refusal is not tried again and no other key is tried.
+        Assert.Equal(AuthorsKey, Assert.Single(model.Keys));
+        Assert.Equal(ConnectionHost, Assert.Single(model.Uris).Host);
         AssertHeldNowhere(logs, AuthorsKey, InstallationKey, refreshToken);
     }
 

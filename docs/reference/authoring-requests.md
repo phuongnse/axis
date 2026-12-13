@@ -361,8 +361,9 @@ the checks, an independent review and fix rounds.
 - **Key failures.** When the author has no usable AI connection any more, because the secret was removed, or the secret no
   longer opens, the request stops as `failed` with the outcome `noKey`, and its draft is kept. The agent host sends no model call
   for that session, and never runs it on another key.
-- **Refused keys.** _(planned for M35)_ When the provider refuses the author's key with `401` or
-  `403`, the request stops as `failed` with the outcome `keyRefused`, and its draft is kept. Until then the runner answers a refused key as its `error`.
+- **Refused keys.** When the provider refuses the author's key with `401` or
+  `403`, the request stops as `failed` with the outcome `keyRefused`, and its draft is kept. The session is not tried
+  again and no other key is tried. A binding that needs no key has no author's key to refuse: the runner answers its `401` or `403` as its `error`.
 - **Disabled authors.** Disabling a user stops each of their requests that is not `accepted`, `noChange`, `dropped` or
   `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped request sends no more
   model calls with the author's key. The disable route does the stop, not the agent host, because the agent host has no
@@ -476,8 +477,7 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
   limit pauses ends `limited`, and the request carries on when the limit resets.
 - **Disabled authors.** A step ends `authorDisabled` when the disable route stopped its request, as
   [disabled authors](#states) says.
-- **Key stops.** A step ends `noKey`, as [key failures](#states) say.
-- **Refused key stops.** _(planned for M35)_ A step ends `keyRefused`, as [refused keys](#states) say.
+- **Key stops.** A step ends `noKey` or `keyRefused`, as [key failures](#states) and [refused keys](#states) say.
 - **Questions and answers** _(planned for M35)_. The `question` and `answer` kinds are those of
   [the engine](authoring-request-engine.md#what-the-engine-adds).
 

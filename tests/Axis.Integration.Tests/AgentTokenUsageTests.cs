@@ -273,10 +273,18 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
         /// <summary>The address of each call.</summary>
         public IReadOnlyList<Uri> Uris => [.. _uris];
 
+        /// <summary>When set, the status that every call answers with an empty body, after the call is recorded, as a provider that refuses the key does.</summary>
+        public HttpStatusCode? Refuse { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _uris.Enqueue(request.RequestUri!);
             _keys.Enqueue(request.Headers.TryGetValues("x-api-key", out var values) ? string.Join(",", values) : null);
+            if (Refuse is { } refused)
+            {
+                return Task.FromResult(new HttpResponseMessage(refused) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
+            }
+
             var answer = new JsonObject
             {
                 ["content"] = new JsonArray(new JsonObject
