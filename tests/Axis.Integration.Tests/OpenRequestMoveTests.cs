@@ -291,9 +291,7 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
                 ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
                 ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString(),
             },
-            logs,
-            // The built-in steps would claim the rows these tests insert, so they run with no step.
-            services => services.RemoveAll<IAuthoringStep>());
+            logs);
         return new TestHost(app, connectionString, logs);
     }
 

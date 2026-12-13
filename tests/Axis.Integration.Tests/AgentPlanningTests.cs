@@ -363,15 +363,6 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
     }
 
-    // The send stores the request with the engine's document, which the engine turn runs. The tests of the old loop play the agent host through it, so the request loses
-    // the document, until the old loop goes.
-    internal static async Task<Guid> SendForOldLoopAsync(HttpClient client, AuthoringRealm realm)
-    {
-        var id = await SendAsync(client);
-        await ClearEngineStateAsync(realm.SchemaConnection, id);
-        return id;
-    }
-
     // Runs the engine turn until one claims nothing, and answers what each turn answered. A request that no turn leaves would fail the test by the cap. The turn is the
     // agent host's, see docs/reference/authoring-request-engine.md#actions, so a test that calls the route between two runs sees no race. A test with more tenants than
     // the current one runs the turns of `tenant`.
@@ -393,25 +384,16 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     }
 
     // The client reaches the server of the factory through a handler that records the tools it calls. Without a script, the host calls the model of its binding, which a
-    // test reaches through `configure`. A test may give the host its own lease, and `moveOpenRequests` keeps the move of open requests that the old loop's tests leave out. A test that stops a request in fixing and asserts
-    // its exact steps leaves out the fix step, so the host does not claim the request again. A test may leave out other steps by the name of their class.
+    // test reaches through `configure`. A test may give the host its own lease. The host keeps the move of open requests, as the agent host does, see
+    // docs/reference/authoring-request-engine.md#moving-open-requests.
     internal static WebApplication BuildAgent(
         AuthoringRealm realm,
         ScriptedModelAdapter? script,
         RecordingHandler server,
         IReadOnlyDictionary<string, string?>? settings = null,
-        bool fixing = true,
-        IReadOnlyCollection<string>? without = null,
         AuthoringLoopOptions? options = null,
-        Action<IServiceCollection>? configure = null,
-        bool moveOpenRequests = false)
+        Action<IServiceCollection>? configure = null)
     {
-        List<string> left = [.. without ?? []];
-        if (!fixing)
-        {
-            left.Add("FixingStep");
-        }
-
         var values = realm.AgentSettings();
         foreach (var (name, value) in settings ?? new Dictionary<string, string?>())
         {
@@ -424,12 +406,6 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             new LogCollector(),
             services =>
             {
-                // The old loop claims only a request without a document, so its tests run without the move, unless a test is about the move.
-                if (!moveOpenRequests)
-                {
-                    AgentTestHost.WithoutMove(services);
-                }
-
                 services.AddSingleton(options ?? _options);
                 if (script is not null)
                 {
@@ -437,11 +413,6 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
                 }
 
                 services.AddHttpClient(AuthorMcpClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
-                foreach (var step in left)
-                {
-                    services.Remove(services.Single(service => service.ServiceType == typeof(IAuthoringStep) && service.ImplementationType?.Name == step));
-                }
-
                 configure?.Invoke(services);
             });
     }

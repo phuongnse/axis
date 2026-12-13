@@ -99,8 +99,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
-            moveOpenRequests: true);
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         // A request that was sent before the switch to the engine has its refresh token and no document.
@@ -872,8 +871,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
-            moveOpenRequests: true);
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var claimed = await host.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, CancellationToken);
         Assert.Equal(answers.Length, script.Calls.Count);
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();

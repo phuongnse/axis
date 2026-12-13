@@ -7,13 +7,12 @@ using Axis.Data.Records;
 using Axis.Data.Storage;
 using Axis.Tenancy;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace Axis.Agent;
 
 /// <summary>
-/// A request whose state needs work, as the agent host lists it: the application it is about, its text, its current plan as JSON and its binding, the
-/// comments of every change of plan, oldest first, the draft the request works in, once the working step has made it, the <c>checks</c> of its newest
+/// A request as the engine turn claims it: the application it is about, its text, its current plan as JSON and its binding, the
+/// comments of every change of plan, oldest first, the draft the request works in, once the work session has made it, the <c>checks</c> of its newest
 /// <c>check</c> step as JSON, once a check has stored them, the tokens its steps have used, when the time limit starts, its <c>round</c>, the
 /// findings of its newest <c>review</c> step after that check, if the review had any, and the comments of every <c>changeRequest</c> step, oldest first.
 /// The time limit starts at the later of the approval of the plan and the newest change request or retry, see <c>docs/reference/authoring-requests.md#budgets</c>.
@@ -78,14 +77,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// <summary>The most bytes of an engine state document, as sorted, compact UTF-8 JSON, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.</summary>
     public const int MaxEngineStateBytes = AuthoringRequestEngineCommits.MaxStateBytes;
 
-    /// <summary>The states of a request that need work, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
-    public static readonly IReadOnlyList<string> StatesNeedingWork = ["planning", "working", "checking", "reviewing", "fixing", "ready"];
-
     // The states of a request that has ended, see docs/reference/authoring-requests.md#states.
     private static readonly string[] _closedStates = ["accepted", "dropped", "failed"];
-
-    /// <summary>Every state of a request, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
-    public static readonly IReadOnlyList<string> States = AuthoringRequest.States;
 
     // The columns of a listed or claimed request, in the order of ReadRequest. The findings are those of the newest review step after the newest check step.
     private const string RequestColumns =
@@ -108,88 +101,11 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
               WHERE s.request_id = a.id AND s.kind = 'changeRequest' AND s.input_summary IS NOT NULL ORDER BY s.ordinal)
         """;
 
-    // The condition under which a request of one of the states needs work. A ready request needs it only when it asked for auto-accept, has a draft and no
-    // accept step has finished since its newest review: an accept that was interrupted does not count. The application's auto-accept is left to accept_draft.
-    // A request that has an engine state document is left to the engine's turn, see docs/reference/authoring-requests.md#durable-requests.
-    private static string NeedsWork(string alias) =>
-        $"""
-        {alias}.state = ANY(@states)
-          AND {alias}.engine_state IS NULL
-          AND ({alias}.state <> 'ready'
-               OR ({alias}.auto_accept AND {alias}.draft_id IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM axis.authoring_request_steps s
-                                   WHERE s.request_id = {alias}.id AND s.kind = 'accept' AND s.finished_at IS NOT NULL
-                                     AND s.outcome IS DISTINCT FROM 'interrupted'
-                                     AND s.ordinal > coalesce((SELECT max(v.ordinal) FROM axis.authoring_request_steps v
-                                                               WHERE v.request_id = {alias}.id AND v.kind = 'review'), 0))))
-        """;
-
     private readonly ConcurrentDictionary<string, bool> _checked = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Lists the requests of the tenant that need work, oldest first. A <c>ready</c> request needs work only under the rule of <see cref="ClaimAsync"/>. A request that has
-    /// an engine state document is never listed, in any state.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check. The message names the tenant and the role.</exception>
-    public async Task<IReadOnlyList<AuthoringRequestToWork>> ListNeedingWorkAsync(string tenantId, CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        await using var command = new NpgsqlCommand(
-            $"""
-            SELECT {RequestColumns}
-            FROM axis.authoring_requests a
-            WHERE {NeedsWork("a")}
-            ORDER BY a.sent_at, a.id
-            """,
-            connection);
-        command.Parameters.AddWithValue("states", StatesNeedingWork.ToArray());
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var requests = new List<AuthoringRequestToWork>();
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            requests.Add(ReadRequest(reader));
-        }
-
-        return requests;
-    }
-
-    /// <summary>
-    /// Claims the oldest request of the tenant that is in one of the states and has no claim or a lapsed one. A <c>ready</c> request qualifies only when it asked for
-    /// auto-accept, has a draft and no <c>accept</c> step has finished since its newest <c>review</c> step, see <c>docs/reference/authoring-requests.md#durable-requests</c>. An <c>accept</c> step
-    /// that was interrupted does not count. A request that has an engine state document is never claimed, in any state. It sets <c>claimed_by</c> and <c>claimed_until</c>,
-    /// and answers <c>null</c> when no request qualifies.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
-    public async Task<AuthoringRequestToWork?> ClaimAsync(string tenantId, IReadOnlyCollection<string> states, string claimedBy, TimeSpan lease, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(states);
-        ArgumentException.ThrowIfNullOrWhiteSpace(claimedBy);
-
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        // clock_timestamp() and not now(): now() is fixed when the transaction starts, before the wait for the lock.
-        await using var command = new NpgsqlCommand(
-            $"""
-            WITH next AS (
-              SELECT r.id FROM axis.authoring_requests r
-              WHERE {NeedsWork("r")} AND (r.claimed_until IS NULL OR r.claimed_until < clock_timestamp())
-              ORDER BY r.sent_at, r.id LIMIT 1
-              FOR UPDATE SKIP LOCKED)
-            UPDATE axis.authoring_requests a
-            SET claimed_by = @me, claimed_until = clock_timestamp() + @lease
-            FROM next WHERE a.id = next.id
-            RETURNING {RequestColumns}
-            """,
-            connection);
-        command.Parameters.AddWithValue("states", states.ToArray());
-        command.Parameters.AddWithValue("me", claimedBy);
-        command.Parameters.AddWithValue("lease", lease);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadRequest(reader) : null;
-    }
-
-    /// <summary>
     /// Lists the tenant's requests that have an engine state document, are not in a state that ends a request and have no claim or a lapsed one, oldest first,
-    /// see <c>docs/reference/authoring-request-engine.md#events</c>. The old loop never lists them, see <see cref="ListNeedingWorkAsync"/>.
+    /// see <c>docs/reference/authoring-request-engine.md#events</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
     public async Task<IReadOnlyList<AuthoringRequestOnEngine>> ListOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
@@ -305,85 +221,6 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
-    /// <summary>
-    /// Closes the steps of the request that never finished, because an earlier host stopped, with the outcome <c>interrupted</c>. The tokens
-    /// they already hold stay. It answers <c>false</c> when the host no longer holds the claim.
-    /// </summary>
-    public async Task<bool> CloseInterruptedAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        if (!await LockClaimAsync(connection, transaction, requestId, claimedBy, cancellationToken))
-        {
-            return false;
-        }
-
-        await using (var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_request_steps SET outcome = 'interrupted', finished_at = now() WHERE request_id = @id AND finished_at IS NULL",
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("id", requestId);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return true;
-    }
-
-    /// <summary>Adds a step row of the kind after the last one, and answers its id, or <c>null</c> when the host no longer holds the claim.</summary>
-    public async Task<Guid?> StartStepAsync(string tenantId, Guid requestId, string claimedBy, string kind, CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        if (!await LockClaimAsync(connection, transaction, requestId, claimedBy, cancellationToken))
-        {
-            return null;
-        }
-
-        var stepId = await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, requestId, new EngineStepRow(kind, Finished: false), cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
-        return stepId;
-    }
-
-    /// <summary>Adds the tokens to the step and to the request in one transaction.</summary>
-    /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim. Nothing is written.</exception>
-    public async Task AddTokensAsync(string tenantId, Guid requestId, Guid stepId, string claimedBy, long tokens, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(tokens);
-
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_requests SET tokens = tokens + @tokens WHERE id = @id AND claimed_by = @me",
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("tokens", tokens);
-            command.Parameters.AddWithValue("id", requestId);
-            command.Parameters.AddWithValue("me", claimedBy);
-            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                throw new AuthoringClaimLostException();
-            }
-        }
-
-        await using (var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_request_steps SET tokens = tokens + @tokens WHERE id = @step AND request_id = @id",
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("tokens", tokens);
-            command.Parameters.AddWithValue("step", stepId);
-            command.Parameters.AddWithValue("id", requestId);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-    }
-
     /// <summary>Stores the id of the request's draft, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim. Nothing is written.</exception>
     public async Task SetDraftAsync(string tenantId, Guid requestId, string claimedBy, Guid draftId, CancellationToken cancellationToken = default)
@@ -433,77 +270,6 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         {
             throw new AuthoringClaimLostException();
         }
-    }
-
-    /// <summary>
-    /// Commits a finished step with the request's next state in one transaction. The commit frees the request, so a later claim runs the
-    /// next step. A <paramref name="plan"/> is JSON, and a <see langword="null"/> plan or title leaves the request's as it is. A move to <c>fixing</c> adds 1 to the request's <c>round</c>. A next state that ends the request, <c>accepted</c>, <c>dropped</c> or <c>failed</c>, also erases its refresh token.
-    /// With <paramref name="dropDraft"/> it clears the request's <c>draft_id</c> in the same commit. It answers <c>false</c> and writes nothing when the host no longer holds the claim,
-    /// and also when the request is <c>accepted</c> and the next state is not: no step moves an accepted request.
-    /// </summary>
-    public async Task<bool> FinishStepAsync(
-        string tenantId,
-        Guid requestId,
-        Guid stepId,
-        string claimedBy,
-        string nextState,
-        string? outcome,
-        string? inputSummary,
-        string? plan,
-        string? title,
-        string? messages,
-        string? checks,
-        bool dropDraft = false,
-        CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(tenantId, cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var command = new NpgsqlCommand(
-            """
-            UPDATE axis.authoring_requests
-            SET state = @next,
-                draft_id = CASE WHEN @dropDraft THEN NULL ELSE draft_id END,
-                plan = coalesce(@plan, plan),
-                title = coalesce(@title, title),
-                round = CASE WHEN @next = 'fixing' THEN round + 1 ELSE round END,
-                finished_at = CASE WHEN @next = 'failed' THEN now() ELSE finished_at END,
-                refresh_token = CASE WHEN @next IN ('accepted', 'dropped', 'failed') THEN NULL ELSE refresh_token END,
-                claimed_by = NULL,
-                claimed_until = NULL
-            WHERE id = @id AND claimed_by = @me AND (state <> 'accepted' OR @next = 'accepted')
-            """,
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("next", nextState);
-            command.Parameters.AddWithValue("dropDraft", dropDraft);
-            command.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Jsonb) { Value = (object?)plan ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("title", NpgsqlDbType.Text) { Value = (object?)title ?? DBNull.Value });
-            command.Parameters.AddWithValue("id", requestId);
-            command.Parameters.AddWithValue("me", claimedBy);
-            if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return false;
-            }
-        }
-
-        await using (var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_request_steps SET outcome = @outcome, input_summary = @summary, messages = @messages, checks = @checks, finished_at = now() WHERE id = @step AND request_id = @id",
-            connection,
-            transaction))
-        {
-            command.Parameters.Add(new NpgsqlParameter("outcome", NpgsqlDbType.Text) { Value = (object?)outcome ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("summary", NpgsqlDbType.Text) { Value = (object?)inputSummary ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("messages", NpgsqlDbType.Jsonb) { Value = (object?)messages ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("checks", NpgsqlDbType.Jsonb) { Value = (object?)checks ?? DBNull.Value });
-            command.Parameters.AddWithValue("step", stepId);
-            command.Parameters.AddWithValue("id", requestId);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return true;
     }
 
     /// <summary>Reads the request's engine state document with its revision, and answers <c>null</c> when there is no such request.</summary>
@@ -683,24 +449,6 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             reader.GetInt32(12),
             reader.IsDBNull(13) ? null : reader.GetString(13),
             reader.GetFieldValue<string?[]>(14).OfType<string>().ToList());
-
-    // Locks the request's row when the host still holds the claim, so a drop or a claim by another host waits for the transaction.
-    private static async Task<bool> LockClaimAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, string claimedBy, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT 1 FROM axis.authoring_requests WHERE id = @id AND claimed_by = @me FOR UPDATE",
-            connection,
-            transaction);
-        command.Parameters.AddWithValue("id", requestId);
-        command.Parameters.AddWithValue("me", claimedBy);
-        if (await command.ExecuteScalarAsync(cancellationToken) is not null)
-        {
-            return true;
-        }
-
-        await transaction.RollbackAsync(cancellationToken);
-        return false;
-    }
 
     private async Task<NpgsqlConnection> OpenAsync(string tenantId, CancellationToken cancellationToken)
     {

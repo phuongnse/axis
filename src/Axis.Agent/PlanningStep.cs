@@ -5,17 +5,14 @@ using Axis.Agent.Models;
 namespace Axis.Agent;
 
 /// <summary>
-/// The work of the <c>planning</c> state, see <c>docs/reference/authoring-requests.md#states</c>. It lets the model read the request's application and its
-/// packages through the seven read tools of the MCP server and nothing else, and asks it to end by calling <c>propose_plan</c> with a title and the plan's
-/// shape, see <see cref="PlanShape"/>. The host answers that call itself and never sends it to the MCP server. The first valid call ends the step: it
-/// stores the plan and its title and moves the request to <c>awaitingApproval</c>. An invalid call gets a tool error and the model may call again. A step
-/// whose turn ends or is cut off without a valid call, that has none within <see cref="MaxModelCalls"/> model calls, or whose application the author
-/// can no longer list, stops the request as <c>failed</c> with the outcome <c>noPlan</c>. After a change of plan the step also sees the earlier
-/// plan and every comment, and its plan replaces the old one.
+/// What the engine's <c>plan</c> session gets, see <c>docs/reference/model-bindings.md#the-runner</c> and <c>docs/reference/authoring-requests.md#states</c>. It holds the seven read
+/// tools of the MCP server, the system text, the first message of a session that has no engine <c>prompt</c> text and the answer to <c>propose_plan</c>, which the host gives
+/// itself and never sends to the MCP server. The first valid call stores the plan and its title, see <see cref="PlanShape"/>. An invalid call gets a tool error and the model may
+/// call again. After a change of plan the first message also holds the earlier plan and every comment, and the plan replaces the old one.
 /// </summary>
-internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings settings) : IAuthoringStep
+internal static class PlanningStep
 {
-    /// <summary>The most model calls one planning step makes.</summary>
+    /// <summary>The most model calls one plan session makes.</summary>
     internal const int MaxModelCalls = 25;
 
     private const string NotOffered = "The tool is not offered in planning.";
@@ -32,41 +29,6 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
         "list_package_files",
         "read_package_file",
     };
-
-    public string State => "planning";
-
-    public string Kind => "plan";
-
-    public async Task<AuthoringStepResult> RunAsync(AuthoringStepContext context, CancellationToken cancellationToken)
-    {
-        var request = context.Request;
-        var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
-        if (application is null)
-        {
-            return new AuthoringStepResult("failed", "noPlan");
-        }
-
-        var tools = (await ModelLoop.ListToolsAsync(context, ReadTools, cancellationToken)).Append(PlanShape.Tool).ToList();
-        var proposal = new Proposal();
-        var binding = request.Binding ?? settings.DefaultBinding!;
-        var model = await adapters.ForAsync(context.TenantId, binding, cancellationToken);
-        var loop = await ModelLoop.RunAsync(
-            model,
-            context,
-            SystemText(application),
-            FirstMessage(request),
-            tools,
-            MaxModelCalls,
-            settings.MaxOutputTokensOf(binding),
-            (call, token) => AnswerToolCallAsync(context, application, proposal, call, token),
-            cancellationToken,
-            () => proposal.Plan is not null);
-
-        // A turn that ends or is cut off without a valid call is no plan.
-        return proposal is { Plan: { } plan, Title: { } title }
-            ? new AuthoringStepResult("awaitingApproval", Plan: plan.ToJsonString(), Title: title, Messages: loop.Messages)
-            : new AuthoringStepResult("failed", "noPlan", Messages: loop.Messages);
-    }
 
     // propose_plan is answered here and never reaches the MCP server. A tool outside the seven, or a call that names another application, never does either.
     internal static async Task<ModelToolResult> AnswerToolCallAsync(
@@ -92,7 +54,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
         return new ModelToolResult(call.Id, result.StructuredContent?.ToJsonString() ?? result.Text, result.IsError);
     }
 
-    // The first valid call is kept and ends the step. A call after it in the same turn gets the same answer and changes nothing.
+    // The first valid call is kept and ends the session. A call after it in the same turn gets the same answer and changes nothing.
     private static ModelToolResult ProposePlan(string application, Proposal proposal, ModelToolCall call)
     {
         if (proposal.Plan is not null)
