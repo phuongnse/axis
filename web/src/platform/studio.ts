@@ -2200,6 +2200,8 @@ export interface AuthoringRequest {
   finishedAt: string | null
   /** The id of the request's draft, or `null` when it has none. */
   draft: string | null
+  /** The client that made the request: `studio`, or an outside app's client id with its registered name. */
+  app: { client: string; name: string | null }
   steps?: AuthoringRequestStep[]
 }
 

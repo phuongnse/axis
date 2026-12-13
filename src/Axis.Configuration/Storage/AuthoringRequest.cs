@@ -12,6 +12,9 @@ public sealed class AuthoringRequest
     public static readonly IReadOnlyList<string> States =
         ["planning", "awaitingApproval", "working", "checking", "reviewing", "fixing", "ready", "accepted", "split", "noChange", "dropped", "failed"];
 
+    /// <summary>The <see cref="Client"/> of a request made in Studio.</summary>
+    public const string StudioClient = "studio";
+
     public required Guid Id { get; init; }
 
     /// <summary>The <c>id</c> of the application manifest.</summary>
@@ -21,6 +24,12 @@ public sealed class AuthoringRequest
     public required string Author { get; init; }
 
     public required string Text { get; init; }
+
+    /// <summary>The client that made the request: <c>studio</c>, or an outside app's client id, see <c>docs/reference/authoring-request-storage.md</c>.</summary>
+    public string Client { get; init; } = StudioClient;
+
+    /// <summary>The outside app's registered name, or null for Studio.</summary>
+    public string? ClientName { get; init; }
 
     /// <summary>The model binding the request uses, or null until one is chosen.</summary>
     public string? Binding { get; init; }

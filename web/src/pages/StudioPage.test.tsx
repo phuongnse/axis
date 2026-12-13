@@ -1189,6 +1189,7 @@ describe('StudioPage', () => {
           approvedAt: null,
           finishedAt: null,
           draft: null,
+          app: { client: 'studio', name: null },
         })
       }
       return base(input, init)

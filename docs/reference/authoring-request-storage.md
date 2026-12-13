@@ -14,7 +14,8 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   `application_id` (`uuid`, the application `id`), `author` (`text`, a user id), `text`, `state`
   (`text`, see [states](authoring-requests.md#states)), `binding`, `title`, `claimed_by` (all `text`,
   null), `plan` (`jsonb`, null, of [the plan's shape](authoring-requests.md#states)), `draft_id` (`uuid`, null), `round` (`integer`) and `tokens` (`bigint`), both 0 at first,
-  `auto_accept` (`boolean`, false at first), `sent_at` (`timestamptz`), and `approved_at`,
+  `auto_accept` (`boolean`, false at first), `client` (`text`, `studio` at first, or the outside app's client id), `client_name` (`text`, null, the
+  outside app's registered name, always null for a request sent in Studio), `sent_at` (`timestamptz`), and `approved_at`,
   `finished_at` and `claimed_until` (`timestamptz`, null), and `refresh_token` (`bytea`, null). The
   `round` is the engine's count of rounds started, 1 for the first work and 1 more for each fix round, see [fix rounds](authoring-requests.md#budgets). The
   `refresh_token` holds the agent host's refresh token, encrypted with the tenant data key in the
@@ -72,8 +73,7 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
 
 _(planned for M35)_
 
-- **`axis.authoring_requests`.** `client` (`text`, `studio` or the outside client id) and
-  `co_authors` (`text[]`).
+- **`axis.authoring_requests`.** `co_authors` (`text[]`).
 - **`axis.authoring_request_steps`.** A `review` step has the new outcome `notReviewed`.
 - **Outside apps.** An outside app's request has its refresh token stored at approval, not at send, because
   approval is the first moment its author has a Studio session for it, see

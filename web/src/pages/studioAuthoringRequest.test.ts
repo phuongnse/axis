@@ -112,6 +112,7 @@ function requestOf(overrides: Partial<AuthoringRequest>): AuthoringRequest {
     approvedAt: null,
     finishedAt: null,
     draft: null,
+    app: { client: 'studio', name: null },
     steps: [],
     ...overrides,
   }

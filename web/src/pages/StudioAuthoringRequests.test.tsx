@@ -33,6 +33,7 @@ const request = (
   approvedAt: null,
   finishedAt: null,
   draft: null,
+  app: { client: 'studio', name: null },
   ...overrides,
 })
 

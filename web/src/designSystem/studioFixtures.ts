@@ -1211,6 +1211,7 @@ const readyRequest = {
   approvedAt: '2026-11-23T09:01:30Z',
   finishedAt: null,
   draft: authoringDraftId,
+  app: { client: 'studio', name: null },
   steps: draftSteps,
 } satisfies AuthoringRequest
 
