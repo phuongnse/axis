@@ -393,7 +393,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. A request that is <c>accepted</c> stays so, though its document changes, because no step moves an
     /// <c>accepted</c> request, see <c>docs/reference/authoring-requests.md#accepting</c>. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
     /// there is no such request. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/> writes them in the same statement, and any other commit leaves
-    /// the stored ones as they are.
+    /// the stored ones as they are. The commit that moves the request also stores the author's notice of the move in the same transaction, see
+    /// <c>docs/reference/notifications.md#tenant-notices</c>.
     /// </summary>
     /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
     /// <param name="plan">The request's plan as JSON text, or <see langword="null"/> to leave the plan as it is.</param>
