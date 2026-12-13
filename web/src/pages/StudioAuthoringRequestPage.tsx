@@ -51,7 +51,6 @@ import {
   requestResult,
   requestTitle,
   stoppedAt,
-  workLine,
 } from './studioAuthoringRequest'
 import { StudioAuthoringRequestResult } from './StudioAuthoringRequestResult'
 import { StudioRequestStatus } from './StudioRequestStatus'
@@ -103,10 +102,10 @@ function guideWords(
 /**
  * One authoring request, from its name to its state. The heading shows the name, the state as a status tag and the line
  * "AI request". The request's words come first with no heading, then the story of the request as `SectionParts`: one
- * Change of plan part for each comment that asked for another plan, then Plan, Work and Result, each a part a rule apart,
- * with no marks, no who-did-what-when lines and no folds. A failed request shows its failure in the part where it
- * stopped, and an action's alert sits under the words. The Work part's History is a table of its steps, always shown. The
- * guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
+ * Change of plan part for each comment that asked for another plan, then Plan, Work and Result, each a part a rule apart
+ * with one line under its heading, with no marks, no who-did-what-when lines and no folds. A failed request shows its
+ * failure in the part where it stopped, and an action's alert sits under the words. The Work part's body is its History,
+ * a table of its steps, always shown. The guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
  * has questions, Answer… and Drop…, where Answer… opens a dialog for the author's answers that sends them as a change of
  * plan, and Accept,
  * Ask for other changes… and Drop… on a ready request, where Ask for other changes… opens a dialog for a comment that
@@ -258,7 +257,10 @@ export function StudioAuthoringRequestPage({
         <SectionPart
           key={`changeOfPlan-${index}`}
           testId="studio-ai-request-change-of-plan"
-          heading={{ title: t('shell.studio.aiRequest.part.changeOfPlan') }}
+          heading={{
+            title: t('shell.studio.aiRequest.part.changeOfPlan'),
+            line: t('shell.studio.aiRequest.part.changeOfPlan.line'),
+          }}
         >
           <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{entry.comment}</Typography.Text>
         </SectionPart>
@@ -269,7 +271,7 @@ export function StudioAuthoringRequestPage({
         <SectionPart
           key="plan"
           testId="studio-ai-request-plan-part"
-          heading={{ title: t('shell.studio.aiRequest.part.plan') }}
+          heading={{ title: t('shell.studio.aiRequest.part.plan'), line: t('shell.studio.aiRequest.part.plan.line') }}
         >
           <PlanBody key={request.id} request={request} failure={stopped === 'plan' ? failure : null} />
         </SectionPart>
@@ -280,13 +282,7 @@ export function StudioAuthoringRequestPage({
         <SectionPart
           key="work"
           testId="studio-ai-request-work-part"
-          heading={{
-            title: t('shell.studio.aiRequest.part.work'),
-            line:
-              request.state === 'fixing'
-                ? fillText(t('shell.studio.aiRequest.work.fixRound'), { round: request.round })
-                : undefined,
-          }}
+          heading={{ title: t('shell.studio.aiRequest.part.work'), line: t('shell.studio.aiRequest.part.work.line') }}
         >
           <WorkBody
             key={request.id}
@@ -302,7 +298,7 @@ export function StudioAuthoringRequestPage({
       <SectionPart
         key="result"
         testId="studio-ai-request-result-part"
-        heading={{ title: t('shell.studio.aiRequest.part.result') }}
+        heading={{ title: t('shell.studio.aiRequest.part.result'), line: t('shell.studio.aiRequest.part.result.line') }}
       >
         <Flex vertical gap={spacing.sm}>
           {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
@@ -330,7 +326,10 @@ export function StudioAuthoringRequestPage({
     setLoaded({ requestId, value: answered })
     setRound((current) => current + 1)
   }
-  /** Runs an action of the request's author and keeps its answer. A failure shows the page's alert above the plan. */
+  /**
+   * Runs an action of the request's author and keeps its answer. A failure shows the page's alert under the request's words,
+   * in the first part.
+   */
   const act = async <T,>(action: () => Promise<T>, then: (answer: T) => void) => {
     setActionError(false)
     setActing(true)
@@ -565,10 +564,10 @@ export function StudioAuthoringRequestPage({
 
 /**
  * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
- * here, then the line of what AI runs now while it works, then the History, a table of every step with no paging, newest
- * first, once the request has steps, see docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row
- * that opens to each write, and a write names its resource, a link when `resources`, the application's resource list,
- * holds it, or, for a resource only the draft adds, a link to its block in the Result's diff, see `ResourceReference`.
+ * here, then the History alone, a table of every step with no paging, newest first, once the request has steps, see
+ * docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row that opens to each write, and a write
+ * names its resource, a link when `resources`, the application's resource list, holds it, or, for a resource only the draft
+ * adds, a link to its block in the Result's diff, see `ResourceReference`.
  */
 function WorkBody({
   application,
@@ -584,7 +583,6 @@ function WorkBody({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { spacing } = useDesignTokens()
-  const line = workLine(request)
   const hasSteps = (request.steps ?? []).length > 0
   const columns: AxisColumn<HistoryRow>[] = [
     {
@@ -636,7 +634,6 @@ function WorkBody({
   return (
     <Flex vertical gap={spacing.xs}>
       {failure}
-      {line !== null && <Typography.Text>{t(line.key)}</Typography.Text>}
       {hasSteps && (
         <AxisTable<HistoryRow>
           testId="studio-ai-request-history"

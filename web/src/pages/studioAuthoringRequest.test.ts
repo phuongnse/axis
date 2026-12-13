@@ -14,7 +14,6 @@ import {
   requestResult,
   requestTitle,
   stoppedAt,
-  workLine,
 } from './studioAuthoringRequest'
 
 const error: StudioDiagnostic = {
@@ -367,24 +366,6 @@ describe('stoppedAt', () => {
     expect(stoppedAt(requestOf({ state: 'ready' }))).toBeNull()
     expect(stoppedAt(requestOf({ state: 'dropped' }))).toBeNull()
   })
-})
-
-describe('workLine', () => {
-  it.each(['working', 'fixing', 'checking', 'reviewing'] as const)(
-    'names what runs now while the request is %s',
-    (state) => {
-      expect(workLine(requestOf({ state, steps: [step({ kind: 'work' })] }))).toEqual({
-        key: `shell.studio.aiRequest.work.${state}`,
-      })
-    },
-  )
-
-  it.each(['ready', 'accepted', 'failed', 'awaitingApproval'] as const)(
-    'has no line once the request is %s, so the work shows its steps alone',
-    (state) => {
-      expect(workLine(requestOf({ state, steps: [step({ kind: 'work' })] }))).toBeNull()
-    },
-  )
 })
 
 describe('planChanges', () => {

@@ -818,6 +818,23 @@ describe('the story of a request', () => {
     expect(within(feed).queryAllByRole('img')).toHaveLength(0)
   })
 
+  it('gives each part after the words one line under its heading, as the table in the feed gives it', async () => {
+    const steps = [commented('planChange', 'Add the cost centre.'), ready]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'accepted', steps })).fetch)
+    renderPage()
+
+    const feed = await screen.findByTestId('studio-ai-request-feed')
+    const lines = [
+      ['studio-ai-request-change-of-plan', 'shell.studio.aiRequest.part.changeOfPlan.line'],
+      ['studio-ai-request-plan-part', 'shell.studio.aiRequest.part.plan.line'],
+      ['studio-ai-request-work-part', 'shell.studio.aiRequest.part.work.line'],
+      ['studio-ai-request-result-part', 'shell.studio.aiRequest.part.result.line'],
+    ] as const
+    for (const [testId, key] of lines) {
+      expect(within(within(feed).getByTestId(testId)).getByText(text(key))).toBeVisible()
+    }
+  })
+
   it('shows no mark and no line of who did what and when, and no Dropped part for a dropped request', async () => {
     vi.stubGlobal(
       'fetch',
@@ -967,17 +984,18 @@ describe('the Work part', () => {
   const approved = { author: 'u1', plan: planOf('Add a supplier field.'), approvedAt }
   const work = () => screen.findByTestId('studio-ai-request-work-part')
 
-  it.each([
-    ['working', 'shell.studio.aiRequest.work.working'],
-    ['fixing', 'shell.studio.aiRequest.work.fixing'],
-    ['checking', 'shell.studio.aiRequest.work.checking'],
-    ['reviewing', 'shell.studio.aiRequest.work.reviewing'],
-  ] as const)('reads what runs now while the request is %s', async (state, key) => {
-    vi.stubGlobal('fetch', serverOf(request({ ...approved, state })).fetch)
-    renderPage()
+  it.each(['working', 'fixing', 'checking', 'reviewing'] as const)(
+    'has no body line while the request is %s, so its body is the History alone',
+    async (state) => {
+      vi.stubGlobal('fetch', serverOf(request({ ...approved, state, round: 2 })).fetch)
+      renderPage()
 
-    expect(within(await work()).getByText(text(key))).toBeVisible()
-  })
+      // The heading and its line are all the part has while AI works, with no step to show yet.
+      expect((await work()).textContent).toBe(
+        `${text('shell.studio.aiRequest.part.work')}${text('shell.studio.aiRequest.part.work.line')}`,
+      )
+    },
+  )
 
   it('shows its steps at first once the request is ready, with no line of their count or duration', async () => {
     const timed = (kind: string, from: string, to: string): AuthoringRequestStep => ({
@@ -1001,12 +1019,12 @@ describe('the Work part', () => {
     expect(within(part).queryByRole('button')).toBeNull()
   })
 
-  it('reads "Fix round 2" as the line of its heading while AI fixes', async () => {
+  it('is the region named Work while AI fixes, with no Fix round line', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'fixing', round: 2 })).fetch)
     renderPage()
 
     const part = await work()
-    expect(within(part).getByText('Fix round 2')).toBeVisible()
+    expect(within(part).queryByText(/Fix round/)).toBeNull()
     expect(screen.getByRole('region', { name: text('shell.studio.aiRequest.part.work') })).toBe(part)
   })
 })

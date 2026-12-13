@@ -116,7 +116,7 @@ A fix round reads as Working too.
 ### The feed
 
 The page reads as one story, from top to bottom, like an issue. The page has no tabs and no stages bar.
-Each part after the words has a heading. A `borderSubtle` rule sets each part apart from the part before it,
+Each part after the words has a heading and one line under it. A `borderSubtle` rule sets each part apart from the part before it,
 as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 
 - **The words.** The request's words come first, with no heading. The alert of a failed action comes under
@@ -129,19 +129,14 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 - **Work** is described in [the Work part](#the-work-item).
 - **Result** shows once a ready or failed request has checks, and on an accepted request. It is described in
   [the diff](#the-diff).
-- **Dropped** is no part of its own. The state tag says it.
-- No part has a status mark. No part has a line of who did what and when. Nothing folds, so no part has a
-  Show or Hide button.
-- **The story is oldest first** _(planned, #6131)_. The page is the request's story, as an issue reads: the
-  request, then what followed.
+- **The story is oldest first.** The page is the request's story, as an issue reads: the request, then what followed.
+- **An event with no body is no part.** A dropped request has no part of its own, as the state tag says it.
+- No part has a status mark, and nothing folds, so no part has a Show or Hide button.
+- **No part has a line of who did what and when.** The platform's audit is where that is read.
 - **A part shows once it has something to show** _(planned, #6131)_. A part with nothing to show has no heading
   and no body, as the Result part has none before its checks.
-- **An event with no body is no part** _(planned, #6131)_. An event that has no words to show, such as a Dropped
-  item, is no part of the feed.
-- **The platform's audit is where who did what is read** _(planned, #6131)_. No line of the feed says who did what
-  and when. The platform's audit is where that is read.
-- **Every other part has one line under its heading** _(planned, #6131)_. The line says what the part holds, the
-  same for every reader and every state. The lines read:
+- **Each part after the words has one line under its heading.** The line says what the part holds, the same for
+  every reader and every state. The lines read:
 
 | Part           | Line                                              |
 | -------------- | ------------------------------------------------- |
@@ -156,26 +151,23 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 
 ### The Work item
 
-The Work part shows once the plan is approved. Its heading line reads "Fix round <n>" while AI fixes, and nothing
-else. Its body line says what runs now while AI works. The part has no fold and no line of its steps' count and time.
+The Work part shows once the plan is approved. Its line is the Work line of [the feed](#the-feed). The part has no fold
+and no line of its steps' count and time.
 
-- **The body is the History alone** _(planned, #6131)_. The part has no running line and no "Fix round" heading
-  line. Its body is [the History](#the-history) alone, whose newest row is the step that runs, and its one line is
-  the Work line of [the feed](#the-feed).
-- While AI works, the body line is the running step in present words. The request's state picks the words:
-  "Changing the draft" while it is `working`, "Fixing the draft", "Checking the draft" and "Reviewing the draft".
-- When the work stopped, an alert in the part says "AI could not finish this request.", with the failure as its
-  message.
+- **The body is the History alone.** The part has no running line and no "Fix round" line, while AI works or fixes.
+  Its body is [the History](#the-history), whose newest row is the step that runs.
+- When the work stopped, an alert comes first in the body: "AI could not finish this request.", with the failure as
+  its message.
 - **For an outside app's request** _(planned for M35)_. The body line is the [app's line](#an-outside-apps-request).
 - **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the body line reads
   "AI has a question for you", with the question under it. While a fix round diagnoses the checks, the body line
   reads "Finding out what failed". Findings that the review followed from the round before show with the round's
   findings, see [what the review found](#what-the-review-found).
-- **The History** always shows under the body line, when the request has steps, see [the History](#the-history).
+- **The History** shows in the body whenever the request has steps, see [the History](#the-history).
 
 ### The History
 
-Under the Work part's line comes the request's History, a table of its steps, newest first. Its columns are Step,
+The Work part's body is the request's History, a table of its steps, newest first. Its columns are Step,
 Result, Started and Duration.
 
 - The table has no paging, search or filter. It is a small table, part of one request, see [tables](tables.md#tables).
@@ -187,7 +179,7 @@ Result, Started and Duration.
 - The results read "Plan written", "Saved", "All scenarios pass", "Refused" or "Ran out of time". The only free text is
   the author's own comment in a step.
 - **A review's result** _(planned for M35, #5208)_ reads Passed or To fix, the words of the Result's Outcome row, see
-  [checks and review](#checks-and-review).
+  [the Result's groups](#the-results-groups).
 - **Writes that follow each other.** Writes that follow each other fold into one group row, as
   [folding group rows](tables.md#tables) says. The row reads "Wrote 3 resources", or "Changed 3
   resources" when one of them is a delete. Its Result is the outcome the writes share, or "Results differ". Its
@@ -364,7 +356,7 @@ when it has something to show.
 - **Entries** _(planned for M35, #5208)_. Every bulleted group of a plan is drawn through
   [`EntryList`](shared-widgets.md#which-widget), so a decision's reason goes on after it in the same line.
 - **No Checklist group** _(planned for M35, #5208)_. The plan will not show Axis's checklist, which is the same for
-  every request, so item 6 goes. Its answers, `plan.checklist`, are for the review, see [checks and review](#checks-and-review).
+  every request, so item 6 goes. Its answers, `plan.checklist`, are for the review, see [the Result's groups](#the-results-groups).
 
 A question is one that AI leaves to its author. A decision is a choice that AI made, which its author may undo.
 

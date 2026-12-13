@@ -218,13 +218,6 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
  */
 export type FeedEntry = { key: 'changeOfPlan'; comment: string } | { key: 'plan' | 'work' | 'result' }
 
-const runningStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
-  'working',
-  'fixing',
-  'checking',
-  'reviewing',
-])
-
 /**
  * The parts of a request's story after its words, in order, see docs/reference/ai-authoring-in-studio.md#the-feed. One
  * Change of plan part comes for each comment that asked for another plan, oldest first. Plan shows while AI writes it,
@@ -257,16 +250,6 @@ export function stoppedAt(request: AuthoringRequest): 'plan' | 'work' | null {
     return null
   }
   return request.approvedAt === null ? 'plan' : 'work'
-}
-
-/**
- * The line of the Work part while AI works, see docs/reference/ai-authoring-in-studio.md#the-work-item: the key of what runs
- * now, in present words, which the request's state picks. Null on any other state.
- */
-export type WorkLine = { key: string } | null
-
-export function workLine(request: AuthoringRequest): WorkLine {
-  return runningStates.has(request.state) ? { key: `shell.studio.aiRequest.work.${request.state}` } : null
 }
 
 /** The comments that asked for another plan, oldest first: the summary of each `planChange` step. */
