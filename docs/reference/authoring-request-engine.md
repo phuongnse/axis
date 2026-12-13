@@ -9,8 +9,8 @@ It follows protocol 1.1 of the engine and uses its names word for word, as
 [its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-hosts.md) give them.
 The engine of NexKit 7.3.0, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
 optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md#versions)
-say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as a
-planned rule of [Axis's policies](#axiss-policies) says.
+say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as
+[Axis's policies](#axiss-policies) say.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
 draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
 run of the agent host that never starts is a lease that lapses, `actionLost`. `limit` in `actionLost` marks work that
@@ -189,7 +189,7 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
   starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
   spent tokens, the request ends `failed` for the author. Without it the engine would fail the request at the first loss.
-- **A lost run of the author's round starts again** _(planned for M35, #6090)_. The agent host sends `startAgain` with
+- **A lost run of the author's round starts again**. The agent host sends `startAgain` with
   each `actionLost`, so a run of a round that the author started, such as the work after the author's approval, starts
   again under `lostWaits` as the engine's own lost work does, as [resuming](authoring-requests.md#durable-requests) needs.
 

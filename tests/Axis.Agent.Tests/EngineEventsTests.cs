@@ -61,7 +61,7 @@ public sealed class EngineEventsTests
     }
 
     [Fact]
-    public void An_actionLost_names_its_action_and_leaves_what_a_lapsed_lease_does_not_record_null()
+    public void An_actionLost_names_its_action_asks_to_start_again_and_leaves_what_a_lapsed_lease_does_not_record_null()
     {
         var @event = EngineEvents.ActionLost(_item, "a2.1", _at);
 
@@ -78,6 +78,17 @@ public sealed class EngineEventsTests
         Assert.Null(@event["tokens"]);
         Assert.Contains("seconds", @event.Select(property => property.Key));
         Assert.Null(@event["seconds"]);
+        // A run of the author's round starts again under lostWaits instead of waiting for a person.
+        Assert.True((bool?)@event["startAgain"]);
+    }
+
+    [Fact]
+    public void An_actionLost_carries_the_change_version_of_an_action_that_acts_on_a_version_of_the_draft()
+    {
+        var @event = EngineEvents.ActionLost(_item, "a14.2", _at, "bdab8da");
+
+        Assert.Equal("bdab8da", (string?)@event["changeVersion"]);
+        Assert.True((bool?)@event["startAgain"]);
     }
 
     [Fact]

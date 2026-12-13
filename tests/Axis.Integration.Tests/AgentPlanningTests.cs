@@ -474,13 +474,21 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             $"SELECT string_agg(ordinal || ':' || kind || ':' || coalesce(outcome, '-') || ':' || tokens || ':' || (finished_at IS NOT NULL), ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"
             + (kind is null ? "" : $" AND kind = '{kind}'"));
 
-    // A model endpoint that takes the call and never answers, so a host that sends it stops in the middle of its action.
-    internal sealed class BlockingHandler : HttpMessageHandler
+    // A model endpoint that takes the call and never answers, so a host that sends it stops in the middle of its action. With `first`, its first call answers with that body
+    // and every later call blocks, so a session spends tokens before it is lost.
+    internal sealed class BlockingHandler(string? first = null) : HttpMessageHandler
     {
+        private int _calls;
+
         public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (first is not null && Interlocked.Increment(ref _calls) == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(first, Encoding.UTF8, "application/json") };
+            }
+
             Reached.TrySetResult();
             await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };

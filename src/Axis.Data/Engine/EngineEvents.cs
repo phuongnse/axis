@@ -121,18 +121,22 @@ public static class EngineEvents
 
     /// <summary>
     /// An <c>actionLost</c> for the action with the id <paramref name="actionId"/>, whose lease lapsed after the agent host started it, see
-    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine requires <c>changeVersion</c>, <c>tokens</c> and <c>seconds</c>, and they are null here, because a
-    /// lapsed lease leaves no record of what the lost session spent or which version of the draft it reached. Under the <c>lostWaits</c> policy the engine asks for the action again with a new action id, see <see cref="EnginePolicies.Step"/>.
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine requires <c>changeVersion</c>, <c>tokens</c> and <c>seconds</c>. <c>tokens</c> and <c>seconds</c> are null, because a
+    /// lapsed lease leaves no record of what the lost session spent. <c>changeVersion</c> is the lost action's own, <paramref name="changeVersion"/>, which the engine requires of an action
+    /// that acts on a version of the draft, such as a fix, and it is null for an action that has none, such as the first work. Under the <c>lostWaits</c> policy the engine asks for the action again with a new action id, see <see cref="EnginePolicies.Step"/>.
+    /// The event also sets <c>startAgain</c>, so a run of a round that the author started, such as the work after the approval, starts again under <c>lostWaits</c> as the engine's own lost work does
+    /// and does not wait for a person, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>.
     /// </summary>
-    public static JsonObject ActionLost(Guid item, string actionId, DateTimeOffset at)
+    public static JsonObject ActionLost(Guid item, string actionId, DateTimeOffset at, string? changeVersion = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(actionId);
 
         var @event = Envelope("actionLost", "lost-" + actionId, item, at);
         @event["action"] = actionId;
-        @event["changeVersion"] = null;
+        @event["changeVersion"] = changeVersion;
         @event["tokens"] = null;
         @event["seconds"] = null;
+        @event["startAgain"] = true;
         return @event;
     }
 
