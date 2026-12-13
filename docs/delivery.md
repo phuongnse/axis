@@ -145,6 +145,12 @@ that holds it.
   the AI review and the checks are the gate Axis relies on. The owner turns the setting off to decide
   each merge again, and then only the owner merges. The switch is in `.nexkit/`, so changing it is a
   hand-made pull request.
+- **The owner confirms what the review could not verify.** A pull request whose plan holds an
+  acceptance criterion that the review could not verify waits for the owner. The owner ticks that
+  criterion in the plan comment once it holds. When the owner has ticked each such criterion and no
+  checklist item waits for the owner, NexKit merges the pull request, as
+  [merging after a writer's tick][nexkit-tick] says. The tick reaches NexKit through the edited
+  comments that `.github/workflows/nexkit.yml` listens to.
 - **NexKit resolves conflicts with `main` by itself,** with `conflicts.auto_resolve` on. The rules on
   `main` do not want a branch to be up to date, as
   [D144](decisions/d144-branches-need-not-be-up-to-date.md) agrees, so a
@@ -343,19 +349,19 @@ follows NexKit's rules too. Axis adds these rules for writing it.
   for closes an issue of its own, with the `hand-made` label, and the follow-ups are *blocked by* that
   issue. A follow-up and a part of a split take their milestone by the same test, as
   [how issues run](#how-issues-run) says.
-- **An edit of a planned issue is commented.** NexKit plans an issue again only on a collaborator's
-  comment after its latest plan, never on an edit of its body or title. So whoever edits the body or
-  the title of an issue that has a plan comments the change on the issue in the same step, one line
-  for each change. With autopilot, that comment makes NexKit plan the issue again. Without autopilot,
-  the comment is `/nexkit plan`. Once `/nexkit go` has started, the change goes on the pull request as
-  `/nexkit fix <change>`, or into a follow-up, as the next rule says.
-- **An issue with an open pull request keeps its criteria.** NexKit's review checks the pull request
-  against the issue as it reads at each round, so a criterion added after the plan leaves the pull
-  request short on every round. New scope that comes up while the work runs is a follow-up, *blocked
-  by* the issue, as above. A correction that stays within the plan goes on the pull request as
-  `/nexkit fix <change>`. When the work in flight is wrong, comment `/nexkit plan` to plan the issue
-  again, as NexKit's [rules for changing a plan][nexkit-how] say. Fixing a word that misleads is not
-  new scope.
+- **An edit of a planned issue changes its plan.** With autopilot, an edit of the body or the title
+  of an issue that has a plan works as a comment after the plan: NexKit plans the issue again before
+  `/nexkit go`, and the new plan's *Since the last plan* shows the edit as a line diff, as NexKit's
+  [rules for changing a plan][nexkit-change] say. So the edit needs no comment of its own. An edit
+  of only whitespace, formatting or checkboxes starts nothing, and an edit while the issue has a hold
+  label waits until the label comes off. Once `/nexkit go` has started, the next rule holds.
+- **An issue with an open pull request keeps its scope.** With autopilot, an edit of the issue, and a
+  plain comment on the issue or on its pull request, start one fix round that carries the change onto
+  the pull request and revises the plan's criteria. So only a correction that stays within the plan
+  goes there, as a comment or as `/nexkit fix <change>`. New scope that comes up while the work runs
+  is a follow-up, *blocked by* the issue, as above, and is not written into the issue. When the work
+  in flight is wrong, comment `/nexkit plan` to plan the issue again, as NexKit's
+  [rules for changing a plan][nexkit-change] say. Fixing a word that misleads is not new scope.
 
 ## The life of a milestone
 
@@ -575,6 +581,8 @@ issues, pull requests and sub-issues.
 
 [nexkit-install]: https://github.com/phuongnse/nexkit/blob/main/README.md
 [nexkit-how]: https://github.com/phuongnse/nexkit/blob/main/docs/how-it-works.md
+[nexkit-change]: https://github.com/phuongnse/nexkit/blob/main/docs/change-a-plan.md#change-a-plan
+[nexkit-tick]: https://github.com/phuongnse/nexkit/blob/main/docs/work-without-a-command.md#merging-after-a-writers-tick
 [nexkit-config]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md
 [nexkit-troubleshooting]: https://github.com/phuongnse/nexkit/blob/main/docs/troubleshooting.md
 [nexkit-request]: https://github.com/phuongnse/nexkit/blob/main/skills/request/SKILL.md

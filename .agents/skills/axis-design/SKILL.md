@@ -32,7 +32,7 @@ another.
    [how issues run](../../../docs/delivery.md#how-issues-run) says. Its title names
    one subject. Its body states the scope and build notes, and says NexKit writes the docs change
    from the rule comments. Set the body with
-   `gh issue edit <n> --body-file <file>`, and if it has a plan, comment the change, as
+   `gh issue edit <n> --body-file <file>`. If it has a plan, the edit plans it again, as
    [the life of an issue](../../../docs/delivery.md#the-life-of-an-issue) says. Before the branch
    is made, list the `_(planned…)_` markers and earlier `design-review/*` tags of the subject's
    pages and widgets. If an earlier agreed design of them is not built, say so and stop.
