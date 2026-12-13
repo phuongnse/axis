@@ -43,7 +43,9 @@ public static class AuthoringRequestEngineCommits
     /// <c>docs/reference/authoring-requests.md#accepting</c>. Its document still changes, which is how the turn settles it, and its <c>finished_at</c> and erased refresh token
     /// stay. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
     /// any other commit leaves the stored ones as they are. It answers <c>false</c> and writes no step row, plan or title when the revision moved on or there is no such
-    /// request. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
+    /// request. The commit that moves the request also stores the author's notice of the move, see
+    /// <c>docs/reference/notifications.md#tenant-notices</c>: <see cref="AuthoringRequestNotices.Of"/> chooses it from the engine state before and after, and it
+    /// rolls back with the commit. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
     /// </summary>
     /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
     /// <param name="plan">The request's plan as JSON text, stored as <c>jsonb</c>, or <see langword="null"/> to leave the plan as it is.</param>
@@ -69,7 +71,10 @@ public static class AuthoringRequestEngineCommits
         var canonical = Canonical(document);
         var derived = DeriveColumns(canonical);
 
-        if (!await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
+        // The row is locked from here to the end of the transaction, so the move that the notice names is the one that this commit writes.
+        var before = await ReadBeforeAsync(connection, transaction, requestId, expectedRevision, cancellationToken);
+        if (before is null
+            || !await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
         {
             return false;
         }
@@ -77,6 +82,13 @@ public static class AuthoringRequestEngineCommits
         foreach (var step in steps)
         {
             await InsertStepAsync(connection, transaction, requestId, step, cancellationToken);
+        }
+
+        // A request with no application name stores no notice, because the notice could not name its application.
+        if (before.Value.ApplicationName is { } applicationName
+            && AuthoringRequestNotices.Of(before.Value.State, before.Value.EngineState, derived.EngineState, derived.State) is { } notice)
+        {
+            await AuthoringRequestNotices.InsertAsync(transaction, notice, requestId, before.Value.Author, applicationName, cancellationToken);
         }
 
         return true;
@@ -181,7 +193,30 @@ public static class AuthoringRequestEngineCommits
             tokens = checked(tokens + count);
         }
 
-        return new DerivedColumns(state, round, tokens, EngineRequestState.Ends(state));
+        return new DerivedColumns(state, round, tokens, EngineRequestState.Ends(state), name.GetString()!);
+    }
+
+    // The columns that the notice of a move reads before the commit writes. The row is locked, so no other write moves it before this commit does.
+    private static async Task<StateBefore?> ReadBeforeAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, long expectedRevision, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT state, engine_state->>'state', author, application_name FROM axis.authoring_requests WHERE id = @id AND engine_revision = @expected FOR UPDATE",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("expected", expectedRevision);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new StateBefore(
+            reader.GetString(0),
+            await reader.IsDBNullAsync(1, cancellationToken) ? null : reader.GetString(1),
+            reader.GetString(2),
+            await reader.IsDBNullAsync(3, cancellationToken) ? null : reader.GetString(3));
     }
 
     private static JsonElement Property(JsonElement document, params string[] path)
@@ -200,7 +235,9 @@ public static class AuthoringRequestEngineCommits
             : throw new ArgumentException($"The engine state document's '{string.Join('.', path)}' is not a number.", nameof(document));
     }
 
-    private readonly record struct DerivedColumns(string State, int Round, long Tokens, bool Ends);
+    private readonly record struct DerivedColumns(string State, int Round, long Tokens, bool Ends, string EngineState);
+
+    private readonly record struct StateBefore(string State, string? EngineState, string Author, string? ApplicationName);
 
     private static async Task<bool> WriteAsync(
         NpgsqlConnection connection,

@@ -8,11 +8,11 @@ database. The other system tables are in [storage](storage.md#system-tables).
 `Axis.Configuration` owns the two tables of [authoring requests](authoring-requests.md#durable-requests)
 in the `axis` schema of each tenant database. The server inserts a request and changes its state
 when the author approves, changes the plan or drops it. The publisher moves a `ready` request to
-`accepted` when the accept of its draft succeeds. The agent host writes the rest.
+`accepted` when the accept of its draft succeeds, and stores the author's notice when the accept is not Studio's. The agent host writes the rest.
 
 - **`axis.authoring_requests`.** One row per request: `id` (`uuid`, a version 7 UUID),
   `application_id` (`uuid`, the application `id`), `author` (`text`, a user id), `text`, `state`
-  (`text`, see [states](authoring-requests.md#states)), `binding`, `title`, `claimed_by` (all `text`,
+  (`text`, see [states](authoring-requests.md#states)), `binding`, `title`, `application_name`, `claimed_by` (all `text`,
   null), `plan` (`jsonb`, null, of [the plan's shape](authoring-requests.md#states)), `draft_id` (`uuid`, null), `round` (`integer`) and `tokens` (`bigint`), both 0 at first,
   `auto_accept` (`boolean`, false at first), `sent_at` (`timestamptz`), and `approved_at`,
   `finished_at` and `claimed_until` (`timestamptz`, null), and `refresh_token` (`bytea`, null). The
@@ -25,11 +25,14 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   is `{ summary }` with its text as the summary and every other group `[]`. `engine_state` (`jsonb`, null) is the
   engine state document, at most 48,000 bytes as sorted, compact UTF-8 JSON, see
   [the state document](authoring-request-engine.md#the-state-document), and `engine_revision` (`bigint`) is its
-  revision, 0 at first. The send stores the first document, the engine's answer to `created` and `start`, at revision 1, in the insert of the request. A write of a new document takes effect only when `engine_revision` is still the one the writer
+  revision, 0 at first. `application_name` is the manifest `name` of the request's application. The send sets it, and a migration filled it for an older request from the `folder` of the newest `accept` publish request of its application, so a request whose application never had one has none. The notices of the request name the application with it. The send stores the first document, the engine's answer to `created` and `start`, at revision 1, in the insert of the request. A write of a new document takes effect only when `engine_revision` is still the one the writer
   read, and raises it by one, so a stale write changes nothing. One commit writes the document, the derived `state`, `round` and `tokens`
   columns and the step rows, inside a transaction that its caller opens and ends. The commit of a plan session's answer also writes `plan` and `title`,
   in the same statement, and every other commit leaves them as they are. The agent host's store calls it, and so can a route of the server
-  together with its audit record.
+  together with its audit record. The commit of a move also stores the author's notice of it, in the same transaction, see
+  [tenant notices](notifications.md#tenant-notices): Plan ready on a move to `awaitingApproval`, Draft ready on a move to `ready` from another engine
+  state, and Request stopped on a move to `failed`. A commit from an out-of-date revision stores none, and neither does a request with no `application_name`.
+  The publisher's accept stores Draft accepted in its own commit for a client other than Studio.
 - **`axis.authoring_request_steps`.** One row per step: `id` (`uuid`), `request_id` (`uuid`, deleted
   with its request), `ordinal` (`integer`, unique per request), `kind`, `input_summary` and `outcome`
   (`text`, null), `tokens` (`bigint`), `messages` (`jsonb`, null), `checks` (`jsonb`, null), `resource` (`jsonb`, null), `started_at` (`timestamptz`) and

@@ -8,7 +8,9 @@ using Axis.Agent.Engine;
 using Axis.Agent.Models;
 using Axis.Configuration.Tests;
 using Axis.Data.Storage;
+using Axis.Processes.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AuthoringRealm;
 
@@ -289,7 +291,18 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         Assert.Empty(script.Calls);
     }
 
-    public async ValueTask InitializeAsync() => await _realm.InitializeAsync();
+    public async ValueTask InitializeAsync()
+    {
+        await _realm.InitializeAsync();
+
+        // A move of the request stores its author's notice in axis.notifications, so the tenant's database holds the processes module's tables and the runtime role may write them.
+        await using (var processes = new ProcessesDbContext(new DbContextOptionsBuilder<ProcessesDbContext>().UseNpgsql(_realm.SchemaConnection).Options))
+        {
+            await processes.Database.MigrateAsync(CancellationToken);
+        }
+
+        await PostgreSqlServer.GrantRuntimeRoleAsync(_realm.SchemaConnection, CancellationToken);
+    }
 
     public async ValueTask DisposeAsync() => await _realm.DisposeAsync();
 

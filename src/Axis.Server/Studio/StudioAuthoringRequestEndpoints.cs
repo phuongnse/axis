@@ -186,7 +186,7 @@ internal static class StudioAuthoringRequestEndpoints
             return StudioEndpoints.NotFound(StudioEndpoints.NoApplication);
         }
 
-        if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
+        if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId } manifest)
         {
             return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The application manifest has no valid id.");
         }
@@ -250,14 +250,15 @@ internal static class StudioAuthoringRequestEndpoints
 
         await using (var insert = new NpgsqlCommand(
             """
-            INSERT INTO axis.authoring_requests (id, application_id, author, text, state, auto_accept, sent_at)
-            VALUES (@id, @application, @author, @text, 'planning', @autoAccept, now())
+            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, auto_accept, sent_at)
+            VALUES (@id, @application, @applicationName, @author, @text, 'planning', @autoAccept, now())
             """,
             connection,
             transaction))
         {
             insert.Parameters.AddWithValue("id", id);
             insert.Parameters.AddWithValue("application", applicationId);
+            insert.Parameters.AddWithValue("applicationName", manifest.Name ?? application);
             insert.Parameters.AddWithValue("author", user.Id);
             insert.Parameters.AddWithValue("text", text);
             insert.Parameters.AddWithValue("autoAccept", autoAccept);

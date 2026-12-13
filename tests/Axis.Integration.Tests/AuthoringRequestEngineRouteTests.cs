@@ -342,6 +342,7 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
             await StringAsync(connectionString, $"SELECT state || '|' || round || '|' || tokens || '|' || engine_revision || '|' || coalesce(title, 'null') FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("", await StepsAsync(connectionString, id));
         Assert.Equal(1L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
+        Assert.Equal("PurchaseRequests", await StringAsync(connectionString, $"SELECT application_name FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
     [Fact]
