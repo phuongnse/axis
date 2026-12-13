@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// Studio's approve, change-plan, request-changes, retry and drop routes send NexKit's engine events for a request that has a state document, and commit the
+/// Studio's approve, change-plan, request-changes, answer, retry and drop routes send NexKit's engine events for a request that has a state document, and commit the
 /// engine's next document, the derived columns, the step row and the audit record in one transaction, on the pinned engine and real PostgreSQL, see
 /// <c>docs/reference/authoring-requests.md#routes</c>. A request without a document answers 409 and nothing is written. The send itself steps the engine and stores a started document, or
 /// answers 503 and stores nothing.
@@ -183,7 +183,7 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         var id = await StoreAsync(author, connectionString, "awaitingApproval");
         var before = await DocumentAsync(connectionString, id);
 
-        foreach (var route in new[] { "approve", "change-plan", "request-changes", "retry", "drop", "accept" })
+        foreach (var route in new[] { "approve", "change-plan", "request-changes", "answer", "retry", "drop", "accept" })
         {
             using var refused = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{id}/{route}", Host, Comment);
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
@@ -274,6 +274,176 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
 
         // One fixed title for all five routes. The lint rule keeps the wording itself out of tests.
         Assert.NotNull(Assert.Single(titles));
+    }
+
+    private const string Answer = """{ "answers": [{ "question": 1, "option": 1 }], "note": "Only the purchase request." }""";
+
+    [Fact]
+    public async Task Answer_sends_the_chosen_options_and_the_note_stores_one_answer_step_and_closes_the_question()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_answer", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "awaitingApproval", shape: WorkQuestion);
+        var before = await DocumentAsync(connectionString, id);
+
+        using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/answer", Host, Answer);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var after = await DocumentAsync(connectionString, id);
+        Assert.NotEqual(before, after);
+        Assert.Equal(2L, await RevisionAsync(connectionString, id));
+        var document = JsonNode.Parse(after!)!.AsObject();
+        Assert.Null(EngineRequestState.OpenQuestions(document));
+        Assert.Equal(EngineRequestState.RequestStateOf(document["state"]!.GetValue<string>()), await StateAsync(connectionString, id));
+        // The engine records the answered event.
+        Assert.Equal(
+            JsonNode.Parse(before!)!["recentEvents"]!.AsArray().Count + 1,
+            document["recentEvents"]!.AsArray().Count);
+        Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        var summary = JsonNode.Parse((await StringAsync(connectionString, $"SELECT input_summary FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'answer'"))!)!.AsObject();
+        Assert.Equal("Only the purchase request.", summary["note"]!.GetValue<string>());
+        var chosen = Assert.Single(summary["answers"]!.AsArray())!.AsObject();
+        Assert.Equal(1, chosen["question"]!.GetValue<int>());
+        Assert.Equal(1, chosen["option"]!.GetValue<int>());
+        Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved));
+    }
+
+    [Fact]
+    public async Task Answer_gets_403_for_another_author_and_409_without_a_question_of_the_work_and_changes_nothing()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_answer_refused", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var employee = factory.CreateClient().SignedInAs("employee");
+        var asking = await StoreAsync(author, connectionString, "awaitingApproval", shape: WorkQuestion);
+        // A request that waits on its plan has no question of the work, and a plan's own questions go through the change-plan route.
+        var planOnly = await StoreAsync(author, connectionString, "awaitingApproval");
+        var working = await StoreAsync(author, connectionString, "working");
+        var askingBefore = await DocumentAsync(connectionString, asking);
+        var planOnlyBefore = await DocumentAsync(connectionString, planOnly);
+        var workingBefore = await DocumentAsync(connectionString, working);
+
+        using var another = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{asking}/answer", Host, Answer);
+        using var none = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{planOnly}/answer", Host, Answer);
+        using var elsewhere = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{working}/answer", Host, Answer);
+
+        Assert.Equal(HttpStatusCode.Forbidden, another.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, none.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, elsewhere.StatusCode);
+        foreach (var (id, before, state) in new[] { (asking, askingBefore, "awaitingApproval"), (planOnly, planOnlyBefore, "awaitingApproval"), (working, workingBefore, "working") })
+        {
+            Assert.Equal(before, await DocumentAsync(connectionString, id));
+            Assert.Equal(1L, await RevisionAsync(connectionString, id));
+            Assert.Equal("", await StepsAsync(connectionString, id));
+            Assert.Equal(state, await StateAsync(connectionString, id));
+        }
+    }
+
+    [Theory]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 3 }] }""")]
+    [InlineData("""{ "answers": [{ "question": 2, "option": 1 }] }""")]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 1 }, { "question": 1, "option": 2 }] }""")]
+    public async Task Answer_gets_400_for_answers_that_do_not_fit_the_open_questions_and_changes_nothing(string answer)
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_answer_unfit", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "awaitingApproval", shape: WorkQuestion);
+        var before = await DocumentAsync(connectionString, id);
+
+        using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/answer", Host, answer);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
+        Assert.Equal(before, await DocumentAsync(connectionString, id));
+        Assert.Equal(1L, await RevisionAsync(connectionString, id));
+        Assert.Equal("", await StepsAsync(connectionString, id));
+    }
+
+    [Theory]
+    [InlineData("""{ "answers": [] }""")]
+    [InlineData("""{ "answers": [{ "question": 0, "option": 1 }] }""")]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 1.5 }] }""")]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 1, "extra": 1 }] }""")]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 1 }], "note": "" }""")]
+    [InlineData("""{ "answers": [{ "question": 1, "option": 1 }], "other": 1 }""")]
+    [InlineData("""{ "answer": "Purchase request" }""")]
+    public async Task Answer_gets_400_for_a_body_of_another_shape_and_changes_nothing(string body)
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_answer_body", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "awaitingApproval", shape: WorkQuestion);
+        var before = await DocumentAsync(connectionString, id);
+
+        using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/answer", Host, body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(before, await DocumentAsync(connectionString, id));
+        Assert.Equal(1L, await RevisionAsync(connectionString, id));
+        Assert.Equal("", await StepsAsync(connectionString, id));
+    }
+
+    [Fact]
+    public async Task The_read_route_answers_no_pause_and_no_diagnosis_for_a_plain_request_and_so_do_the_list_and_the_change_routes()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_read_fields", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "awaitingApproval");
+
+        using var read = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}/{id}", Host);
+        using var list = await StudioPublishTests.SendAsync(author, HttpMethod.Get, Url, Host);
+        using var changed = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/change-plan", Host, Comment);
+
+        using var readBody = await StudioPublishTests.ReadAsync(read);
+        Assert.Equal(JsonValueKind.Null, readBody.RootElement.GetProperty("pausedUntil").ValueKind);
+        Assert.False(readBody.RootElement.GetProperty("diagnosing").GetBoolean());
+        using var listBody = await StudioPublishTests.ReadAsync(list);
+        foreach (var item in listBody.RootElement.GetProperty("items").EnumerateArray())
+        {
+            Assert.Equal(JsonValueKind.Null, item.GetProperty("pausedUntil").ValueKind);
+            Assert.False(item.GetProperty("diagnosing").GetBoolean());
+        }
+
+        using var changedBody = await StudioPublishTests.ReadAsync(changed);
+        Assert.Equal(JsonValueKind.Null, changedBody.RootElement.GetProperty("pausedUntil").ValueKind);
+        Assert.False(changedBody.RootElement.GetProperty("diagnosing").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_read_route_answers_the_pause_of_a_limited_request_and_the_diagnosis_of_a_fix_round_from_the_document()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_read_pause", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "working", shape: Paused);
+
+        using var plain = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}/{id}", Host);
+        using var plainBody = await StudioPublishTests.ReadAsync(plain);
+        // No step is limited yet, so the wait is one for another reason.
+        Assert.Equal(JsonValueKind.Null, plainBody.RootElement.GetProperty("pausedUntil").ValueKind);
+
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, tokens, started_at) VALUES (gen_random_uuid(), '{id}', 1, 'implement', 'limited', 0, now()) RETURNING 1",
+            CancellationToken);
+        using var limited = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}/{id}", Host);
+        using var limitedBody = await StudioPublishTests.ReadAsync(limited);
+        Assert.Equal(new DateTimeOffset(2026, 11, 23, 16, 0, 0, TimeSpan.Zero), limitedBody.RootElement.GetProperty("pausedUntil").GetDateTimeOffset());
+        Assert.False(limitedBody.RootElement.GetProperty("diagnosing").GetBoolean());
+
+        var fixing = await StoreAsync(author, connectionString, "fixing", shape: Diagnosing);
+        using var diagnosing = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}/{fixing}", Host);
+        using var diagnosingBody = await StudioPublishTests.ReadAsync(diagnosing);
+        Assert.True(diagnosingBody.RootElement.GetProperty("diagnosing").GetBoolean());
     }
 
     // What a change route may touch on the row, as one string.
@@ -378,6 +548,53 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
             ["text"] = "The agent stopped.",
         });
     }
+
+    // A request that waits on a question of the work, as the engine's conformance cases hold one: its state stays awaitingApproval, and its needPerson has the reason question
+    // and the ref of questions, whose stage is implement or fix. The engine's answered names that ref in asked.
+    internal static void WorkQuestion(JsonObject document)
+    {
+        document["state"] = "awaitingApproval";
+        document["attention"] = new JsonObject { ["reason"] = "question", ["ref"] = "round-1", ["text"] = "The round has questions for a person." };
+        document["pending"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "a7.2",
+            ["kind"] = "needPerson",
+            ["next"] = null,
+            ["reason"] = "question",
+            ["ref"] = "round-1",
+            ["text"] = "The round has questions for a person.",
+        });
+        document["questions"] = new JsonObject
+        {
+            ["items"] = new JsonArray(new JsonObject
+            {
+                ["question"] = "Which form should get the field?",
+                ["options"] = new JsonArray("Purchase request", "Expense claim"),
+                ["recommended"] = 1,
+            }),
+            ["noChange"] = false,
+            ["ref"] = "round-1",
+            ["stage"] = "implement",
+        };
+    }
+
+    // A request that paused at the usage limit: the engine's wait until the reset, as its conformance cases hold one.
+    internal static void Paused(JsonObject document)
+    {
+        document["pending"] = new JsonArray(new JsonObject { ["id"] = "a4.1", ["kind"] = "wait", ["next"] = null, ["until"] = "2026-11-23T16:00:00Z", ["wait"] = "w4.1" });
+        document["waits"] = new JsonArray(new JsonObject { ["for"] = "usageLimit", ["id"] = "w4.1", ["on"] = null, ["until"] = "2026-11-23T16:00:00Z" });
+    }
+
+    // A fix round that diagnoses the checks that failed first.
+    internal static void Diagnosing(JsonObject document) =>
+        document["pending"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "a5.1",
+            ["kind"] = "runAgent",
+            ["next"] = null,
+            ["stage"] = "fix",
+            ["diagnose"] = new JsonArray(new JsonObject { ["check"] = "build" }),
+        });
 
     // The server of AuthoringRequestTests (the stub exchange and a data key) with its engine at the real engine, or at the given address.
     private async Task<WebApplicationFactory<Program>> NewFactoryAsync(string folder, string connectionString, Uri? engineUrl = null)

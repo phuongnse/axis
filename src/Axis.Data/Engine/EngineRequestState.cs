@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Storage;
 
@@ -42,6 +43,91 @@ public static class EngineRequestState
 
         return (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "accept" && TextOf(pending, "id") is not null);
     }
+
+    /// <summary>
+    /// The questions that the engine asks the author during the work, or null when it asks none: <c>questions.items</c> of a document whose pending <c>needPerson</c> has the reason <c>question</c> and whose
+    /// <c>questions.stage</c> is <c>implement</c> or <c>fix</c>. A plan's questions have no such stage and go through the change-plan route, see
+    /// <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The agent host's turn and Studio's answer route both read it.
+    /// </summary>
+    public static JsonArray? OpenQuestions(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return OpenNeed(document) is not null && document["questions"] is JsonObject questions ? questions["items"] as JsonArray : null;
+    }
+
+    /// <summary>
+    /// The <c>ref</c> of the open question of the work, which the engine's <c>answered</c> event names in <c>asked</c>, or null when none is open, see
+    /// <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>.
+    /// </summary>
+    public static string? OpenQuestionRef(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return OpenNeed(document) is not null && document["questions"] is JsonObject questions ? TextOf(questions, "ref") : null;
+    }
+
+    /// <summary>
+    /// The questions that the step from <paramref name="before"/> to <paramref name="after"/> adds, or null: <see cref="OpenQuestions"/> of <paramref name="after"/> when its <c>needPerson</c> is not
+    /// the one that <paramref name="before"/> already had open, see <c>docs/reference/authoring-requests.md#steps</c>.
+    /// </summary>
+    public static JsonArray? NewQuestions(JsonObject before, JsonObject after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+
+        var need = OpenNeed(after);
+        if (need is null)
+        {
+            return null;
+        }
+
+        return OpenNeed(before) is { } known && TextOf(known, "id") == TextOf(need, "id") ? null : OpenQuestions(after);
+    }
+
+    /// <summary>
+    /// The time a request paused at the usage limit carries on, or null: the <c>until</c> of the pending <c>wait</c>, else of the document's <c>usageLimit</c> wait, and only when the newest step's outcome is
+    /// <c>limited</c>, so a wait for another reason shows no pause, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>.
+    /// </summary>
+    public static DateTimeOffset? PausedUntil(JsonObject document, string? newestStepOutcome)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        if (newestStepOutcome != "limited")
+        {
+            return null;
+        }
+
+        var pending = (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(node => TextOf(node, "kind") == "wait" && UntilOf(node) is not null);
+        if (pending is not null)
+        {
+            return UntilOf(pending);
+        }
+
+        var wait = (document["waits"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(node => TextOf(node, "for") == "usageLimit" && UntilOf(node) is not null);
+        return wait is null ? null : UntilOf(wait);
+    }
+
+    /// <summary>
+    /// Whether the request is diagnosing: a pending <c>runAgent</c> of the <c>fix</c> stage has a non-empty <c>diagnose</c> list, the checks to find out why they failed, see
+    /// <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>.
+    /// </summary>
+    public static bool Diagnosing(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return (document["pending"] as JsonArray)?.OfType<JsonObject>().Any(node =>
+            TextOf(node, "kind") == "runAgent" && TextOf(node, "stage") == "fix" && node["diagnose"] is JsonArray { Count: > 0 }) == true;
+    }
+
+    // The pending needPerson that asks a question of the work, or null.
+    private static JsonObject? OpenNeed(JsonObject document) =>
+        document["questions"] is JsonObject questions && TextOf(questions, "stage") is "implement" or "fix"
+            ? (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(node => TextOf(node, "kind") == "needPerson" && TextOf(node, "reason") == "question")
+            : null;
+
+    private static DateTimeOffset? UntilOf(JsonObject node) =>
+        TextOf(node, "until") is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) ? until : null;
 
     private static string? TextOf(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }
