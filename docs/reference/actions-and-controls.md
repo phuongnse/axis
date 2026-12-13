@@ -430,7 +430,7 @@ Every screen says where things stand in a few plain words, and has at most one f
   person reads it before any control.
 - **One main action.** A screen has at most one solid Finish action, as [buttons](#buttons) says. Every
   other action beside it is a subtle button, except a region's main action, which keeps its border.
-- **A bar holds actions, and its words never repeat the state tag** _(planned, #6131)_. A bar shows only to a reader who has
+- **A bar holds actions, and its words never repeat the state tag**. A bar shows only to a reader who has
   an action in it. Its words say only what the state tag cannot: the reason for the main action, what happened, or how far
   something is. This holds for every action bar, `SaveBar` and the bar of a side panel.
 

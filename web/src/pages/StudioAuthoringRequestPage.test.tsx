@@ -25,6 +25,22 @@ import { requestName } from './studioAuthoringRequest'
 const application = 'PurchaseRequests'
 const sentAt = '2026-11-18T09:30:00Z'
 
+/** Each state with the key of the words its state tag shows, as `authoringRequestStates` gives them. */
+const stateWords = [
+  ['planning', 'shell.studio.aiRequest.state.planning'],
+  ['awaitingApproval', 'shell.studio.aiRequest.state.awaitingApproval'],
+  ['working', 'shell.studio.aiRequest.state.working'],
+  ['checking', 'shell.studio.aiRequest.state.checking'],
+  ['reviewing', 'shell.studio.aiRequest.state.reviewing'],
+  ['fixing', 'shell.studio.aiRequest.state.working'],
+  ['ready', 'shell.studio.aiRequest.state.ready'],
+  ['accepted', 'shell.studio.aiRequest.state.accepted'],
+  ['split', 'shell.studio.aiRequest.state.split'],
+  ['noChange', 'shell.studio.aiRequest.state.noChange'],
+  ['dropped', 'shell.studio.aiRequest.state.dropped'],
+  ['failed', 'shell.studio.aiRequest.state.failed'],
+] as const
+
 /** A plan of the plan's shape: its summary and changes, and every other group empty. */
 function planOf(summary: string, changes: string[] = []): AuthoringPlan {
   return { summary, questions: [], changes, decisions: [], risks: [], checks: [], checklist: [], details: [] }
@@ -414,13 +430,15 @@ describe('the plan and the guide', () => {
   const waiting = () => request({ author: 'u1', state: 'awaitingApproval', plan })
   const button = (name: string) => screen.queryByRole('button', { name })
 
-  it('shows its author the plan, where the request stands and the three actions', async () => {
+  it('shows its author the plan, where the request stands and the three actions, with no words', async () => {
     vi.stubGlobal('fetch', serverOf(waiting()).fetch)
     renderPage()
 
     expect(await screen.findByText('Add a supplier text field to the Request entity.')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
     const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.awaitingApproval'))).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
@@ -437,12 +455,15 @@ describe('the plan and the guide', () => {
     expect(summary.compareDocumentPosition(items[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('shows another reader the plan and who it waits for, with no actions', async () => {
+  it('shows another reader the plan with no bar, and so no actions', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'awaitingApproval', plan })).fetch)
     renderPage()
 
-    expect(await screen.findByText(/Add a supplier text field to the Request entity\./)).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
+    expect(screen.getByText(/Add a supplier text field to the Request entity\./)).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
@@ -453,30 +474,58 @@ describe('the plan and the guide', () => {
     renderPage()
 
     expect(await screen.findByText(text('shell.studio.aiRequest.plan.writing'))).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.planning'),
+    )
     expect(button(text('shell.studio.aiRequest.drop'))).not.toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
   })
 
   it.each([
-    ['working', 'shell.studio.aiRequest.guide.working', true],
-    ['accepted', 'shell.studio.aiRequest.guide.accepted', false],
-    ['dropped', 'shell.studio.aiRequest.guide.dropped', false],
-  ] as const)('shows the guide words of a %s request, with Drop… only while AI works', async (state, key, drop) => {
+    ['working', 'shell.studio.aiRequest.state.working'],
+    ['fixing', 'shell.studio.aiRequest.state.working'],
+    ['checking', 'shell.studio.aiRequest.state.checking'],
+    ['reviewing', 'shell.studio.aiRequest.state.reviewing'],
+  ] as const)('shows its author a %s request with no words, and Drop… as its action', async (state, word) => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state, plan })).fetch)
     renderPage()
 
-    expect(await screen.findByText(text(key))).toBeVisible()
-    expect(button(text('shell.studio.aiRequest.drop')) !== null).toBe(drop)
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeNull()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
   })
 
-  it('gives the author of a failed request the words "AI could not finish", with Send again and Drop…', async () => {
+  it.each([
+    ['accepted', 'shell.studio.aiRequest.state.accepted'],
+    ['dropped', 'shell.studio.aiRequest.state.dropped'],
+    ['noChange', 'shell.studio.aiRequest.state.noChange'],
+  ] as const)('shows its author a %s request with no bar', async (state, word) => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state, plan })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it.each(stateWords)('shows another reader a %s request with no bar', async (state, word) => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state, plan })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('gives the author of a failed request no words, with Send again and Drop…', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'failed', plan })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.failed'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.failed'),
+    )
+    const guide = screen.getByTestId('studio-ai-request-guide')
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.sendAgain') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
   })
@@ -496,12 +545,14 @@ describe('the plan and the guide', () => {
     ])
   })
 
-  it('shows another reader the words of a failed request, with no Send again and no Drop…', async () => {
+  it('shows another reader a failed request with no bar, and so no Send again and no Drop…', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'failed', plan })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.failed'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.failed'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.sendAgain'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
@@ -528,9 +579,10 @@ describe('the plan and the guide', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.approve') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.working'))).toBeVisible()
-    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
-      text('shell.studio.aiRequest.state.working'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
     )
     expect(server.calls).toEqual([{ action: 'approve', body: undefined }])
     expect(screen.queryByTestId('studio-ai-request-error')).toBeNull()
@@ -566,7 +618,11 @@ describe('the plan and the guide', () => {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.changePlan.send') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.planning'),
+      ),
+    )
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
       text('shell.studio.aiRequest.state.planning'),
     )
@@ -616,10 +672,12 @@ describe('the plan and the guide', () => {
     expect(server.calls).toEqual([])
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.drop.confirm') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.dropped'))).toBeVisible()
-    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
-      text('shell.studio.aiRequest.state.dropped'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.dropped'),
+      ),
     )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(server.calls).toEqual([{ action: 'drop', body: undefined }])
   })
 
@@ -746,7 +804,11 @@ describe("the plan's groups", () => {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.changePlan.send') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.planning'),
+      ),
+    )
     expect(server.calls).toEqual([{ action: 'change-plan', body: { comment: 'A reference, required' } }])
   })
 
@@ -763,11 +825,14 @@ describe("the plan's groups", () => {
     expect(server.calls).toEqual([])
   })
 
-  it('gives another reader no Answer… and the words of a plan that waits for its author', async () => {
+  it('shows another reader a plan with questions and no bar, and so no Answer…', async () => {
     vi.stubGlobal('fetch', serverOf(asking({ author: 'u2' })).fetch)
     renderPage()
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.answer'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
@@ -934,7 +999,6 @@ describe('Preview the draft', () => {
     renderPage({ previewHost: host, resources: [site] })
 
     await screen.findByTestId('studio-ai-request-state')
-    await screen.findByTestId('studio-ai-request-guide')
     expect(screen.queryByTestId('studio-ai-request-preview')).toBeNull()
   })
 
@@ -1600,23 +1664,26 @@ describe('accepting a ready request', () => {
   const timeOf = (value: string) =>
     formatValue({ name: 'changedAt', type: 'date-time' }, value, {}, { locale: 'en', text: (key) => key })
 
-  it('gives its author Accept and Drop… with the words "Checks and review passed"', async () => {
+  it('gives its author Accept and Drop…, with no words', async () => {
     vi.stubGlobal('fetch', serverOf(ready()).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.ready'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.ready'),
+    )
+    const guide = screen.getByTestId('studio-ai-request-guide')
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
   })
 
-  it('tells another reader that it waits for its author, with no buttons', async () => {
+  it('shows another reader a ready request with no bar, and so no buttons', async () => {
     vi.stubGlobal('fetch', serverOf(ready({ author: 'u2' })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.readyOther'))).toBeVisible()
-    expect(within(guide).queryByRole('button')).toBeNull()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.ready'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
   })
 
@@ -1637,11 +1704,11 @@ describe('accepting a ready request', () => {
       within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.requestChanges.send') }),
     )
 
-    expect(
-      await within(screen.getByTestId('studio-ai-request-guide')).findByText(
-        text('shell.studio.aiRequest.guide.working'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
       ),
-    ).toBeVisible()
+    )
     expect(server.calls).toEqual([{ action: 'request-changes', body: { comment } }])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -1650,21 +1717,20 @@ describe('accepting a ready request', () => {
     vi.stubGlobal('fetch', serverOf(ready({ author: 'u2' })).fetch)
     renderPage()
 
-    await screen.findByTestId('studio-ai-request-guide')
+    await screen.findByTestId('studio-ai-request-state')
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.requestChanges') })).toBeNull()
   })
 
-  it('shows "Accepting the draft" with no buttons while the accept is queued', async () => {
+  it('shows no bar while the accept is queued, and the request still reads Ready', async () => {
     const server = serverOf(ready())
     vi.stubGlobal('fetch', server.fetch)
     renderPage()
 
     await userEvent.click(await accept())
 
-    const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(await within(guide).findByText(text('shell.studio.aiRequest.guide.accepting'))).toBeVisible()
-    expect(within(guide).queryByRole('button')).toBeNull()
     expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(server.calls).toEqual([{ action: 'accept', body: undefined }])
   })
 
@@ -1680,7 +1746,7 @@ describe('accepting a ready request', () => {
     expect(status).toBeVisible()
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
     expect(await accept()).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.ready'))).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-guide')).toBeVisible()
   })
 
   it('shows "Not accepted" with no conflict alert when the failed accept has no conflict', async () => {
@@ -1756,7 +1822,7 @@ describe('accepting a ready request', () => {
     expect(screen.queryByTestId('studio-request-status')).toBeNull()
   })
 
-  it('posts the retry when the author clicks "Make the change again", and then reads "AI is working on it"', async () => {
+  it('posts the retry when the author clicks "Make the change again", and then shows the request as working', async () => {
     const server = serverOf(ready())
     server.accept = ['queued', 'failed']
     server.acceptDiagnostics = [conflict('role-1', 'roles/employee.json', 'Linh Nguyen', '2026-11-18T10:15:00Z')]
@@ -1768,10 +1834,13 @@ describe('accepting a ready request', () => {
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.aiRequest.retry') }))
 
     expect(server.calls.at(-1)).toEqual({ action: 'retry', body: undefined })
-    const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(await within(guide).findByText(text('shell.studio.aiRequest.guide.working'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
     expect(screen.queryByTestId('studio-ai-request-conflict')).toBeNull()
-    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.retry') })).toBeNull()
   })
 
   it('shows "Accepted" and the state Accepted when the accept succeeds', async () => {
@@ -1789,6 +1858,7 @@ describe('accepting a ready request', () => {
       ),
     )
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
   })
 
   it('shows "That did not work. Try again." when the accept is refused', async () => {

@@ -3,11 +3,13 @@ import type {
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestReviewChecks,
+  AuthoringRequestState,
   AuthoringRequestStep,
   StudioDiagnostic,
   StudioScenarioResult,
 } from '../platform/studio'
 import {
+  canDrop,
   planChanges,
   requestFeed,
   requestHistory,
@@ -545,5 +547,28 @@ describe('requestHistory', () => {
 
   it('has no rows for a request with no steps', () => {
     expect(requestHistory(requestOf({}))).toEqual([])
+  })
+})
+
+describe('canDrop', () => {
+  it.each([
+    ['planning', true],
+    ['awaitingApproval', true],
+    ['working', true],
+    ['checking', true],
+    ['reviewing', true],
+    ['fixing', true],
+    ['ready', true],
+    ['failed', true],
+    ['accepted', false],
+    ['split', false],
+    ['noChange', false],
+    ['dropped', false],
+  ] as [AuthoringRequestState, boolean][])('Drop for a %s request with no accept running is %s', (state, drop) => {
+    expect(canDrop({ state }, false)).toBe(drop)
+  })
+
+  it('refuses Drop for a ready request while its accept runs', () => {
+    expect(canDrop({ state: 'ready' }, true)).toBe(false)
   })
 })

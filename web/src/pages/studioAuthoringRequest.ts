@@ -33,15 +33,32 @@ export const authoringRequestStates: Record<AuthoringRequestState, { word: strin
   failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
 }
 
-/** The states in which a request waits for its author or ends, so the page stops asking for it. */
-export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
-  'awaitingApproval',
-  'ready',
+/**
+ * The states in which a request has ended for good, whose Next is none, see docs/reference/authoring-requests.md#states.
+ * `split` is here too, since a split request has no action; #5840 removes that state.
+ */
+export const finalAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
   'accepted',
   'noChange',
   'dropped',
+  'split',
+])
+
+/** The states in which a request waits for its author or ends, so the page stops asking for it. */
+export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
+  ...finalAuthoringRequestStates,
+  'awaitingApproval',
+  'ready',
   'failed',
 ])
+
+/**
+ * Whether the author can drop a request: it has not reached a final state, and no accept of it is running. See
+ * docs/reference/ai-authoring-in-studio.md#the-guide and #replies, where Drop… is offered.
+ */
+export function canDrop(request: Pick<AuthoringRequest, 'state'>, accepting: boolean): boolean {
+  return !finalAuthoringRequestStates.has(request.state) && !accepting
+}
 
 /** The longest name the heading shows before its ellipsis. */
 const maxNameLength = 80

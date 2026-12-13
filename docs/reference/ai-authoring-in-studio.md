@@ -191,8 +191,6 @@ Result, Started and Duration.
 
 ### The guide
 
-_(planned, #6131)_
-
 The bar at the foot of the page guides the author. It is an
 [action bar](actions-and-controls.md#buttons) with at most one main action and the other actions before it. Actions
 that do not fit fold into More, and [what comes next](actions-and-controls.md#what-comes-next) gives the rule for every
