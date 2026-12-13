@@ -173,20 +173,20 @@ test('an author sends a request from Ask AI, sees it in Planning and then in Awa
     )
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.awaitingApproval'), { timeout: 120_000 })
     await expect(page.getByText(plan, { exact: true })).toBeVisible()
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.awaitingApproval'), { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true })).toBeVisible()
   } finally {
     await page.close()
   }
 })
 
-test('another author sees the plan and whose approval it waits for, with no actions', async () => {
+test('another author sees the plan with no bar and no actions', async () => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true })
   try {
     const page = await signIn(context, host, colleague)
     await page.goto(firstRequestUrl)
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.awaitingApproval'))
     await expect(page.getByText(plan, { exact: true })).toBeVisible()
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'), { exact: true })).toBeVisible()
+    await expect(page.getByTestId('studio-ai-request-guide')).toHaveCount(0)
     for (const name of [
       text('shell.studio.aiRequest.approve'),
       text('shell.studio.aiRequest.changePlan'),
@@ -220,7 +220,7 @@ test('an author asks for another plan with a comment, sees the new plan, and dro
     await waitForDialog(page, text('shell.studio.aiRequest.drop.title'))
     await confirmDialog(page, text('shell.studio.aiRequest.drop.confirm'))
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.dropped'))
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.dropped'), { exact: true })).toBeVisible()
+    await expect(page.getByTestId('studio-ai-request-guide')).toHaveCount(0)
   } finally {
     await page.close()
   }
@@ -235,7 +235,7 @@ test('an author approves the plan and the request is Working', async () => {
     await page.goto(firstRequestUrl)
     await page.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.working'))
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.working'), { exact: true })).toBeVisible()
+    await expect(page.getByTestId('studio-ai-request-guide').getByRole('button', { name: text('shell.studio.aiRequest.drop'), exact: true })).toBeVisible()
   } finally {
     await page.close()
   }
@@ -516,7 +516,7 @@ test('another author sees the ready request and its diff, and whose accept it wa
         exact: true,
       }),
     ).toHaveText(text('shell.studio.module.added'))
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.readyOther'), { exact: true })).toBeVisible()
+    await expect(page.getByTestId('studio-ai-request-guide')).toHaveCount(0)
     for (const name of [
       text('shell.studio.aiRequest.accept'),
       text('shell.studio.aiRequest.drop'),
@@ -619,7 +619,7 @@ test('the author accepts the ready layer change, sees Accepted and finds its rev
   try {
     await page.goto(readyRequestUrl)
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.ready'), { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true })).toBeVisible()
     const changed = page.getByTestId('studio-changes-file').filter({
       has: page.getByRole('button', { name: 'Hide changes to Department', exact: true }),
     })

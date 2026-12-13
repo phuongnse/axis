@@ -400,7 +400,7 @@ the accept's write lock, from just before it approves the plan until the request
 before the author's Accept until the accept ends, because the publisher runs the accept too. That publisher serves
 every directory tenant, so `startPublisher` holds a PostgreSQL advisory lock for each publisher's life: this one takes
 it exclusively, and the publishers of the cell specs share it. The colleague then opens that ready request and sees its
-diff and 'Waiting for its author to accept', with no Accept or Drop…. The accept test runs after that one. The author
+diff and no bar. The accept test runs after that one. The author
 clicks Accept, sees Accepted, and finds the accept's revision first in History, as 'Accept draft' through Studio. The
 author signs in once, because a code cannot be used twice within its period. The spec stops the publisher, the proxy,
 its browser and its server when the test ends. Its sign-in, Ask AI and publisher helpers come from
