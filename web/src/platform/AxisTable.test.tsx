@@ -234,6 +234,25 @@ describe('AxisTable', () => {
       const row = screen.getByRole('cell', { name: 'Nothing more' }).closest('tr')!
       expect(within(row).queryByRole('button')).not.toBeInTheDocument()
     })
+
+    it('gives the first column its normal padding when no row folds open to details', () => {
+      renderTable({ dataSource: detailed, details: () => null })
+
+      expect(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart).toBe('')
+      expect(screen.getByRole('cell', { name: 'Buy paper' }).style.paddingInlineStart).toBe('')
+    })
+
+    it('keeps the fold room on every row when one row folds open to details', () => {
+      const onlyFirst = (row: Row) => (row.id === '1' ? <span>{`More about ${row.name}`}</span> : null)
+      renderTable({ dataSource: detailed, details: onlyFirst })
+      const start = (name: string) => parseFloat(screen.getByRole('cell', { name }).style.paddingInlineStart)
+
+      const { size, spacing } = designTokensFor('light')
+      const room = spacing.lg + size.smallControl + spacing.xs
+      expect(start('Buy paper')).toBe(room)
+      expect(start('Buy ink')).toBe(room)
+      expect(parseFloat(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart)).toBe(room)
+    })
   })
 
   describe('group rows', () => {
@@ -279,6 +298,14 @@ describe('AxisTable', () => {
 
       const row = screen.getByRole('cell', { name: 'Nothing inside' }).closest('tr')!
       expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('gives the first column its normal padding when no row has rows in it', () => {
+      renderTable({ dataSource: topLevel, rowsIn: () => [] })
+
+      expect(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart).toBe('')
+      expect(screen.getByRole('cell', { name: 'Paper' }).style.paddingInlineStart).toBe('')
+      expect(screen.queryByRole('button', { name: text('shell.table.showRows') })).not.toBeInTheDocument()
     })
 
     it('opens a nested level on its own and starts each level one fold further in', async () => {

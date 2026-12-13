@@ -9,6 +9,7 @@ import { changeRows, type StudioReleases, type StudioResourceItem } from '../pla
 import { kindName, studioKinds } from '../platform/studioKinds'
 import { useText } from '../platform/texts'
 import { TileFocusStyle } from '../platform/Tile'
+import { useBulletList } from '../platform/useBulletList'
 import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
@@ -43,6 +44,7 @@ export function StudioOverview({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { colour, spacing } = useDesignTokens()
+  const bullets = useBulletList()
   const loaded = history === undefined || history === 'failed' ? undefined : history
   const releaseId = loaded?.active?.releaseId ?? null
   const parts = loaded?.partChanges ?? []
@@ -59,17 +61,17 @@ export function StudioOverview({
       <SectionParts>
         {getStarted && (
           <SectionPart testName="get-started" heading={{ title: t('shell.studio.overview.getStarted') }}>
-            <ol style={{ margin: 0, paddingInlineStart: spacing.lg }}>
-              <li>
+            <ol style={bullets.numbered}>
+              <li style={bullets.item}>
                 <Link to={studioKindAddress(application, 'entity')}>{t('shell.studio.overview.start.entity')}</Link>
               </li>
-              <li>
+              <li style={bullets.item}>
                 <Link to={studioKindAddress(application, 'page')}>{t('shell.studio.overview.start.page')}</Link>
               </li>
-              <li>
+              <li style={bullets.item}>
                 <Link to={studioKindAddress(application, 'site')}>{t('shell.studio.overview.start.site')}</Link>
               </li>
-              <li>
+              <li style={bullets.item}>
                 <Link to={studioViewAddress(application, 'releases')}>{t('shell.studio.overview.start.publish')}</Link>
               </li>
             </ol>

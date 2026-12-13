@@ -239,13 +239,13 @@ be kept right.
 - **Folding group rows**. A row with children folds, closed at first, behind a subtle `AxisButton`
   with `Chevron`, named "Show the rows in it" or "Hide the rows in it". The fold sits in the
   first column's padding, every row's words start where the heading does, and each level of rows starts one fold
-  further in. A table that groups rows uses this, and never a list inside a cell.
+  further in. A table that groups rows uses this, and never a list inside a cell. The first column keeps this room
+  only while a row of the table has rows in it or details. A table where no row folds starts its first column's words
+  at the cell's own padding.
 - **A row's details**. A row with more to show than its columns, such as a call's attempt, folds open to
   its details from a fold in its first cell, drawn as a group row's fold, named "Show the details" or "Hide the details"
-  while open, with no column of its own. `AxisTable`'s `details` and its group rows open a row one way.
-- **Room for folds only when a row folds** _(planned, #6131)_. A table keeps the first column's room for a fold only when a
-  row of it has rows in it or details. A table with no row to fold starts its words at the cell's own padding, such as a
-  request's steps, a process instance's History and a step run's attempts.
+  while open, with no column of its own. `AxisTable`'s `details` and its group rows open a row one way, and the first
+  column keeps the room for that fold only while a row has details or rows in it, as the rule above says.
 - **A row folds only when it has something to show** _(planned for M35, #5208)_. A row with no rows and no details has no fold,
   and a table whose rows sit under another's can keep the room for folds with `foldRoom`, so their words start in one line.
   `openAtFirst` opens the rows that ask for a look.

@@ -449,6 +449,9 @@ How a list is drawn shows what it is: its items, its groups and its order.
 - **A thing shows once** _(planned for M35, #5840)_. When a later part of a page shows something, an earlier part drops it,
   as a plan's Suggested split drops once the Parts show the parts. A mark or an icon never repeats what a tag or a text beside
   it already says.
+- **Numbered lists use one style.** A list whose order is its meaning, such as steps, takes `useBulletList`'s
+  `numbered` instead of `list`. It has decimal numbers at the same indent as a bulleted list, and each item takes
+  `item` as a bulleted item does.
 - **Order.** A list keeps the order that [list order](#list-order) gives it.
 
 ## Opening things

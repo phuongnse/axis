@@ -277,7 +277,7 @@ for the app to read.
 
 While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its author reads
 "Go on in <app>, and it reads what you asked here." Anyone else reads "Its author goes on with it in <app>."
-These lines are the bar's words and the first line of the Work part.
+Only the first line is the bar's words, shown to the author. Both are the first line of the Work part.
 
 ## The plan
 
