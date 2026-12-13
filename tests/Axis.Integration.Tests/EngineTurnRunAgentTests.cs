@@ -149,6 +149,38 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task A_plan_with_parts_waits_in_awaitingApproval_with_its_parts_and_the_engine_reads_it_too_large()
+    {
+        using var client = await _realm.SignInAsync();
+        var input = PlanInput(Summary, Title);
+        ((JsonObject)input["plan"]!)["parts"] = new JsonArray(
+            new JsonObject { ["title"] = "Cost centres", ["summary"] = "Add a cost centre to the application.", ["needs"] = new JsonArray() },
+            new JsonObject { ["title"] = "Purchase form", ["summary"] = "Ask for a cost centre on the purchase form.", ["needs"] = new JsonArray(1) },
+            new JsonObject { ["title"] = "Spend report", ["summary"] = "Report spend by cost centre.", ["needs"] = new JsonArray(1, 2) });
+        var script = new ScriptedModelAdapter([ToolUse("plan-1", "propose_plan", input.ToJsonString(), 100, 20)]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAsync(client);
+
+        await RunTurnsAsync(turn);
+
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("3", await ScalarAsync($"SELECT jsonb_array_length(plan->'parts')::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
+        var split = (await DocumentAsync(store, id))["plan"]!;
+        Assert.True(split["tooLarge"]!.GetValue<bool>());
+        Assert.Equal(3, split["split"]!.AsArray().Count);
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
+        await AssertColumnsMatchDocumentAsync(store, id);
+        Assert.Single(script.Calls);
+    }
+
+    [Fact]
     public async Task A_host_that_stops_in_a_model_call_leaves_a_started_action_and_a_later_host_sends_actionLost_records_the_step_interrupted_and_runs_the_action_again()
     {
         using var http = new HttpClient();

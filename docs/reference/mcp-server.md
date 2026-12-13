@@ -203,7 +203,8 @@ A tool with an optional draft reads the working folder without it and the person
 - **Steps of writes.** A call of `write_resource`, `delete_resource` or `write_layer` stores a `write` step on the
   authoring request that holds the draft, under the rules of [writes](authoring-requests.md#states).
 - **Proposing a plan.** `propose_plan` checks the plan against the shape of the planning step's plan, through the same check, see
-  [states](authoring-requests.md#states), and refuses one that does not fit with a tool error that says what is wrong. It is refused
+  [states](authoring-requests.md#states), and refuses one that does not fit with a tool error that says what is wrong. The plan has no `parts`,
+  because only the planning step proposes a split, see [states](authoring-requests.md#states). It is refused
   with the send's tool errors when AI authoring is off in the tenant or the monthly `authoringRequests` quota is used up, see
   [AI authoring](user-administration.md#ai-authoring) and [refusals](tenant-quotas.md#refusals), and a refusal stores nothing.
   It does not need the person's own AI connection, because the app runs on its own subscription. The request records the client id of the caller and

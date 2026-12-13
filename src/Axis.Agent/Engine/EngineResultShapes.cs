@@ -10,7 +10,8 @@ namespace Axis.Agent.Engine;
 internal static class EngineResultShapes
 {
     /// <summary>
-    /// The plan stage's result: the plan's groups under the names of the schema, and a plan that is not too large, has no split and no revision.
+    /// The plan stage's result: the plan's groups under the names of the schema, and no revision. A plan with <c>parts</c> is too large, and its parts are the split as
+    /// <c>{ title, body: summary, depends_on: needs }</c>, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>. A plan without parts is not too large and has no split.
     /// The plan's <c>noChange</c> text, see <c>docs/reference/authoring-requests.md#states</c>, is the result's <c>no_change</c>, and <c>changes</c> is an empty list for a plan without any.
     /// </summary>
     public static JsonObject Plan(JsonObject plan) => new()
@@ -29,8 +30,13 @@ internal static class EngineResultShapes
             ["closes"] = 0,
         })]),
         ["checklist"] = new JsonArray([.. Entries(plan["checklist"]).Select((entry, index) => (JsonNode)new JsonObject { ["number"] = index + 1, ["how"] = Copy(entry["how"]) })]),
-        ["too_large"] = false,
-        ["split"] = new JsonArray(),
+        ["too_large"] = Entries(plan["parts"]).Any(),
+        ["split"] = new JsonArray([.. Entries(plan["parts"]).Select(part => (JsonNode)new JsonObject
+        {
+            ["title"] = Copy(part["title"]),
+            ["body"] = Copy(part["summary"]),
+            ["depends_on"] = Copy(part["needs"]) ?? new JsonArray(),
+        })]),
         ["revision"] = new JsonObject { ["started_over"] = false, ["changes"] = new JsonArray() },
         ["protected"] = new JsonArray(),
         ["no_change"] = (string?)plan["noChange"] ?? "",

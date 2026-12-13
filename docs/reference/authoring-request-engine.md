@@ -186,7 +186,7 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
   record the failed accept, so the engine asks for the new draft.
 - **Splits** _(planned for M35, #5840)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
   `splitParts` is 10, NexKit's default, the most parts of one split. `splitDepth` is NexKit's default.
-- **The plan's split** _(planned for M35, #5840)_. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
+- **The plan's split**. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
   to `split` as `{ title, body: summary, depends_on: needs }` when the plan has `parts`, see
   [the plan's shape](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
