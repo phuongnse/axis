@@ -64,12 +64,13 @@ a request state of the same name. A pause at the author's usage limit is a step 
 | `ready`            | `ready`                                                                                                         |
 | `accepting`        | `ready`, while its `accept` step runs                                                                           |
 | `accepted`         | `accepted`                                                                                                      |
-| `split` _(planned for M35)_ | `split`, a request that waits for the parts it was split into                                           |
+| `split` _(planned for M35, #5840)_ | `working` while a part has not ended, then `accepted` if a part was accepted, else `noChange`, else `dropped`. It has no request state of its own |
 | `noChange`         | `noChange`, a request whose plan found that no change is needed                                                  |
 | `dropped`          | `dropped`                                                                                                       |
 | `failed`           | `failed`                                                                                                        |
 
 - **Questions** _(planned for M35)_. A question to the author is a step within a state, not a state of its own.
+- **A part's wait** _(planned for M35, #5840)_. A part's `new` reads as `blocked` while it has an open predecessor wait, as protocol 1.1 has no state named `blocked`.
 
 ## Events
 
@@ -173,7 +174,11 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting). The retry route sends `redo` with the three events that
   record the failed accept, so the engine asks for the new draft.
-- **Splits** _(planned for M35)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
+- **Splits** _(planned for M35, #5840)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
+  `splitParts` is 10, NexKit's default, the most parts of one split. `splitDepth` is NexKit's default.
+- **The plan's split** _(planned for M35, #5840)_. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
+  to `split` as `{ title, body: summary, depends_on: needs }` when the plan has `parts`, see
+  [the plan's shape](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
   starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
