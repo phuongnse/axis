@@ -131,6 +131,9 @@ their own controls where they expect them.
   rule reaches past the page's padding to the page area's edges. In a drawer, a dialog, the sidebar, a
   tile or a column of a grid it stays inside. A runtime page's widget list, a record's detail and a record form also
   keep it inside.
+- **Every arrangement follows a written rule** _(planned for M35, #5840)_. A rule between two blocks comes only from a
+  rule of the layout, such as parts a rule apart, and a part after the first always has a heading, so a rule never parts
+  two blocks that have no name.
 - **Rules, not boxes**. One `borderSubtle` rule parts a block from the one beside it, and no border, box
   or rounded corner goes round a region. It follows dividers over containers, as Material's containment has it, and a
   code editor's split panes, and keeps clear of boxes inside boxes.
@@ -644,6 +647,13 @@ to the frame shows in every state. How previews work is in
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
   the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
   with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
+  - **Split request states** _(planned for M35, #5840)_. The `studio` preview gains five states: Authoring request with a split
+    plan, a request in `awaitingApproval` whose plan proposes three parts, Authoring request split into parts, a split request
+    that is `working` whose parts are accepted, working and blocked, and Authoring request first part, Authoring request part and
+    Authoring request blocked part, the split's three parts.
+  - **Result states** _(planned for M35, #5208)_. The `studio` preview gains Authoring request with failed checks and Authoring
+    request with changes requested, two failed requests. The Authoring request state's checks ran three scenarios and the
+    package's tests, and its review met every criterion and left one suggestion.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.

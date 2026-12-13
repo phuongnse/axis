@@ -1223,7 +1223,8 @@ describe('the History', () => {
 
     const table = await show()
 
-    const pointer = within(table).getByRole('link', { name: 'Suppliers' })
+    // The diff loads after the History renders, so the link to the draft's block appears once it has loaded.
+    const pointer = await within(table).findByRole('link', { name: 'Suppliers' })
     expect(pointer).toHaveAttribute(
       'href',
       `/studio?app=${application}&view=requests&request=r1#change-entities-supplier-json`,
