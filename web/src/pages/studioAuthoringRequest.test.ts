@@ -561,8 +561,8 @@ describe('canDrop', () => {
     ['fixing', true],
     ['ready', true],
     ['failed', true],
+    ['blocked', true],
     ['accepted', false],
-    ['split', false],
     ['noChange', false],
     ['dropped', false],
   ] as [AuthoringRequestState, boolean][])('Drop for a %s request with no accept running is %s', (state, drop) => {

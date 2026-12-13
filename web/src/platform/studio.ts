@@ -2080,6 +2080,7 @@ export async function fetchStudioLiveDiff(application: string, signal?: AbortSig
 
 /** The states of an authoring request, see docs/reference/authoring-requests.md#states. */
 export type AuthoringRequestState =
+  | 'blocked'
   | 'planning'
   | 'awaitingApproval'
   | 'working'
@@ -2088,7 +2089,6 @@ export type AuthoringRequestState =
   | 'fixing'
   | 'ready'
   | 'accepted'
-  | 'split'
   | 'noChange'
   | 'dropped'
   | 'failed'

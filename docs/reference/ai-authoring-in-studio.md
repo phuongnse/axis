@@ -58,7 +58,7 @@ request opens its own page.
   The sidebar marks Needs action only while the table shows exactly that filter, and All requests otherwise,
   a request's page included. The entry opens by itself while one of its views is open, and a person's choice
   to open or fold it holds until another sidebar entry is marked.
-- **Blocked in the State filter and sort** _(planned for M35, #5840)_. The State filter has Blocked and no
+- **Blocked in the State filter and sort**. The State filter has Blocked and no
   Split, and a sort on State puts Blocked first, before Planning, as a part waits before it plans.
 
 ## A request's page
@@ -91,7 +91,7 @@ The page shows one word for the state of a request, the same for every reader. T
 
 | State              | Word              | Tone        |
 | ------------------ | ----------------- | ----------- |
-| `blocked` _(planned for M35, #5840)_ | Blocked | `muted` |
+| `blocked` | Blocked | `muted` |
 | `planning`         | Planning          | `neutral`   |
 | `awaitingApproval` | Awaiting approval | `attention` |
 | `working`, `fixing` | Working          | `neutral`   |
@@ -105,12 +105,12 @@ The page shows one word for the state of a request, the same for every reader. T
 
 A fix round reads as Working too.
 
-- **Blocked** _(planned for M35, #5840)_ is a part that waits for the parts it is blocked by. The tag alone says
+- **Blocked** is a part that waits for the parts it is blocked by. The tag alone says
   so, with no icon beside it.
 - **A split request has no state of its own** _(planned for M35, #5840)_. It reads Working while one of its parts has
   not ended. Once all have ended it reads Accepted if one was accepted, else No change needed if one found no change is
   needed, else Dropped.
-- **One tag for every request** _(planned for M35, #5840)_. `AuthoringRequestStateTag` draws a request's state, its word
+- **One tag for every request**. `AuthoringRequestStateTag` draws a request's state, its word
   in its tone's status tag, on the page's heading, in the AI requests table and in the Parts of a split request.
 
 ### The feed

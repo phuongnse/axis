@@ -27,6 +27,7 @@ const sentAt = '2026-11-18T09:30:00Z'
 
 /** Each state with the key of the words its state tag shows, as `authoringRequestStates` gives them. */
 const stateWords = [
+  ['blocked', 'shell.studio.aiRequest.state.blocked'],
   ['planning', 'shell.studio.aiRequest.state.planning'],
   ['awaitingApproval', 'shell.studio.aiRequest.state.awaitingApproval'],
   ['working', 'shell.studio.aiRequest.state.working'],
@@ -35,7 +36,6 @@ const stateWords = [
   ['fixing', 'shell.studio.aiRequest.state.working'],
   ['ready', 'shell.studio.aiRequest.state.ready'],
   ['accepted', 'shell.studio.aiRequest.state.accepted'],
-  ['split', 'shell.studio.aiRequest.state.split'],
   ['noChange', 'shell.studio.aiRequest.state.noChange'],
   ['dropped', 'shell.studio.aiRequest.state.dropped'],
   ['failed', 'shell.studio.aiRequest.state.failed'],
@@ -345,6 +345,7 @@ describe('StudioAuthoringRequestPage', () => {
   })
 
   it.each([
+    ['blocked', 'muted', 'shell.studio.aiRequest.state.blocked'],
     ['planning', 'neutral', 'shell.studio.aiRequest.state.planning'],
     ['awaitingApproval', 'attention', 'shell.studio.aiRequest.state.awaitingApproval'],
     ['working', 'neutral', 'shell.studio.aiRequest.state.working'],
@@ -365,6 +366,7 @@ describe('StudioAuthoringRequestPage', () => {
     const tag = await screen.findByTestId('studio-ai-request-state')
     expect(tag.textContent).toBe(text(key))
     expect(tag).toHaveAttribute('data-tone', tone)
+    expect(tag).toHaveAttribute('data-state', state)
   })
 
   it('shows that the request does not exist, with an Ask AI link that opens the request panel', async () => {
