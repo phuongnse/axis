@@ -771,8 +771,9 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                 {/* Proposed (#4012): the plan says what is to be done, and the Result whether it was: Axis's checklist,
                     the same for every request, does not show here. The plan's answers to it are for the review. */}
                 {/* Proposed (#4012): the Suggested split, a bulleted list of the parts' titles with no numbers, shows until the
-                    split is approved, when the request's Parts show the parts. */}
+                    split is approved, when the request's Parts show the parts, and never on a plan with unanswered questions. */}
                 {!isSplitRequest(request) &&
+                  plan.questions.length === 0 &&
                   plan.parts !== undefined &&
                   plan.parts.length > 0 &&
                   group(
