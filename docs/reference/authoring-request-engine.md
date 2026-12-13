@@ -9,13 +9,13 @@ It follows protocol 1.1 of the engine and uses its names word for word, as
 [its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-hosts.md) give them.
 The engine of NexKit 7.3.0, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
 optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md#versions)
-say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add.
+say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as a
+planned rule of [Axis's policies](#axiss-policies) says.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
 draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
 run of the agent host that never starts is a lease that lapses, `actionLost`. `limit` in `actionLost` marks work that
 a limit stopped, and the runner answers the author's usage limit in `actionFinished`, see
-[what the engine adds](#what-the-engine-adds). `startAgain` in `actionLost` lets a lost run of a round that the author
-started begin again under `lostWaits`, and without it such a run waits for the author at once. `setup` in the result of
+[what the engine adds](#what-the-engine-adds). `setup` in the result of
 `runAgent` marks a fix run that stopped in its setup, and the agent host runs no setup. The fields of revised splits
 serve the `reviseSplits` policy, which Axis leaves off. `noChangeAsked` in the result of `runAgent` marks comments that
 ask for no change, and the agent host runs no change check, so every comment of the author is a change. `reviewSees` in
@@ -184,6 +184,9 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
   starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
   spent tokens, the request ends `failed` for the author. Without it the engine would fail the request at the first loss.
+- **A lost run of the author's round starts again** _(planned for M35, #6090)_. The agent host sends `startAgain` with
+  each `actionLost`, so a run of a round that the author started, such as the work after the author's approval, starts
+  again under `lostWaits` as the engine's own lost work does, as [resuming](authoring-requests.md#durable-requests) needs.
 
 The agent host gives the calls their own inputs. `sweep`'s `maxParallel` and `priority` are the turns' fair share,
 see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one action of a turn, and `priority` is
