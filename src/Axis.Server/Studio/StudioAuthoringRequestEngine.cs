@@ -5,7 +5,7 @@ namespace Axis.Server.Studio;
 
 /// <summary>
 /// The events that Studio's authoring request routes, and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
-/// a request that has a state document, the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
+/// a request that has a state document (the approve route sends <c>requested</c> <c>go</c> in place of <c>planApproved</c> for an outside app's request), the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
 /// <c>propose_plan</c> sends <c>created</c> alone. A route sends them after its checks and commits the engine's answer itself. This type
 /// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
 /// already carried out, when the author retries a conflicted accept, see <c>docs/reference/authoring-requests.md#routes</c>.
@@ -16,6 +16,7 @@ internal static class StudioAuthoringRequestEngine
     internal enum Event
     {
         Approve,
+        Go,
         ChangePlan,
         RequestChanges,
         Retry,
@@ -28,7 +29,7 @@ internal static class StudioAuthoringRequestEngine
     /// <summary>
     /// Sends the events of <paramref name="kind"/> for the request, each with the policies of <see cref="EnginePolicies.Step"/>, and feeds each answer's
     /// state into the next call. The author is the person who decides, see <c>docs/reference/authoring-request-engine.md#events</c>. The comment's words
-    /// stay in the step row: the event carries only their name and a ref. A <see cref="Event.Retry"/> of a <c>ready</c> document, whose newest accept the publisher refused
+    /// stay in the step row: the event carries only their name and a ref. An <see cref="Event.Go"/> is the approval of an outside app's plan, which waits in <c>new</c> where <c>planApproved</c> does not apply. A <see cref="Event.Retry"/> of a <c>ready</c> document, whose newest accept the publisher refused
     /// with the publish request <paramref name="conflictedAccept"/>, sends the events of <c>RetryConflictedAsync</c> instead.
     /// </summary>
     /// <returns>The state document of the last answer, as JSON text.</returns>
@@ -229,6 +230,9 @@ internal static class StudioAuthoringRequestEngine
         {
             case Event.Approve:
                 yield return Make("planApproved", @event => @event["plan"] = PlanRef(state));
+                break;
+            case Event.Go:
+                yield return Requested("go");
                 break;
             case Event.ChangePlan:
                 yield return Make("commented", @event => @event["text"] = Words(@event));

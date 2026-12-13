@@ -43,7 +43,9 @@ namespace Axis.Server.Studio;
 /// to anyone but the request's author, for <c>change-plan</c> and <c>request-changes</c> check its body <c>{ comment }</c> of 1 to 2000 characters (415, 400), and
 /// last check the state under a row lock (409). <c>request-changes</c> also answers 409 for a draft that has an accept queued or running, and
 /// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict.
-/// A request with no engine state document then answers 409 with a fixed title and writes nothing. Otherwise the five routes (never accept) send the events of
+/// A request with no engine state document then answers 409 with a fixed title and writes nothing. The <c>approve</c> of a request whose <c>client</c> is not <c>studio</c>, an outside app's plan, then gets the agent host's
+/// token for the author as the send does, after these checks and before the engine, with the send's refusals (409, 401, 403, 503) that write nothing, and sends <c>requested</c> <c>go</c> in place of <c>planApproved</c>. Its commit stores
+/// the refresh token with the move to <c>working</c>, see <c>docs/reference/authoring-requests.md#routes</c>. Otherwise the five routes (never accept) send the events of
 /// <c>docs/reference/authoring-request-engine.md#events</c>, and commit the engine's next document with the derived columns, the step row
 /// and the audit record in one transaction, and answer 200 with the request. The <c>retry</c> of a <c>ready</c> document first sends <c>changeApproved</c> and the failed accept's
 /// <c>actionStarted</c> and <c>actionFinished</c> (<c>conflict</c>) instead of <c>requested</c> <c>retry</c>, so the request goes to <c>working</c> and the engine asks for a new draft. They answer 409 when the document's revision moved while the engine answered, and 503
@@ -139,23 +141,29 @@ internal static class StudioAuthoringRequestEndpoints
         endpoints.MapGet("/api/studio/apps/{application}/authoring-requests/{id}", GetAsync);
         endpoints.MapGet("/api/studio/apps/{application}/authoring-requests/{id}/diff", DiffAsync);
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/approve",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.Approve, application, id, httpContext, options, database, engine, engineSettings, time));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.Approve, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/change-plan",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.ChangePlan, application, id, httpContext, options, database, engine, engineSettings, time));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.ChangePlan, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/request-changes",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.RequestChanges, application, id, httpContext, options, database, engine, engineSettings, time));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.RequestChanges, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/retry",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.Retry, application, id, httpContext, options, database, engine, engineSettings, time));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.Retry, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/drop",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.Drop, application, id, httpContext, options, database, engine, engineSettings, time));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.Drop, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/accept",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
-                ChangeAsync(Action.Accept, application, id, httpContext, options, database, engine, engineSettings, time)).WithStorageQuota();
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.Accept, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants)).WithStorageQuota();
     }
 
     private static async Task<IResult> SendAsync(
@@ -669,7 +677,10 @@ internal static class StudioAuthoringRequestEndpoints
         TenantDatabase database,
         EngineClient engine,
         EngineSettings engineSettings,
-        TimeProvider time)
+        TimeProvider time,
+        IAuthorTokenExchange exchange,
+        SensitiveValues values,
+        ITenantContextAccessor tenants)
     {
         var (folder, refusal) = await StudioEndpoints.FindFolderAsync(application, httpContext, options);
         if (folder is null)
@@ -724,8 +735,9 @@ internal static class StudioAuthoringRequestEndpoints
         string? document = null;
         long revision = 0;
         var requestAsksAutoAccept = false;
+        var client = AuthoringRequest.StudioClient;
         await using (var lockRow = new NpgsqlCommand(
-            "SELECT state, draft_id, engine_state::text, engine_revision, auto_accept FROM axis.authoring_requests WHERE id = @id FOR UPDATE", connection, transaction))
+            "SELECT state, draft_id, engine_state::text, engine_revision, auto_accept, client FROM axis.authoring_requests WHERE id = @id FOR UPDATE", connection, transaction))
         {
             lockRow.Parameters.AddWithValue("id", requestId);
             await using var reader = await lockRow.ExecuteReaderAsync(cancellationToken);
@@ -736,6 +748,7 @@ internal static class StudioAuthoringRequestEndpoints
                 document = reader.IsDBNull(2) ? null : reader.GetString(2);
                 revision = reader.GetInt64(3);
                 requestAsksAutoAccept = reader.GetBoolean(4);
+                client = reader.GetString(5);
             }
         }
 
@@ -783,7 +796,7 @@ internal static class StudioAuthoringRequestEndpoints
         await transaction.RollbackAsync(cancellationToken);
         return await ChangeWithEngineAsync(
             action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept,
-            connection, engine, engineSettings, time, cancellationToken);
+            client, httpContext, connection, engine, engineSettings, time, exchange, values, tenants, cancellationToken);
     }
 
     // The change of a request that has an engine state document, see docs/reference/authoring-request-engine.md#events. The checks and the lock are
@@ -801,15 +814,33 @@ internal static class StudioAuthoringRequestEndpoints
         bool applicationAllowsAutoAccept,
         bool requestAsksAutoAccept,
         Guid? conflictedAccept,
+        string client,
+        HttpContext httpContext,
         NpgsqlConnection connection,
         EngineClient engine,
         EngineSettings engineSettings,
         TimeProvider time,
+        IAuthorTokenExchange exchange,
+        SensitiveValues values,
+        ITenantContextAccessor tenants,
         CancellationToken cancellationToken)
     {
+        // The approval of an outside app's plan, see docs/reference/authoring-requests.md#routes: the request's client is not studio.
+        var outside = action == Action.Approve && client != AuthoringRequest.StudioClient;
+        AuthorTokenExchangeResult? token = null;
+        if (outside)
+        {
+            // The checks and the state are done, so a wrong state never calls the realm. The row lock is released, so none is held during the call.
+            token = await exchange.ExchangeAsync(httpContext, cancellationToken);
+            if (token.Outcome != AuthorTokenOutcome.Exchanged)
+            {
+                return TokenRefusal(token.Outcome);
+            }
+        }
+
         var kind = action switch
         {
-            Action.Approve => StudioAuthoringRequestEngine.Event.Approve,
+            Action.Approve => outside ? StudioAuthoringRequestEngine.Event.Go : StudioAuthoringRequestEngine.Event.Approve,
             Action.ChangePlan => StudioAuthoringRequestEngine.Event.ChangePlan,
             Action.RequestChanges => StudioAuthoringRequestEngine.Event.RequestChanges,
             Action.Retry => StudioAuthoringRequestEngine.Event.Retry,
@@ -858,6 +889,13 @@ internal static class StudioAuthoringRequestEndpoints
             case Action.Approve:
                 await ExecuteAsync(
                     "UPDATE axis.authoring_requests SET approved_at = now() WHERE id = @id", connection, commit, requestId, cancellationToken);
+                if (outside
+                    && !await AuthoringRequestTokens.StoreAsync(connection, commit, values, tenants.Current!.TenantId, requestId, token!.RefreshToken!, cancellationToken))
+                {
+                    await commit.RollbackAsync(cancellationToken);
+                    return EngineUnavailable();
+                }
+
                 await AppendAuditAsync(commit, user.Id, AuditActions.AuthoringRequestApproved, applicationId, requestId, cancellationToken);
                 break;
             case Action.Drop:

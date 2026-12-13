@@ -42,7 +42,9 @@ The agent host acts with exactly the grants of the author who sent the request.
 - **Token exchange.** When an author sends a request, the server exchanges the author's session for a
   token of the agent host's client, by OAuth 2.0 token exchange (RFC 8693) at the tenant's realm. The
   token's subject is the author and its audience is the MCP server. The send refuses with `403` a
-  token that does not carry the author role, the check that the MCP server makes on the same token.
+  token that does not carry the author role, the check that the MCP server makes on the same token. The approval of an
+  outside app's plan gets the token the same way, because that is the first moment its author has a Studio session,
+  see [routes](#routes).
 - **Kept with the request.** The refresh token is stored in the request row, encrypted with the
   tenant's data key. A drop, an accept or a failure erases it: the commit that moves the request to
   `accepted`, `dropped` or `failed` sets it to null, and a step that moves it to any other state
@@ -80,6 +82,7 @@ loses no work.
   lease while it works, and lets it lapse when it stops. A host that dies leaves the request claimable after
   the lease. A turn for a tenant first settles a request that the publisher accepted, and that settle is its
   one claim. Otherwise the turn lists the open requests that have an engine state document and no live claim,
+  leaving out an outside app's request in `planning`, `working` or `fixing`, which the app holds, see [outside apps](#states),
   and keeps those with an action due now, a lost action or a first event of a moved document. A `wait` that is
   not due is not listed. It asks the engine's `sweep`, with `maxParallel` 1, which request starts, and claims
   that one. The state document is fenced by its revision, not by the claim: a commit that finds the revision
@@ -232,9 +235,15 @@ an accept, which [accepting](#accepting) describes.
   plan's order, and a part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the
   parts that need it. Each is `{ id, title, state }`, with the part's state as [the states](#states) give it. The split's
   plan fixes `blockedBy` and `blocking` from its `needs`, so they stay once those parts are done.
-- **Approving an outside app's request** _(planned for M35)_. The approve route also gets the agent host's
-  [token](#acting-for-the-author), as a send does and with the same refusals, so the agent host can run the checks
-  and the review for the author. The agent host runs no plan or change step of such a request.
+- **Approving an outside app's request.** On a request whose `client` is not `studio`, the approve route also gets the
+  agent host's [token](#acting-for-the-author) for the author, as a send does and with the same refusals: `409` for a
+  `fapi2` tenant or one with no agent client, `401` for a refused grant or a session with no platform token, `403` for a
+  token without the author role and `503` for a realm that does not answer. It gets the token after the author check and
+  the `409` checks and before the engine, so a person who is not the author, or a request in the wrong state, never calls
+  the realm, and a refusal writes nothing. It sends `requested` `go` in place of `planApproved`, see
+  [events](authoring-request-engine.md#events), and stores the refresh token in the commit that moves the request to
+  `working`, so the agent host can run the checks and the review for the author. The agent host runs no plan or change
+  step of such a request, see [outside apps](#states).
 
 ## States
 
@@ -435,7 +444,7 @@ the checks, an independent review and fix rounds.
   app's own subscription as the reason.
   - **Plan.** The app calls `propose_plan`. The request is stored in `awaitingApproval`, with `app` set to the client
     and `autoAccept` as the call asked.
-  - **Approval** _(planned for M35)_. The author approves on the request's page, which also gets the agent host's token, see
+  - **Approval.** The author approves on the request's page, which also gets the agent host's token, see
     [routes](#routes).
   - **Change** _(planned for M35)_. The app writes through the write tools on the request. Its Change ends when a `validate_draft` that
     it calls has no `error` diagnostic, or a `run_scenarios` run that it calls ends `passed`, on the request's draft
@@ -448,7 +457,7 @@ the checks, an independent review and fix rounds.
     request to `ready`. The page says that no review ran, and only the author accepts the request on its page.
   - **Fixing** _(planned for M35)_. A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
     app reads the results through `read_request` and fixes.
-  - **Claims** _(planned for M35)_. The agent host claims no `planning`, `working` or `fixing` state of an outside app's request.
+  - **Claims.** The agent host lists and claims no `planning`, `working` or `fixing` state of an outside app's request.
   - **Budgets** _(planned for M35)_. The fix rounds and `Ai:RequestTimeout` apply. The token budget applies, and `tokens` count only the
     review's model calls on the author's key, because Axis cannot count the calls of the app's own model.
 
