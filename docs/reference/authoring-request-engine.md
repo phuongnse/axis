@@ -137,7 +137,7 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
 | `createParts` _(planned for M35)_ | New requests stored in the same commit as the split request's move                                                                  |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
-| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
+| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers. The notice of each move is already stored by the move's commit, from the state before and after, not from these actions |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
 

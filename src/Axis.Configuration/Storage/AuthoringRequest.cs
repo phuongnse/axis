@@ -45,6 +45,12 @@ public sealed class AuthoringRequest
     /// <summary>The title AI gave the request with its plan, at most 80 characters, or null until AI has proposed a plan.</summary>
     public string? Title { get; init; }
 
+    /// <summary>
+    /// The manifest name of the request's application, set when the request is sent, or null for an older request that no accept publish request could name. A notice of
+    /// the request names the application with it, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>.
+    /// </summary>
+    public string? ApplicationName { get; init; }
+
     public int Round { get; init; }
 
     public long Tokens { get; init; }

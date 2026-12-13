@@ -14,6 +14,7 @@ using Axis.Data;
 using Axis.Data.Audit;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
+using Axis.Data.Storage;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Processes.Work;
@@ -1156,7 +1157,7 @@ internal sealed class Publisher(
 
         if (request.Kind == "accept" && run.Succeeded && request.DraftId is { } draft)
         {
-            await MoveAuthoringRequestsAsync(transaction, request.ApplicationId, draft);
+            await MoveAuthoringRequestsAsync(transaction, request.ApplicationId, draft, request.Client, request.Folder);
         }
 
         await transaction.CommitAsync();
@@ -1164,16 +1165,18 @@ internal sealed class Publisher(
 
     // A successful accept ends the authoring request of its draft, whatever the client of the accept. It keeps the claim of the agent host, so the commit
     // of the host's accept step still finds it. It moves the row only: the agent host's next turn then settles the request's engine state document as accepted, see
-    // docs/reference/authoring-requests.md#accepting.
-    private static async Task MoveAuthoringRequestsAsync(NpgsqlTransaction transaction, Guid applicationId, Guid draftId)
+    // docs/reference/authoring-requests.md#accepting. The same commit stores Draft accepted for the author of each request when the accept is not Studio's, because
+    // the author did not accept it themselves, see docs/reference/notifications.md#tenant-notices. It names the application by the request's stored name, or by the
+    // accept's own folder for an older request that has none.
+    private static async Task MoveAuthoringRequestsAsync(NpgsqlTransaction transaction, Guid applicationId, Guid draftId, string? client, string? folder)
     {
-        var moved = new List<(Guid Id, string Author)>();
+        var moved = new List<(Guid Id, string Author, string? ApplicationName)>();
         await using (var command = new NpgsqlCommand(
             """
             UPDATE axis.authoring_requests
             SET state = 'accepted', finished_at = now(), refresh_token = NULL
             WHERE application_id = @application AND draft_id = @draft AND state = 'ready'
-            RETURNING id, author
+            RETURNING id, author, application_name
             """,
             transaction.Connection,
             transaction))
@@ -1183,15 +1186,20 @@ internal sealed class Publisher(
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                moved.Add((reader.GetGuid(0), reader.GetString(1)));
+                moved.Add((reader.GetGuid(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
             }
         }
 
-        foreach (var (id, author) in moved)
+        foreach (var (id, author, applicationName) in moved)
         {
             await AuditRecords.AppendAsync(
                 transaction,
                 new AuditEntry(author, AuditActions.AuthoringRequestAccepted, applicationId, null, null, null, new JsonObject { ["requestId"] = id.ToString("D") }));
+
+            if (!string.Equals(client, "studio", StringComparison.Ordinal) && (applicationName ?? folder) is { } name)
+            {
+                await AuthoringRequestNotices.InsertAsync(transaction, AuthoringRequestNotice.Accepted, id, author, name, CancellationToken.None);
+            }
         }
     }
 

@@ -287,6 +287,38 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
                 scenario,
                 tenant,
                 "SELECT actor || '|' || application_id || '|' || (details->>'requestId') FROM axis.audit_records WHERE action = 'authoringRequest.accepted'"));
+        Assert.Equal(0L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.notifications"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_accept_of_an_agent_client_stores_one_draft_accepted_notice_for_the_requests_author_named_by_the_application(bool named)
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var tenant = await CreateTenantAsync(scenario);
+        using var folder = Application().With("entities/order.json", Order());
+        using var revisions = new TemporaryFolder();
+        var author = NewAuthor(scenario, folder.Path, revisions.Path, "requester");
+        var draft = await NewDraftAsync(author);
+        Written(await author.Drafts.WriteAsync(draft, Entity(Guid.NewGuid(), "Invoice"), CancellationToken));
+        var authoringRequest = await InsertReadyRequestAsync(scenario, tenant, draft, "author", named);
+        var request = await QueueAsync(scenario, tenant, draft, "requester");
+
+        var result = await RunPublisherAsync(scenario, tenant, revisions.Path, folder.Path, request);
+
+        result.AssertExit(0);
+        Assert.Equal("accepted", await ScalarAsync(scenario, tenant, $"SELECT state FROM axis.authoring_requests WHERE id = '{authoringRequest}'"));
+        Assert.Equal(
+            $"info|notices.authoringAccepted.subject|notices.authoringAccepted.body|platformUser|author|authoringRequest|{_name}|{authoringRequest}",
+            await ScalarAsync(
+                scenario,
+                tenant,
+                """
+                SELECT kind || '|' || subject_key || '|' || body_key || '|' || recipient_kind || '|' || recipient || '|' || source || '|' || ("values"->>'application') || '|' || ("values"->>'request')
+                FROM axis.notifications
+                """));
+        Assert.Equal(1L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.notifications"));
     }
 
     [Fact]
@@ -514,15 +546,16 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
     }
 
     // A ready authoring request of the draft, with a refresh token, as the agent host leaves it.
-    private async Task<Guid> InsertReadyRequestAsync(AdminScenario scenario, string tenant, string draft, string author)
+    private async Task<Guid> InsertReadyRequestAsync(AdminScenario scenario, string tenant, string draft, string author, bool named = true)
     {
         var id = Guid.CreateVersion7();
+        var applicationName = named ? $"'{_name}'" : "NULL";
         await ScalarAsync(
             scenario,
             tenant,
             $"""
-            INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id, refresh_token)
-            VALUES ('{id}', '{_applicationId}', '{author}', 'Add an invoice.', 'ready', '{draft}', '\x01'::bytea)
+            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, draft_id, refresh_token)
+            VALUES ('{id}', '{_applicationId}', {applicationName}, '{author}', 'Add an invoice.', 'ready', '{draft}', '\x01'::bytea)
             """);
         return id;
     }

@@ -104,6 +104,10 @@ namespace Axis.Configuration.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("application_id");
 
+                    b.Property<string>("ApplicationName")
+                        .HasColumnType("text")
+                        .HasColumnName("application_name");
+
                     b.Property<DateTimeOffset?>("ApprovedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("approved_at");

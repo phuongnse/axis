@@ -21,7 +21,7 @@ request opens its own page.
   `/studio?app=<application>&view=requests&request=<id>`. The panel stays open and empty for the next request.
 - **The request's page.** The plan shows there once AI has written it. What the page shows is in
   [a request's page](#a-requests-page).
-- **Notices** _(planned for M35)_. The notices of AI requests open the same address, see
+- **Notices**. The notices of AI requests open the same address, see
   [tenant notices](notifications.md#tenant-notices).
 - **The panel lists no requests.** The panel has no list.
 - **The bell and the sidebar** _(planned for M35)_. The [bell](notifications.md#the-bell) tells an author when a
