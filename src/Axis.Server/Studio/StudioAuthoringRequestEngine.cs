@@ -4,7 +4,7 @@ using Axis.Data.Engine;
 namespace Axis.Server.Studio;
 
 /// <summary>
-/// The events that Studio's authoring request routes send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
+/// The events that Studio's authoring request routes, and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
 /// a request that has a state document, and the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store. A route sends them after
 /// its checks and commits the engine's answer itself. This type
 /// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
@@ -60,6 +60,39 @@ internal static class StudioAuthoringRequestEngine
 
         var by = new JsonObject { ["id"] = userId, ["role"] = "decides" };
         return (await RunAsync(engine, state, Events(kind, requestId, by, state, time), policies, cancellationToken)).ToJsonString();
+    }
+
+    /// <summary>
+    /// Sends the engine's <c>stopped</c> event with the <paramref name="outcome"/> for a request that has a state document, with the policies of <see cref="EnginePolicies.Step"/>,
+    /// through the one loop of the server's calls. The disable route sends it with <c>authorDisabled</c> for each open request of the disabled person, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine moves the request to <c>failed</c>.
+    /// </summary>
+    /// <returns>The state document of the answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, or the answer holds no state.</exception>
+    public static async Task<string> StopAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid requestId,
+        string outcome,
+        string text,
+        string document,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+
+        var state = JsonNode.Parse(document) as JsonObject
+            ?? throw new EngineCallException("step", "The engine state document is not a JSON object.");
+        return (await RunAsync(
+            engine,
+            state,
+            [EngineEvents.Stopped(requestId, outcome, text, time.GetUtcNow())],
+            EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
+            cancellationToken)).ToJsonString();
     }
 
     // The author's retry of a ready request whose accept the publisher refused with a conflict, see docs/reference/authoring-requests.md#routes. The engine's document still
