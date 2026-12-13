@@ -243,6 +243,12 @@ be kept right.
 - **A row's details**. A row with more to show than its columns, such as a call's attempt, folds open to
   its details from a fold in its first cell, drawn as a group row's fold, named "Show the details" or "Hide the details"
   while open, with no column of its own. `AxisTable`'s `details` and its group rows open a row one way.
+- **Room for folds only when a row folds** _(planned, #6131)_. A table keeps the first column's room for a fold only when a
+  row of it has rows in it or details. A table with no row to fold starts its words at the cell's own padding, such as a
+  request's steps, a process instance's History and a step run's attempts.
+- **A row folds only when it has something to show** _(planned for M35, #5208)_. A row with no rows and no details has no fold,
+  and a table whose rows sit under another's can keep the room for folds with `foldRoom`, so their words start in one line.
+  `openAtFirst` opens the rows that ask for a look.
 - **Reordering by dragging**. A table whose rows have an order that means something takes `reorder` in
   `AxisTable`, on `@dnd-kit/sortable`. Each row starts with a handle named Drag to reorder, and the rows between make
   room while a row is dragged. The keyboard uses the same handle: Space picks the row up, the arrow keys move it, Space

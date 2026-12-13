@@ -180,8 +180,9 @@ an accept, which [accepting](#accepting) describes.
   whose `title` or `text` contains the text. The route answers `{ items, page, pageSize, totalCount }` through the
   [shared list query](shared-widgets.md#which-widget), and a parameter that is invalid is `400`, as
   [the revision list](authoring-revisions.md#list) answers.
-- **Filtering by the engine's states.** The values of a filter on `state` also include `split`
-  and `noChange`, which sort after `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
+- **Filtering by the engine's states** _(planned for M35, #5840)_. The values of a filter on `state` also include `blocked`
+  and `noChange`. `blocked` sorts first, before `planning`, as a part waits before it plans, and `noChange` sorts after
+  `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
 - **Requesting changes.** Only the author of the request (`403` to anyone else) takes `{ comment }`
   of 1 to 2,000 characters. The route answers `409` unless the request is `ready`, and while the draft has an
   accept queued or running, so an accept cannot commit a draft that AI is changing. The route sends the engine's
@@ -226,8 +227,11 @@ an accept, which [accepting](#accepting) describes.
   snapshot and the draft in `draft_id`, and answers `202` with it and a `Location`, as `POST .../preview` does. A refused
   preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
 - **New answer fields** _(planned for M35)_. A request answers `app` as `{ client, name }` (`studio` with a null name
-  for a request sent in Studio), `coAuthors` (the apps that wrote to the draft, in the shape of `app`, in order of first
-  write) and `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
+  for a request sent in Studio) and `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
+- **Split answer fields** _(planned for M35, #5840)_. The read route answers a split request's `parts`, its parts in the
+  plan's order, and a part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the
+  parts that need it. Each is `{ id, title, state }`, with the part's state as [the states](#states) give it. The split's
+  plan fixes `blockedBy` and `blocking` from its `needs`, so they stay once those parts are done.
 - **Approving an outside app's request** _(planned for M35)_. The approve route also gets the agent host's
   [token](#acting-for-the-author), as a send does and with the same refusals, so the agent host can run the checks
   and the review for the author. The agent host runs no plan or change step of such a request.
@@ -239,6 +243,7 @@ the checks, an independent review and fix rounds.
 
 | State              | What happens                                                                                                                                      | Next                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `blocked` _(planned for M35, #5840)_ | A part of a split request waits for the parts it needs, see [splits](#states)                                       | `planning`, or `dropped`                                    |
 | `planning`         | The agent reads the application through the tools and proposes a plan in [the plan's shape](#states): what it will change and which scenarios it will add | `awaitingApproval`                                          |
 | `awaitingApproval` | The author reads the plan and approves it, or asks for another plan with a comment                                                                | `working`, or `planning` again                              |
 | `working`          | The agent creates the draft and makes the change through the tools                                                                                | `checking`                                                  |
@@ -249,7 +254,6 @@ the checks, an independent review and fix rounds.
 | `accepted`         | The draft is in the working folder as a revision                                                                                                  | none                                                        |
 | `dropped`          | The author dropped the request at any state before `accepted`, and its draft is deleted                                                           | none                                                        |
 | `failed`           | A budget ran out, the token ended, or a step failed in a way a retry does not help. The draft is kept for the author                              | `dropped`                                                   |
-| `split` _(planned for M35)_ | The plan was split into parts, each a request of its own. The request waits for its parts, see [splits](#states)                         | none                                                        |
 | `noChange` | The plan found that no change is needed, so no draft was made. The commit that ends it erases the refresh token, as an accept does | none                                                        |
 
 - **Built-in modules first.** When a request matches a built-in module, the plan declares the module
@@ -338,10 +342,22 @@ the checks, an independent review and fix rounds.
   and every comment of the request, oldest first. Its plan replaces the earlier one.
 - **Plans need approval**. No request leaves `awaitingApproval` without the author, also when the
   application allows auto-accept.
-- **Splits** _(planned for M35)_. A plan may find a request too large for one change and propose its
+- **Splits** _(planned for M35, #5840)_. A plan may find a request too large for one change and propose its
   parts, each with the parts before it that it needs. The author approves the split as any plan. Each
-  part is then a request of its own, which waits for the parts it needs, and the request ends when its
+  part is then a request of its own, which waits in `blocked` for the parts it needs, and the request ends when its
   parts end.
+  - **Too large.** A plan counts as too large when one change cannot be built, checked and reviewed well within one
+    request's budgets, and the work splits into parts that each compile, pass their scenarios and can be reviewed and
+    accepted on their own. A request is never split by its resource count alone: one cohesive change stays one request,
+    and a request that bundles separate capabilities or stages splits into them.
+  - **Never.** A plan with `questions` or with `noChange` proposes no parts.
+  - **Bounds.** A split has 2 to 10 parts, as `splitParts` allows, and a request that would need more groups them into at
+    most 10. Each part's `needs` names only earlier parts it builds on, so parts that do not need each other run at the
+    same time. No part's title repeats the request's title or starts with it. A part that is still too large when planned
+    may split in turn, as `splitDepth` allows, see [Axis's policies](authoring-request-engine.md#axiss-policies).
+  - **The split request's state.** It has no state of its own. It is `working` while a part has not ended, then
+    `accepted` if one part was accepted, else `noChange` if one found no change is needed, else `dropped`. It has no
+    draft, so no checks, review or accept.
 - **Key failures** _(planned for M35)_. When the provider refuses the author's key with `401` or `403`, the
   request stops as `failed` with the outcome `keyRefused`. When the key is removed, or no longer opens, the
   request stops as `failed` with the outcome `noKey`. The draft is kept in both cases.
@@ -350,7 +366,7 @@ the checks, an independent review and fix rounds.
   request sends no more model calls with the author's key.
 - **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),
-  Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it, and `split` ends
+  Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it. A split request ends
   when its parts end.
 - **Requesting changes.** A `ready` request goes into another round (`fixing`) when its author requests
   changes, see [routes](#routes). The next step works in the same draft and sees every
@@ -373,6 +389,11 @@ the checks, an independent review and fix rounds.
   The whole plan is at most 64 KiB. The planning step ends by calling `propose_plan` for its own request, see
   [tools](mcp-server.md#tools). A turn that ends without a valid call has no plan (`noPlan`). The author answers
   `questions` through a change of plan.
+- **Parts** _(planned for M35, #5840)_. A plan may also hold `parts: [{ title, summary, needs }]`, in order, which a stored
+  plan has only when the call gave it. `needs` holds the numbers of the earlier parts a part is blocked by, counting from 1.
+  `parts` is accepted only when `noChange` is absent and `questions` is empty. It has 2 to 10 entries, each with a `title`
+  and a `summary` that are not blank. Each `needs` number is unique and strictly before the part's own position, and no part's
+  `title` matches the request's `title` or starts with it. A part's `summary` is the words of the part's own request.
 - **No approval while the plan has questions**. The page offers no approval while the plan has questions.
 
 - **Axis's checklist**. The plan answers it, and the planning step asks for these four items:
