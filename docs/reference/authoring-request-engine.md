@@ -77,7 +77,8 @@ a request state of the same name. A pause at the author's usage limit is a step 
 | `dropped`          | `dropped`                                                                                                       |
 | `failed`           | `failed`                                                                                                        |
 
-- **Questions** _(planned for M35)_. A question to the author is a step within a state, not a state of its own.
+- **Questions.** A question to the author is a step within a state, not a state of its own. The engine keeps a question of the work, which has `questions.stage` `implement`
+  or `fix`, in `awaitingApproval`, and the answer route answers it. A plan's own questions have no such stage and go through the change-plan route.
 - **A part's wait** _(planned for M35, #5840)_. A part's `new` reads as `blocked` while it has an open predecessor wait, as protocol 1.1 has no state named `blocked`.
 
 ## Events
@@ -98,7 +99,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route |
 | `changesRequested` _(planned for M35)_ | The `request_changes` tool                                                 |
-| `answered` _(planned for M35)_                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
+| `answered`                                               | The answer route, for a question of the work, see [the author's answers](#what-the-engine-adds)          |
 | `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |
 | `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
@@ -204,22 +205,22 @@ and its `words` and `workspace` are what [reaches the model](authoring-requests.
 
 ## What the engine adds
 
-_(planned for M35)_
+The engine does what Axis's own loop never did.
 
-The engine does what Axis's own loop never did. Each is shown to the author by [AI authoring in Studio](ai-authoring-in-studio.md).
-
+- **Shown to the author** _(planned for M35)_. [AI authoring in Studio](ai-authoring-in-studio.md) shows each addition of this section to the author.
 - **A plan that finds no change.** The plan says why in `noChange` and waits for the author's approval, as every plan does,
-  because `planApproval` is `person`. The author sees why on the request's page.
-- **Questions while the change is made.** The engine's `needPerson` action asks the author, and the author answers
-  through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`. The agent host
-  never answers for the author.
-- **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft.
-- **Findings followed from round to round.** A finding of one review is checked again by the next.
+  because `planApproval` is `person`.
+- **Questions while the change is made.** The engine's `needPerson` action asks the author, with `questions.stage` `implement` or `fix`
+  and the request in `awaitingApproval`. The agent host stores the questions and their options as a `question` step. The author picks
+  an option for each question, may add a note, and answers through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`
+  and stores an `answer` step. The agent host never answers for the author.
+- **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft. The read route answers `diagnosing` while the fix session has checks to diagnose.
+- **Findings followed from round to round** _(planned for M35)_. A finding of one review is checked again by the next.
 - **Criteria the review could not verify.** They are `skipped` in [the review's shape](authoring-requests.md#states).
 - **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
   for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
-  is `limited`.
-- **A stop by the host.** The agent host sends `stopped` for `noKey` or `keyRefused`, and the
+  is `limited`. The read route answers the reset as `pausedUntil`.
+- **A stop by the host** _(planned for M35)_. The agent host sends `stopped` for `noKey` or `keyRefused`, and the
   request ends `failed` with that outcome, see [key failures](authoring-requests.md#states) and
   [refused keys](authoring-requests.md#states). The disable route sends it
   for `authorDisabled`, see [disabled authors](authoring-requests.md#states).

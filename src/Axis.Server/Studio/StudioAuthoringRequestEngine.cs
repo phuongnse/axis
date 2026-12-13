@@ -4,7 +4,7 @@ using Axis.Data.Engine;
 namespace Axis.Server.Studio;
 
 /// <summary>
-/// The events that Studio's authoring request routes, and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
+/// The events that Studio's authoring request routes (approve, change plan, request changes, answer, retry and drop), and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
 /// a request that has a state document (the approve route sends <c>requested</c> <c>go</c> in place of <c>planApproved</c> for an outside app's request), the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
 /// <c>propose_plan</c> sends <c>created</c> alone. A route sends them after its checks and commits the engine's answer itself. This type
 /// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
@@ -19,9 +19,16 @@ internal static class StudioAuthoringRequestEngine
         Go,
         ChangePlan,
         RequestChanges,
+        Answer,
         Retry,
         Drop,
     }
+
+    /// <summary>
+    /// The author's answer to the engine's questions of the work: the <c>answers</c> as the engine's <c>answered</c> takes them, <c>[{ question, option }]</c> with both numbers counted from 1, and the
+    /// optional note. The note stays in the step row as well, and the event carries it as text.
+    /// </summary>
+    internal sealed record Answers(JsonArray Items, string? Note);
 
     // The ref of the plan's words when the document names none. The document of a request that waits for approval always does, see EngineStateDocument.
     private const string DefaultPlanRef = "plan";
@@ -29,7 +36,7 @@ internal static class StudioAuthoringRequestEngine
     /// <summary>
     /// Sends the events of <paramref name="kind"/> for the request, each with the policies of <see cref="EnginePolicies.Step"/>, and feeds each answer's
     /// state into the next call. The author is the person who decides, see <c>docs/reference/authoring-request-engine.md#events</c>. The comment's words
-    /// stay in the step row: the event carries only their name and a ref. An <see cref="Event.Go"/> is the approval of an outside app's plan, which waits in <c>new</c> where <c>planApproved</c> does not apply. A <see cref="Event.Retry"/> of a <c>ready</c> document, whose newest accept the publisher refused
+    /// stay in the step row: the event carries only their name and a ref. An <see cref="Event.Go"/> is the approval of an outside app's plan, which waits in <c>new</c> where <c>planApproved</c> does not apply. A <see cref="Event.Answer"/> sends <c>answered</c> with the author's <paramref name="answers"/> for the open question of the work. A <see cref="Event.Retry"/> of a <c>ready</c> document, whose newest accept the publisher refused
     /// with the publish request <paramref name="conflictedAccept"/>, sends the events of <c>RetryConflictedAsync</c> instead.
     /// </summary>
     /// <returns>The state document of the last answer, as JSON text.</returns>
@@ -45,6 +52,7 @@ internal static class StudioAuthoringRequestEngine
         bool applicationAllowsAutoAccept,
         bool requestAsksAutoAccept,
         Guid? conflictedAccept,
+        Answers? answers,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(engine);
@@ -60,7 +68,7 @@ internal static class StudioAuthoringRequestEngine
         }
 
         var by = new JsonObject { ["id"] = userId, ["role"] = "decides" };
-        return (await RunAsync(engine, state, Events(kind, requestId, by, state, time), policies, cancellationToken)).ToJsonString();
+        return (await RunAsync(engine, state, Events(kind, requestId, by, state, time, answers), policies, cancellationToken)).ToJsonString();
     }
 
     /// <summary>
@@ -206,7 +214,7 @@ internal static class StudioAuthoringRequestEngine
         return state ?? throw new EngineCallException("step", "No event was sent.");
     }
 
-    private static IEnumerable<JsonObject> Events(Event kind, Guid requestId, JsonObject by, JsonObject state, TimeProvider time)
+    private static IEnumerable<JsonObject> Events(Event kind, Guid requestId, JsonObject by, JsonObject state, TimeProvider time, Answers? answers)
     {
         JsonObject Make(string name, Action<JsonObject> fill)
         {
@@ -240,6 +248,15 @@ internal static class StudioAuthoringRequestEngine
                 break;
             case Event.RequestChanges:
                 yield return Make("changesRequested", @event => @event["note"] = Words(@event));
+                break;
+            case Event.Answer:
+                // The engine ignores an answer whose asked is not its open question, so the route's 409 check and this ref come from the same document.
+                yield return Make("answered", @event =>
+                {
+                    @event["asked"] = EngineRequestState.OpenQuestionRef(state);
+                    @event["answers"] = answers!.Items.DeepClone();
+                    @event["note"] = answers.Note ?? "";
+                });
                 break;
             case Event.Retry:
                 yield return Requested("retry");

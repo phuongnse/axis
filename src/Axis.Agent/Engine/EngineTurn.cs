@@ -217,6 +217,12 @@ public sealed partial class EngineTurn
                     next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
                 }
 
+                // A question that the engine adds for the author is stored with the commit, see docs/reference/authoring-requests.md#steps.
+                if (EngineRequestState.NewQuestions(state, next) is { } questions)
+                {
+                    steps = [.. steps, new EngineStepRow("question", InputSummary: questions.ToJsonString())];
+                }
+
                 if (steps.Count == 0 && plan is null && JsonNode.DeepEquals(next, state))
                 {
                     return true;

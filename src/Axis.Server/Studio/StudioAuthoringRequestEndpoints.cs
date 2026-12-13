@@ -39,13 +39,14 @@ namespace Axis.Server.Studio;
 /// (<c>temporarily-unavailable</c>) and writes nothing. Just before the insert the quota is counted again under a transaction lock, so two sends at once cannot both pass it. The
 /// request with the engine's document at revision 1, its encrypted refresh token and its audit record commit together. <c>GET .../authoring-requests</c> lists the newest 100 requests of the application and <c>GET .../authoring-requests/{id}</c>
 /// reads one with its steps. The session and role checks and the application come first, and then an <c>id</c> that is not a UUID of this
-/// application answers 404. <c>POST .../{id}/approve</c>, <c>.../change-plan</c>, <c>.../request-changes</c>, <c>.../retry</c> and <c>.../drop</c> run those checks, then answer 403
-/// to anyone but the request's author, for <c>change-plan</c> and <c>request-changes</c> check its body <c>{ comment }</c> of 1 to 2000 characters (415, 400), and
-/// last check the state under a row lock (409). <c>request-changes</c> also answers 409 for a draft that has an accept queued or running, and
+/// application answers 404. <c>POST .../{id}/approve</c>, <c>.../change-plan</c>, <c>.../request-changes</c>, <c>.../answer</c>, <c>.../retry</c> and <c>.../drop</c> run those checks, then answer 403
+/// to anyone but the request's author, for <c>change-plan</c> and <c>request-changes</c> check its body <c>{ comment }</c> of 1 to 2000 characters (415, 400), for <c>answer</c>
+/// check its body <c>{ answers: [{ question, option }], note? }</c> (415, 400), and last check the state under a row lock (409). <c>answer</c> answers 409 unless the engine waits in
+/// <c>awaitingApproval</c> on a question of the work, and then 400 when the answers do not fit its questions, see <c>docs/reference/authoring-requests.md#routes</c>. <c>request-changes</c> also answers 409 for a draft that has an accept queued or running, and
 /// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict.
 /// A request with no engine state document then answers 409 with a fixed title and writes nothing. The <c>approve</c> of a request whose <c>client</c> is not <c>studio</c>, an outside app's plan, then gets the agent host's
 /// token for the author as the send does, after these checks and before the engine, with the send's refusals (409, 401, 403, 503) that write nothing, and sends <c>requested</c> <c>go</c> in place of <c>planApproved</c>. Its commit stores
-/// the refresh token with the move to <c>working</c>, see <c>docs/reference/authoring-requests.md#routes</c>. Otherwise the five routes (never accept) send the events of
+/// the refresh token with the move to <c>working</c>, see <c>docs/reference/authoring-requests.md#routes</c>. Otherwise the six routes (never accept) send the events of
 /// <c>docs/reference/authoring-request-engine.md#events</c>, and commit the engine's next document with the derived columns, the step row
 /// and the audit record in one transaction, and answer 200 with the request. The <c>retry</c> of a <c>ready</c> document first sends <c>changeApproved</c> and the failed accept's
 /// <c>actionStarted</c> and <c>actionFinished</c> (<c>conflict</c>) instead of <c>requested</c> <c>retry</c>, so the request goes to <c>working</c> and the engine asks for a new draft. They answer 409 when the document's revision moved while the engine answered, and 503
@@ -129,6 +130,7 @@ internal static class StudioAuthoringRequestEndpoints
         Approve,
         ChangePlan,
         RequestChanges,
+        Answer,
         Retry,
         Drop,
         Accept,
@@ -152,6 +154,10 @@ internal static class StudioAuthoringRequestEndpoints
             (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
                 IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
                 ChangeAsync(Action.RequestChanges, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
+        endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/answer",
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
+                IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
+                ChangeAsync(Action.Answer, application, id, httpContext, options, database, engine, engineSettings, time, exchange, values, tenants));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/retry",
             (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time,
                 IAuthorTokenExchange exchange, SensitiveValues values, ITenantContextAccessor tenants) =>
@@ -729,6 +735,20 @@ internal static class StudioAuthoringRequestEndpoints
             }
         }
 
+        StudioAuthoringRequestEngine.Answers? answers = null;
+        if (action == Action.Answer)
+        {
+            if (!HasJsonBody(httpContext.Request))
+            {
+                return UnsupportedBody();
+            }
+
+            if (await ReadBodyAsync(httpContext.Request, cancellationToken) is not { } body || !TryReadAnswers(body, out answers))
+            {
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid answer.");
+            }
+        }
+
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         string? state = null;
         Guid? draftId = null;
@@ -791,11 +811,28 @@ internal static class StudioAuthoringRequestEndpoints
             return StudioEndpoints.Problem(ProblemTypes.StateConflict, NoEngineState);
         }
 
+        // An answer needs an open question of the work in the document, see docs/reference/authoring-request-engine.md#what-the-engine-adds, and answers that fit it.
+        if (action == Action.Answer)
+        {
+            var open = JsonNode.Parse(document) is JsonObject parsed ? EngineRequestState.OpenQuestions(parsed) : null;
+            if (open is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request is not in a state that allows this.");
+            }
+
+            if (!Fits(answers!.Items, open))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The answers do not fit AI's questions.");
+            }
+        }
+
         // The document path reads under the lock above and releases it before the engine answers, so the row is free for the agent host meanwhile.
         var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
         await transaction.RollbackAsync(cancellationToken);
         return await ChangeWithEngineAsync(
-            action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept,
+            action, application, applicationId, requestId, user, comment, answers, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept,
             client, httpContext, connection, engine, engineSettings, time, exchange, values, tenants, cancellationToken);
     }
 
@@ -809,6 +846,7 @@ internal static class StudioAuthoringRequestEndpoints
         Guid requestId,
         CurrentUserResponse user,
         string? comment,
+        StudioAuthoringRequestEngine.Answers? answers,
         string document,
         long revision,
         bool applicationAllowsAutoAccept,
@@ -843,6 +881,7 @@ internal static class StudioAuthoringRequestEndpoints
             Action.Approve => outside ? StudioAuthoringRequestEngine.Event.Go : StudioAuthoringRequestEngine.Event.Approve,
             Action.ChangePlan => StudioAuthoringRequestEngine.Event.ChangePlan,
             Action.RequestChanges => StudioAuthoringRequestEngine.Event.RequestChanges,
+            Action.Answer => StudioAuthoringRequestEngine.Event.Answer,
             Action.Retry => StudioAuthoringRequestEngine.Event.Retry,
             _ => StudioAuthoringRequestEngine.Event.Drop,
         };
@@ -851,7 +890,7 @@ internal static class StudioAuthoringRequestEndpoints
         try
         {
             next = await StudioAuthoringRequestEngine.StepAsync(
-                engine, engineSettings, time, kind, requestId, user.Id, document, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept, cancellationToken);
+                engine, engineSettings, time, kind, requestId, user.Id, document, applicationAllowsAutoAccept, requestAsksAutoAccept, conflictedAccept, answers, cancellationToken);
         }
         catch (EngineCallException)
         {
@@ -862,6 +901,8 @@ internal static class StudioAuthoringRequestEndpoints
         {
             Action.ChangePlan => [new EngineStepRow("planChange", InputSummary: comment)],
             Action.RequestChanges => [new EngineStepRow("changeRequest", InputSummary: comment)],
+            // The chosen options and the note as JSON text, see docs/reference/authoring-requests.md#steps.
+            Action.Answer => [new EngineStepRow("answer", InputSummary: new JsonObject { ["answers"] = answers!.Items.DeepClone(), ["note"] = answers.Note }.ToJsonString())],
             Action.Retry => [new EngineStepRow("retry")],
             _ => [],
         };
@@ -1041,7 +1082,27 @@ internal static class StudioAuthoringRequestEndpoints
 
         var names = await UserProfiles.FindDisplayNamesAsync(connection, [row.Author], cancellationToken);
         var response = row.ToResponse(application, names.GetValueOrDefault(row.Author) ?? fallbackName);
-        return steps ? response with { Steps = items } : response;
+        if (!steps)
+        {
+            return response;
+        }
+
+        // Only the read route reads the state document, so a list page loads none. The pause and the diagnosis come from it, see docs/reference/authoring-requests.md#routes.
+        string? document;
+        await using (var command = new NpgsqlCommand("SELECT engine_state::text FROM axis.authoring_requests WHERE id = @id", connection))
+        {
+            command.Parameters.AddWithValue("id", id);
+            document = await command.ExecuteScalarAsync(cancellationToken) as string;
+        }
+
+        return JsonNode.Parse(document ?? "null") is JsonObject state
+            ? response with
+            {
+                Steps = items,
+                PausedUntil = EngineRequestState.PausedUntil(state, items.LastOrDefault()?.Outcome),
+                Diagnosing = EngineRequestState.Diagnosing(state),
+            }
+            : response with { Steps = items };
     }
 
     private static Row ReadRow(NpgsqlDataReader reader) => new(
@@ -1110,15 +1171,79 @@ internal static class StudioAuthoringRequestEndpoints
     private static bool TryReadComment(JsonObject body, out string? comment)
     {
         comment = null;
-        if (body.Count != 1
-            || body["comment"] is not JsonValue value
-            || !value.TryGetValue<string>(out var text)
-            || text.Length is 0 or > MaxComment)
+        return body.Count == 1 && TryReadWords(body, "comment", out comment);
+    }
+
+    // Only answers, a non-empty array of { question, option } with both numbers whole and from 1, and a note of 1 to 2000 characters when it is present.
+    private static bool TryReadAnswers(JsonObject body, out StudioAuthoringRequestEngine.Answers? answers)
+    {
+        answers = null;
+        string? note = null;
+        if (body.Any(pair => pair.Key is not ("answers" or "note"))
+            || body["answers"] is not JsonArray { Count: > 0 } items
+            || (body.ContainsKey("note") && !TryReadWords(body, "note", out note)))
         {
             return false;
         }
 
-        comment = text;
+        var copy = new JsonArray();
+        foreach (var item in items)
+        {
+            if (item is not JsonObject { Count: 2 } answer
+                || !TryReadNumber(answer, "question", out var question)
+                || !TryReadNumber(answer, "option", out var option))
+            {
+                return false;
+            }
+
+            copy.Add(new JsonObject { ["question"] = question, ["option"] = option });
+        }
+
+        answers = new StudioAuthoringRequestEngine.Answers(copy, note);
+        return true;
+    }
+
+    // The words of a reply: the named field of the body as a string of 1 to 2000 characters. The comment and the note of an answer share it.
+    private static bool TryReadWords(JsonObject body, string name, out string? words)
+    {
+        words = null;
+        if (body[name] is not JsonValue value || !value.TryGetValue<string>(out var text) || text.Length is 0 or > MaxComment)
+        {
+            return false;
+        }
+
+        words = text;
+        return true;
+    }
+
+    private static bool TryReadNumber(JsonObject node, string name, out int number)
+    {
+        number = 0;
+        return node[name] is JsonValue value && value.TryGetValue(out number) && number >= 1;
+    }
+
+    // Whether the answers fit the open questions: each question from 1 to the count once, and each option from 1 to the number of that question's options.
+    private static bool Fits(JsonArray answers, JsonArray questions)
+    {
+        if (answers.Count != questions.Count)
+        {
+            return false;
+        }
+
+        var seen = new HashSet<int>();
+        foreach (var answer in answers.OfType<JsonObject>())
+        {
+            var question = answer["question"]!.GetValue<int>();
+            var option = answer["option"]!.GetValue<int>();
+            if (question > questions.Count
+                || !seen.Add(question)
+                || questions[question - 1]?["options"] is not JsonArray options
+                || option > options.Count)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -1150,7 +1275,7 @@ internal static class StudioAuthoringRequestEndpoints
     {
         public AuthoringRequestResponse ToResponse(string application, string? authorName) => new(
             Id.ToString("D"), application, Author, authorName, Text, Title, State, Plan is null ? null : JsonDocument.Parse(Plan).RootElement.Clone(), Round, Tokens, AutoAccept, SentAt, ApprovedAt, FinishedAt, DraftId?.ToString("D"),
-            new AuthoringRequestApp(Client, Client == AuthoringRequest.StudioClient ? null : ClientName), null);
+            new AuthoringRequestApp(Client, Client == AuthoringRequest.StudioClient ? null : ClientName), null, false, null);
     }
 }
 
@@ -1191,8 +1316,9 @@ internal readonly record struct StoreOutcome(StoreResult Result, long Limit = 0,
 /// An authoring request as the authoring API shows it. <c>Application</c> is the application name of the route.
 /// <c>AuthorName</c> is the name in the author's profile, else the session's name, else null. <c>Title</c> is the title AI gave the request with its
 /// plan, null before it, and <c>Plan</c> is the plan's object of <c>docs/reference/authoring-requests.md#states</c>, null before it. <c>Draft</c> is the id
-/// of the request's draft, null when it has none. <c>App</c> is the client that made the request, see <see cref="AuthoringRequestApp"/>. <c>Steps</c>
-/// is null except on the read route, where it holds the steps in order.
+/// of the request's draft, null when it has none. <c>App</c> is the client that made the request, see <see cref="AuthoringRequestApp"/>. <c>PausedUntil</c> is the time a
+/// request paused at the usage limit carries on and <c>Diagnosing</c> is true while its pending fix round has checks to diagnose, see
+/// <c>docs/reference/authoring-requests.md#routes</c>: null and false except on the read route. <c>Steps</c> is null except on the read route, where it holds the steps in order.
 /// </summary>
 internal sealed record AuthoringRequestResponse(
     string Id,
@@ -1211,6 +1337,8 @@ internal sealed record AuthoringRequestResponse(
     DateTimeOffset? FinishedAt,
     string? Draft,
     AuthoringRequestApp App,
+    DateTimeOffset? PausedUntil,
+    bool Diagnosing,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestStepResponse>? Steps);
 
 /// <summary>

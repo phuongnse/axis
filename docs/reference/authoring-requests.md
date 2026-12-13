@@ -118,9 +118,9 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/accept`                              | Stores an `accept` publish request for the draft of a `ready` request and answers `202` with it            |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict back to `working`, where the engine asks for a new draft |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Sends a `ready` request into another round on its draft and keeps the comment as a `changeRequest` step    |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`                              | Answers the engine's questions of the work with an option for each and keeps them as an `answer` step      |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
 | `GET /api/studio/ai`                                                                              | Tells the session's author whether their AI is connected, and the address of the MCP server                |
-| `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
 | `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
 - **Order of checks.** A send checks the session (`401`), the author role (`403`), the tenant's
@@ -138,18 +138,20 @@ an accept, which [accepting](#accepting) describes.
   together. The insert stores the request in `planning` with the engine's document at revision 1, and the request, the document, its refresh token
   and its audit record commit together. The other
   routes check the session, the author role and the application, then answer `404` for an `id` that is
-  not a UUID of this application. Approve, change plan, request changes, retry, drop and accept then answer `403` to anyone but
-  the author of the request. Change plan and request changes then check their body: `415` for a content type other than JSON,
+  not a UUID of this application. Approve, change plan, request changes, answer, retry, drop and accept then answer `403` to anyone but
+  the author of the request. Change plan, request changes and answer then check their body: `415` for a content type other than JSON,
   and `400` for a bad body. Then the routes answer `409` for a request in a state the action does not accept.
   Accept answers `409` for a request that is not `ready` or has no draft, and for a draft that already
   has an accept queued or running. A refused accept stores nothing. Request changes answers `409` for a
   request that is not `ready` and for a draft that has an accept queued or running, and it stores nothing then. Retry answers `409` for a request
-  that is not `ready`, has no draft, or whose latest accept did not fail with `AXC0377`, and it stores nothing then. In a cell, an accept over the
+  that is not `ready`, has no draft, or whose latest accept did not fail with `AXC0377`, and it stores nothing then. Answer answers `409` unless the engine waits in
+  `awaitingApproval` on a question of the work, see [the engine's questions](authoring-request-engine.md#what-the-engine-adds), and then `400` when the answers do not fit
+  its questions, and it stores nothing then. In a cell, an accept over the
   [`storage` quota](tenant-quotas.md#refusals) is refused with the quota's `403` before these checks,
   as a save is, because it writes the draft as a revision. A drop is not, so the author can still end
-  the request. Last, the five change routes answer `409` for a request that has no
+  the request. Last, the six change routes answer `409` for a request that has no
   [state document](authoring-request-engine.md#moving-open-requests), with a fixed title, and write nothing.
-- **The engine path.** After the same checks, approve, change plan, request changes, retry and
+- **The engine path.** After the same checks, approve, change plan, request changes, answer, retry and
   drop send their [events](authoring-request-engine.md#events) to the engine, and accept still does not. The route
   stores the engine's next document, the `state`, `round` and `tokens` columns, its step row and its audit record in one
   transaction, and carries out none of the engine's actions. Approve also sets `approved_at`. It answers `409` when
@@ -161,16 +163,20 @@ an accept, which [accepting](#accepting) describes.
   when the request's binding needs a key. Only then does it get the agent host's
   [token](#acting-for-the-author). No quota is checked.
 - **Who.** Any author lists and reads the requests of an application. Only the author of a request
-  approves its plan, changes it, asks for other changes to its draft, retries a conflict, drops it or accepts its draft.
+  approves its plan, changes it, asks for other changes to its draft, answers the engine's questions of the work, retries a conflict, drops it or accepts its draft.
 - **Body.** A send takes `{ text, autoAccept? }` with a `text` of 1 to 4,000 characters. A change of
-  plan or a request for changes takes `{ comment }` of 1 to 2,000 characters and no other field. The body must be JSON
+  plan or a request for changes takes `{ comment }` of 1 to 2,000 characters and no other field. An answer takes
+  `{ answers: [{ question, option }], note? }` and no other field, with `question` and `option` whole numbers counting from 1, as the engine's `answered` does, and a `note` of 1 to 2,000
+  characters when present. The body must be JSON
   (`application/json`), and another content type answers `415`. Any other bad body answers `400`. The other routes take no body.
 - **Answer.** Accept answers `202` with the queued publish request, in the shape of
   `GET /api/studio/apps/{application}/requests/{id}`, and a `Location` for that route. The other
   routes answer a request, which has its `id`, `application`, `author`, `authorName`, `text`, `title`, `state`, `plan`,
-  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt`, `finishedAt`, `draft` and `app`. `app` is `{ client, name }`: `client` is `studio` or the outside app's client id,
+  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt`, `finishedAt`, `draft`, `app`, `pausedUntil` and `diagnosing`. `app` is `{ client, name }`: `client` is `studio` or the outside app's client id,
   and `name` is the app's registered name, always null for `studio`. `title` is at most 80 characters and from the plan, and `plan` is
-  [the plan's shape](#states), an object. Both are null until AI has proposed a plan. The read route adds `steps`,
+  [the plan's shape](#states), an object. Both are null until AI has proposed a plan. `pausedUntil` is the time a request that the author's usage limit paused carries on: the `until` of the
+  engine's open `wait`, only while the newest step is `limited`, else null. `diagnosing` is true while the engine's pending fix round has checks to diagnose. Only the read route fills them, so the other
+  routes answer null and false and a list page reads no state document. The read route adds `steps`,
   each with its `kind`, `summary`, `outcome`, `tokens`, `startedAt`, `finishedAt`, `checks` and `resource`.
   `checks` is the results of a `check` step or the review of a `review` step, and null on any other step.
   `resource` is `{ kind, id, name }` on a `write` step and null on any other step, and the `summary` of a `write`
@@ -478,8 +484,8 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 | `changeRequest` | Ready      | none, the comment is in `input_summary`           | null                               |
 | `retry`         | Ready      | none                                              | null                               |
 | `accept`        | Ready      | `accepted`, `refused`, `conflict`, `notAccepted`  | null                               |
-| `question` _(planned for M35)_ | Change     | none, the question is in `input_summary`          | null                               |
-| `answer` _(planned for M35)_ | Change     | none, the answer is in `input_summary`            | null                               |
+| `question`      | Change     | none, the questions are in `input_summary`        | null                               |
+| `answer`        | Change     | none, the answer is in `input_summary`            | null                               |
 
 - **Outcomes that any step may end with.** A step ends `interrupted`, `tokenEnded`, `overBudget` or `timedOut`.
   An `interrupted` step is one that a lost lease cut short, and it keeps no tokens. A step that the author's usage
@@ -487,8 +493,10 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 - **Disabled authors.** A step ends `authorDisabled` when the disable route stopped its request, as
   [disabled authors](#states) says.
 - **Key stops.** A step ends `noKey` or `keyRefused`, as [key failures](#states) and [refused keys](#states) say.
-- **Questions and answers** _(planned for M35)_. The `question` and `answer` kinds are those of
-  [the engine](authoring-request-engine.md#what-the-engine-adds).
+- **Questions and answers.** The `question` and `answer` kinds are those of
+  [the engine](authoring-request-engine.md#what-the-engine-adds). The agent host stores a `question` step in the commit whose engine answer adds a question of the work for the
+  author, and its `input_summary` holds the engine's `questions.items` as JSON text, `[{ question, options, recommended }]`. The answer route stores the `answer` step, and its
+  `input_summary` holds `{ answers, note }` as JSON text, where `answers` are the `{ question, option }` of the route's body and `note` is null when the author gave none.
 
 ## Budgets
 
