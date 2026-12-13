@@ -47,9 +47,11 @@ with the request, and passes to each `step` call, see [authoring request storage
 - **A size.** The document is at most 48,000 bytes as sorted, compact UTF-8 JSON.
 - **Columns and steps from it.** The request's `state`, `round` and `tokens` columns and its
   [step rows](authoring-requests.md#durable-requests) are written from the document, in the same transaction that
-  stores it. The document is the source and the columns are what Studio's routes read. One exception: a request that is `accepted` stays `accepted` whatever the
+  stores it. The document is the source and the columns are what Studio's routes read. Two exceptions. A request that is `accepted` stays `accepted` whatever the
   document says, because the publisher moves it and no step moves an `accepted` request, see [accepting](authoring-requests.md#accepting). Its document still changes,
-  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay.
+  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay. And `propose_plan`, called without `authoringRequest`, writes `state` as
+  `awaitingApproval` for a document that holds only `created` and so is in `new`, because the engine cannot reach `awaitingApproval` without its own plan session, see
+  [the MCP server](mcp-server.md#tools). The call stores that document at revision 1 without deriving the columns from it. Every later commit derives them as usual.
 - **Commits.** Each finished step is committed with the request's next document, as
   [resuming](authoring-requests.md#durable-requests) says, and a lease that lapses is what the engine calls a lost action.
 
@@ -60,7 +62,7 @@ a request state of the same name. A pause at the author's usage limit is a step 
 
 | Engine state       | Request state                                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `new`              | None of its own. The send stores the request in `planning`                                                      |
+| `new`              | None of its own. The send stores the request in `planning`, and `propose_plan` in `awaitingApproval`            |
 | `planning`         | `planning`                                                                                                      |
 | `awaitingApproval` | `awaitingApproval`                                                                                              |
 | `working`          | `working`                                                                                                       |
@@ -81,7 +83,8 @@ a request state of the same name. A pause at the author's usage limit is a step 
 ## Events
 
 The send route sends `created` and then `requested` `start`, and stores the engine's answer with the request, so a sent request is in `planning` with the plan session pending. A document
-that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `created` carries the request's title, the first line of its text cut to 80 characters,
+that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `propose_plan`, called without `authoringRequest`, sends `created` alone and stores
+that document at revision 1 with the request in `awaitingApproval`, so no turn picks the request up. `created` carries the request's title, the first line of its text cut to 80 characters,
 and the engine's prompt uses the same title.
 
 Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The routes are in
@@ -89,8 +92,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `created`                                                | The send route |
-| `created` _(planned for M35)_ | `propose_plan` called without `authoringRequest`                                      |
+| `created`                                                | The send route, and `propose_plan` called without `authoringRequest` |
 | `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
 | `planApproved`                                           | The approve route                                                                                        |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |

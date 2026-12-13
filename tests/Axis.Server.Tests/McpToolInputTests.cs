@@ -3,7 +3,7 @@ using Axis.Server.Mcp;
 
 namespace Axis.Server.Tests;
 
-/// <summary>A tool input of the type <c>array</c> is a list of strings, see docs/reference/mcp-server.md#tools.</summary>
+/// <summary>A tool input of the type <c>array</c> is a list of strings and one of the type <c>boolean</c> is <c>true</c> or <c>false</c>, see docs/reference/mcp-server.md#tools.</summary>
 public sealed class McpToolInputTests
 {
     private static readonly ToolDefinition _tool = new(
@@ -30,6 +30,30 @@ public sealed class McpToolInputTests
     public void A_value_that_is_not_a_list_of_strings_breaks_the_input_schema(string value)
     {
         Assert.Null(_tool.Read(JsonNode.Parse($$"""{"application":"A","names":{{value}}}""")));
+    }
+
+    [Fact]
+    public void A_boolean_is_kept_as_true_or_false()
+    {
+        var tool = new ToolDefinition("tool", "A tool.", [new ToolProperty("autoAccept", "A choice.", false, "boolean")]);
+
+        Assert.Equal("true", tool.Read(JsonNode.Parse("""{"autoAccept":true}"""))!["autoAccept"]);
+        Assert.Equal("false", tool.Read(JsonNode.Parse("""{"autoAccept":false}"""))!["autoAccept"]);
+        Assert.Equal("boolean", tool.Describe()["inputSchema"]!["properties"]!["autoAccept"]!["type"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("\"true\"")]
+    [InlineData("1")]
+    [InlineData("0")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    public void A_value_that_is_not_a_boolean_breaks_the_input_schema(string value)
+    {
+        var tool = new ToolDefinition("tool", "A tool.", [new ToolProperty("autoAccept", "A choice.", false, "boolean")]);
+
+        Assert.Null(tool.Read(JsonNode.Parse($$"""{"autoAccept":{{value}}}""")));
     }
 
     [Fact]

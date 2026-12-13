@@ -19,6 +19,7 @@ using Axis.Studio;
 using Axis.Tenancy;
 using Microsoft.Net.Http.Headers;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Axis.Server.Studio;
 
@@ -67,6 +68,24 @@ internal static class StudioAuthoringRequestEndpoints
 
     // The pg_advisory_xact_lock key that serializes the count and the insert of the sends in one tenant database.
     private const long SendLockKey = 0x4158_4953_4155_5448; // "AXISAUTH" in ASCII.
+
+    /// <summary>The state a send stores a request in, see <c>docs/reference/authoring-request-engine.md#states</c>.</summary>
+    internal const string PlanningState = "planning";
+
+    /// <summary>The state the MCP server's <c>propose_plan</c> stores a request in, see <c>docs/reference/authoring-request-engine.md#states</c>.</summary>
+    internal const string AwaitingApprovalState = "awaitingApproval";
+
+    /// <summary>The title of the send's refusal when the tenant's AI authoring switch is off.</summary>
+    internal const string AiAuthoringOff = "AI authoring is off in this tenant.";
+
+    /// <summary>The title of the refusal for an application whose manifest has no valid id.</summary>
+    internal const string NoManifestId = "The application manifest has no valid id.";
+
+    /// <summary>The title of the answer for an id that is not a request of the application.</summary>
+    internal const string NoRequestTitle = "The application has no authoring request with this id.";
+
+    /// <summary>The title of the answer for a send the engine cannot be reached for, refuses or answers with a document that cannot be stored.</summary>
+    internal const string SendUnavailableTitle = "The request could not be sent now. Try again in a moment.";
 
     private const string NotTheAuthor = "Only the author of the request may do this.";
 
@@ -163,7 +182,7 @@ internal static class StudioAuthoringRequestEndpoints
         // The tenant's AI authoring switch comes before the quota and the application, so a send that is off reads neither.
         if (!AiReadiness.AiAuthoringOn(catalog, tenants))
         {
-            return StudioEndpoints.Problem(ProblemTypes.NoGrant, "AI authoring is off in this tenant.");
+            return StudioEndpoints.Problem(ProblemTypes.NoGrant, AiAuthoringOff);
         }
 
         var cancellationToken = httpContext.RequestAborted;
@@ -188,7 +207,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId } manifest)
         {
-            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The application manifest has no valid id.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, NoManifestId);
         }
 
         if (!HasJsonBody(httpContext.Request))
@@ -230,6 +249,48 @@ internal static class StudioAuthoringRequestEndpoints
             return SendUnavailable();
         }
 
+        var outcome = await StoreNewAsync(
+            connection,
+            limit,
+            new NewRequest(
+                id, applicationId, manifest.Name ?? application, user.Id, text, autoAccept, PlanningState, AuthoringRequest.StudioClient, null, null, null),
+            document,
+            transaction => AuthoringRequestTokens.StoreAsync(connection, transaction, values, tenantId!, id, token.RefreshToken!, cancellationToken),
+            loggers,
+            tenantId,
+            cancellationToken);
+        if (outcome.Result == StoreResult.QuotaExceeded)
+        {
+            return QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, outcome.Limit, outcome.Used);
+        }
+
+        if (outcome.Result != StoreResult.Stored)
+        {
+            return SendUnavailable();
+        }
+
+        var response = await ReadAsync(connection, id, applicationId, application, steps: false, user.DisplayName, cancellationToken);
+        return Results.Accepted(Location(application, id), response);
+    }
+
+    /// <summary>
+    /// Stores a new request, which the send and the MCP server's <c>propose_plan</c> share, see <c>docs/reference/authoring-request-engine.md#states</c>. In one transaction it
+    /// takes the quota lock and counts again when the tenant has a limit, inserts the row, stores the engine's <paramref name="document"/> at revision 1, runs
+    /// <paramref name="inTransaction"/> and appends the send's audit record, so two sends at once cannot both pass the quota and a request that cannot be stored changes nothing.
+    /// A request in <c>planning</c> stores its document with <see cref="AuthoringRequestEngineCommits.CommitAsync"/>, which derives the columns. A request in
+    /// <c>awaitingApproval</c>, which only <c>propose_plan</c> stores, has a document in <c>new</c>, so it keeps the <c>state</c> the insert wrote, stores its document with the
+    /// write that derives nothing and stores the author's Plan ready notice.
+    /// </summary>
+    internal static async Task<StoreOutcome> StoreNewAsync(
+        NpgsqlConnection connection,
+        long? limit,
+        NewRequest request,
+        string document,
+        Func<NpgsqlTransaction, Task>? inTransaction,
+        ILoggerFactory loggers,
+        string? tenantId,
+        CancellationToken cancellationToken)
+    {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         if (limit is { } limitNow)
         {
@@ -244,33 +305,41 @@ internal static class StudioAuthoringRequestEndpoints
             {
                 await transaction.RollbackAsync(cancellationToken);
                 QuotaRefusal.Log(loggers, tenantId!, QuotaKeys.AuthoringRequests);
-                return QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, limitNow, used);
+                return new StoreOutcome(StoreResult.QuotaExceeded, limitNow, used);
             }
         }
 
         await using (var insert = new NpgsqlCommand(
             """
-            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, auto_accept, sent_at, client)
-            VALUES (@id, @application, @applicationName, @author, @text, 'planning', @autoAccept, now(), @client)
+            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, auto_accept, sent_at, client, client_name, plan, title)
+            VALUES (@id, @application, @applicationName, @author, @text, @state, @autoAccept, now(), @client, @clientName, @plan, @title)
             """,
             connection,
             transaction))
         {
-            insert.Parameters.AddWithValue("id", id);
-            insert.Parameters.AddWithValue("application", applicationId);
-            insert.Parameters.AddWithValue("applicationName", manifest.Name ?? application);
-            insert.Parameters.AddWithValue("author", user.Id);
-            insert.Parameters.AddWithValue("text", text);
-            insert.Parameters.AddWithValue("autoAccept", autoAccept);
-            insert.Parameters.AddWithValue("client", AuthoringRequest.StudioClient);
+            insert.Parameters.AddWithValue("id", request.Id);
+            insert.Parameters.AddWithValue("application", request.ApplicationId);
+            insert.Parameters.AddWithValue("applicationName", request.ApplicationName);
+            insert.Parameters.AddWithValue("author", request.Author);
+            insert.Parameters.AddWithValue("text", request.Text);
+            insert.Parameters.AddWithValue("state", request.State);
+            insert.Parameters.AddWithValue("autoAccept", request.AutoAccept);
+            insert.Parameters.AddWithValue("client", request.Client);
+            insert.Parameters.AddWithValue("clientName", (object?)request.ClientName ?? DBNull.Value);
+            insert.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Jsonb) { Value = (object?)request.Plan ?? DBNull.Value });
+            insert.Parameters.AddWithValue("title", (object?)request.Title ?? DBNull.Value);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        // The document is the first one, so its revision is 1. The commit throws before it writes, so an answer that cannot be stored changes nothing.
+        // The document is the first one, so its revision is 1. The write throws before it touches the row, so an answer that cannot be stored changes nothing.
         bool stored;
         try
         {
-            stored = await AuthoringRequestEngineCommits.CommitAsync(connection, transaction, id, expectedRevision: 0, document, [], cancellationToken: cancellationToken);
+            stored = request.State == AwaitingApprovalState
+                ? await AuthoringRequestEngineCommits.WriteAsync(
+                    connection, transaction, request.Id, 0, AuthoringRequestEngineCommits.Canonical(document), cancellationToken)
+                : await AuthoringRequestEngineCommits.CommitAsync(
+                    connection, transaction, request.Id, expectedRevision: 0, document, [], cancellationToken: cancellationToken);
         }
         catch (ArgumentException)
         {
@@ -280,20 +349,28 @@ internal static class StudioAuthoringRequestEndpoints
         if (!stored)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return SendUnavailable();
+            return new StoreOutcome(StoreResult.Unavailable);
         }
 
-        await AuthoringRequestTokens.StoreAsync(connection, transaction, values, tenantId!, id, token.RefreshToken!, cancellationToken);
-        await AppendAuditAsync(transaction, user.Id, AuditActions.AuthoringRequestSent, applicationId, id, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (request.State == AwaitingApprovalState)
+        {
+            await AuthoringRequestNotices.InsertAsync(
+                transaction, AuthoringRequestNotice.PlanReady, request.Id, request.Author, request.ApplicationName, cancellationToken);
+        }
 
-        var response = await ReadAsync(connection, id, applicationId, application, steps: false, user.DisplayName, cancellationToken);
-        return Results.Accepted(Location(application, id), response);
+        if (inTransaction is not null)
+        {
+            await inTransaction(transaction);
+        }
+
+        await AppendAuditAsync(transaction, request.Author, AuditActions.AuthoringRequestSent, request.ApplicationId, request.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new StoreOutcome(StoreResult.Stored);
     }
 
     // The engine failed, refused the send or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
     private static IResult SendUnavailable() =>
-        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be sent now. Try again in a moment.");
+        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, SendUnavailableTitle);
 
     private static IResult TokenRefusal(AuthorTokenOutcome outcome) => outcome switch
     {
@@ -865,7 +942,7 @@ internal static class StudioAuthoringRequestEndpoints
     }
 
     // The requests sent since 00:00 UTC on the first day of the month. Dropped and failed requests count too.
-    private static async Task<long> CountMonthAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
+    internal static async Task<long> CountMonthAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             "SELECT count(*) FROM axis.authoring_requests WHERE sent_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
@@ -881,7 +958,7 @@ internal static class StudioAuthoringRequestEndpoints
             new AuditEntry(actor, action, applicationId, null, null, null, new JsonObject { ["requestId"] = requestId.ToString("D") }),
             cancellationToken);
 
-    private static async Task<AuthoringRequestResponse?> ReadAsync(
+    internal static async Task<AuthoringRequestResponse?> ReadAsync(
         NpgsqlConnection connection, Guid id, Guid applicationId, string application, bool steps, string? fallbackName, CancellationToken cancellationToken)
     {
         Row row;
@@ -962,6 +1039,9 @@ internal static class StudioAuthoringRequestEndpoints
         }
     }
 
+    /// <summary>The rule of a request's words: not blank and at most 4000 characters, as the send and <c>propose_plan</c> check them.</summary>
+    internal static bool IsValidText(string text) => !string.IsNullOrWhiteSpace(text) && text.Length <= MaxText;
+
     // Only text, a non-blank string within the limit, and autoAccept, a boolean.
     private static bool TryReadSend(JsonObject body, out string text, out bool autoAccept)
     {
@@ -974,8 +1054,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         if (body["text"] is not JsonValue textValue
             || !textValue.TryGetValue<string>(out var value)
-            || string.IsNullOrWhiteSpace(value)
-            || value.Length > MaxText)
+            || !IsValidText(value))
         {
             return false;
         }
@@ -1012,7 +1091,7 @@ internal static class StudioAuthoringRequestEndpoints
         StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
 
     private static IResult NoRequest() =>
-        StudioEndpoints.NotFound("The application has no authoring request with this id.");
+        StudioEndpoints.NotFound(NoRequestTitle);
 
     private sealed record Row(
         Guid Id,
@@ -1036,6 +1115,39 @@ internal static class StudioAuthoringRequestEndpoints
             new AuthoringRequestApp(Client, Client == AuthoringRequest.StudioClient ? null : ClientName), null);
     }
 }
+
+/// <summary>
+/// A request to store with <see cref="StudioAuthoringRequestEndpoints.StoreNewAsync"/>: its ids, the author and the words, whether it asks for auto-accept, the
+/// <c>state</c> to insert, the client that made it and its registered name, and the plan as JSON text and the title, or null for both when it has none yet.
+/// </summary>
+internal sealed record NewRequest(
+    Guid Id,
+    Guid ApplicationId,
+    string ApplicationName,
+    string Author,
+    string Text,
+    bool AutoAccept,
+    string State,
+    string Client,
+    string? ClientName,
+    string? Plan,
+    string? Title);
+
+/// <summary>What <see cref="StudioAuthoringRequestEndpoints.StoreNewAsync"/> did.</summary>
+internal enum StoreResult
+{
+    /// <summary>The request, its document and its audit record were committed.</summary>
+    Stored,
+
+    /// <summary>The tenant's monthly quota was used up, and nothing was written.</summary>
+    QuotaExceeded,
+
+    /// <summary>The engine's document could not be stored, and nothing was written.</summary>
+    Unavailable,
+}
+
+/// <summary>The <see cref="StoreResult"/> of a store, and for <see cref="StoreResult.QuotaExceeded"/> the quota's limit and what was used.</summary>
+internal readonly record struct StoreOutcome(StoreResult Result, long Limit = 0, long Used = 0);
 
 /// <summary>
 /// An authoring request as the authoring API shows it. <c>Application</c> is the application name of the route.

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Core.Tenancy;
+using Axis.Data.Storage;
 using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
@@ -22,7 +23,7 @@ namespace Axis.Server.Mcp;
 /// <c>ping</c>, <c>tools/list</c> and <c>tools/call</c>, see <c>docs/reference/mcp-server.md#tools</c>. The tools are
 /// <c>list_applications</c>, <c>read_reference</c> of <see cref="McpReference"/>, the read tools of <see cref="McpReadTools"/> and the
 /// tools of <see cref="McpWriteTools"/> that change a draft, check an expression, validate a draft, diff a draft, run its scenarios and accept it, and the
-/// package file tools of <see cref="McpPackageFileTools"/>. The route takes only a bearer token that was issued for the host's own <c>/mcp</c> URL (see
+/// package file tools of <see cref="McpPackageFileTools"/>, and <c>propose_plan</c> and <c>read_request</c> of <see cref="McpAuthoringRequestTools"/>. The route takes only a bearer token that was issued for the host's own <c>/mcp</c> URL (see
 /// <see cref="McpCaller"/>), and only from a person with the author role. A request is checked in order: token (401),
 /// author role (403), a body of at most 1 MiB (413), JSON body (400), and then by method. <c>initialize</c> opens a session when the protocol version is
 /// <see cref="ProtocolVersion"/>, and answers its id in <c>Mcp-Session-Id</c>. Every other call needs that id (400 when missing, 404
@@ -63,6 +64,8 @@ internal static partial class McpServer
     private const string WritePackageFileTool = "write_package_file";
     private const string DeletePackageFileTool = "delete_package_file";
     private const string TestPackageTool = "test_package";
+    private const string ProposePlanTool = "propose_plan";
+    private const string ReadRequestTool = "read_request";
     private const string InputMismatch = "The input does not match the tool's input schema.";
     private const string UnknownTool = "unknown";
 
@@ -104,6 +107,20 @@ internal static partial class McpServer
         "request", "The id of a package test this tool answered for the same draft and package. Leave it out to start a new test.", false);
     private static readonly ToolProperty _filePathInput = new("path", "The path of the file inside the package, such as adapter.py.", true);
     private static readonly ToolProperty _fileContentInput = new("content", "The full text of the file, written as UTF-8 exactly as given.", true);
+
+    private static readonly ToolProperty _titleInput = new(
+        "title", $"What the request does, in a few words, at most {AuthoringPlans.MaxTitle} characters.", true);
+    private static readonly ToolProperty _planInput = new(
+        "plan",
+        "The plan, a JSON object: summary (required), changes (at least one unless noChange is given), noChange, questions, decisions, risks, checks, details, "
+        + $"and checklist (required), one entry {{ item, how }} for each of Axis's checklist items, in order and word for word: {string.Join(" ", AuthoringPlans.ChecklistItems.Select((item, index) => $"{index + 1}. {item}"))}",
+        true,
+        "object");
+    private static readonly ToolProperty _textInput = new(
+        "text", "What the request asks for, in words, at most 4000 characters. Leave it out to use the title.", false);
+    private static readonly ToolProperty _autoAcceptInput = new(
+        "autoAccept", "Whether the request asks to be accepted without the author's review once its checks pass. Leave it out for false.", false, "boolean");
+    private static readonly ToolProperty _authoringRequestInput = new("authoringRequest", "The id of the authoring request.", true);
 
     private static readonly ToolDefinition[] _definitions =
     [
@@ -211,6 +228,16 @@ internal static partial class McpServer
             + "With request it answers that test's status, diagnostics and the outcome of each test. "
             + "Needs the developer role and the tenant's application packages switch on. The working folder is not used.",
             [_applicationInput, _writeDraftInput, _packageInput, _packageRequestInput]),
+        new(
+            ProposePlanTool,
+            "Proposes a plan for a change to the application. Stores a new authoring request of yours that waits for your approval, "
+            + "with its title, plan, words and auto-accept choice, and answers it with its page address. A plan that does not fit the shape is refused and nothing is stored. "
+            + "Refused when AI authoring is off in the tenant or its authoring requests quota is used up.",
+            [_applicationInput, _titleInput, _planInput, _textInput, _autoAcceptInput]),
+        new(
+            ReadRequestTool,
+            "Reads one authoring request of the application with its steps, and answers its page address.",
+            [_applicationInput, _authoringRequestInput]),
     ];
 
     /// <summary>The names of the tools the server serves, which the tools table of docs/reference/mcp-server.md lists without a planned marker.</summary>
@@ -379,7 +406,10 @@ internal static partial class McpServer
                     writeLock,
                     database,
                     loggers,
-                    catalog.Find(tenantId) is { ApplicationPackages: true }),
+                    catalog.Find(tenantId) is { ApplicationPackages: true },
+                    tenantId,
+                    $"{context.Request.Scheme}://{context.Request.Host}",
+                    context.RequestServices),
                 loggers.CreateLogger(typeof(McpServer).FullName!),
                 context.RequestAborted),
             _ => Error(StatusCodes.Status200OK, id, MethodNotFound, "The method is not supported."),
@@ -527,6 +557,16 @@ internal static partial class McpServer
                 arguments[_packageInput.Name],
                 arguments.TryGetValue(_packageRequestInput.Name, out var packageRequest) ? packageRequest : null,
                 ct),
+            ProposePlanTool => await McpAuthoringRequestTools.ProposePlanAsync(
+                context,
+                arguments[_applicationInput.Name],
+                arguments[_titleInput.Name],
+                arguments[_planInput.Name],
+                arguments.TryGetValue(_textInput.Name, out var words) ? words : null,
+                arguments.TryGetValue(_autoAcceptInput.Name, out var autoAccept) && bool.Parse(autoAccept),
+                ct),
+            ReadRequestTool => await McpAuthoringRequestTools.ReadRequestAsync(
+                context, arguments[_applicationInput.Name], arguments[_authoringRequestInput.Name], ct),
             _ => throw new InvalidOperationException("The tool has no implementation."),
         };
     }
@@ -601,7 +641,7 @@ internal sealed class McpMetadataRoute
 
 /// <summary>
 /// One property of a tool's input: its name, what it holds, whether a call must give it and its JSON type, <c>string</c>,
-/// <c>object</c> or <c>array</c>, a list of strings.
+/// <c>object</c>, <c>boolean</c> or <c>array</c>, a list of strings.
 /// </summary>
 internal sealed record ToolProperty(string Name, string Description, bool Required, string Type = "string");
 
@@ -650,7 +690,7 @@ internal sealed record ToolDefinition(string Name, string Description, IReadOnly
 
     /// <summary>
     /// The arguments by property name, or null when they break the input schema: a key that is not a property, a required
-    /// property that is missing or a value that is not of the property's type. An <c>object</c> value and an <c>array</c> value, which must be a list of strings, are kept as their JSON text.
+    /// property that is missing or a value that is not of the property's type. An <c>object</c> value and an <c>array</c> value, which must be a list of strings, are kept as their JSON text, and a <c>boolean</c> value, which must be <c>true</c> or <c>false</c> and not a text or a number, as <c>true</c> or <c>false</c>.
     /// A missing <c>arguments</c> is none.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Read(JsonNode? arguments)
@@ -677,6 +717,7 @@ internal sealed record ToolDefinition(string Name, string Description, IReadOnly
     private static string? ReadValue(ToolProperty property, JsonNode? value) => property.Type switch
     {
         "object" => (value as JsonObject)?.ToJsonString(),
+        "boolean" => value is JsonValue flag && flag.TryGetValue<bool>(out var on) ? (on ? "true" : "false") : null,
         "array" => value is JsonArray list && list.All(item => item is JsonValue text && text.TryGetValue<string>(out _)) ? list.ToJsonString() : null,
         _ => value is JsonValue text && text.TryGetValue<string>(out var content) ? content : null,
     };

@@ -182,8 +182,8 @@ A tool with an optional draft reads the working folder without it and the person
 | `write_package_file` | application, draft, package, `path`, `content` | Creates or replaces a package file in the draft, as a Studio save does, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
 | `delete_package_file` | application, draft, package, `path` | Removes a package file from the draft, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
 | `test_package` | application, draft, package, optional `request` | Without `request`, a `test` request of the package in the draft stored for the publisher, as `{ request, status, diagnostics, tests }`, where each of `tests` has `name`, `outcome`, `message` and `durationMs`, and a failed test with a place has `file`, `line` and `column`. With `request`, the same for that request of this draft, package and person, see [a package's tests](authoring-publishing.md#test). It needs the developer role and the tenant's application packages switch on |
-| `propose_plan` _(planned for M35)_ | application, `title`, `plan`, optional `text`, optional `autoAccept`, optional `authoringRequest` | Without `authoringRequest`, stores a new authoring request of the person in `awaitingApproval` through this client, with `text` and `autoAccept`. With it, stores the plan of the person's request in `planning`. Answers the request with its `address` |
-| `read_request` _(planned for M35)_ | application, `authoringRequest` | The read route's answer for the request, see [routes](authoring-requests.md#routes), plus its `address` |
+| `propose_plan` | application, `title`, `plan`, optional `text`, optional `autoAccept` | Stores a new authoring request of the person in `awaitingApproval` through this client, with its title, plan, `text` (the title when left out) and `autoAccept`, and answers it as `read_request` does |
+| `read_request` | application, `authoringRequest` | The read route's answer for the request, with its steps, see [routes](authoring-requests.md#routes), plus its `address`. Any author may read any request of the application |
 | `request_changes` _(planned for M35)_ | application, `authoringRequest`, `comment` | Works as the request-changes route does, only on a `ready` request and only for its author. From an outside app, the comment records what the person asked in the app |
 
 - **No other tool.** No tool publishes, activates a release, reads a record, a secret or a file other than
@@ -202,6 +202,16 @@ A tool with an optional draft reads the working folder without it and the person
   diagnostics, never a stack trace or a path on disk.
 - **Steps of writes.** A call of `write_resource`, `delete_resource` or `write_layer` stores a `write` step on the
   authoring request that holds the draft, under the rules of [writes](authoring-requests.md#states).
+- **Proposing a plan.** `propose_plan` checks the plan against the shape of the planning step's plan, through the same check, see
+  [states](authoring-requests.md#states), and refuses one that does not fit with a tool error that says what is wrong. It is refused
+  with the send's tool errors when AI authoring is off in the tenant or the monthly `authoringRequests` quota is used up, see
+  [AI authoring](user-administration.md#ai-authoring) and [refusals](tenant-quotas.md#refusals), and a refusal stores nothing.
+  It does not need the person's own AI connection, because the app runs on its own subscription. The request records the client id of the caller and
+  the name the tenant's realm registered the app with, null when the realm cannot give it. The request, the engine's `created` document
+  in `new` with nothing pending, the author's Plan ready notice and the send's audit record are stored together, see
+  [states](authoring-request-engine.md#states). The agent host never picks the request up.
+- **A plan on a request** _(planned for M35)_. With `authoringRequest`, `propose_plan` stores the plan of the person's request
+  in `planning`.
 - **Plans first** _(planned for M35)_. `propose_plan` replaces `create_draft`, which goes. The first write on an
   approved request makes its draft.
 - **Write tools take the request** _(planned for M35)_. `write_resource`, `write_layer`, `delete_resource`,
@@ -211,7 +221,7 @@ A tool with an optional draft reads the working folder without it and the person
   and only in Change. On an outside app's own request in Change, a passing `validate_draft` or `run_scenarios` ends
   the Change, see [outside apps](authoring-requests.md#states). `accept_draft` acts only in Ready, under
   [accepting](authoring-requests.md#accepting).
-- **The page's address** _(planned for M35)_. Each answer about a request carries `address`, which is
+- **The page's address.** Each answer about a request carries `address`, which is
   `https://<host>/studio?app=<name>&view=requests&request=<id>`, see
   [the request panel](ai-authoring-in-studio.md#the-request-panel).
 - **Gates** _(planned for M35)_. No tool approves a plan. A write on a request in `awaitingApproval`, and an
@@ -287,6 +297,7 @@ What an agent did is recorded, but never the content it read or wrote.
 - **Calls.** Each successful write tool call writes an audit record with the person, the client id, the tool, the
   application, the draft and the resource ids. A package file tool records no resource id, because a package file has none.
   The fields are in [audit actions](audit-records-and-sequence-counters.md#audit-actions).
+  `propose_plan` writes the send's `authoringRequest.sent` record and no tool record, and `read_request` writes none.
   `run_scenarios` and `test_package` write none, as a [test](authoring-publishing.md#test) writes none. `accept_draft` writes one only when it queues an accept,
   and none when it answers an accept that is already queued or running or reads one.
 - **Consent revocation.** A [revoke](user-administration.md#outside-mcp-clients) writes an audit record in the tenant

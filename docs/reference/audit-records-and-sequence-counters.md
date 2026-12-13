@@ -135,7 +135,8 @@ Besides the record and process actions, these actions write audit records. A `pu
 - **Authoring request actions.** Sending, approving and dropping an
   [authoring request](authoring-requests.md#routes), and the accept of its draft, write
   `authoringRequest.sent`, `authoringRequest.approved`, `authoringRequest.dropped` and
-  `authoringRequest.accepted`, with the author as `actor`. The `application_id` is set, `details` is
+  `authoringRequest.accepted`, with the author as `actor`. The MCP server's `propose_plan` also writes `authoringRequest.sent` when it stores a request, see
+  [tools](mcp-server.md#tools). The `application_id` is set, `details` is
   `{ "requestId" }`, and the other ids are null. Each commits with the row it changes. The accepted
   record commits with the final status of the accept's publish request.
 

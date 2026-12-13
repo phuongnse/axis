@@ -5,8 +5,8 @@ namespace Axis.Server.Studio;
 
 /// <summary>
 /// The events that Studio's authoring request routes, and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
-/// a request that has a state document, and the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store. A route sends them after
-/// its checks and commits the engine's answer itself. This type
+/// a request that has a state document, the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
+/// <c>propose_plan</c> sends <c>created</c> alone. A route sends them after its checks and commits the engine's answer itself. This type
 /// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
 /// already carried out, when the author retries a conflicted accept, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
@@ -149,6 +149,36 @@ internal static class StudioAuthoringRequestEngine
             engine,
             null,
             [EngineEvents.Created(requestId, text, now), EngineEvents.Start(requestId, now)],
+            EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
+            cancellationToken)).ToJsonString();
+    }
+
+    /// <summary>
+    /// Steps the engine for a request that an outside app proposes a plan for: <c>created</c> from no document and nothing more, with the policies of
+    /// <see cref="EnginePolicies.Step"/>, see <c>docs/reference/authoring-request-engine.md#states</c>. The answer stays in <c>new</c> with nothing pending, so no agent
+    /// host turn offers or claims it, and the caller stores it at revision 1 with the request in <c>awaitingApproval</c>.
+    /// </summary>
+    /// <returns>The state document of the answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, or the answer holds no state.</exception>
+    public static async Task<string> CreateAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid requestId,
+        string text,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(text);
+
+        return (await RunAsync(
+            engine,
+            null,
+            [EngineEvents.Created(requestId, text, time.GetUtcNow())],
             EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
             cancellationToken)).ToJsonString();
     }
