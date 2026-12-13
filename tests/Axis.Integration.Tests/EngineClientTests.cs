@@ -29,7 +29,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
 
         // Only describe names the minor version, as {"major", "minor"}. The other answers name the major version.
         Assert.Equal(1, described["protocol"]!["major"]!.GetValue<int>());
-        Assert.Equal(3, described["protocol"]!["minor"]!.GetValue<int>());
+        Assert.Equal(8, described["protocol"]!["minor"]!.GetValue<int>());
         Assert.Equal(["describe", "step", "prompt", "sweep"], described["calls"]!.AsArray().Select(call => call!.GetValue<string>()));
         Assert.Equal(1, stepped["protocol"]!.GetValue<int>());
         Assert.Equal("working", stepped["state"]!["state"]!.GetValue<string>());

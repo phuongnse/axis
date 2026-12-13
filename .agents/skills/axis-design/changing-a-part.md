@@ -46,5 +46,5 @@ in [Design changes](../../../docs/delivery.md#design-changes) and
    `gh issue create ... --label design,on-hold` and no milestone, and mark it *blocked by* this issue
    only when it builds on what this one agrees, as
    [Writing an issue](../axis-nexkit/SKILL.md#writing-an-issue) step 4 says. Then edit this issue's
-   title and body to its own subject with `gh issue edit`, and comment it if it has a plan, as
-   [Start](SKILL.md#start) step 1 says.
+   title and body to its own subject with `gh issue edit`. If it has a plan, the edit plans it
+   again, as [Start](SKILL.md#start) step 1 says.

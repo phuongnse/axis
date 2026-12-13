@@ -32,7 +32,7 @@ another.
    [how issues run](../../../docs/delivery.md#how-issues-run) says. Its title names
    one subject. Its body states the scope and build notes, and says NexKit writes the docs change
    from the rule comments. Set the body with
-   `gh issue edit <n> --body-file <file>`, and if it has a plan, comment the change, as
+   `gh issue edit <n> --body-file <file>`. If it has a plan, the edit plans it again, as
    [the life of an issue](../../../docs/delivery.md#the-life-of-an-issue) says. Before the branch
    is made, list the `_(planned…)_` markers and earlier `design-review/*` tags of the subject's
    pages and widgets. If an earlier agreed design of them is not built, say so and stop.
@@ -58,7 +58,7 @@ another.
 
 Take one change at a time. Start the next only after the owner has seen it.
 What the build must do beyond the docs goes in the design issue's body, with
-`gh issue edit`, and is commented if the issue has a plan. A change outside the subject goes
+`gh issue edit`, which plans the issue again if it has a plan. A change outside the subject goes
 where the owner chooses, as Start step 2 says. The step goes on without it. A step changes no test file and runs no test suite, as [Design changes](../../../docs/delivery.md#design-changes) says. A test its change breaks stays as it is. Its checks are steps 8 and 9.
 
 1. Follow [merging-main.md](merging-main.md), so the prototype stands on the

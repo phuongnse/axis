@@ -5,7 +5,7 @@
    result. The audit runs over the whole prototype, after the per-step audits
    that [SKILL.md](SKILL.md) describes. Add what it finds to the design issue's
    body as build notes, and set the body with `gh issue edit <n> --body-file <file>`. If the issue
-   has a plan, comment the change on it in the same step, as
+   has a plan, the edit plans it again once the hold label comes off, as
    [the life of an issue](../../../docs/delivery.md#the-life-of-an-issue) says.
 2. Tag the prototype's last commit and push the tag, then delete the branch:
    `git tag -a design-review/<yyyy-mm-dd>-<topic> -m "<what it shows>"`,
