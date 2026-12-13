@@ -3,7 +3,8 @@ import { StatusTag } from '../platform/StatusTag'
 import type { StatusTone } from '../platform/statusTones'
 import { useDesignTokens } from '../platform/themeMode'
 
-const tones: readonly StatusTone[] = ['neutral', 'attention', 'success', 'muted', 'danger']
+// Proposed (#6128): includes the `progress` tone on `surface` and `canvas`.
+const tones: readonly StatusTone[] = ['neutral', 'progress', 'attention', 'success', 'muted', 'danger']
 
 /** The `statusTag` card: one tag of each tone on `surface` and on `canvas`, its words the tone's name. */
 export function StatusTagPreview() {

@@ -1,7 +1,10 @@
 import type { ColourName } from './designTokens'
 
-/** The five tones of a status, which say what the status asks of the reader. See docs/reference/shared-widgets.md#which-widget. */
-export type StatusTone = 'neutral' | 'attention' | 'success' | 'muted' | 'danger'
+/**
+ * The tones of a status, which say what the status asks of the reader. See docs/reference/shared-widgets.md#which-widget.
+ * Proposed (#6128): `progress` is a sixth tone for a state in progress where work goes on by itself and the reader waits.
+ */
+export type StatusTone = 'neutral' | 'progress' | 'attention' | 'success' | 'muted' | 'danger'
 
 /**
  * Each tone's icon colour, for the state icon of a step, see
@@ -9,6 +12,8 @@ export type StatusTone = 'neutral' | 'attention' | 'success' | 'muted' | 'danger
  */
 export const toneIconColours: Record<StatusTone, ColourName> = {
   neutral: 'infoText',
+  // Proposed (#6128): `progress` takes the blue `infoText` icon colour.
+  progress: 'infoText',
   attention: 'warningText',
   success: 'successText',
   danger: 'dangerText',
