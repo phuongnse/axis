@@ -901,7 +901,7 @@ public sealed class UserCommandTests(KeycloakFixture keycloak, PostgreSqlFixture
     /// Answers <c>GET /test/session?user=&amp;role=&amp;authenticatedMinutesAgo=</c> by signing the user in with that role and a last login
     /// at the identity provider that many minutes ago, or with none when the minutes are missing.
     /// </summary>
-    private sealed class SessionStartupFilter : IStartupFilter
+    internal sealed class SessionStartupFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {

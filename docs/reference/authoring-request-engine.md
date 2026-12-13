@@ -103,7 +103,8 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`. The retry route sends the first two for the author's conflicted accept |
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
-| `stopped` with `keyRefused`, `noKey` or `authorDisabled` _(planned for M35)_ | The agent host's turn that meets one of them                         |
+| `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
+| `stopped` with `keyRefused` or `noKey` _(planned for M35)_ | The agent host's turn that meets one of them                                                           |
 | `partEnded`, `blockerClosed` _(planned for M35)_                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 | `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
@@ -215,8 +216,9 @@ The engine does what Axis's own loop never did. Each is shown to the author by [
 - **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
   for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
   is `limited`.
-- **A stop by the host.** The agent host sends `stopped` for `keyRefused`, `noKey` and `authorDisabled`, and the
-  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states).
+- **A stop by the host.** The agent host sends `stopped` for `keyRefused` and `noKey`, and the
+  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states). The disable route sends it
+  for `authorDisabled`, see [disabled authors](authoring-requests.md#states).
 
 ## Moving open requests
 
