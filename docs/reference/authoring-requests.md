@@ -361,6 +361,7 @@ the checks, an independent review and fix rounds.
   parts, each with the parts before it that it needs. The author approves the split as any plan. Each
   part is then a request of its own, which waits in `blocked` for the parts it needs, and the request ends when its
   parts end.
+  - **A part's words.** A part's `summary` is the words of the part's own request.
   - **Too large.** A plan counts as too large when one change cannot be built, checked and reviewed well within one
     request's budgets, and the work splits into parts that each compile, pass their scenarios and can be reviewed and
     accepted on their own. A request is never split by its resource count alone: one cohesive change stays one request,
@@ -415,11 +416,12 @@ the checks, an independent review and fix rounds.
   The whole plan is at most 64 KiB. The planning step ends by calling `propose_plan` for its own request, see
   [tools](mcp-server.md#tools). A turn that ends without a valid call has no plan (`noPlan`). The author answers
   `questions` through a change of plan.
-- **Parts** _(planned for M35, #5840)_. A plan may also hold `parts: [{ title, summary, needs }]`, in order, which a stored
+- **Parts**. A plan may also hold `parts: [{ title, summary, needs }]`, in order, which a stored
   plan has only when the call gave it. `needs` holds the numbers of the earlier parts a part is blocked by, counting from 1.
   `parts` is accepted only when `noChange` is absent and `questions` is empty. It has 2 to 10 entries, each with a `title`
   and a `summary` that are not blank. Each `needs` number is unique and strictly before the part's own position, and no part's
-  `title` matches the request's `title` or starts with it. A part's `summary` is the words of the part's own request.
+  `title` matches the request's `title` or starts with it. Only the planning step proposes parts: the plan an outside app proposes has none, see
+  [tools](mcp-server.md#tools).
 - **No approval while the plan has questions**. The page offers no approval while the plan has questions.
 
 - **Axis's checklist**. The plan answers it, and the planning step asks for these four items:

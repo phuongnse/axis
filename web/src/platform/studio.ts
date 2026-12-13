@@ -2177,6 +2177,11 @@ export interface AuthoringPlan {
   details: string[]
   /** Why no change is needed, set only when the plan found none, see docs/reference/authoring-requests.md#states. */
   noChange?: string
+  /**
+   * The parts of a split the plan proposes, in order, set only when the plan proposed one. `needs` holds the numbers of the earlier parts a part is
+   * blocked by, counting from 1, see docs/reference/authoring-requests.md#states.
+   */
+  parts?: { title: string; summary: string; needs: number[] }[]
 }
 
 /**

@@ -8,7 +8,7 @@ namespace Axis.Agent;
 /// <summary>
 /// The shape of a plan and its title, which the planning step takes from the model's <c>propose_plan</c> call, see <c>docs/reference/authoring-requests.md#states</c>.
 /// <see cref="Tool"/> is the tool the model is offered. <see cref="TryRead"/> checks a call strictly and builds the plan as an object with all
-/// eight groups, so a stored plan always has them, and <c>noChange</c> when the call gave it.
+/// eight groups, so a stored plan always has them, and <c>noChange</c> and <c>parts</c> when the call gave them.
 /// </summary>
 public static class PlanShape
 {
@@ -30,13 +30,15 @@ public static class PlanShape
     internal static ModelTool Tool { get; } = new(
         ToolName,
         "Ends planning. Call it once, with the title and the whole plan, when you have read what you need. "
+        + "When the request is too large for one change, give the plan's parts, see the plan's parts. "
         + "A call that does not fit the shape returns an error that says what is wrong, and you may call it again.",
         JsonSerializer.SerializeToElement(Schema()));
 
 
     /// <summary>
     /// Checks the input of a <c>propose_plan</c> call and builds the title and the plan. Unknown properties are refused, and the title and the plan are checked by
-    /// <see cref="AuthoringPlans.TryRead"/>, the one check of the plan's shape, which the MCP server uses for an outside app's plan too.
+    /// <see cref="AuthoringPlans.TryRead"/>, the one check of the plan's shape, which the MCP server uses for an outside app's plan too. Only this call lets the plan
+    /// have <c>parts</c>, as only the planning step proposes a split, see <c>docs/reference/authoring-requests.md#states</c>.
     /// </summary>
     /// <returns><see langword="true"/> with the title and the plan, or <see langword="false"/> with one short sentence that names what is wrong.</returns>
     internal static bool TryRead(JsonObject input, out string? title, out JsonObject? plan, out string? error)
@@ -49,8 +51,45 @@ public static class PlanShape
             return false;
         }
 
-        return AuthoringPlans.TryRead(input["title"], input["plan"], out title, out plan, out error);
+        return AuthoringPlans.TryRead(input["title"], input["plan"], out title, out plan, out error, allowParts: true);
     }
+
+    /// <summary>
+    /// The <c>parts</c> property, whose description is the rule of <c>docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large</c>: when a plan counts
+    /// as too large, never by resource count alone, and what a split plan writes.
+    /// </summary>
+    private static JsonObject Parts() => new()
+    {
+        ["type"] = "array",
+        ["minItems"] = 2,
+        ["maxItems"] = 10,
+        ["description"] = "Give parts only when the request is too large for one change: one change cannot be built, checked and reviewed well within one request's budgets, "
+            + "and the work splits into parts that each compile, pass their scenarios and can be reviewed and accepted on their own. "
+            + "Never split by the number of resources alone: one cohesive change whose resources only work together, such as an entity with its form, page, rules and scenarios, "
+            + "stays one request, while a request that bundles separate capabilities or stages splits into them. "
+            + "Never give parts together with questions or noChange. "
+            + "A split has 2 to 10 parts, in order. A plan with parts writes changes, decisions and risks about the whole request, and may leave checks and details empty, "
+            + "because each part writes its own plan when it runs. "
+            + "Each summary is the words of the part's own request. needs holds the numbers of the earlier parts the part is blocked by, counting from 1, "
+            + "so a part that needs none has an empty list and the first part always does. "
+            + "No part's title is the request's title or starts with it.",
+        ["items"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new JsonArray("title", "summary", "needs"),
+            ["properties"] = new JsonObject
+            {
+                ["title"] = new JsonObject { ["type"] = "string" },
+                ["summary"] = new JsonObject { ["type"] = "string" },
+                ["needs"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["items"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1 },
+                },
+            },
+        },
+    };
 
     private static JsonObject Schema()
     {
@@ -141,6 +180,7 @@ public static class PlanShape
                             },
                         },
                         ["details"] = Texts("The implementation notes: the edits, resource by resource."),
+                        ["parts"] = Parts(),
                     },
                 },
             },

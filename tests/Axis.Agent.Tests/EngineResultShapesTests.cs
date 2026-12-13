@@ -89,4 +89,45 @@ public sealed class EngineResultShapesTests
         Assert.Equal("Purchases already have a cost centre.", (string?)result["no_change"]);
         Assert.Empty(result["changes"]!.AsArray());
     }
+
+    [Fact]
+    public void A_plan_with_parts_is_too_large_and_maps_them_to_a_split()
+    {
+        var plan = Plan();
+        plan["parts"] = new JsonArray(
+            new JsonObject { ["title"] = "Suppliers", ["summary"] = "Add suppliers.", ["needs"] = new JsonArray() },
+            new JsonObject { ["title"] = "Purchases", ["summary"] = "Link purchases to suppliers.", ["needs"] = new JsonArray(1) },
+            new JsonObject { ["title"] = "Report", ["summary"] = "Report spend by supplier.", ["needs"] = new JsonArray(1, 2) });
+
+        var result = EngineResultShapes.Plan(plan);
+
+        Assert.True((bool)result["too_large"]!);
+        var split = result["split"]!.AsArray();
+        Assert.Equal(["Suppliers", "Purchases", "Report"], split.Select(entry => (string?)entry!["title"]));
+        Assert.Equal(["Add suppliers.", "Link purchases to suppliers.", "Report spend by supplier."], split.Select(entry => (string?)entry!["body"]));
+        Assert.Equal([[], [1], [1, 2]], split.Select(entry => entry!["depends_on"]!.AsArray().Select(need => (int)need!).ToArray()));
+        Assert.All(split, entry => Assert.Equal(["title", "body", "depends_on"], entry!.AsObject().Select(pair => pair.Key)));
+        Assert.NotSame(plan["parts"]![2]!["needs"], split[2]!["depends_on"]);
+    }
+
+    [Fact]
+    public void A_plan_without_parts_is_not_too_large_and_has_an_empty_split()
+    {
+        var result = EngineResultShapes.Plan(Plan());
+
+        Assert.False((bool)result["too_large"]!);
+        Assert.Empty(result["split"]!.AsArray());
+    }
+
+    private static JsonObject Plan() => new()
+    {
+        ["summary"] = "A plan.",
+        ["questions"] = new JsonArray(),
+        ["changes"] = new JsonArray("Change it."),
+        ["decisions"] = new JsonArray(),
+        ["risks"] = new JsonArray(),
+        ["checks"] = new JsonArray(),
+        ["checklist"] = new JsonArray(new JsonObject { ["item"] = "One.", ["how"] = "It does." }),
+        ["details"] = new JsonArray(),
+    };
 }
