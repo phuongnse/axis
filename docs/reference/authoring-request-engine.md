@@ -94,14 +94,14 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `created`                                                | The send route, and `propose_plan` called without `authoringRequest` |
 | `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
-| `planApproved`                                           | The approve route                                                                                        |
+| `planApproved`                                           | The approve route, on a request sent in Studio                                                           |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route |
 | `changesRequested` _(planned for M35)_ | The `request_changes` tool                                                 |
 | `answered` _(planned for M35)_                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
 | `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |
-| `requested` `go` _(planned for M35)_                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
+| `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`. The retry route sends the first two for the author's conflicted accept |
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |

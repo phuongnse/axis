@@ -233,7 +233,7 @@ public sealed class McpAuthoringRequestToolTests(KeycloakFixture keycloak, Postg
         ]).ToJsonString();
 
     // A plan of the shape of docs/reference/authoring-requests.md#states: a summary, one change and Axis's checklist answered item by item.
-    private static JsonObject ValidPlan() => new JsonObject
+    internal static JsonObject ValidPlan() => new JsonObject
     {
         ["summary"] = "Add a budget field.",
         ["changes"] = new JsonArray("Add the budget field to the purchase request."),

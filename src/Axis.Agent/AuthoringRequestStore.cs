@@ -82,6 +82,9 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     // The states of a request that has ended, see docs/reference/authoring-requests.md#states.
     private static readonly string[] _closedStates = ["accepted", "dropped", "failed"];
 
+    // The states in which an outside app holds its request and the agent host leaves it alone, see docs/reference/authoring-requests.md#states (Outside apps, Claims).
+    private static readonly string[] _appHeldStates = ["planning", "working", "fixing"];
+
     // The columns of a listed or claimed request, in the order of ReadRequest. The findings are those of the newest review step after the newest check step.
     private const string RequestColumns =
         """
@@ -108,7 +111,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
     /// <summary>
     /// Lists the tenant's requests that have an engine state document, are not in a state that ends a request and have no claim or a lapsed one, oldest first,
-    /// see <c>docs/reference/authoring-request-engine.md#events</c>.
+    /// see <c>docs/reference/authoring-request-engine.md#events</c>. It leaves out an outside app's request (a <c>client</c> other than <c>studio</c>) in <c>planning</c>,
+    /// <c>working</c> or <c>fixing</c>, which the app holds, see <c>docs/reference/authoring-requests.md#states</c> (Outside apps, Claims).
     /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
     public async Task<IReadOnlyList<AuthoringRequestOnEngine>> ListOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
@@ -120,10 +124,13 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             FROM axis.authoring_requests a
             WHERE a.engine_state IS NOT NULL AND a.state <> ALL(@ended)
               AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+              AND NOT (a.client <> @studio AND a.state = ANY(@appHeld))
             ORDER BY a.sent_at, a.id
             """,
             connection);
         command.Parameters.AddWithValue("ended", AuthoringRequest.States.Where(EngineRequestState.Ends).ToArray());
+        command.Parameters.AddWithValue("studio", AuthoringRequest.StudioClient);
+        command.Parameters.AddWithValue("appHeld", _appHeldStates);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var requests = new List<AuthoringRequestOnEngine>();
         while (await reader.ReadAsync(cancellationToken))
@@ -165,7 +172,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
     /// <summary>
     /// Claims the one request with a lease, when it has an engine state document and no claim or a lapsed one, see <c>docs/reference/authoring-request-engine.md#events</c>.
-    /// It sets <c>claimed_by</c> and <c>claimed_until</c>, and answers <c>null</c> when another host holds the claim, the request has no document or it is gone.
+    /// It sets <c>claimed_by</c> and <c>claimed_until</c>, and answers <c>null</c> when another host holds the claim, the request has no document or it is gone. It also answers
+    /// <c>null</c> for an outside app's request in <c>planning</c>, <c>working</c> or <c>fixing</c>, see <see cref="ListOnEngineAsync"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
     public async Task<AuthoringRequestClaimedOnEngine?> ClaimOnEngineAsync(string tenantId, Guid requestId, string claimedBy, TimeSpan lease, CancellationToken cancellationToken = default)
@@ -179,6 +187,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             WITH next AS (
               SELECT r.id FROM axis.authoring_requests r
               WHERE r.id = @id AND r.engine_state IS NOT NULL AND (r.claimed_until IS NULL OR r.claimed_until < clock_timestamp())
+                AND NOT (r.client <> @studio AND r.state = ANY(@appHeld))
               FOR UPDATE SKIP LOCKED)
             UPDATE axis.authoring_requests a
             SET claimed_by = @me, claimed_until = clock_timestamp() + @lease
@@ -190,6 +199,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         command.Parameters.AddWithValue("id", requestId);
         command.Parameters.AddWithValue("me", claimedBy);
         command.Parameters.AddWithValue("lease", lease);
+        command.Parameters.AddWithValue("studio", AuthoringRequest.StudioClient);
+        command.Parameters.AddWithValue("appHeld", _appHeldStates);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {

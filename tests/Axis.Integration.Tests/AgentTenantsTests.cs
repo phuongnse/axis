@@ -79,6 +79,37 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database, NexKitEngineFi
     }
 
     [Fact]
+    public async Task An_outside_apps_request_in_working_is_neither_listed_nor_claimed_while_a_studio_request_in_working_is_both()
+    {
+        var connectionString = await database.CreateDatabaseAsync("agent_outside_app", CancellationToken);
+        await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+        var studio = Guid.NewGuid();
+        var outside = Guid.NewGuid();
+        await InsertPlanningRequestAsync(connectionString, studio, "working", "studio");
+        await InsertPlanningRequestAsync(connectionString, outside, "working", "outside-app");
+        // The host is built and not started, so no turn of its own claims either row before the test reads them.
+        await using var app = AgentTestHost.Build(
+            aiOn: true,
+            new Dictionary<string, string?>
+            {
+                ["Tenants:a:Hosts:0"] = "a.example.test",
+                ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
+                ["Ai:EngineUrl"] = (await engine.BaseAddressAsync()).ToString(),
+            },
+            new LogCollector());
+        var store = app.Services.GetRequiredService<AuthoringRequestStore>();
+
+        var listed = await store.ListOnEngineAsync("a", CancellationToken);
+        var refused = await store.ClaimOnEngineAsync("a", outside, "host-1", TimeSpan.FromMinutes(1), CancellationToken);
+        var claimed = await store.ClaimOnEngineAsync("a", studio, "host-1", TimeSpan.FromMinutes(1), CancellationToken);
+
+        Assert.Equal([studio], listed.Select(request => request.Id));
+        Assert.Null(refused);
+        Assert.NotNull(claimed);
+        Assert.Equal(studio, claimed.Request.Id);
+    }
+
+    [Fact]
     public async Task With_ai_authoring_off_the_agent_host_starts_ready_and_reads_no_tenants()
     {
         var logs = new LogCollector();
@@ -99,13 +130,13 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database, NexKitEngineFi
     }
 
     // The row goes in with the engine's created document in one statement, so no turn of the started host sees an open request without one and moves or claims it.
-    private async Task InsertPlanningRequestAsync(string connectionString, Guid id)
+    private async Task InsertPlanningRequestAsync(string connectionString, Guid id, string state = "planning", string client = "studio")
     {
         using var http = new HttpClient();
         var document = await EngineTestDocuments.CreatedAsync(EngineTestDocuments.Client(http, await engine.BaseAddressAsync()), id, DateTimeOffset.UtcNow, CancellationToken);
         await PostgreSqlServer.AdminScalarAsync(
             connectionString,
-            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state, engine_state, engine_revision) VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', 'planning', '{document.ToJsonString().Replace("'", "''", StringComparison.Ordinal)}'::jsonb, 1)",
+            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state, client, engine_state, engine_revision) VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', '{state}', '{client}', '{document.ToJsonString().Replace("'", "''", StringComparison.Ordinal)}'::jsonb, 1)",
             CancellationToken);
     }
 

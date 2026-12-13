@@ -71,6 +71,9 @@ internal sealed class AuthoringRealm(
     /// <summary>The connection string of the second tenant's database as its owner, when the realm was made with a second tenant.</summary>
     public string SecondSchemaConnection => _secondSchemaConnection ?? throw new InvalidOperationException("The realm has no second tenant, or the test host is not started.");
 
+    /// <summary>The folder of the studio application the server serves, the purchase-requests sample.</summary>
+    public string FolderPath => _folder?.Path ?? throw new InvalidOperationException("The test host is not started.");
+
     public Uri Authority => new(_baseAddress, $"realms/{_realm}");
 
     public string UserId => _userId ?? throw new InvalidOperationException("The author is not made.");

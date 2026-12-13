@@ -270,7 +270,7 @@ A request whose approved plan is split into parts has no state of its own, see [
 
 ### An outside app's request
 
-- **Axis's agent stays out** _(planned for M35)_. Axis's agent never works on a request that an outside app is
+- **Axis's agent stays out.** Axis's agent never works on a request that an outside app is
   working on. The app goes on with its own request, also after a reply on the web, see
   [states](authoring-requests.md#states). A reply on the web is kept for the app to read.
 - **The app's line.** While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its
