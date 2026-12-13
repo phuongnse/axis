@@ -627,7 +627,7 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     [Fact]
-    public async Task The_list_filters_by_split_and_noChange_sorts_them_after_accepted_and_answers_400_for_an_unknown_state()
+    public async Task The_list_filters_by_blocked_and_noChange_sorts_blocked_first_and_answers_400_for_split()
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_states", CancellationToken);
@@ -636,32 +636,37 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
 
         var dropped = await SendRequestAsync(author);
         var noChange = await SendRequestAsync(author);
-        var split = await SendRequestAsync(author);
+        var planning = await SendRequestAsync(author);
         var accepted = await SendRequestAsync(author);
+        var blocked = await SendRequestAsync(author);
         await SetStateAsync(connectionString, dropped, "dropped");
         await SetStateAsync(connectionString, noChange, "noChange");
-        await SetStateAsync(connectionString, split, "split");
         await SetStateAsync(connectionString, accepted, "accepted");
+        await SetStateAsync(connectionString, blocked, "blocked");
 
         static string[] Ids(JsonDocument document) =>
             document.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()!).ToArray();
 
-        foreach (var (state, id) in new[] { ("split", split), ("noChange", noChange) })
+        foreach (var (state, id) in new[] { ("blocked", blocked), ("noChange", noChange) })
         {
             var filter = Uri.EscapeDataString($$"""{"all":[{"field":"state","op":"eq","value":"{{state}}"}]}""");
             using var filtered = await StudioPublishTests.GetJsonAsync(author, $"{Url}?filter={filter}", Host);
             Assert.Equal(new[] { id }, Ids(filtered));
         }
 
-        // The states sort in the order a request goes through them: accepted, split, noChange, dropped.
+        // The states sort in the order a request goes through them: blocked first, then planning, accepted, noChange, dropped.
         using (var ascending = await StudioPublishTests.GetJsonAsync(author, $"{Url}?sort=state", Host))
         {
-            Assert.Equal(new[] { accepted, split, noChange, dropped }, Ids(ascending));
+            Assert.Equal(new[] { blocked, planning, accepted, noChange, dropped }, Ids(ascending));
         }
 
-        var unknown = Uri.EscapeDataString("""{"all":[{"field":"state","op":"eq","value":"nope"}]}""");
-        using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}?filter={unknown}", Host);
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        // No request is stored as split, so a filter on it is as unknown as any other name.
+        foreach (var state in new[] { "split", "nope" })
+        {
+            var unknown = Uri.EscapeDataString($$"""{"all":[{"field":"state","op":"eq","value":"{{state}}"}]}""");
+            using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}?filter={unknown}", Host);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
     }
 
     [Fact]
@@ -811,11 +816,11 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     // Plays the agent host, which nothing else moves out of planning yet. An open request gets the engine's document, as the move of an open request writes it, so the
-    // change routes run on the engine. A request that ended has no open document, and only the list tests read it, so they get the state and nothing else.
+    // change routes run on the engine. A request that ended, or one that is blocked, has no engine document yet, and only the list tests read it, so they get the state and nothing else.
     private static async Task SetStateAsync(
         string connectionString, string id, string state, Guid? draft = null, int round = 0, Action<JsonObject>? shape = null, int acceptConflicts = 0)
     {
-        if (state is not ("accepted" or "dropped" or "failed" or "noChange" or "split"))
+        if (state is not ("accepted" or "dropped" or "failed" or "noChange" or "blocked"))
         {
             await AuthoringRequestEngineRouteTests.StoreDocumentAsync(connectionString, id, state, draft, round, acceptConflicts, shape);
             return;

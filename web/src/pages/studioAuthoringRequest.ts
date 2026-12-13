@@ -17,31 +17,14 @@ export const requestFields = [
   { name: 'sentAt', type: 'date' },
 ] as const
 
-/** The word and the tone of each state, from the states in docs/reference/ai-authoring-in-studio.md#the-states. */
-export const authoringRequestStates: Record<AuthoringRequestState, { word: string; tone: StatusTone }> = {
-  planning: { word: 'shell.studio.aiRequest.state.planning', tone: 'neutral' },
-  awaitingApproval: { word: 'shell.studio.aiRequest.state.awaitingApproval', tone: 'attention' },
-  working: { word: 'shell.studio.aiRequest.state.working', tone: 'neutral' },
-  fixing: { word: 'shell.studio.aiRequest.state.working', tone: 'neutral' },
-  checking: { word: 'shell.studio.aiRequest.state.checking', tone: 'neutral' },
-  reviewing: { word: 'shell.studio.aiRequest.state.reviewing', tone: 'neutral' },
-  ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
-  accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
-  split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
-  noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
-  dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
-  failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
-}
-
 /**
- * The states in which a request has ended for good, whose Next is none, see docs/reference/authoring-requests.md#states.
- * `split` is here too, since a split request has no action; #5840 removes that state.
+ * The states in which a request has ended for good, whose Next is none, see docs/reference/authoring-requests.md#states. A
+ * `blocked` request is not here: it waits on earlier parts, not on its author, and the author can still drop it.
  */
 export const finalAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
   'accepted',
   'noChange',
   'dropped',
-  'split',
 ])
 
 /** The states in which a request waits for its author or ends, so the page stops asking for it. */

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Axis.Agent.Engine;
+using Axis.Configuration.Storage;
 using Axis.Data.Engine;
 
 namespace Axis.Agent.Tests;
@@ -20,7 +21,7 @@ public sealed class EngineRequestStateTests
         { "ready", "ready" },
         { "accepting", "ready" },
         { "accepted", "accepted" },
-        { "split", "split" },
+        { "split", "working" },
         { "noChange", "noChange" },
         { "dropped", "dropped" },
         { "failed", "failed" },
@@ -35,15 +36,25 @@ public sealed class EngineRequestStateTests
     [InlineData("")]
     [InlineData("Planning")]
     [InlineData("done")]
+    [InlineData("blocked")]
+    [InlineData("Split")]
     public void RequestStateOf_refuses_a_name_that_is_not_an_engine_state(string engineState) =>
         Assert.Throws<ArgumentException>(() => EngineRequestState.RequestStateOf(engineState));
+
+    [Fact]
+    public void The_request_states_know_blocked_first_and_no_split()
+    {
+        Assert.Equal("blocked", AuthoringRequest.States[0]);
+        Assert.DoesNotContain("split", AuthoringRequest.States);
+        Assert.Equal(["accepted", "noChange"], AuthoringRequest.States.SkipWhile(state => state != "accepted").Take(2));
+    }
 
     [Theory]
     [InlineData("accepted", true)]
     [InlineData("noChange", true)]
     [InlineData("dropped", true)]
     [InlineData("failed", true)]
-    [InlineData("split", false)]
+    [InlineData("blocked", false)]
     [InlineData("ready", false)]
     [InlineData("planning", false)]
     public void Ends_is_true_for_the_states_that_end_a_request(string requestState, bool ends) =>

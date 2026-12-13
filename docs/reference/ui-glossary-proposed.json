@@ -495,11 +495,11 @@
       "note": "The state of an AI request that AI could not finish."
     },
     {
-      "concept": "AI request state: Split",
-      "en": "Split",
-      "vi": "Đã tách",
+      "concept": "AI request state: Blocked",
+      "en": "Blocked",
+      "vi": "Chờ phần trước",
       "status": "proposed",
-      "note": "The state of an AI request whose plan was split into parts, which waits for them."
+      "note": "The state of a part of a split AI request that waits for the earlier parts it needs."
     },
     {
       "concept": "AI request state: No change needed",

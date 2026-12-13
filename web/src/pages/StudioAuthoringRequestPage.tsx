@@ -2,6 +2,7 @@ import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
+import { AuthoringRequestStateTag } from '../platform/AuthoringRequestStateTag'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import type { AxisAction } from '../platform/menuActions'
@@ -14,7 +15,6 @@ import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { ShellBarSlot } from '../platform/shellBarSlot'
-import { StatusTag } from '../platform/StatusTag'
 import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
@@ -43,7 +43,6 @@ import { ResourceReference } from './ResourceReference'
 import {
   appHolds,
   appName,
-  authoringRequestStates,
   canDrop,
   type FeedEntry,
   type HistoryRow,
@@ -205,7 +204,6 @@ export function StudioAuthoringRequestPage({
     )
   }
 
-  const state = authoringRequestStates[request.state]
   const isAuthor = request.author === userId
   const accepting =
     isAuthor && request.state === 'ready' && followed !== null && (pending || followed.status === 'succeeded')
@@ -434,11 +432,7 @@ export function StudioAuthoringRequestPage({
       <PageLayout
         title={requestTitle(request)}
         line={t('shell.studio.aiRequest.kind')}
-        tags={
-          <StatusTag tone={state.tone} data-testid="studio-ai-request-state">
-            {t(state.word)}
-          </StatusTag>
-        }
+        tags={<AuthoringRequestStateTag state={request.state} testId="studio-ai-request-state" />}
       >
         <div data-testid="studio-ai-request-feed">
           <DraftResourcesContext.Provider value={draftResources}>

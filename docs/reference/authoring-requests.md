@@ -190,7 +190,7 @@ an accept, which [accepting](#accepting) describes.
   whose `title` or `text` contains the text. The route answers `{ items, page, pageSize, totalCount }` through the
   [shared list query](shared-widgets.md#which-widget), and a parameter that is invalid is `400`, as
   [the revision list](authoring-revisions.md#list) answers.
-- **Filtering by the engine's states** _(planned for M35, #5840)_. The values of a filter on `state` also include `blocked`
+- **Filtering by the engine's states**. The values of a filter on `state` also include `blocked`
   and `noChange`. `blocked` sorts first, before `planning`, as a part waits before it plans, and `noChange` sorts after
   `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
 - **Requesting changes.** Only the author of the request (`403` to anyone else) takes `{ comment }`
@@ -258,7 +258,7 @@ the checks, an independent review and fix rounds.
 
 | State              | What happens                                                                                                                                      | Next                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `blocked` _(planned for M35, #5840)_ | A part of a split request waits for the parts it needs, see [splits](#states)                                       | `planning`, or `dropped`                                    |
+| `blocked`          | A part of a split request waits for the parts it needs, see [splits](#states)                                                                     | `planning`, or `dropped`                                    |
 | `planning`         | The agent reads the application through the tools and proposes a plan in [the plan's shape](#states): what it will change and which scenarios it will add | `awaitingApproval`                                          |
 | `awaitingApproval` | The author reads the plan and approves it, or asks for another plan with a comment                                                                | `working`, or `planning` again                              |
 | `working`          | The agent creates the draft and makes the change through the tools                                                                                | `checking`                                                  |

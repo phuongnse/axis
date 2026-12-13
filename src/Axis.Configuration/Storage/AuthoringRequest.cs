@@ -10,7 +10,7 @@ public sealed class AuthoringRequest
 {
     /// <summary>Every state of a request, in the order a request goes through them, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> States =
-        ["planning", "awaitingApproval", "working", "checking", "reviewing", "fixing", "ready", "accepted", "split", "noChange", "dropped", "failed"];
+        ["blocked", "planning", "awaitingApproval", "working", "checking", "reviewing", "fixing", "ready", "accepted", "noChange", "dropped", "failed"];
 
     /// <summary>The <see cref="Client"/> of a request made in Studio.</summary>
     public const string StudioClient = "studio";
@@ -34,7 +34,7 @@ public sealed class AuthoringRequest
     /// <summary>The model binding the request uses, or null until one is chosen.</summary>
     public string? Binding { get; init; }
 
-    /// <summary><c>planning</c>, <c>awaitingApproval</c>, <c>working</c>, <c>checking</c>, <c>reviewing</c>, <c>fixing</c>, <c>ready</c>, <c>accepted</c>, <c>split</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>
+    /// <summary><c>blocked</c>, <c>planning</c>, <c>awaitingApproval</c>, <c>working</c>, <c>checking</c>, <c>reviewing</c>, <c>fixing</c>, <c>ready</c>, <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>
     public required string State { get; init; }
 
     public Guid? DraftId { get; init; }
