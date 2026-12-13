@@ -595,7 +595,7 @@ A request keeps the whole story of the change, and its milestones write audit re
   write an audit record with the author, the request id and the application, see
   [audit actions](audit-records-and-sequence-counters.md#audit-actions).
 - **Usage.** Every model call, review included, adds its tokens to the tenant's
-  [usage](tenant-quotas.md#usage) by binding and model, with a tenant's own key counted apart.
+  [usage](tenant-quotas.md#usage) by binding and model.
 
 ## What reaches the model
 
