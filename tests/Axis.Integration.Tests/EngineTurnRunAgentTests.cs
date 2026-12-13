@@ -153,13 +153,11 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     {
         using var http = new HttpClient();
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var blocking = new BlockingHandler();
         var id = await SendAsync(client);
 
-        var lostId = await LoseInModelCallAsync(_realm, _engineAddress, id, keyFile, lease, blocking);
+        var lostId = await LoseInModelCallAsync(_realm, _engineAddress, id, lease, blocking);
 
         var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
         await using var second = BuildAgent(
@@ -190,7 +188,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     /// <c>runAgent</c>, see <c>docs/reference/authoring-request-engine.md#events</c>. The helper waits until the lease of the stopped host lapses, so the next turn finds the action lost,
     /// and answers the id of the lost action.
     /// </summary>
-    internal static async Task<string> LoseInModelCallAsync(AuthoringRealm realm, Uri engineAddress, Guid id, string keyFile, AuthoringLoopOptions lease, BlockingHandler blocking)
+    internal static async Task<string> LoseInModelCallAsync(AuthoringRealm realm, Uri engineAddress, Guid id, AuthoringLoopOptions lease, BlockingHandler blocking)
     {
         string lostId;
         await using (var first = BuildAgent(
@@ -203,7 +201,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
                 ["Ai:Bindings:main:Kind"] = "anthropic",
                 ["Ai:Bindings:main:Endpoint"] = "http://models.example",
                 ["Ai:Bindings:main:Model"] = "model-1",
-                ["Ai:Bindings:main:KeyFile"] = keyFile,
                 ["Ai:DefaultBinding"] = "main",
             },
             options: lease,
@@ -240,8 +237,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_usage_limit_ends_the_step_limited_and_the_request_is_not_claimed_before_the_reset_and_the_first_turn_after_it_carries_on()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var clock = new ShiftedClock();
         var id = await SendAsync(client);
 
@@ -251,7 +246,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script: null,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            BindingSettings(_engineAddress, keyFile),
+            BindingSettings(_engineAddress),
             configure: services =>
             {
                 services.AddSingleton<TimeProvider>(clock);

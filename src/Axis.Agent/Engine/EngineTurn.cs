@@ -359,6 +359,22 @@ public sealed partial class EngineTurn
             {
                 outcome = await RunActionAsync(tenantId, request, claimedBy, started, prompt, cancellationToken);
             }
+            catch (AuthoringKeyStoppedException stop)
+            {
+                // The request's binding needs the author's own key and the author has none, see docs/reference/model-bindings.md#a-persons-own-key. The engine fails the request,
+                // see docs/reference/authoring-request-engine.md#events. Only the request id and the outcome are logged.
+                LogKeyStopped(request.Id, stop.Outcome);
+                var stopped = new[] { new EngineStepRow(RunAgentSteps.StepKindOf(started) ?? "work", stop.Outcome) };
+                var text = stop.Outcome == "keyRefused" ? "The provider refused the author's AI key." : "The author has no usable AI key.";
+                if (!await SendAsync(EngineEvents.Stopped(request.Id, stop.Outcome, text, _time.GetUtcNow()), stopped))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return true;
+                }
+
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return true;
+            }
             catch (AuthoringTokenEndedException)
             {
                 // The author's sign-in ended, see docs/reference/authoring-requests.md#acting-for-the-author. The engine fails the request and the commit erases its token.
@@ -556,6 +572,9 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Information, "The token of authoring request {RequestId} has ended, so the request stops as failed.")]
     private partial void LogTokenEnded(Guid requestId);
+
+    [LoggerMessage(LogLevel.Information, "Authoring request {RequestId} stops as failed with the outcome {Outcome}, because it cannot run on its author's own AI key.")]
+    private partial void LogKeyStopped(Guid requestId, string outcome);
 
     [LoggerMessage(LogLevel.Information, "The agent host stopped working on authoring request {RequestId}. The lease lapses and a later turn resumes it.")]
     private partial void LogStopped(Guid requestId);

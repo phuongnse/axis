@@ -309,7 +309,7 @@ the checks, an independent review and fix rounds.
   time, whose tool call is a tool error, whose request has no draft, or whose application the author can no longer
   list stops the request as `failed` with the outcome `unfinished`. A step that runs again starts a new run.
 - **Reviewing reads only.** The step starts a new model conversation with no memory of the working session, on
-  `Ai:ReviewBinding`, or else the request's binding or `Ai:DefaultBinding`. The model sees the request text, the
+  the request's binding, or else `Ai:DefaultBinding`, with its author's key, see [the review's model](#states). The model sees the request text, the
   approved plan and the latest check results. It is offered `read_reference`, `list_resources`, `read_resource`,
   `read_module_resource`, `read_names` and `diff_draft`, and only for the request's application and its draft. A
   call without a draft gets the request's draft. Any other call gets a tool error from the agent host and never
@@ -318,7 +318,7 @@ the checks, an independent review and fix rounds.
   Otherwise the request moves to `ready` with the outcome `passed`. An answer that does not fit the shape stops the
   request as `failed` with the outcome `unfinished`, and the step stores no `checks`. The step stores the review in
   `checks` on its `review` step as `{ review }`.
-- **The review's model** _(planned for M35)_. The review runs on the request's binding, with its author's key. It
+- **The review's model.** The review runs on the request's binding, with its author's key. It
   has no review binding of its own.
 - **Fixing works on the failures.** The step uses the tools and the draft rules of working, on the draft that the
   working step stored, and never makes a draft. The model sees the request text, the approved plan, what failed
@@ -358,9 +358,11 @@ the checks, an independent review and fix rounds.
   - **The split request's state.** It has no state of its own. It is `working` while a part has not ended, then
     `accepted` if one part was accepted, else `noChange` if one found no change is needed, else `dropped`. It has no
     draft, so no checks, review or accept.
-- **Key failures** _(planned for M35)_. When the provider refuses the author's key with `401` or `403`, the
-  request stops as `failed` with the outcome `keyRefused`. When the key is removed, or no longer opens, the
-  request stops as `failed` with the outcome `noKey`. The draft is kept in both cases.
+- **Key failures.** When the author has no usable AI connection any more, because the secret was removed, or the secret no
+  longer opens, the request stops as `failed` with the outcome `noKey`, and its draft is kept. The agent host sends no model call
+  for that session, and never runs it on another key.
+- **Refused keys.** _(planned for M35)_ When the provider refuses the author's key with `401` or
+  `403`, the request stops as `failed` with the outcome `keyRefused`, and its draft is kept. Until then the runner answers a refused key as its `error`.
 - **Disabled authors.** Disabling a user stops each of their requests that is not `accepted`, `noChange`, `dropped` or
   `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped request sends no more
   model calls with the author's key. The disable route does the stop, not the agent host, because the agent host has no
@@ -474,7 +476,8 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
   limit pauses ends `limited`, and the request carries on when the limit resets.
 - **Disabled authors.** A step ends `authorDisabled` when the disable route stopped its request, as
   [disabled authors](#states) says.
-- **Key stops** _(planned for M35)_. A step ends `keyRefused` or `noKey`, as [key failures](#states) say.
+- **Key stops.** A step ends `noKey`, as [key failures](#states) say.
+- **Refused key stops.** _(planned for M35)_ A step ends `keyRefused`, as [refused keys](#states) say.
 - **Questions and answers** _(planned for M35)_. The `question` and `answer` kinds are those of
   [the engine](authoring-request-engine.md#what-the-engine-adds).
 

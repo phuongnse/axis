@@ -15,6 +15,7 @@ namespace Axis.Agent;
 /// comments of every change of plan, oldest first, the draft the request works in, once the work session has made it, the <c>checks</c> of its newest
 /// <c>check</c> step as JSON, once a check has stored them, the tokens its steps have used, when the time limit starts, its <c>round</c>, the
 /// findings of its newest <c>review</c> step after that check, if the review had any, and the comments of every <c>changeRequest</c> step, oldest first.
+/// <c>Author</c> is the id of the person who sent the request, whose own AI connection runs its sessions, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
 /// The time limit starts at the later of the approval of the plan and the newest change request or retry, see <c>docs/reference/authoring-requests.md#budgets</c>.
 /// </summary>
 public sealed record AuthoringRequestToWork(
@@ -32,7 +33,8 @@ public sealed record AuthoringRequestToWork(
     DateTimeOffset? TimeLimitFrom,
     int Round = 0,
     string? LatestFindings = null,
-    IReadOnlyList<string>? ChangeRequests = null);
+    IReadOnlyList<string>? ChangeRequests = null,
+    string? Author = null);
 
 /// <summary>
 /// A request's engine state document, as JSON text, or <see langword="null"/> when none is stored, with the revision it was read at. The revision is 0
@@ -98,7 +100,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
                                           WHERE c.request_id = a.id AND c.kind = 'check' AND c.checks IS NOT NULL), 0)
               ORDER BY r.ordinal DESC LIMIT 1),
         ARRAY(SELECT s.input_summary FROM axis.authoring_request_steps s
-              WHERE s.request_id = a.id AND s.kind = 'changeRequest' AND s.input_summary IS NOT NULL ORDER BY s.ordinal)
+              WHERE s.request_id = a.id AND s.kind = 'changeRequest' AND s.input_summary IS NOT NULL ORDER BY s.ordinal),
+        a.author
         """;
 
     private readonly ConcurrentDictionary<string, bool> _checked = new(StringComparer.Ordinal);
@@ -193,7 +196,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             return null;
         }
 
-        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(15), reader.GetInt64(16), reader.GetBoolean(18), reader.GetBoolean(17));
+        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(16), reader.GetInt64(17), reader.GetBoolean(19), reader.GetBoolean(18));
     }
 
     /// <summary>Frees the claim, so the next turn may claim the request, see <c>docs/reference/authoring-request-engine.md#events</c>. It answers <c>false</c> when the host no longer holds it.</summary>
@@ -448,7 +451,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
             reader.GetInt32(12),
             reader.IsDBNull(13) ? null : reader.GetString(13),
-            reader.GetFieldValue<string?[]>(14).OfType<string>().ToList());
+            reader.GetFieldValue<string?[]>(14).OfType<string>().ToList(),
+            reader.IsDBNull(15) ? null : reader.GetString(15));
 
     private async Task<NpgsqlConnection> OpenAsync(string tenantId, CancellationToken cancellationToken)
     {

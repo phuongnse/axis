@@ -17,8 +17,11 @@ namespace Axis.Agent.Engine;
 /// the action names, built by <see cref="EngineResultShapes"/>, so the engine reads it. Axis's own plan, title and review come back beside it, for the request's plan
 /// and the review's checks. An author's token that ended and a claim that was lost are not answers: they pass through to the caller. A session that would pass the request's token budget makes no further call and answers
 /// <c>noResult</c> with <see cref="EngineRunnerAnswer.OverBudget"/> set beside it, see <c>docs/reference/authoring-requests.md#budgets</c>.
+/// When the request's binding needs a key, which is when it has a <c>KeyFile</c>, every session, the review included, runs on the author's own AI connection and the key in its
+/// secret, which <see cref="IAuthorKeys"/> opens, and neither the installation's key nor a tenant's stored key is sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
+/// The key goes only to the connection's endpoint, or the provider's own API, and is in no answer, prompt, log or MCP call.
 /// </summary>
-internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time)
+internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time, IAuthorKeys? authorKeys = null)
 {
     private static readonly Dictionary<string, string> _accessOfStage = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -31,6 +34,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
     /// <summary>Runs the action's session and answers the action's result with Axis's plan, title and review beside it.</summary>
     /// <exception cref="AuthoringTokenEndedException">The author's token ended.</exception>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim.</exception>
+    /// <exception cref="AuthoringKeyStoppedException">The binding needs a key and the author has no usable AI connection, or its secret does not open: <c>noKey</c>.</exception>
     public async Task<EngineRunnerAnswer> RunAsync(JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -59,7 +63,8 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         }
 
         var request = context.Request;
-        var binding = stage == "review" ? ReviewingStep.BindingFor(settings, request) : request.Binding ?? settings.DefaultBinding;
+        // The review runs on the request's own binding, with the author's key, like every other stage.
+        var binding = request.Binding ?? settings.DefaultBinding;
         if (string.IsNullOrEmpty(binding))
         {
             return Outcome.Error("The request has no model binding.");
@@ -112,6 +117,17 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         CancellationToken cancellationToken)
     {
         var request = context.Request;
+        IModelAdapter model;
+        try
+        {
+            model = new CountingModelAdapter(await OpenModelAsync(context, binding, cancellationToken), counter);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The message names a setting or the tenant and never a key, see TenantModelAdapters.ForBinding.
+            return Outcome.Error(exception.Message);
+        }
+
         var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
         if (application is null)
         {
@@ -131,17 +147,6 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         if (stage != "plan" && draft == default)
         {
             return Outcome.NoResult();
-        }
-
-        IModelAdapter model;
-        try
-        {
-            model = new CountingModelAdapter(await adapters.ForAsync(context.TenantId, binding, cancellationToken), counter);
-        }
-        catch (InvalidOperationException exception)
-        {
-            // The message names a setting or the tenant and never a key, see TenantModelAdapters.ForAsync.
-            return Outcome.Error(exception.Message);
         }
 
         var checks = stage == "review" ? ReviewShape.PlanChecks(request.Plan) : [];
@@ -191,6 +196,21 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         };
         // The session's messages are kept whatever it answered, so a step that gave no output still shows what the model did, see docs/reference/authoring-requests.md#durable-requests.
         return outcome with { Messages = loop.Messages };
+    }
+
+    // A binding with a KeyFile needs a key, and then the session runs on the author's connection. No other key is ever read: not the binding's, and not the tenant's.
+    private async Task<IModelAdapter> OpenModelAsync(AuthoringStepContext context, string binding, CancellationToken cancellationToken)
+    {
+        if (!settings.Bindings.TryGetValue(binding, out var configured) || configured.Key is null)
+        {
+            return adapters.ForBinding(context.TenantId, binding);
+        }
+
+        var author = context.Request.Author;
+        var key = author is null || authorKeys is null
+            ? null
+            : await authorKeys.ReadAsync(context.TenantId, author, configured.Kind, cancellationToken);
+        return key is null ? throw new AuthoringKeyStoppedException("noKey") : adapters.ForAuthor(context.TenantId, binding, key);
     }
 
     // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.

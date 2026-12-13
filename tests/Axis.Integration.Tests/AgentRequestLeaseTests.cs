@@ -101,15 +101,13 @@ public sealed class AgentRequestLeaseTests(KeycloakFixture keycloak, PostgreSqlF
     public async Task A_model_session_that_outlasts_its_first_lease_still_holds_the_claim_at_its_end_and_its_commit_takes_the_request_to_awaitingApproval()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var slow = new OutlastingModelHandler(sql => ScalarAsync(_realm.SchemaConnection, sql), lease.Lease);
         await using var host = BuildAgent(
             _realm,
             script: null,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            BindingSettings(_engineAddress, keyFile),
+            BindingSettings(_engineAddress),
             options: lease,
             configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => slow));
         var id = await SendAsync(client);

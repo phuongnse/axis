@@ -417,15 +417,14 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             });
     }
 
-    // A real anthropic binding whose key is in a file, so the turn's session calls the provider through the model client of the test, which the test reaches by giving
+    // A real anthropic binding that needs no key, so the turn's session calls the provider through the model client of the test, which the test reaches by giving
     // ModelAdapters.HttpClientName its own handler. The engine is the one at the address.
-    internal static Dictionary<string, string?> BindingSettings(Uri engineAddress, string keyFile) => new()
+    internal static Dictionary<string, string?> BindingSettings(Uri engineAddress) => new()
     {
         ["Ai:EngineUrl"] = engineAddress.ToString(),
         ["Ai:Bindings:main:Kind"] = "anthropic",
         ["Ai:Bindings:main:Endpoint"] = "http://models.example",
         ["Ai:Bindings:main:Model"] = "model-1",
-        ["Ai:Bindings:main:KeyFile"] = keyFile,
         ["Ai:DefaultBinding"] = "main",
     };
 

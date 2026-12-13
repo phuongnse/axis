@@ -5,7 +5,7 @@ namespace Axis.Agent;
 
 /// <summary>
 /// What the engine's <c>review</c> session gets, see <c>docs/reference/model-bindings.md#the-runner</c> and <c>docs/reference/authoring-requests.md#states</c>. The session is a new model
-/// conversation with no memory of the work session, on the binding of <see cref="BindingFor"/>. It holds the five read tools and <c>diff_draft</c> and nothing else, the system text,
+/// conversation with no memory of the work session, on the request's own binding, with its author's key. It holds the five read tools and <c>diff_draft</c> and nothing else, the system text,
 /// which asks for an answer that fits <see cref="ReviewShape"/>, and the first message of a session that has no engine <c>prompt</c> text: the request, the approved plan and the latest check results.
 /// </summary>
 internal static class ReviewingStep
@@ -22,10 +22,6 @@ internal static class ReviewingStep
         "read_names",
         "diff_draft",
     };
-
-    /// <summary>The binding the review runs on: <c>Ai:ReviewBinding</c>, or else the request's binding, or else <c>Ai:DefaultBinding</c>.</summary>
-    internal static string BindingFor(AiSettings settings, AuthoringRequestToWork request) =>
-        settings.ReviewBinding ?? request.Binding ?? settings.DefaultBinding!;
 
     internal static string SystemText(string application, Guid draft, IReadOnlyList<string> checks) =>
         $$"""
