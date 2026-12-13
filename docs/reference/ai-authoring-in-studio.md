@@ -121,6 +121,8 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 
 - **The words.** The request's words come first, with no heading. The alert of a failed action comes under
   them, when there is one.
+- **The words of a split request** _(planned for M35, #5840)_. On a part of a split request, the facts come first
+  and the words have a heading, see [a split request](#a-split-request).
 - **Change of plan.** One part for each comment that asked for another plan, oldest first. Each part shows
   only the comment's words.
 - **Plan** is described in [the plan](#the-plan).
@@ -130,6 +132,14 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 - **Dropped** is no part of its own. The state tag says it.
 - No part has a status mark. No part has a line of who did what and when. Nothing folds, so no part has a
   Show or Hide button.
+- **The story is oldest first** _(planned, #6131)_. The page is the request's story, as an issue reads: the
+  request, then what followed.
+- **A part shows once it has something to show** _(planned, #6131)_. A part with nothing to show has no heading
+  and no body, as the Result part has none before its checks.
+- **An event with no body is no part** _(planned, #6131)_. An event that has no words to show, such as a Dropped
+  item, is no part of the feed.
+- **The platform's audit is where who did what is read** _(planned, #6131)_. No line of the feed says who did what
+  and when. The platform's audit is where that is read.
 - **Every other part has one line under its heading** _(planned, #6131)_. The line says what the part holds, the
   same for every reader and every state. The lines read:
 
@@ -149,6 +159,9 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 The Work part shows once the plan is approved. Its heading line reads "Fix round <n>" while AI fixes, and nothing
 else. Its body line says what runs now while AI works. The part has no fold and no line of its steps' count and time.
 
+- **The body is the History alone** _(planned, #6131)_. The part has no running line and no "Fix round" heading
+  line. Its body is [the History](#the-history) alone, whose newest row is the step that runs, and its one line is
+  the Work line of [the feed](#the-feed).
 - While AI works, the body line is the running step in present words. The request's state picks the words:
   "Changing the draft" while it is `working`, "Fixing the draft", "Checking the draft" and "Reviewing the draft".
 - When the work stopped, an alert in the part says "AI could not finish this request.", with the failure as its
@@ -341,7 +354,7 @@ when it has something to show.
 3. **Decisions to check** _(planned for M35, #5208)_. They are the choices AI made that the request did not settle. Each
    is one entry that reads on one line: the choice, then why, as one paragraph that wraps.
 4. **Risks and limits** are what the change does to the data and the people already there, and where it stops.
-5. **Acceptance criteria** say how the result will be checked.
+5. **Acceptance criteria** _(planned for M35, #5208)_. They say how the result will be checked, as a plain list.
 6. **Checklist** gives each item of Axis's checklist, then how the plan meets it.
 7. **Suggested split** _(planned for M35, #5840)_. It is a bulleted list of the parts' titles, with no number, no summary
    and no line of what blocks a part, right before Implementation notes. It shows only while the plan has no questions
@@ -350,8 +363,8 @@ when it has something to show.
 
 - **Entries** _(planned for M35, #5208)_. Every bulleted group of a plan is drawn through
   [`EntryList`](shared-widgets.md#which-widget), so a decision's reason goes on after it in the same line.
-- **No Checklist group** _(planned for M35, #5208)_. The plan does not show Axis's checklist, which is the same for every
-  request. Its answers, `plan.checklist`, are for the review, see [checks and review](#checks-and-review).
+- **No Checklist group** _(planned for M35, #5208)_. The plan will not show Axis's checklist, which is the same for
+  every request, so item 6 goes. Its answers, `plan.checklist`, are for the review, see [checks and review](#checks-and-review).
 
 A question is one that AI leaves to its author. A decision is a choice that AI made, which its author may undo.
 
