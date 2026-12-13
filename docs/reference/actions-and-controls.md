@@ -409,10 +409,12 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   - `neutral` for a value's name or a mark that only informs: a policy's actions and fields, a grant's module and Shared,
     a layer's mark and Customized, a condition's mark on the form canvas, a field's properties, an expression's kind,
     a choice's mark, and a lifecycle state's Initial and Deletable.
-- **A tag is never a link**. A link has no tag round it, such as each link of a references field.
-- **Several links that read as one value** _(planned, #6131)_ sit in one line with ", " between them, through one shared
-  `LinkList`, such as a references field on a record's page and read-only in a form, and a part's facts. The line wraps as
-  text does. Links inside a sentence join by the locale's list words instead, such as "Changed by A, B and C".
+- **A tag is never a link**. A references field on a record's page shows its links as one line with ", " between
+  them, drawn by `LinkList`, with no tag round each.
+- **Several links that read as one value** sit in one line with ", " between them, through one shared `LinkList`, such
+  as a references field on a record's page and read-only in a form. The line wraps as text does.
+- **Links inside a sentence** _(planned, #6131)_ join by the locale's list words instead, such as "Changed by A, B and
+  C".
 - **A tag that stands for more than its words names itself**. A layer's mark takes `role="note"` and an
   accessible name such as "supplier, added by this application", which `StatusTag` passes to its tag.
 - **A removable filter chip is a control**. The table filter's chip is no tag and keeps Ant Design's

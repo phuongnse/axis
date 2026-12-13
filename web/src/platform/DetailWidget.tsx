@@ -8,6 +8,7 @@ import { useCanvasActions } from './canvasActions'
 import { NotSet } from './EmptyValue'
 import { FileLink } from './FileInput'
 import { formatValue } from './formatValue'
+import { LinkList } from './LinkList'
 import { navigateTarget, type NavigateOpen } from './navigateAction'
 import { PageName } from './PageLayout'
 import { newIdempotencyKey, startProcess } from './processes'
@@ -58,9 +59,10 @@ const referenceLabels = (label: FieldLabel | undefined): (string | null)[] =>
  * sections under their titles, with only the fields they list. Otherwise it shows every field in one
  * section without a title. Each section's fields form a description list in the sections' column widths.
  * A value looks as it does in a table cell, and a child collection shows its
- * rows in a read-only table. A reference, and each entry of a set of references, is a link to its record page, see
- * `RecordLink`. The server leaves out the fields the user may not read. A record that is
- * missing or unreadable shows the missing-record line, see `RecordNotFound`.
+ * rows in a read-only table. A reference is a link to its record page, see `RecordLink`. The entries of a set of
+ * references are such links too, and read as one comma-separated line through `LinkList`. The server leaves out the
+ * fields the user may not read. A record that is missing or unreadable shows the missing-record line, see
+ * `RecordNotFound`.
  *
  * A button for each `startProcess` action starts its process for the record straight away, with
  * nothing to save first, and then loads the record again. A button for each `navigate` action opens
@@ -225,18 +227,21 @@ export function DetailWidget({ widget, sitePath, recordId, locale, namesPage }: 
         locale={locale}
       />
     ) : field.type === 'references' ? (
-      <Flex wrap gap="small" data-testid={`detail-references-${field.name}`}>
-        {(Array.isArray(value) ? (value as string[]) : []).map((target, index) => (
-          <span key={target}>
+      Array.isArray(value) && value.length > 0 ? (
+        <LinkList
+          data-testid={`detail-references-${field.name}`}
+          links={(value as string[]).map((target, index) => (
             <RecordLink
+              key={target}
               entity={field.target?.entity ?? ''}
               id={target}
               label={referenceLabels(record.labels[field.name])[index] ?? null}
             />
-          </span>
-        ))}
-        {!Array.isArray(value) || value.length === 0 ? <NotSet /> : null}
-      </Flex>
+          ))}
+        />
+      ) : (
+        <NotSet />
+      )
     ) : field.type === 'reference' && typeof value === 'string' ? (
       <RecordLink
         entity={field.target?.entity ?? ''}
