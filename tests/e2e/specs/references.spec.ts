@@ -65,7 +65,7 @@ test('two software records are picked on an asset form, shown on its detail, and
   const labels = page.getByTestId('detail-references-software')
   await expect(labels).toContainText(word)
   await expect(labels).toContainText(excel)
-  await expect(labels).toHaveText(`${word}${excel}`)
+  await expect(labels).toHaveText(`${word}, ${excel}`)
 
   await page.goto(`/e2e/assetform/${asset.id}`)
   await page.getByRole('button', { name: `Remove ${word}`, exact: true }).click()

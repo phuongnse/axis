@@ -1435,8 +1435,12 @@ describe('FormWidget', () => {
       renderForm(noteId, { ...softwareWidget, access: readOnlyAccess }, undefined, undefined, null, recordPages)
 
       const value = await screen.findByTestId('field-value-software')
-      expect(within(value).getByRole('link', { name: 'Word' })).toHaveAttribute('href', `/e2e/software/${wordId}`)
-      expect(within(value).getByRole('link', { name: 'Sheets' })).toHaveAttribute('href', `/e2e/software/${excelId}`)
+      const word = within(value).getByRole('link', { name: 'Word' })
+      const sheets = within(value).getByRole('link', { name: 'Sheets' })
+      expect(word).toHaveAttribute('href', `/e2e/software/${wordId}`)
+      expect(sheets).toHaveAttribute('href', `/e2e/software/${excelId}`)
+      expect(word.parentElement).toBe(sheets.parentElement)
+      expect(word.parentElement?.textContent).toBe('Word, Sheets')
       expect(value).toHaveTextContent('Word, Sheets')
       cleanup()
 

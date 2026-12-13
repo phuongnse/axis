@@ -234,7 +234,7 @@ returns no label when the user may not read the target's display field.
   empty set, and an empty set that was never changed stays out of the create body.
 - **Messages.** A required set that is empty gets the server's message on the field. The form does not
   check the limit of 1,000 ids, and the server's message shows on the field.
-- **Read-only.** A set that the form makes read-only shows its labels joined by a comma,
+- **Read-only.** A set that the form makes read-only shows its labels joined by a comma through `LinkList`,
   or "Not set" when it is empty, with no add or remove button.
 - **Links**. Each entry's label is a link to its record page, and so is each label of a read-only set.
 

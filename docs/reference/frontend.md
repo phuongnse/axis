@@ -439,7 +439,8 @@ columns, one holding a table and the other a section with a task inbox:
 
 - **Listed fields.** A `child-collection` field and a `references` field are listed too. Tables show no column for
   either. Forms show a child collection's rows and a `references` field's records as a list, and a detail shows a
-  `references` field's labels.
+  `references` field's labels. A read-only `references` field, on a form or a detail, reads as one comma-separated
+  line of links, see [which widget](shared-widgets.md#which-widget).
 - **A field's keys.** Each field has its name, its `type` as written in entity files (such as `date-time`), its label
   key, `helpKey` (the text key of the field's [help](resource-files.md), or `null`), `required`, `unique`, `computed`,
   `sequence` and `creator`, `maxLength` and `minLength` for text, `min` and `max`

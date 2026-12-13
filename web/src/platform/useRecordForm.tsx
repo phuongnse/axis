@@ -25,6 +25,7 @@ import {
   type RecordValue,
   type RowLabels,
 } from './records'
+import { LinkList } from './LinkList'
 import { ReadOnlyValue } from './ReadOnlyValue'
 import { OpenRecordButton, RecordLink } from './RecordLink'
 import { ReferenceLookup } from './ReferenceLookup'
@@ -497,12 +498,11 @@ export function useRecordForm(
         return (
           <ReadOnlyValue field={id}>
             {ids.length > 0 ? (
-              ids.map((target, index) => (
-                <Fragment key={target}>
-                  {index > 0 && ', '}
-                  <RecordLink entity={entity} id={target} label={raw[index] ?? null} />
-                </Fragment>
-              ))
+              <LinkList
+                links={ids.map((target, index) => (
+                  <RecordLink key={target} entity={entity} id={target} label={raw[index] ?? null} />
+                ))}
+              />
             ) : (
               <NotSet />
             )}

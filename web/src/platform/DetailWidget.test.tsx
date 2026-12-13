@@ -432,10 +432,35 @@ describe('DetailWidget', () => {
 
     renderDetail(widget)
 
-    expect(await screen.findByText('Word')).toBeInTheDocument()
-    const tags = within(screen.getByTestId('detail-references-software')).getAllByText(/./)
-    expect(fieldItem('Software')).toContainElement(tags[0])
-    expect(tags.map((tag) => tag.textContent)).toEqual(['Word', 'id-excel', 'Visio'])
+    const labels = await screen.findByTestId('detail-references-software')
+    expect(fieldItem('Software')).toContainElement(labels)
+    expect(labels).toHaveTextContent(/^Word, id-excel, Visio$/)
+  })
+
+  it('shows Not set for an empty references field', async () => {
+    const widget: EntityWidgetMetadata = {
+      ...noteWidget,
+      entity: {
+        ...noteWidget.entity,
+        fields: [
+          {
+            ...field('software', 'references', 'note.software'),
+            target: {
+              entity: 'Software',
+              displayField: 'name',
+              recordsPath: '/api/apps/E2eApp/entities/Software/records',
+            },
+          },
+        ],
+      },
+    }
+    stubFetch({ status: 200, body: `{"id":"${noteId}","version":1,"values":{"software":[]},"labels":{}}` })
+
+    renderDetail(widget)
+
+    expect(await screen.findByText('Software', { selector: 'dt' })).toBeInTheDocument()
+    expect(fieldItem('Software')).toHaveTextContent(new RegExp(`^Software${escapeRegExp(text('shell.value.notSet'))}$`))
+    expect(screen.queryByTestId('detail-references-software')).toBeNull()
   })
 
   it('shows a reference as a link to its record page that passes where it came from', async () => {
@@ -494,12 +519,15 @@ describe('DetailWidget', () => {
     const word = await screen.findByRole('link', { name: 'Word' })
     expect(word).toHaveAttribute('href', '/e2e/software/id-word')
     expect(tagOf(word)).toBeNull()
-    expect(tagOf(screen.getByText('id-excel'))).toBeNull()
+    const labels = screen.getByTestId('detail-references-software')
+    expect(labels.textContent).toBe('Word, id-excel')
+    expect(within(labels).getByRole('link', { name: 'Word' })).toBe(word)
+    expect(tagOf(labels)).toBeNull()
     expect(screen.queryByRole('link', { name: 'id-excel' })).toBeNull()
     unmount()
 
     renderDetail(widget)
-    expect(await screen.findByText('Word')).toBeInTheDocument()
+    expect(await screen.findByTestId('detail-references-software')).toHaveTextContent(/^Word, id-excel$/)
     expect(screen.queryByRole('link')).toBeNull()
   })
 
