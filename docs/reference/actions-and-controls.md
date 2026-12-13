@@ -405,8 +405,8 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   - `neutral` for a value's name or a mark that only informs: a policy's actions and fields, a grant's module and Shared,
     a layer's mark and Customized, a condition's mark on the form canvas, a field's properties, an expression's kind,
     a choice's mark, and a lifecycle state's Initial and Deletable.
-- **A tag is never a link**. A references field on a record's page shows its links in a row, with no tag
-  round each.
+- **A tag is never a link**. A references field on a record's page shows its links as one line with ", " between
+  them, drawn by `LinkList`, with no tag round each.
 - **A tag that stands for more than its words names itself**. A layer's mark takes `role="note"` and an
   accessible name such as "supplier, added by this application", which `StatusTag` passes to its tag.
 - **A removable filter chip is a control**. The table filter's chip is no tag and keeps Ant Design's
