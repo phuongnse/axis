@@ -24,8 +24,7 @@ internal enum DraftAcceptOutcome
 /// which alone checks the rules of accepting, and polls the accept until it ends. A refusal of the tool is <see cref="DraftAcceptOutcome.Refused"/>. A success is
 /// <see cref="DraftAcceptOutcome.Accepted"/>. A failure with the <see cref="DiagnosticCodes.AcceptConflict"/> diagnostic is <see cref="DraftAcceptOutcome.Conflict"/>.
 /// Any other failure, a tool error while polling, an accept that has not ended within <see cref="CheckingOptions.MaxPolls"/> polls, a request without a draft and an
-/// application the author can no longer list are <see cref="DraftAcceptOutcome.NotAccepted"/>, see <c>docs/reference/authoring-requests.md#budgets</c>. The accepting
-/// step and the engine's <c>accept</c> action both run it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
+/// application the author can no longer list are <see cref="DraftAcceptOutcome.NotAccepted"/>, see <c>docs/reference/authoring-requests.md#budgets</c>. The engine's <c>accept</c> action runs it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
 /// </summary>
 internal sealed class DraftAccept(CheckingOptions options, TimeProvider time)
 {

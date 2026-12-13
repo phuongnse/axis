@@ -4,18 +4,13 @@ using Axis.Agent.Models;
 namespace Axis.Agent;
 
 /// <summary>
-/// The work of the <c>reviewing</c> state, see <c>docs/reference/authoring-requests.md#states</c>. It starts a new model conversation with no memory of the
-/// working session, on <c>Ai:ReviewBinding</c>, or else the request's binding or <c>Ai:DefaultBinding</c>. The model sees the request, the approved plan, the
-/// latest check results, the plan's checks and Axis's checklist, and reads the request's application and draft through the five read tools and <c>diff_draft</c>
-/// and nothing else. Its last answer must fit <see cref="ReviewShape"/>. The step stores the review, with <c>open</c>, as <c>{ review }</c> on its step. A review
-/// with a blocking finding moves the request to <c>fixing</c> with the outcome <c>findings</c>, and any other review moves it to <c>ready</c> with the outcome
-/// <c>passed</c>. An answer that does not fit the shape, an answer cut off at the output limit, an answer with no text, a model that has not ended its turn
-/// within <see cref="MaxModelCalls"/> model calls, a request without a draft and an application the author can no longer list stop the request as
-/// <c>failed</c> with the outcome <c>unfinished</c>, see <c>docs/reference/authoring-requests.md#budgets</c>.
+/// What the engine's <c>review</c> session gets, see <c>docs/reference/model-bindings.md#the-runner</c> and <c>docs/reference/authoring-requests.md#states</c>. The session is a new model
+/// conversation with no memory of the work session, on the binding of <see cref="BindingFor"/>. It holds the five read tools and <c>diff_draft</c> and nothing else, the system text,
+/// which asks for an answer that fits <see cref="ReviewShape"/>, and the first message of a session that has no engine <c>prompt</c> text: the request, the approved plan and the latest check results.
 /// </summary>
-internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings settings) : IAuthoringStep
+internal static class ReviewingStep
 {
-    /// <summary>The most model calls one review step makes.</summary>
+    /// <summary>The most model calls one review session makes.</summary>
     internal const int MaxModelCalls = 25;
 
     internal static IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal)
@@ -28,52 +23,9 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
         "diff_draft",
     };
 
-    public string State => "reviewing";
-
-    public string Kind => "review";
-
     /// <summary>The binding the review runs on: <c>Ai:ReviewBinding</c>, or else the request's binding, or else <c>Ai:DefaultBinding</c>.</summary>
     internal static string BindingFor(AiSettings settings, AuthoringRequestToWork request) =>
         settings.ReviewBinding ?? request.Binding ?? settings.DefaultBinding!;
-
-    public async Task<AuthoringStepResult> RunAsync(AuthoringStepContext context, CancellationToken cancellationToken)
-    {
-        var request = context.Request;
-        var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
-        if (application is null || request.DraftId is not { } draft)
-        {
-            return new AuthoringStepResult("failed", "unfinished");
-        }
-
-        var checks = ReviewShape.PlanChecks(request.Plan);
-        var tools = await ModelLoop.ListToolsAsync(context, Tools, cancellationToken);
-        var binding = BindingFor(settings, request);
-        var model = await adapters.ForAsync(context.TenantId, binding, cancellationToken);
-        var loop = await ModelLoop.RunAsync(
-            model,
-            context,
-            SystemText(application, draft, checks),
-            FirstMessage(request),
-            tools,
-            MaxModelCalls,
-            settings.MaxOutputTokensOf(binding),
-            (call, token) => DraftToolPolicy.AnswerAsync(context, State, Tools, application, draft, call, token),
-            cancellationToken);
-
-        // An answer cut off at the output limit, with no text or outside the review's shape is no verdict.
-        var text = loop.End == ModelLoopEnd.EndTurn
-            ? string.Concat(loop.Last!.Content.OfType<ModelText>().Select(part => part.Text)).Trim()
-            : "";
-        if (text.Length == 0 || !ReviewShape.TryRead(text, checks, out var review, out _))
-        {
-            return new AuthoringStepResult("failed", "unfinished", Messages: loop.Messages);
-        }
-
-        var stored = new JsonObject { ["review"] = review }.ToJsonString();
-        return string.Equals((string?)review!["outcome"], ReviewShape.Passed, StringComparison.Ordinal)
-            ? new AuthoringStepResult("ready", "passed", Checks: stored, Messages: loop.Messages)
-            : new AuthoringStepResult("fixing", "findings", Checks: stored, Messages: loop.Messages);
-    }
 
     internal static string SystemText(string application, Guid draft, IReadOnlyList<string> checks) =>
         $$"""

@@ -5,11 +5,11 @@ using Axis.Tenancy.Realms;
 namespace Axis.Agent.Tests;
 
 /// <summary>
-/// The checking step compiles the draft, tests each package the draft changed, runs every scenario on it when it compiles and moves the request to
-/// <c>reviewing</c> or <c>fixing</c>, see <c>docs/reference/authoring-requests.md#states</c>. A run that does not end within the allowed polls stops
-/// the request, see <c>docs/reference/authoring-requests.md#budgets</c>.
+/// <see cref="DraftChecks"/> compiles the draft, tests each package the draft changed and runs every scenario on it when it compiles. It answers the stored
+/// checks, and <see cref="DraftChecks.Passed"/> says whether they all passed, which decides between review and fix, see <c>docs/reference/authoring-requests.md#states</c>.
+/// Checks that do not finish answer <see langword="null"/>, and the request fails, see <c>docs/reference/authoring-requests.md#budgets</c>.
 /// </summary>
-public sealed class CheckingStepTests
+public sealed class DraftChecksTests
 {
     private static readonly Guid _applicationId = Guid.Parse("0f0c3b6e-3d1f-4d5e-9a57-6c1f4b0f2a11");
     private static readonly Guid _draftId = Guid.Parse("7d1a5c52-0c1e-4b57-8c07-9f0d9d1e5b33");
@@ -88,17 +88,16 @@ public sealed class CheckingStepTests
             .Select(message => message["params"]!["name"]!.GetValue<string>());
 
     [Fact]
-    public async Task A_compile_error_records_the_scenarios_as_notRun_starts_no_run_and_moves_the_request_to_fixing()
+    public async Task A_compile_error_records_the_scenarios_as_notRun_starts_no_run_and_fails_the_checks()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, Message(3, """{"diagnostics":[{"code":"AX1","severity":"error","message":"broken","file":"a.json","path":"","resourceId":null}]}"""));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("fixing", result.NextState);
-        Assert.Equal("failed", result.Outcome);
-        var checks = JsonNode.Parse(result.Checks!)!;
+        Assert.False(DraftChecks.Passed(result!));
+        var checks = result!;
         Assert.Equal("failed", checks["compile"]!["outcome"]!.GetValue<string>());
         Assert.Equal("AX1", checks["compile"]!["diagnostics"]![0]!["code"]!.GetValue<string>());
         Assert.Equal("notRun", checks["packages"]!["outcome"]!.GetValue<string>());
@@ -111,7 +110,7 @@ public sealed class CheckingStepTests
     }
 
     [Fact]
-    public async Task A_warning_does_not_fail_the_compile_and_a_succeeded_run_moves_the_request_to_reviewing()
+    public async Task A_warning_does_not_fail_the_compile_and_a_succeeded_run_passes_the_checks()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, Message(3, """{"diagnostics":[{"code":"AX2","severity":"warning","message":"odd","file":"a.json","path":"","resourceId":null}]}"""))
@@ -119,13 +118,12 @@ public sealed class CheckingStepTests
             .Answer(HttpStatusCode.OK, Message(5, $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}"""))
             .Answer(HttpStatusCode.OK, Message(6, $$"""{"request":"{{RunId}}","status":"running","diagnostics":[],"scenarios":[]}"""))
             .Answer(HttpStatusCode.OK, Message(7, $$"""{"request":"{{RunId}}","status":"succeeded","diagnostics":[],"scenarios":[{"name":"A","outcome":"passed"}]}"""));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
-        Assert.Equal("passed", result.Outcome);
-        var checks = JsonNode.Parse(result.Checks!)!;
+        Assert.True(DraftChecks.Passed(result!));
+        var checks = result!;
         Assert.Equal("passed", checks["compile"]!["outcome"]!.GetValue<string>());
         Assert.Equal("warning", checks["compile"]!["diagnostics"]![0]!["severity"]!.GetValue<string>());
         Assert.Equal("notRun", checks["packages"]!["outcome"]!.GetValue<string>());
@@ -140,27 +138,26 @@ public sealed class CheckingStepTests
     }
 
     [Fact]
-    public async Task A_failed_run_keeps_its_items_and_moves_the_request_to_fixing()
+    public async Task A_failed_run_keeps_its_items_and_fails_the_checks()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, Message(3, """{"diagnostics":[]}"""))
             .Answer(HttpStatusCode.OK, Message(4, NoChanges))
             .Answer(HttpStatusCode.OK, Message(5, $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}"""))
             .Answer(HttpStatusCode.OK, Message(6, $$"""{"request":"{{RunId}}","status":"failed","diagnostics":[],"scenarios":[{"name":"m/A","outcome":"failed","step":"expectInstance"}]}"""));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("fixing", result.NextState);
-        Assert.Equal("failed", result.Outcome);
-        var checks = JsonNode.Parse(result.Checks!)!;
+        Assert.False(DraftChecks.Passed(result!));
+        var checks = result!;
         Assert.Equal("passed", checks["compile"]!["outcome"]!.GetValue<string>());
         Assert.Equal("failed", checks["scenarios"]!["outcome"]!.GetValue<string>());
         Assert.Equal("expectInstance", checks["scenarios"]!["items"]![0]!["step"]!.GetValue<string>());
     }
 
     [Fact]
-    public async Task A_run_that_is_still_queued_after_the_allowed_polls_stops_the_request_as_failed_and_unfinished()
+    public async Task A_run_that_is_still_queued_after_the_allowed_polls_leaves_the_checks_unfinished()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, Message(3, """{"diagnostics":[]}"""))
@@ -168,33 +165,31 @@ public sealed class CheckingStepTests
             .Answer(HttpStatusCode.OK, Message(5, $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}"""))
             .Answer(HttpStatusCode.OK, Message(6, $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}"""))
             .Answer(HttpStatusCode.OK, Message(7, $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}"""));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("failed", result.NextState);
-        Assert.Equal("unfinished", result.Outcome);
-        Assert.Null(result.Checks);
+        Assert.Null(result);
         Assert.Equal(["list_applications", "validate_draft", "diff_draft", "run_scenarios", "run_scenarios", "run_scenarios"], Tools(handler));
     }
 
     [Fact]
-    public async Task A_request_without_a_draft_stops_as_failed_and_unfinished_before_any_check()
+    public async Task A_request_without_a_draft_leaves_the_checks_unfinished_before_any_check()
     {
         var handler = Opened(new RecordingHandler());
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
         var request = new AuthoringRequestToWork(Guid.NewGuid(), "checking", DateTimeOffset.UtcNow, _applicationId, "Add a review", "A plan", null, [], null, null, 0, null);
         var client = new AuthorMcpClient(new HttpClient(handler), "a.example.test", _ => Task.FromResult("token"));
         var context = new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, client, long.MaxValue);
 
-        var result = await step.RunAsync(context, CancellationToken);
+        var result = await draftChecks.RunAsync(context, CancellationToken);
 
-        Assert.Equal(new AuthoringStepResult("failed", "unfinished"), result);
+        Assert.Null(result);
         Assert.Equal(["list_applications"], Tools(handler));
     }
 
     [Fact]
-    public async Task A_tool_error_stops_the_request_as_failed_and_unfinished()
+    public async Task A_tool_error_leaves_the_checks_unfinished()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, new JsonObject
@@ -203,11 +198,11 @@ public sealed class CheckingStepTests
                 ["id"] = 3,
                 ["result"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "No draft." }), ["isError"] = true },
             }.ToJsonString());
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal(new AuthoringStepResult("failed", "unfinished"), result);
+        Assert.Null(result);
     }
 
     // The answers after list_applications and validate_draft, numbered from 4 as the client sends them.
@@ -251,13 +246,12 @@ public sealed class CheckingStepTests
             PackageRun("succeeded", """[{"name":"test_tools.A.test_ok","outcome":"passed","message":""}]"""),
             ScenarioRun("queued"),
             ScenarioRun("succeeded"));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
-        Assert.Equal("passed", result.Outcome);
-        var packages = JsonNode.Parse(result.Checks!)!["packages"]!;
+        Assert.True(DraftChecks.Passed(result!));
+        var packages = result!["packages"]!;
         Assert.Equal("passed", packages["outcome"]!.GetValue<string>());
         var item = Assert.Single(packages["items"]!.AsArray())!;
         Assert.Equal("tools", item["package"]!.GetValue<string>());
@@ -275,7 +269,7 @@ public sealed class CheckingStepTests
     }
 
     [Fact]
-    public async Task A_failed_package_test_with_passing_scenarios_moves_the_request_to_fixing()
+    public async Task A_failed_package_test_with_passing_scenarios_fails_the_checks()
     {
         var handler = Then(
             Compiled(new RecordingHandler()),
@@ -285,13 +279,12 @@ public sealed class CheckingStepTests
             PackageRun("failed", """[{"name":"test_tools.A.test_bad","outcome":"failed","message":"boom"}]"""),
             ScenarioRun("queued"),
             ScenarioRun("succeeded"));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("fixing", result.NextState);
-        Assert.Equal("failed", result.Outcome);
-        var checks = JsonNode.Parse(result.Checks!)!;
+        Assert.False(DraftChecks.Passed(result!));
+        var checks = result!;
         Assert.Equal("failed", checks["packages"]!["outcome"]!.GetValue<string>());
         Assert.Equal("failed", checks["packages"]!["items"]![0]!["tests"]![0]!["outcome"]!.GetValue<string>());
         Assert.Equal("passed", checks["scenarios"]!["outcome"]!.GetValue<string>());
@@ -306,12 +299,12 @@ public sealed class CheckingStepTests
             """{"items":[]}""",
             ScenarioRun("queued"),
             ScenarioRun("succeeded"));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
-        var packages = JsonNode.Parse(result.Checks!)!["packages"]!;
+        Assert.True(DraftChecks.Passed(result!));
+        var packages = result!["packages"]!;
         Assert.Equal("notRun", packages["outcome"]!.GetValue<string>());
         Assert.Empty(packages["items"]!.AsArray());
         Assert.DoesNotContain("test_package", Tools(handler));
@@ -321,12 +314,12 @@ public sealed class CheckingStepTests
     public async Task A_diff_with_no_package_file_tests_no_package_and_lists_no_package_files()
     {
         var handler = Then(Compiled(new RecordingHandler()), Diff("null", "resources/a.json"), ScenarioRun("queued"), ScenarioRun("succeeded"));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
-        Assert.Equal("notRun", JsonNode.Parse(result.Checks!)!["packages"]!["outcome"]!.GetValue<string>());
+        Assert.True(DraftChecks.Passed(result!));
+        Assert.Equal("notRun", result!["packages"]!["outcome"]!.GetValue<string>());
         Assert.DoesNotContain("list_package_files", Tools(handler));
         Assert.DoesNotContain("test_package", Tools(handler));
     }
@@ -343,20 +336,20 @@ public sealed class CheckingStepTests
             PackageRun("succeeded"),
             ScenarioRun("queued"),
             ScenarioRun("succeeded"));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
+        Assert.True(DraftChecks.Passed(result!));
         var diffs = Calls(handler, "diff_draft");
         Assert.Equal(2, diffs.Count);
         Assert.Null(diffs[0]["params"]!["arguments"]!["cursor"]);
         Assert.Equal("c1", diffs[1]["params"]!["arguments"]!["cursor"]!.GetValue<string>());
-        Assert.Equal("tools", JsonNode.Parse(result.Checks!)!["packages"]!["items"]![0]!["package"]!.GetValue<string>());
+        Assert.Equal("tools", result!["packages"]!["items"]![0]!["package"]!.GetValue<string>());
     }
 
     [Fact]
-    public async Task A_test_package_tool_error_stops_the_request_as_failed_and_unfinished()
+    public async Task A_test_package_tool_error_leaves_the_checks_unfinished()
     {
         var handler = Then(
             Compiled(new RecordingHandler()),
@@ -368,26 +361,25 @@ public sealed class CheckingStepTests
                 ["id"] = 7,
                 ["result"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "You do not hold the developer role." }), ["isError"] = true },
             }.ToJsonString());
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal(new AuthoringStepResult("failed", "unfinished"), result);
+        Assert.Null(result);
         Assert.DoesNotContain("run_scenarios", Tools(handler));
     }
 
     [Fact]
-    public async Task A_validate_draft_answer_in_two_pages_with_an_error_on_the_second_moves_the_request_to_fixing()
+    public async Task A_validate_draft_answer_in_two_pages_with_an_error_on_the_second_fails_the_checks()
     {
         const string Output = """{"diagnostics":[{"code":"AX2","severity":"warning","message":"odd","file":"a.json","path":"","resourceId":null},{"code":"AX1","severity":"error","message":"broken","file":"a.json","path":"","resourceId":null}]}""";
         var handler = Paged(Opened(new RecordingHandler()), 3, Output, Output.IndexOf("{\"code\":\"AX1\"", StringComparison.Ordinal));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("fixing", result.NextState);
-        Assert.Equal("failed", result.Outcome);
-        var compile = JsonNode.Parse(result.Checks!)!["compile"]!;
+        Assert.False(DraftChecks.Passed(result!));
+        var compile = result!["compile"]!;
         Assert.Equal("failed", compile["outcome"]!.GetValue<string>());
         Assert.Equal(["AX2", "AX1"], compile["diagnostics"]!.AsArray().Select(diagnostic => diagnostic!["code"]!.GetValue<string>()));
         Assert.Equal(["list_applications", "validate_draft", "validate_draft"], Tools(handler));
@@ -409,11 +401,11 @@ public sealed class CheckingStepTests
             .Answer(HttpStatusCode.OK, Message(8, PackageRun("succeeded")))
             .Answer(HttpStatusCode.OK, Message(9, ScenarioRun("queued")))
             .Answer(HttpStatusCode.OK, Message(10, ScenarioRun("succeeded")));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("reviewing", result.NextState);
+        Assert.True(DraftChecks.Passed(result!));
         Assert.Equal("tools", Calls(handler, "test_package")[0]["params"]!["arguments"]!["package"]!.GetValue<string>());
         Assert.Equal("c1", Calls(handler, "list_package_files")[1]["params"]!["arguments"]!["cursor"]!.GetValue<string>());
     }
@@ -424,11 +416,11 @@ public sealed class CheckingStepTests
         var output = $$"""{"items":[{"id":"{{Guid.NewGuid()}}","name":"Other"},{"id":"{{_applicationId}}","name":"PurchaseRequests"}]}""";
         var handler = Paged(Session(new RecordingHandler()), 2, output, output.IndexOf("PurchaseRequests", StringComparison.Ordinal) - 5)
             .Answer(HttpStatusCode.OK, Message(4, """{"diagnostics":[{"code":"AX1","severity":"error","message":"broken","file":"a.json","path":"","resourceId":null}]}"""));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal("fixing", result.NextState);
+        Assert.False(DraftChecks.Passed(result!));
         Assert.Equal(["list_applications", "list_applications", "validate_draft"], Tools(handler));
         var calls = Calls(handler, "list_applications");
         Assert.Equal("""{"cursor":"c1"}""", calls[1]["params"]!["arguments"]!.ToJsonString());
@@ -436,7 +428,7 @@ public sealed class CheckingStepTests
     }
 
     [Fact]
-    public async Task A_page_that_is_a_tool_error_stops_the_request_as_failed_and_unfinished()
+    public async Task A_page_that_is_a_tool_error_leaves_the_checks_unfinished()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, PageMessage(3, """{"diagnostics":[""", "c1"))
@@ -446,24 +438,24 @@ public sealed class CheckingStepTests
                 ["id"] = 4,
                 ["result"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "The cursor is not one this output gave." }), ["isError"] = true },
             }.ToJsonString());
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal(new AuthoringStepResult("failed", "unfinished"), result);
+        Assert.Null(result);
         Assert.Equal(["list_applications", "validate_draft", "validate_draft"], Tools(handler));
     }
 
     [Fact]
-    public async Task Pages_that_join_into_something_other_than_JSON_stop_the_request_as_failed_and_unfinished()
+    public async Task Pages_that_join_into_something_other_than_JSON_leave_the_checks_unfinished()
     {
         var handler = Opened(new RecordingHandler())
             .Answer(HttpStatusCode.OK, PageMessage(3, """{"diagnostics":[""", "c1"))
             .Answer(HttpStatusCode.OK, PageMessage(4, "not json", null));
-        var step = new CheckingStep(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
+        var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await step.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
 
-        Assert.Equal(new AuthoringStepResult("failed", "unfinished"), result);
+        Assert.Null(result);
     }
 }

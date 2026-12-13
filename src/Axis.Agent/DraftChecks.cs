@@ -8,8 +8,7 @@ namespace Axis.Agent;
 /// then runs every scenario of the application and its modules on it with <c>run_scenarios</c>. It polls each run until it ends and answers
 /// <c>{ compile, packages, scenarios }</c>. A run that has not ended within <see cref="CheckingOptions.MaxPolls"/> polls, a tool error, a request
 /// without a draft and an application the author can no longer list leave the checks unfinished, see <c>docs/reference/authoring-requests.md#budgets</c>.
-/// It reads every page of <c>validate_draft</c> and <c>list_package_files</c> and joins them, see <see cref="AuthorMcpClient.ReadToolAsync"/>. The checking
-/// step and the engine's <c>runChecks</c> action both run it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
+/// It reads every page of <c>validate_draft</c> and <c>list_package_files</c> and joins them, see <see cref="AuthorMcpClient.ReadToolAsync"/>. The engine's <c>runChecks</c> action runs it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
 /// </summary>
 internal sealed class DraftChecks(CheckingOptions options, TimeProvider time)
 {

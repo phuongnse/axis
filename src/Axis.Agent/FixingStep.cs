@@ -5,31 +5,12 @@ using Axis.Agent.Models;
 namespace Axis.Agent;
 
 /// <summary>
-/// The work of the <c>fixing</c> state, see <c>docs/reference/authoring-requests.md#states</c>. It works on the draft that the working step stored, with the
-/// tools and the draft rules of working through <see cref="DraftWork"/>, and never makes a draft. The model's first message holds the request, the approved
-/// plan, what failed in the latest check and the findings of the review after it. The request moves to <c>checking</c> when the model ends its turn. A step
-/// whose model has not ended its turn within <see cref="DraftWork.MaxModelCalls"/> model calls, whose answer stops at the output limit, whose request has no
-/// draft or whose application the author can no longer list stops the request as <c>failed</c> with the outcome <c>unfinished</c>, see
-/// <c>docs/reference/authoring-requests.md#budgets</c>.
+/// What the engine's <c>fix</c> session gets, see <c>docs/reference/model-bindings.md#the-runner</c> and <c>docs/reference/authoring-requests.md#states</c>. It works on the draft that the
+/// work session stored, with the tools and the system text of <see cref="DraftWork"/>, and never makes a draft. It holds the first message of a session that has no engine <c>prompt</c>
+/// text: the request, the approved plan, what failed in the latest check and the findings of the review after it. The runner puts the failures that the engine's <c>diagnose</c> names before the prompt.
 /// </summary>
-internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settings) : IAuthoringStep
+internal static class FixingStep
 {
-    public string State => "fixing";
-
-    public string Kind => "fix";
-
-    public async Task<AuthoringStepResult> RunAsync(AuthoringStepContext context, CancellationToken cancellationToken)
-    {
-        var request = context.Request;
-        var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
-        if (application is null || request.DraftId is not { } draft)
-        {
-            return new AuthoringStepResult("failed", "unfinished");
-        }
-
-        return await DraftWork.RunAsync(adapters, settings, context, State, application, draft, FirstMessage(request), cancellationToken);
-    }
-
     /// <summary>The model's first message: the request, the plan, the failures of the latest check, and the findings of the review after it.</summary>
     internal static string FirstMessage(AuthoringRequestToWork request)
     {
@@ -45,7 +26,7 @@ internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settin
         return message.Append("\n\nFix every failure and every finding in the draft.").ToString();
     }
 
-    // The compile diagnostics when the compile failed, the package tests that did not pass and the scenario items that did not pass, as the check step stored them.
+    // The compile diagnostics when the compile failed, the package tests that did not pass and the scenario items that did not pass, as the checks stored them.
     internal static string Failures(string? checks)
     {
         var failures = FailureTexts(checks);

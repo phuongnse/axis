@@ -21,8 +21,7 @@ namespace Axis.Integration.Tests;
 /// <c>docs/reference/authoring-requests.md#states</c> (Accepting by the agent, Plans need approval) and <c>docs/reference/authoring-request-engine.md#actions</c>. These tests
 /// cover the denied cases: an accept that <c>accept_draft</c> refuses because the application's auto-accept is off, which leaves the request <c>ready</c> with its token and no
 /// second ask, an accept that does not end in time, which stops the request <c>failed</c> with the outcome <c>notAccepted</c> and keeps its draft, and a request that asked for
-/// auto-accept, which waits in <c>awaitingApproval</c> until its author approves it. The conflict, success and claim tests of the old loop are deleted. The engine tests cover
-/// their rules: <c>EngineActionTests.An_accept_that_meets_a_conflict_…</c>, <c>EngineTurnRunAgentTests.An_agent_accept_of_a_draft_whose_version_is_its_tip_…</c> and
+/// auto-accept, which waits in <c>awaitingApproval</c> until its author approves it. The conflict, success and claim rules are covered by the engine tests, see <c>docs/reference/authoring-requests.md#durable-requests</c>: <c>EngineActionTests.An_accept_that_meets_a_conflict_…</c>, <c>EngineTurnRunAgentTests.An_agent_accept_of_a_draft_whose_version_is_its_tip_…</c> and
 /// <c>EngineTurnRunAgentTests.A_full_request_runs_from_send_to_accepted_…</c>.
 /// </summary>
 public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
@@ -163,7 +162,6 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
-            moveOpenRequests: true,
             configure: configure);
 
     private StudioPublishTests.RunningPublisher RunPublisher() =>

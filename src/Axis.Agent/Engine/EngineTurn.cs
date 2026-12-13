@@ -17,7 +17,7 @@ namespace Axis.Agent.Engine;
 /// not added to the request as the session runs, because the commit derives <c>tokens</c> from the document. Every other action is carried out by
 /// <see cref="EngineActions"/>. Each answer of the engine is committed with its step row, see <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>, and the
 /// <c>actionFinished</c> of a plan session also commits the request's plan and title. A commit that finds the revision moved on stops the turn and frees the claim,
-/// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
+/// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, and a later turn runs the action again, see <c>docs/reference/authoring-requests.md#durable-requests</c>. A request is
 /// not claimed when its <c>wait</c> has not come due. That is also how a usage limit pauses a request: a runner <c>limit</c> goes to the engine in <c>actionFinished</c>, with the
 /// step written as <c>limited</c>, and the engine asks for a <c>wait</c> until the reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The
 /// first turn at the reset sends <c>tick</c> and carries on. Axis never holds a request for a person, so it sends <c>held</c> and <c>released</c> only to ask the engine for the action of a moved request, see below. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
@@ -404,7 +404,7 @@ public sealed partial class EngineTurn
         return true;
     }
 
-    // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
+    // The renewal runs beside the action and cancels the action's token when the claim is gone, see docs/reference/authoring-requests.md#durable-requests.
     private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, string? prompt, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
