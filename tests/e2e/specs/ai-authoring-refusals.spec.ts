@@ -137,7 +137,7 @@ test.afterAll(async () => {
 })
 
 /**
- * Expects the refused request to read Failed, with its failure and its checks. The checks open, and their detail has the
+ * Expects the refused request to read Failed, with its failure and its checks. Their detail shows, and it has the
  * contract scenario that failed. The request offers no Accept. `scope` is the page, or the root of the dark theme.
  */
 async function expectRefused(scope: Page | Locator) {
@@ -148,7 +148,6 @@ async function expectRefused(scope: Page | Locator) {
 
   const checks = scope.getByTestId('studio-ai-request-checks')
   await expect(checks).toContainText(text('shell.studio.aiRequest.checks.failed'))
-  await checks.getByRole('button', { name: text('shell.studio.aiRequest.checks.show'), exact: true }).click()
   const row = scope
     .getByTestId('studio-ai-request-checks-detail')
     .getByTestId('studio-test-result')
