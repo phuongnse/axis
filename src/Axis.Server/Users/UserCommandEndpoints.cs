@@ -30,9 +30,9 @@ namespace Axis.Server.Users;
 /// (403), for disable not oneself (409), the realm user (404, also for a service account), and for reset an account (409). A
 /// failure at the identity provider is a 502 with a fixed title, and the log names the step and the status code, never a body
 /// or a secret. The realm steps run first and the Axis sessions and the audit record follow in one transaction, so a
-/// command that stopped partway can run again. Disable also stops each open authoring request of the person, after the realm steps and before
-/// that transaction, see <c>docs/reference/user-administration.md#disabled-users</c>. When the engine fails, it answers 503 with a fixed
-/// title and writes no audit record, so a second disable stops the rest.
+/// command that stopped partway can run again. Disable also stops each open authoring request of the person first, before the realm steps, see
+/// <c>docs/reference/user-administration.md#disabled-users</c>. When the engine fails, it answers 503 with a fixed title and changes
+/// nothing else: the person stays enabled, keeps their sessions and gets no audit record, so a second disable runs the whole command.
 /// <para>
 /// <c>POST /api/users/{id}/give-role</c> and <c>remove-role</c> give a person a role, or take it away. They take
 /// <c>{ "applicationId": "...", "role": "..." }</c> for an application role, or <c>{ "role": "..." }</c> for a platform role
@@ -146,6 +146,32 @@ internal static partial class UserCommandEndpoints
                 }
             }
 
+            if (command == Command.Disable)
+            {
+                // The stop comes before the realm steps, so a failed stop changes nothing: the person stays enabled, their sessions stay, and the
+                // administrator can run disable again. A request that an author sends between the stop and the realm steps fails at its first
+                // turn as tokenEnded, because the realm sessions have ended by then.
+                try
+                {
+                    await DisabledAuthorRequests.StopAsync(
+                        await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken),
+                        services.GetRequiredService<EngineClient>(),
+                        services.GetRequiredService<EngineSettings>(),
+                        services.GetRequiredService<TimeProvider>(),
+                        id,
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is EngineCallException or InvalidOperationException or ArgumentException)
+                {
+                    // The type only: the message of an engine failure may hold the engine's address.
+                    LogCommandFailed(
+                        services.GetRequiredService<ILogger<UserLog>>(), tenant.TenantId, command.ToString(), "stop the authoring requests", exception.GetType().Name);
+                    return ProblemAnswer.Of(
+                        ProblemTypes.TemporarilyUnavailable,
+                        "The person's authoring requests could not be stopped now, so the person was not disabled. Try again in a moment.");
+                }
+            }
+
             switch (command)
             {
                 case Command.Disable:
@@ -173,30 +199,6 @@ internal static partial class UserCommandEndpoints
         }
 
         var connection = await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
-        if (command == Command.Disable)
-        {
-            // The stop comes after the realm steps and before the commit that writes the audit record, so a failed stop leaves no record and a second disable finishes it.
-            try
-            {
-                await DisabledAuthorRequests.StopAsync(
-                    connection,
-                    services.GetRequiredService<EngineClient>(),
-                    services.GetRequiredService<EngineSettings>(),
-                    services.GetRequiredService<TimeProvider>(),
-                    id,
-                    cancellationToken);
-            }
-            catch (Exception exception) when (exception is EngineCallException or InvalidOperationException or ArgumentException)
-            {
-                // The type only: the message of an engine failure may hold the engine's address.
-                LogCommandFailed(
-                    services.GetRequiredService<ILogger<UserLog>>(), tenant.TenantId, command.ToString(), "stop the authoring requests", exception.GetType().Name);
-                return ProblemAnswer.Of(
-                    ProblemTypes.TemporarilyUnavailable,
-                    "The person is disabled, but their authoring requests could not be stopped now. Try again in a moment.");
-            }
-        }
-
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         if (command != Command.Enable)
         {

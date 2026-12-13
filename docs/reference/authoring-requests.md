@@ -369,7 +369,8 @@ the checks, an independent review and fix rounds.
   `awaitingApproval`, `work`, `fix`, `check`, `review`, and `accept` for `ready`) and frees the request's claim. A session
   that a turn is running finds its claim gone at its next lease renewal and stops, and no later turn claims the request. A
   request with no state document is left as it is, see [moving open requests](authoring-request-engine.md#moving-open-requests).
-  When the engine cannot be reached, the route answers `503` and writes no audit record, so a second disable stops the rest, see
+  The route stops the requests first, before it disables the person. When the engine cannot be reached, the route answers `503` and
+  changes nothing else: the person stays enabled with their sessions and gets no audit record, so a second disable runs the whole command, see
   [disabled users](user-administration.md#disabled-users).
 - **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),

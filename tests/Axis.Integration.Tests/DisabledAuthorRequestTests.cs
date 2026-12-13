@@ -20,7 +20,7 @@ namespace Axis.Integration.Tests;
 /// <c>authorDisabled</c> at once, in its row and its state document, with one step of that outcome, no refresh token and no claim, whatever the request waits for.
 /// An <c>accepted</c> request stays as it was, and no agent host turn claims a stopped request or calls the model for it, see
 /// <c>docs/reference/authoring-requests.md#states</c> and <c>docs/reference/authoring-request-engine.md#events</c>. A disable that is refused for an old login stops nothing,
-/// and a disable that cannot reach the engine answers <c>503</c> with no audit record, so a second disable stops the request, see
+/// and a disable that cannot reach the engine answers <c>503</c> and changes nothing, so the author keeps their sessions and a second disable runs the whole command, see
 /// <c>docs/reference/user-administration.md#disabled-users</c>.
 /// </summary>
 public sealed class DisabledAuthorRequestTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
@@ -88,7 +88,7 @@ public sealed class DisabledAuthorRequestTests(KeycloakFixture keycloak, Postgre
     }
 
     [Fact]
-    public async Task A_disable_that_cannot_reach_the_engine_answers_503_without_an_audit_record_and_a_second_disable_stops_the_request()
+    public async Task A_disable_that_cannot_reach_the_engine_answers_503_and_changes_nothing_and_a_second_disable_runs_the_whole_command()
     {
         using var client = await _realm.SignInAsync();
         var id = await WorkingAsync(client);
@@ -103,6 +103,12 @@ public sealed class DisabledAuthorRequestTests(KeycloakFixture keycloak, Postgre
         Assert.Equal("0", await ScalarAsync(_realm.SchemaConnection, "SELECT count(*) FROM axis.audit_records WHERE action = 'user.disabled'"));
         Assert.Equal("working|working", await RowAndDocumentAsync(_realm.SchemaConnection, id));
 
+        // The person is not disabled and keeps their session, so the administrator can run disable again from the page.
+        using (var stillSignedIn = await client.GetAsync(new Uri(AuthoringRealm.Url, UriKind.Relative), CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, stillSignedIn.StatusCode);
+        }
+
         _engineDown = false;
         using var again = await DisableAsync(authenticatedMinutesAgo: 0);
 
@@ -110,6 +116,8 @@ public sealed class DisabledAuthorRequestTests(KeycloakFixture keycloak, Postgre
         Assert.Equal("1", await ScalarAsync(_realm.SchemaConnection, "SELECT count(*) FROM axis.audit_records WHERE action = 'user.disabled'"));
         Assert.Equal("failed|failed", await RowAndDocumentAsync(_realm.SchemaConnection, id));
         Assert.EndsWith("work:authorDisabled:0", await StepsAsync(_realm.SchemaConnection, id), StringComparison.Ordinal);
+        using var ended = await client.GetAsync(new Uri(AuthoringRealm.Url, UriKind.Relative), CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, ended.StatusCode);
     }
 
     public async ValueTask InitializeAsync()
