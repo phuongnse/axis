@@ -4,12 +4,11 @@ using Axis.Tenancy.Platform;
 
 namespace Axis.Agent;
 
-/// <summary>The model bindings of the <c>Ai</c> settings, and the names of the default and review bindings.</summary>
+/// <summary>The model bindings of the <c>Ai</c> settings, and the name of the default binding.</summary>
 public sealed class AiSettings
 {
     private const string BindingsSection = "Ai:Bindings";
     private const string DefaultBindingSetting = "Ai:DefaultBinding";
-    private const string ReviewBindingSetting = "Ai:ReviewBinding";
 
     /// <summary>The setting that names a file of scripted answers, see <c>docs/reference/model-bindings.md#bindings</c>.</summary>
     internal const string ScriptedAnswersFileSetting = "Ai:ScriptedAnswersFile";
@@ -38,7 +37,6 @@ public sealed class AiSettings
         $"{BindingsSection}:<name>:KeyFile",
         $"{BindingsSection}:<name>:MaxOutputTokens",
         DefaultBindingSetting,
-        ReviewBindingSetting,
         EngineSettings.FixRoundsSetting,
         EngineSettings.RequestTokenBudgetSetting,
         EngineSettings.RequestTimeoutSetting,
@@ -52,9 +50,6 @@ public sealed class AiSettings
 
     /// <summary>The binding that requests use, or <see langword="null"/> when AI authoring is off.</summary>
     public string? DefaultBinding { get; init; }
-
-    /// <summary>The binding of the review session, or <see langword="null"/> to use the request's binding, or else the default binding.</summary>
-    public string? ReviewBinding { get; init; }
 
     /// <summary>The most fix rounds one request gets, see <c>docs/reference/authoring-requests.md#budgets</c>.</summary>
     public int FixRounds { get; init; } = DefaultFixRounds;
@@ -86,7 +81,7 @@ public sealed class AiSettings
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// A binding has an unknown kind, no model, a key file that cannot be read or a <c>MaxOutputTokens</c> that is not a whole number of at least 1,
-    /// the default or review binding names no binding, <c>Ai:FixRounds</c> is not a whole number of at least 0,
+    /// the default binding names no binding, <c>Ai:FixRounds</c> is not a whole number of at least 0,
     /// <c>Ai:RequestTokenBudget</c> is not a whole number of at least 1, <c>Ai:RequestTimeout</c> is not a positive time span,
     /// or <c>Ai:EngineUrl</c> is not an absolute http or https URL.
     /// </exception>
@@ -101,14 +96,12 @@ public sealed class AiSettings
         }
 
         var defaultBinding = NamedBinding(configuration, DefaultBindingSetting, bindings);
-        var reviewBinding = NamedBinding(configuration, ReviewBindingSetting, bindings);
         var engine = EngineSettings.Load(configuration);
         return new AiSettings
         {
             Bindings = bindings,
             DefaultBinding = defaultBinding,
             HostKeyFile = defaultBinding is null ? null : Text(configuration[HostKeyFileSetting]),
-            ReviewBinding = reviewBinding,
             FixRounds = engine.FixRounds,
             RequestTokenBudget = engine.RequestTokenBudget,
             RequestTimeout = engine.RequestTimeout,

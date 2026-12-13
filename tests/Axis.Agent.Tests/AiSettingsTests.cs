@@ -33,7 +33,6 @@ public sealed class AiSettingsTests : IDisposable
         { "p384-host-key-file", "Ai:HostKeyFile" },
         { "public-host-key-file", "Ai:HostKeyFile" },
         { "default-names-no-binding", "Ai:DefaultBinding" },
-        { "review-names-no-binding", "Ai:ReviewBinding" },
         { "max-output-tokens-zero", "Ai:Bindings:main:MaxOutputTokens" },
         { "max-output-tokens-text", "Ai:Bindings:main:MaxOutputTokens" },
         { "max-output-tokens-fraction", "Ai:Bindings:main:MaxOutputTokens" },
@@ -85,9 +84,6 @@ public sealed class AiSettingsTests : IDisposable
                 break;
             case "default-names-no-binding":
                 values["Ai:DefaultBinding"] = "other-binding-name";
-                break;
-            case "review-names-no-binding":
-                values["Ai:ReviewBinding"] = "other-binding-name";
                 break;
             case "max-output-tokens-zero":
                 values["Ai:Bindings:main:MaxOutputTokens"] = "0";
@@ -297,14 +293,13 @@ public sealed class AiSettingsTests : IDisposable
             ["Ai:Bindings:local:Model"] = "llama",
             ["Ai:Bindings:local:MaxOutputTokens"] = "4000",
             ["Ai:DefaultBinding"] = "main",
-            ["Ai:ReviewBinding"] = "local",
         }));
 
         var main = settings.Bindings["main"];
         Assert.Equal((ModelBindingKind.Anthropic, ModelId, Key, 16000), (main.Kind, main.Model, main.Key, main.MaxOutputTokens));
         var local = settings.Bindings["local"];
         Assert.Equal((ModelBindingKind.OpenAiCompatible, "http://localhost:11434/v1", (string?)null, 4000), (local.Kind, local.Endpoint, local.Key, local.MaxOutputTokens));
-        Assert.Equal(("main", "local"), (settings.DefaultBinding, settings.ReviewBinding));
+        Assert.Equal("main", settings.DefaultBinding);
         Assert.DoesNotContain(Key, main.ToString(), StringComparison.Ordinal);
     }
 

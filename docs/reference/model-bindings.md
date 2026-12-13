@@ -15,8 +15,8 @@ installation chooses either.
   API. The adapter sends the key in an `x-api-key` header.
 - **`openai-compatible`**, for any endpoint that speaks that API, such as OpenAI, Azure OpenAI, Gemini,
   DeepSeek, Qwen, Mistral, or a model the installation serves itself through vLLM or Ollama.
-- **Who pays the provider** _(planned for M35)_. Each author's own key pays for the author's requests,
-  on premises and in Axis SaaS. Axis counts no requests, see [a person's own key](#a-persons-own-key).
+- **Who pays the provider.** Each author's own key pays for the author's requests, see [a person's own key](#a-persons-own-key).
+- **No request count** _(planned for M35)_. This holds on premises and in Axis SaaS, and Axis counts no requests.
 - **No provider is built in.** The request loop, the tools and the checks talk to an adapter and do
   not know which model is behind it. A call hands the adapter the system text, the messages, the tool
   definitions and an output limit, and gets back text, tool calls and token counts. The limit is never
@@ -39,10 +39,9 @@ The agent host reads these settings:
 | `Ai:Bindings:<name>:Kind`            | `anthropic` or `openai-compatible`                                                                     |
 | `Ai:Bindings:<name>:Endpoint`        | The API's base URL. Empty for the provider's own API, which is Anthropic's or OpenAI's by the kind       |
 | `Ai:Bindings:<name>:Model`           | The model id, such as `claude-opus-5-5`                                                                |
-| `Ai:Bindings:<name>:KeyFile`         | A file that holds the API key, as other secrets are files. Empty for a self-served model with no key. The server reads only whether the default binding's `KeyFile` has a value, for [AI status](authoring-requests.md#routes), and never the file |
+| `Ai:Bindings:<name>:KeyFile`         | A file that holds the API key, as other secrets are files. A binding with a value needs a key, and each request on it runs on its author's own key, see [a person's own key](#a-persons-own-key), so the installation's key in the file is never sent for a request. Empty for a self-served model with no key. The server reads only whether the default binding's `KeyFile` has a value, for [AI status](authoring-requests.md#routes), and never the file |
 | `Ai:Bindings:<name>:MaxOutputTokens` | The largest output of one call, 16,000 by default                                                      |
 | `Ai:DefaultBinding`                  | The binding requests use. With no value, AI authoring is off and Studio shows no request panel. The server reads only whether it has a value, for `studioAi`, and whether `Ai:Bindings:<default>:KeyFile` has a value, for [AI status](authoring-requests.md#routes) |
-| `Ai:ReviewBinding`                   | The binding of the review session. Empty uses the request's binding, or else the default binding       |
 | `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The server and the agent host read it      |
 | `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets). The server reads it too, for the policies it sends the engine |
 | `Ai:RequestTokenBudget`              | Tokens per request, 2,000,000 by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
@@ -52,13 +51,13 @@ The agent host reads these settings:
 | `Ai:HostKeyFile`                     | A file that holds the agent host's own private key, an EC P-256 key in PEM form, or with `KeyService:Kind` set the wrapped key that `platform key wrap --purpose agent-host-key` prints. Optional, and read only with `Ai:DefaultBinding` set. See [AI settings](host-settings.md#ai-settings) |
 
 - **Bad values.** An unknown kind, a missing model, a key file that cannot be read, a
-  `MaxOutputTokens` that is not a whole number of at least 1, a default or review binding that names
+  `MaxOutputTokens` that is not a whole number of at least 1, a default binding that names
   no binding, an `Ai:FixRounds` that is not a whole number of at least 0, an `Ai:RequestTokenBudget` that is not a whole number of at least 1, an
   `Ai:RequestTimeout` that is not a positive time span, or an `Ai:EngineUrl` that is not an absolute http or https URL stops the agent host's start and the server's start, and names the setting, never a value. An `Ai:ScriptedAnswersFile` outside Development and Testing, or one that names a file that cannot be read or that holds no array of answers, also stops the start and names the setting, never the path. So does an `Ai:HostKeyFile` that names a file that cannot be read or that holds no EC P-256 private key, with AI authoring on. An `Ai:AllowTenantKeys`
   that is not `true` or `false` stops the server's start in the same way, and the agent host's start
   with AI authoring on.
 - **Secrets.** A key is read from its file at start, kept in memory only, and never logged, sent to a
-  tool or stored in a request. A tenant's own key is read for the call only and is never logged.
+  tool or stored in a request. An author's own key is opened for the session only, in memory, and is never logged. A tenant's stored key is never sent.
 - **Axis SaaS** _(planned for M35)_. It uses an `anthropic` binding with Claude by default, because it does
   well at long runs of tool calls. That is a setting of the cell, not a rule of the platform. No plan
   includes requests, because each author's own key pays.
@@ -75,7 +74,8 @@ the engine's runner contract, so the engine never sees a key.
 - **How it runs.** It runs the session through [the request's binding](#bindings), with each stage's tools as
   [the states](authoring-requests.md#states) give them. The budget of the action is the
   [budgets](authoring-requests.md#budgets) of the request.
-- **On the author's own key** _(planned for M35)_. A session runs on [the author's own key](#a-persons-own-key).
+- **On the author's own key.** When the request's binding needs a key, which is when it has a `KeyFile`, every session, the review
+  included, runs on [the author's own key](#a-persons-own-key). It never runs on the installation's key or a tenant's key.
 - **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `session` and
   `changeVersion`, and at most one of `limit` with its reset, `transient`, `timedOut`, `noResult` or `error`. The
   `tokens` input leaves out the cached tokens. It answers `session` as the action gave it, and never `untrusted`
@@ -108,12 +108,14 @@ the engine's runner contract, so the engine never sees a key.
 - **The reset.** The reset of `limit` is the time of the last answer plus its `Retry-After`, in seconds or as a
   date, with no cap. Without `Retry-After` it is 60 seconds after that answer, the longest the retries ever wait.
   The answer holds no key.
-- **No key leaves the host.** The key is read for the call only, as [secrets](#bindings) say, and the engine's state,
-  its prompts and its answers hold none.
+- **No key leaves the host.** The author's key is opened for the session only, as [secrets](#bindings) say, and the engine's state,
+  its prompts and its answers hold none. It is sent only to the connection's endpoint, or to the provider's own API when the
+  connection names none. It never reaches the MCP server.
+- **When the author has no key.** When the binding needs a key and the author has no usable AI connection, or the secret of the
+  connection does not open, the session is not run and the turn sends the engine `stopped` with `noKey`, see
+  [key failures](authoring-requests.md#states) and [events](authoring-request-engine.md#events).
 
 ## A person's own key
-
-_(planned for M35)_
 
 Each author pays for their own requests with their own key. No key of the installation and no key of a
 tenant runs a request.
@@ -124,11 +126,21 @@ tenant runs a request.
   and the server stores it only sealed, with no part of it kept in clear, as [key policy](keys-and-data-protection.md#key-policy)
   and
   [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
-  say. A person's secrets are the only AI keys that Axis stores. The routes are in
+  say. A person's secrets are the only AI keys that run a request. The routes are in
   [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
-- **Whose key runs a request.** _(planned for M35)_ A request whose binding needs a key runs only on a key from its
+- **Whose key runs a request.** A request whose binding needs a key runs only on a key from its
   author's AI connections. An author with no usable connection cannot send such a request. A connection is usable
   when its secret, if it names one, still exists. See [the order of checks](authoring-requests.md#routes).
+  Every session of the request, the review included, uses the connection's provider, endpoint and key, and the
+  binding gives the model and the output limit. With several usable connections, the one whose provider is the
+  binding's kind runs the request, then the most recently updated, then the lowest id. A connection that names no secret
+  calls its endpoint with no key, which suits a model with none, and never with the installation's key. The agent host reads
+  the connection and the secret over `ConnectionStrings:Platform`, removes the server's wrap and opens the sealed value in memory
+  with its host key, see [secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections). It sends the key
+  only to the connection's endpoint, or to the provider's own API when the connection has none, and the MCP server, the engine,
+  a prompt, a log and the runner's answer never hold it. Under `Tenancy:Source=configuration` there is no platform database to read
+  connections from, so such a binding stops every request `noKey`. A request whose author has no usable connection any more,
+  or whose secret does not open, stops `noKey` at its next session.
 - **A binding with no key.** A binding that needs no key, such as a model the installation serves itself in a
   closed network, runs its requests with none.
 - **Claude first.** Claude, through an Anthropic API key, is the first model that an author connects.
@@ -140,9 +152,9 @@ tenant runs a request.
 
 ## A tenant's own key
 
-Where `Ai:AllowTenantKeys` is on, a tenant may pay for its own model use.
+Where `Ai:AllowTenantKeys` is on, a tenant may store its own model key. No request uses it, see [a person's own key](#a-persons-own-key).
 
-- **No tenant key** _(planned for M35)_. A tenant has no model key. `Ai:AllowTenantKeys`, `Ai:ReviewBinding`,
+- **No tenant key** _(planned for M35)_. A tenant has no model key. `Ai:AllowTenantKeys`,
   the model key routes, the key controls of the Model key section and threats P141 to P143 go, because each
   author's own key pays, see [a person's own key](#a-persons-own-key). The AI authoring switch has
   [its own section](platform-pages.md#ai-authoring) of the users page.
@@ -152,15 +164,10 @@ Where `Ai:AllowTenantKeys` is on, a tenant may pay for its own model use.
   [storage](storage.md#secrets-in-the-platform-database).
 - **The users page** holds [its Model key section](platform-pages.md#model-key), where an administrator sets,
   changes and removes the key.
-- **Requests.** The tenant's key replaces the installation's key on that tenant's model calls, and
-  other tenants' calls never use it. The agent host reads and decrypts the stored key over
-  `ConnectionStrings:Platform` for each call, so a key that an administrator sets, changes or removes
-  applies from the next call. A call uses the installation's key with `Ai:AllowTenantKeys` off, under
-  `Tenancy:Source=configuration`, which has no tenant directory, and for a tenant with no key. A stored
-  key that does not decrypt fails the call, and the call does not fall back to the installation's key,
-  so the installation never pays for a tenant that chose to pay for its own use. Give the server and
-  the agent host the same `Ai:AllowTenantKeys`. With it off on the server and on in the agent host,
-  the keys that are already stored stay in use.
+- **Requests.** A stored tenant key runs no request. A request on a binding that needs a key runs on its author's own key, and a
+  request on a binding that needs none runs on the binding as configured, with no key swapped in, see
+  [a person's own key](#a-persons-own-key). The key stays stored, and the routes and `Ai:AllowTenantKeys` stay, until the
+  tenant key is removed.
 - **Audit.** Setting, changing and removing the key write platform audit records with no key value, see
   [when a record is written](tenant-setting-commands.md#when-a-record-is-written).
 

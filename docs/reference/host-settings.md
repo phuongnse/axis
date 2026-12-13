@@ -506,7 +506,7 @@ The server reads them, and a bad value stops the start.
 
 ## AI settings
 
-The agent host reads the `Ai` settings: the model bindings, the default and review bindings, the
+The agent host reads the `Ai` settings: the model bindings, the default binding, the
 [budgets of a request](authoring-requests.md#budgets), the file of scripted answers of the tests and the file of its own key. Their table is in [model bindings](model-bindings.md#bindings). The server and the agent host read
 `Ai:AllowTenantKeys`, see [a tenant's own key](model-bindings.md#a-tenants-own-key). The server also reads
 `Ai:DefaultBinding`, only to know whether it has a value, for `studioAi`, see
@@ -531,7 +531,7 @@ idle, reading none of the settings below.
   read fails, it retries every `Tenancy:RefreshInterval`. Then it reads the directory again every
   interval and keeps the last good read when a refresh fails. It leaves out a read-only tenant, as the
   worker does. Its readiness does not show the directory read.
-- **A tenant's own model key.** It reads the key from the same directory, see
+- **A tenant's own model key.** It can read the key from the same directory, but no request uses it, see
   [a tenant's own key](model-bindings.md#a-tenants-own-key).
 - **Token usage.** Under `directory` it writes the tokens of each model call to the tenant's
   [usage](tenant-quotas.md#usage) over `ConnectionStrings:Platform`. Under `configuration` it

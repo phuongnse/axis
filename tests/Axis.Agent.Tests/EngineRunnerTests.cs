@@ -18,6 +18,7 @@ namespace Axis.Agent.Tests;
 public sealed class EngineRunnerTests : IDisposable
 {
     private const string Key = "sk-runner-key-1234567890123";
+    private const string AuthorsKey = "sk-author-test-1";
     private const string Session = "session-1";
 
     private static readonly Guid _applicationId = Guid.Parse("0f0c3b6e-3d1f-4d5e-9a57-6c1f4b0f2a11");
@@ -412,6 +413,92 @@ public sealed class EngineRunnerTests : IDisposable
         Assert.True((bool)result["transient"]!);
     }
 
+    private const string EndTurnAnswer = """{"content":[{"type":"text","text":"__TEXT__"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":4}}""";
+
+    // The model's text is JSON, so it goes into the provider's answer escaped.
+    private static string ProviderAnswer(string text) =>
+        EndTurnAnswer.Replace("__TEXT__", JsonEncodedText.Encode(text).ToString(), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("plan")]
+    [InlineData("review")]
+    public async Task On_a_binding_with_a_key_file_every_model_call_carries_the_authors_key_only_to_the_connections_host(string stage)
+    {
+        var handler = new RecordingHandler().Answer(HttpStatusCode.OK, ProviderAnswer(stage == "review" ? Review() : "No change is needed."));
+        var authorKeys = new FakeAuthorKeys(new AuthorKey(ModelBindingKind.Anthropic, "http://author.example", AuthorsKey));
+        await using var provider = Provider(handler, keyed: true, authorKeys);
+        var mcp = new FakeMcp();
+
+        var answer = await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded(stage), Context(mcp.Client(), stage == "review" ? _draftId : null), CancellationToken);
+
+        var call = Assert.Single(handler.Requests);
+        Assert.Equal("author.example", call.Uri.Host);
+        Assert.Equal(AuthorsKey, call.Headers["x-api-key"]);
+        Assert.DoesNotContain(Key, call.Body + string.Concat(call.Headers.Values), StringComparison.Ordinal);
+        Assert.Equal(("tenant", "author-1", ModelBindingKind.Anthropic), Assert.Single(authorKeys.Reads));
+        // The key is in no MCP request and in no part of the runner's answer.
+        Assert.NotEmpty(mcp.Seen);
+        Assert.All(mcp.Seen, seen => Assert.DoesNotContain(AuthorsKey, seen, StringComparison.Ordinal));
+        var everything = answer.Result.ToJsonString() + answer.Messages + answer.Plan?.ToJsonString() + answer.Review?.ToJsonString();
+        Assert.DoesNotContain(AuthorsKey, everything, StringComparison.Ordinal);
+        Assert.DoesNotContain(Key, everything, StringComparison.Ordinal);
+        if (stage == "review")
+        {
+            Assert.Equal("passed", (string?)answer.Review!["outcome"]);
+        }
+    }
+
+    [Fact]
+    public async Task A_connection_with_no_endpoint_calls_the_providers_own_api_and_one_with_no_key_sends_none()
+    {
+        var handler = new RecordingHandler().Answer(HttpStatusCode.OK, ProviderAnswer("No change is needed."));
+        var authorKeys = new FakeAuthorKeys(new AuthorKey(ModelBindingKind.OpenAiCompatible, null, null));
+        await using var provider = Provider(handler, keyed: true, authorKeys);
+
+        await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+
+        var call = Assert.Single(handler.Requests);
+        Assert.Equal("https://api.openai.com/v1/chat/completions", call.Uri.ToString());
+        Assert.False(call.Headers.ContainsKey("Authorization"));
+        Assert.False(call.Headers.ContainsKey("x-api-key"));
+    }
+
+    [Theory]
+    [InlineData("plan", true, true)]
+    [InlineData("review", true, true)]
+    [InlineData("implement", true, true)]
+    [InlineData("fix", true, true)]
+    [InlineData("plan", false, true)]
+    [InlineData("plan", true, false)]
+    public async Task On_a_binding_with_a_key_file_an_author_with_no_usable_key_stops_the_session_noKey_and_no_other_key_is_sent(string stage, bool hasReader, bool hasAuthor)
+    {
+        var handler = new RecordingHandler();
+        var authorKeys = hasReader ? new FakeAuthorKeys(null) : null;
+        await using var provider = Provider(handler, keyed: true, authorKeys);
+
+        var stopped = await Assert.ThrowsAsync<AuthoringKeyStoppedException>(
+            () => provider.GetRequiredService<EngineRunner>().RunAsync(Recorded(stage), Context(new FakeMcp().Client(), _draftId, author: hasAuthor ? "author-1" : null), CancellationToken));
+
+        Assert.Equal("noKey", stopped.Outcome);
+        Assert.DoesNotContain(Key, stopped.ToString(), StringComparison.Ordinal);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_binding_with_no_key_file_never_reads_the_authors_key_and_sends_no_key()
+    {
+        var handler = new RecordingHandler().Answer(HttpStatusCode.OK, ProviderAnswer("No change is needed."));
+        var authorKeys = new FakeAuthorKeys(new AuthorKey(ModelBindingKind.Anthropic, "http://author.example", AuthorsKey));
+        await using var provider = Provider(handler, keyed: false, authorKeys);
+
+        await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+
+        var call = Assert.Single(handler.Requests);
+        Assert.Equal("models.example", call.Uri.Host);
+        Assert.False(call.Headers.ContainsKey("x-api-key"));
+        Assert.Empty(authorKeys.Reads);
+    }
+
     // The fixture's actions hold no prompt, so the stage's own first message is sent.
     [Fact]
     public async Task An_action_without_a_prompt_sends_the_stages_own_first_message()
@@ -484,10 +571,10 @@ public sealed class EngineRunnerTests : IDisposable
         ["checklist"] = new JsonArray([.. PlanShape.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["outcome"] = "met", ["note"] = null })]),
     }.ToJsonString();
 
-    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null, long tokenBudget = long.MaxValue)
+    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null, long tokenBudget = long.MaxValue, string? author = "author-1")
     {
         var request = new AuthoringRequestToWork(
-            Guid.NewGuid(), "working", DateTimeOffset.UtcNow, _applicationId, "Add a review", "{\"checks\":[]}", null, [], draft, checks, 0, null);
+            Guid.NewGuid(), "working", DateTimeOffset.UtcNow, _applicationId, "Add a review", "{\"checks\":[]}", null, [], draft, checks, 0, null, Author: author);
         return new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, mcp, tokenBudget);
     }
 
@@ -504,29 +591,51 @@ public sealed class EngineRunnerTests : IDisposable
         return (provider.GetRequiredService<EngineRunner>(), script, fake);
     }
 
-    private ServiceProvider Provider(HttpMessageHandler models)
+    // The binding has no KeyFile unless keyed, so it needs no key: that is the setup of every test that does not concern the author's key.
+    private ServiceProvider Provider(HttpMessageHandler models, bool keyed = false, IAuthorKeys? authorKeys = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddAxisAgent(Configuration(), new TestEnvironment());
+        services.AddAxisAgent(Configuration(keyed), new TestEnvironment());
+        if (authorKeys is not null)
+        {
+            services.AddSingleton(authorKeys);
+        }
+
         services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => models);
         return services.BuildServiceProvider();
     }
 
-    private IConfiguration Configuration()
+    private IConfiguration Configuration(bool keyed = false)
     {
-        var keyFile = Path.Combine(_folder, "key");
-        File.WriteAllText(keyFile, Key + "\n");
-        return new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>
         {
             ["Ai:Bindings:main:Kind"] = "anthropic",
             ["Ai:Bindings:main:Endpoint"] = "http://models.example",
             ["Ai:Bindings:main:Model"] = "model-1",
-            ["Ai:Bindings:main:KeyFile"] = keyFile,
             ["Ai:DefaultBinding"] = "main",
             ["Tenants:a:Hosts:0"] = "a.example.test",
             ["Tenants:a:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=axis;Username=axis;Password=unused",
-        }).Build();
+        };
+        if (keyed)
+        {
+            var keyFile = Path.Combine(_folder, "key");
+            File.WriteAllText(keyFile, Key + "\n");
+            values["Ai:Bindings:main:KeyFile"] = keyFile;
+        }
+
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
+
+    private sealed class FakeAuthorKeys(AuthorKey? answer) : IAuthorKeys
+    {
+        public List<(string TenantId, string UserId, ModelBindingKind Preferred)> Reads { get; } = [];
+
+        public Task<AuthorKey?> ReadAsync(string tenantId, string userId, ModelBindingKind preferred, CancellationToken cancellationToken)
+        {
+            Reads.Add((tenantId, userId, preferred));
+            return Task.FromResult(answer);
+        }
     }
 
     // The fake MCP server never leaves memory. It answers by JSON-RPC method and records each tool call with the number of model calls made before it.
@@ -534,13 +643,18 @@ public sealed class EngineRunnerTests : IDisposable
     {
         public List<ToolCall> Calls { get; } = [];
 
+        /// <summary>The headers and the body of every request, as text.</summary>
+        public List<string> Seen { get; } = [];
+
         public AuthorMcpClient Client() => new(new HttpClient(this), "a.example.test", _ => Task.FromResult("token"));
 
         public IEnumerable<string> Tools() => Calls.Select(call => call.Name);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var message = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+            var text = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Seen.Add(request.Headers.ToString() + text);
+            var message = JsonNode.Parse(text)!;
             var method = message["method"]!.GetValue<string>();
             if (method == "notifications/initialized")
             {

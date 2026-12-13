@@ -178,8 +178,6 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_work_session_lost_with_its_hosts_lease_is_interrupted_and_runs_again_in_the_stored_draft_with_no_new_draft()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         Guid id;
         await using (var planner = BuildEngineAgent(new ScriptedModelAdapter([Plan("Add a finance review step.", inputTokens: 100, outputTokens: 20)]), new RecordingHandler(_realm.Factory.Server.CreateHandler())))
@@ -191,7 +189,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         }
 
         var planTokens = await ScalarAsync($"SELECT tokens FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'plan'");
-        var lostId = await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, keyFile, lease, new BlockingHandler(LostSessionAnswer));
+        var lostId = await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, lease, new BlockingHandler(LostSessionAnswer));
         var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
         Assert.True(Guid.TryParse(draft, out _), "The lost session made no draft.");
 
@@ -225,8 +223,6 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_fix_session_lost_with_its_hosts_lease_after_request_changes_runs_again_in_the_stored_draft()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         Guid id;
@@ -245,7 +241,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
         Assert.True(Guid.TryParse(draft, out _), "The request holds no draft.");
-        await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, keyFile, lease, new BlockingHandler(LostSessionAnswer));
+        await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, lease, new BlockingHandler(LostSessionAnswer));
 
         var script = new ScriptedModelAdapter([Answer("Done.", 30, 10)]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
