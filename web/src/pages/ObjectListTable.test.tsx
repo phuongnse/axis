@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { useContext, useDeferredValue, type ComponentProps, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import userEvent from '@testing-library/user-event'
@@ -26,13 +26,17 @@ const columns: ObjectListColumn[] = [
   { key: 'connectors', title: 'Links', kind: 'freeText' },
 ]
 
-/** Draws the list in a data router at `address` and the shell's column, where the item's side panel opens. */
+/**
+ * Draws the list in a data router at `address` and the shell's column, where the item's side panel opens. A `loader` runs
+ * on every navigation of the route, so a test can hold an address change until it answers.
+ */
 function renderList(
   onChange = vi.fn(),
   extra: Partial<ComponentProps<typeof ObjectListTable>> = {},
   inset = 0,
   wrap: (list: ReactNode) => ReactNode = (list) => list,
   address = '/studio?app=Shop',
+  loader?: () => unknown,
 ) {
   const element = (
     <ContentInsetContext.Provider value={inset}>
@@ -66,7 +70,7 @@ function renderList(
       </ThemeModeProvider>
     </ContentInsetContext.Provider>
   )
-  const router = createMemoryRouter([{ path: '*', element }], { initialEntries: [address] })
+  const router = createMemoryRouter([{ path: '*', element, loader }], { initialEntries: [address] })
   render(
     <ThemeModeProvider initialMode="light">
       <ShellAsideHost>
@@ -303,6 +307,34 @@ describe('the list of objects', () => {
     await userEvent.click(within(await findPanel('Edit module')).getByRole('button', { name: done }))
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(router.state.location.search).toBe('?app=Shop')
+  })
+
+  it('closes the panel for good on Done before the address of its opening has arrived', async () => {
+    let held = false
+    let answer!: () => void
+    const gate = new Promise<null>((resolve) => (answer = () => resolve(null)))
+    const { router } = renderList(
+      vi.fn(),
+      {},
+      0,
+      (list) => list,
+      '/studio?app=Shop',
+      () => (held ? gate : null),
+    )
+
+    await screen.findByRole('link', { name: 'budget' })
+    held = true
+    await userEvent.click(screen.getByRole('link', { name: 'budget' }))
+    const panel = await findPanel('Edit module')
+    expect(router.state.navigation.state).toBe('loading')
+
+    await userEvent.click(within(panel).getByRole('button', { name: done }))
+    await act(async () => answer())
+    await waitFor(() => expect(router.state.navigation.state).toBe('idle'))
+
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(router.state.location.search).toBe('?app=Shop')
+    expect(router.state.historyAction).toBe('REPLACE')
   })
 
   it('writes no address for an item being added, and drops the one of an open item', async () => {
