@@ -163,7 +163,9 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
 /**
  * One changed file as a block, see docs/reference/ai-authoring-in-studio.md#revisions: a border and a header with the
  * file's {@link FoldButton}, its name, its kind, its change and its line counts, then who changed it and the marks of a
- * layer file, then the file's line diff of `CodeEditor`. The diff is drawn while the file is folded, so the counts stay
+ * layer file, then the file's line diff of `CodeEditor`. The header has `spacing-xs` above and below, and while the block
+ * is open a `borderSubtle` rule under the whole header parts it from the diff, see
+ * docs/reference/ai-authoring-in-studio.md#what-changes. The diff is drawn while the file is folded, so the counts stay
  * true, and it is hidden. The block is open at first unless `folded`. A layer file is named by the module resource it
  * changes, and a resource shows its indented JSON as a package file shows its text. `changedBy` is the line of who
  * changed the file, or null. `anchor` is the block's `id`, which a pointer to the file links to, and `openCount` counts the
@@ -219,7 +221,15 @@ function ChangeFile({
       data-diff-file
       style={{ border: `1px solid ${colour.borderSubtle}`, borderRadius: radius.base, overflow: 'hidden' }}
     >
-      <Flex vertical gap="small" style={{ padding: `${spacing.sm}px ${spacing.md}px` }}>
+      <Flex
+        vertical
+        gap="small"
+        data-testid="studio-changes-header"
+        style={{
+          padding: `${spacing.xs}px ${spacing.md}px`,
+          borderBottom: open ? `1px solid ${colour.borderSubtle}` : undefined,
+        }}
+      >
         <Flex wrap gap="small" align="center">
           <FoldButton
             open={open}
@@ -261,8 +271,9 @@ function ChangeFile({
  * title. A layer file is named by its module resource, with the layer's marks under its header. With `changedBy`, the
  * publish page's files also show "Changed by" under their header, from `authors` of each file. A block draws one focus
  * ring while its diff has focus. Under a `DraftResourcesContext` each block has the anchor of its file as its `id`, and opens
- * and scrolls into view when a pointer asks for it. See docs/reference/shared-widgets.md#which-widget,
- * docs/reference/ai-authoring-in-studio.md#revisions and docs/reference/studio.md#publishing.
+ * and scrolls into view when a pointer asks for it. The blocks sit `spacing-sm` apart. See
+ * docs/reference/shared-widgets.md#which-widget, docs/reference/ai-authoring-in-studio.md#revisions,
+ * docs/reference/ai-authoring-in-studio.md#what-changes and docs/reference/studio.md#publishing.
  */
 export function StudioChanges<File extends StudioChangedFile>({
   files,
@@ -287,8 +298,9 @@ export function StudioChanges<File extends StudioChangedFile>({
     locale: null,
   }))
   const byKey = new Map(files.map((file) => [`${file.change}:${file.file}`, file]))
+  const { spacing } = useDesignTokens()
   return (
-    <Flex vertical gap="middle">
+    <Flex vertical gap={spacing.sm}>
       <FocusRingStyle selector="[data-diff-file]:has(.cm-editor:focus-within)" />
       {changeRows(changes, resources, locale, t).map((row) => {
         const file = byKey.get(row.key)
