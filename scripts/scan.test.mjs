@@ -49,20 +49,21 @@ after(() => rmSync(stubs, { recursive: true, force: true }))
 // The accepted-list fixtures count their days back from this date.
 const today = '2026-10-28'
 
-function scan({ dotnet = 'dotnet-clean.json', npm = 'npm-clean.json', accepted, ...env } = {}) {
-  return spawnSync('bash', [script], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      DOTNET: path.join(stubs, 'dotnet'),
-      NPM: path.join(stubs, 'npm'),
-      DOTNET_FIXTURE: `${fixtures}${dotnet}`,
-      NPM_FIXTURE: `${fixtures}${npm}`,
-      SCAN_TODAY: today,
-      SCAN_ACCEPTED: `${fixtures}${accepted ?? 'accepted-empty.json'}`,
-      ...env,
-    },
-  })
+function scanEnv({ dotnet = 'dotnet-clean.json', npm = 'npm-clean.json', accepted, ...env } = {}) {
+  return {
+    ...process.env,
+    DOTNET: path.join(stubs, 'dotnet'),
+    NPM: path.join(stubs, 'npm'),
+    DOTNET_FIXTURE: `${fixtures}${dotnet}`,
+    NPM_FIXTURE: `${fixtures}${npm}`,
+    SCAN_TODAY: today,
+    SCAN_ACCEPTED: `${fixtures}${accepted ?? 'accepted-empty.json'}`,
+    ...env,
+  }
+}
+
+function scan(options) {
+  return spawnSync('bash', [script], { encoding: 'utf8', env: scanEnv(options) })
 }
 
 describe('scripts/scan.sh', () => {
@@ -70,6 +71,37 @@ describe('scripts/scan.sh', () => {
     const result = scan()
     assert.equal(result.status, 0, result.stdout + result.stderr)
     assert.match(result.stdout, /No known vulnerabilities/)
+  })
+
+  test('prints the whole report when the reader is slower than the scan', () => {
+    const vulnerabilities = Object.fromEntries(
+      Array.from({ length: 3000 }, (_, index) => {
+        const name = `package-${index}`
+        const via = {
+          name,
+          url: `https://github.com/advisories/GHSA-aaaa-${String(index).padStart(4, '0')}-bbbb`,
+          severity: 'moderate',
+          title: `A moderate finding with a title that is long enough to fill the pipe, number ${index}`,
+        }
+        return [name, { name, severity: 'moderate', via: [via] }]
+      }),
+    )
+    const large = path.join(stubs, 'npm-large.json')
+    writeFileSync(large, JSON.stringify({ auditReportVersion: 2, vulnerabilities }))
+    // The reader waits two seconds before it drains the pipe, which holds 64 KB, so Node writes the
+    // report to a full pipe. Both npm folders print the same report.
+    const result = spawnSync('bash', ['-c', 'set -o pipefail; bash "$0" | { sleep 2; cat; }', script], {
+      encoding: 'utf8',
+      env: scanEnv({ NPM_FIXTURE: large }),
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(result.stdout.length > 500 * 1024, `${result.stdout.length} bytes`)
+    const lines = result.stdout.split('\n').filter(Boolean)
+    assert.match(
+      lines.at(-1),
+      /^6000 known vulnerabilities, 0 high or critical, 0 accepted within their time frame, 0 accepted past their time frame$/,
+    )
   })
 
   test('fails on a high NuGet advisory and prints the package and the advisory id', () => {

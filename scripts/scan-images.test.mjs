@@ -63,22 +63,23 @@ beforeEach(() => {
 // accepted list, whose entries change with each scan and would not fit this date.
 const today = '2026-10-28'
 
-function scan({ trivy = 'trivy-clean.json', accepted = 'accepted-empty.json', ...env } = {}) {
-  return spawnSync('bash', [script], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
-      TRIVY: path.join(stubs, 'trivy'),
-      TRIVY_FIXTURE: `${fixtures}${trivy}`,
-      DOCKER_LOG: dockerLog,
-      TRIVY_LOG: trivyLog,
-      AXIS_RETRY_DELAY_SECONDS: '0',
-      SCAN_TODAY: today,
-      SCAN_IMAGES_ACCEPTED: `${fixtures}${accepted}`,
-      ...env,
-    },
-  })
+function scanEnv({ trivy = 'trivy-clean.json', accepted = 'accepted-empty.json', ...env } = {}) {
+  return {
+    ...process.env,
+    PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
+    TRIVY: path.join(stubs, 'trivy'),
+    TRIVY_FIXTURE: `${fixtures}${trivy}`,
+    DOCKER_LOG: dockerLog,
+    TRIVY_LOG: trivyLog,
+    AXIS_RETRY_DELAY_SECONDS: '0',
+    SCAN_TODAY: today,
+    SCAN_IMAGES_ACCEPTED: `${fixtures}${accepted}`,
+    ...env,
+  }
+}
+
+function scan(options) {
+  return spawnSync('bash', [script], { encoding: 'utf8', env: scanEnv(options) })
 }
 
 const logLines = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean)
@@ -327,6 +328,34 @@ describe('scripts/scan-images.sh', () => {
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Scan failed, axis-server:scan: trivy exited with status 1/)
     assert.match(result.stderr, /Scan failed, quay\.io\/keycloak/)
+  })
+
+  test('prints the whole report when the reader is slower than the scan', () => {
+    const vulnerabilities = Array.from({ length: 500 }, (_, index) => ({
+      VulnerabilityID: `CVE-2026-${100000 + index}`,
+      PkgName: `package-${index}`,
+      InstalledVersion: '1.0.0',
+      Severity: 'MEDIUM',
+      PrimaryURL: `https://avd.aquasec.com/nvd/cve-2026-${100000 + index}`,
+      Title: `A medium finding with a title that is long enough to fill the pipe, number ${index}`,
+    }))
+    const large = path.join(stubs, 'trivy-large.json')
+    writeFileSync(large, JSON.stringify({ Results: [{ Target: 'image', Vulnerabilities: vulnerabilities }] }))
+    const images = 1 + productionTargets(root).length
+    // The reader waits two seconds before it drains the pipe, which holds 64 KB, so Node writes the
+    // report to a full pipe.
+    const result = spawnSync('bash', ['-c', 'set -o pipefail; bash "$0" | { sleep 2; cat; }', script], {
+      encoding: 'utf8',
+      env: scanEnv({ TRIVY_FIXTURE: large }),
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(result.stdout.length > 500 * 1024, `${result.stdout.length} bytes`)
+    const lines = result.stdout.split('\n').filter(Boolean)
+    assert.match(
+      lines.at(-1),
+      new RegExp(`^${500 * images} known vulnerabilities, 0 high or critical, 0 accepted within their time frame, 0 accepted past their time frame$`),
+    )
   })
 
   test('fails when an image does not build', () => {

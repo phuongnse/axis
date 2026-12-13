@@ -367,6 +367,10 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   kind takes its own term or line, such as Started via under Started by. What
   qualifies one thing sits in parentheses, with peers in them joined by a comma, such as "(run 2)" or an
   operation's "(ERP)".
+- **A line breaks only where it must** _(planned for M35, #5208)_. Text that reads as one thought, such as an entry and its
+  reason, or a sentence and the one that follows it about the same thing, runs on in one line that wraps. A line breaks only
+  where what follows is another kind of thing: a fact of a different kind, as the rule above gives it its own line, a
+  test's failure message under its name and place, or a block such as a list or code.
 - **Names and values as a table**. Names and their values, such as a request's headers or a run's input,
   are a table of two columns with no header row. A name in `textMuted` takes 5 of 12 columns and its value 7, so the
   tables a view stacks line up at any width. A nested value is a row of its own, named by its path, such as
@@ -407,6 +411,10 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
     a choice's mark, and a lifecycle state's Initial and Deletable.
 - **A tag is never a link**. A references field on a record's page shows its links as one line with ", " between
   them, drawn by `LinkList`, with no tag round each.
+- **Several links that read as one value** sit in one line with ", " between them, through one shared `LinkList`, such
+  as a references field on a record's page and read-only in a form. The line wraps as text does.
+- **Links inside a sentence** _(planned, #6131)_ join by the locale's list words instead, such as "Changed by A, B and
+  C".
 - **A tag that stands for more than its words names itself**. A layer's mark takes `role="note"` and an
   accessible name such as "supplier, added by this application", which `StatusTag` passes to its tag.
 - **A removable filter chip is a control**. The table filter's chip is no tag and keeps Ant Design's
@@ -422,6 +430,9 @@ Every screen says where things stand in a few plain words, and has at most one f
   person reads it before any control.
 - **One main action.** A screen has at most one solid Finish action, as [buttons](#buttons) says. Every
   other action beside it is a subtle button, except a region's main action, which keeps its border.
+- **A bar holds actions, and its words never repeat the state tag** _(planned, #6131)_. A bar shows only to a reader who has
+  an action in it. Its words say only what the state tag cannot: the reason for the main action, what happened, or how far
+  something is. This holds for every action bar, `SaveBar` and the bar of a side panel.
 
 The reasons are in [D175](../decisions/d175-every-screen-says-where-things-stand-with-one-solid-finish-action-and-a-regions-main-action-keeps-its-border.md).
 
@@ -437,6 +448,9 @@ How a list is drawn shows what it is: its items, its groups and its order.
   led by a mark of its own, such as a problem's severity tag, keeps its bullet, and the mark follows it. A list of
   rows that are not sentences, such as notices, links or an outline, draws no bullet, as indenting alone never makes
   something an item of a list.
+- **A thing shows once** _(planned for M35, #5840)_. When a later part of a page shows something, an earlier part drops it,
+  as a plan's Suggested split drops once the Parts show the parts. A mark or an icon never repeats what a tag or a text beside
+  it already says.
 - **Numbered lists use one style.** A list whose order is its meaning, such as steps, takes `useBulletList`'s
   `numbered` instead of `list`. It has decimal numbers at the same indent as a bulleted list, and each item takes
   `item` as a bulleted item does.

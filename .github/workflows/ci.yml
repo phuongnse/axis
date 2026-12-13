@@ -115,7 +115,7 @@ jobs:
           node-version: 24
       # Restores the caches that .nexkit/config.json names and, on main, saves them for NexKit's
       # runs, which only restore. It comes before Setup, so the key files are as committed.
-      - uses: phuongnse/nexkit/cache@f48e66a8c35880fcf5453285604d3b7c3437ebbb # v7.2.0
+      - uses: phuongnse/nexkit/cache@13ddb0df3e01dfa42a384751b67f0d57751ca949 # v7.3.0
       - name: Setup
         run: scripts/setup.sh
       # Each check of the entry runs in turn, stopped at its own timeout_minutes. A failed check
