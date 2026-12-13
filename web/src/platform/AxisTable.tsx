@@ -193,6 +193,17 @@ export interface AxisTableProps<T> {
    */
   rowsIn?: (row: T) => readonly T[] | null
   /**
+   * Keeps the first column's room for a fold even when no row folds, so this table's words line up with another's, see
+   * docs/reference/tables.md#tables.
+   */
+  foldRoom?: boolean
+  /**
+   * Picks the rows that are open on the first draw with rows, see docs/reference/tables.md#tables. A row with rows in it
+   * opens those, and a row with details opens its details. A row with neither has no fold and is left alone. A person
+   * can still close such a row, and a later refresh never opens it again.
+   */
+  openAtFirst?: (row: T) => boolean
+  /**
    * Makes the rows reorderable by dragging, see docs/reference/tables.md#tables. Each row starts with a handle named
    * Drag to reorder. The handles are off while the view has a search or a filter. The drag code loads lazily, so the
    * drag library stays out of the main bundle. Only the rows of `dataSource` have handles, not rows inside group rows.
@@ -279,6 +290,8 @@ export function AxisTable<T extends object>({
   blankRow,
   details,
   rowsIn,
+  foldRoom = false,
+  openAtFirst,
   reorder,
   rowAttributes,
   testId,
@@ -297,6 +310,18 @@ export function AxisTable<T extends object>({
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([])
   const [openRows, setOpenRows] = useState<string[]>([])
   const [openGroups, setOpenGroups] = useState<string[]>([])
+  // `openAtFirst` seeds the open rows once, from the first draw with rows, see docs/reference/tables.md#tables. Seeding at
+  // mount would open nothing, since a table that loads its rows draws none first, and seeding on every change would undo
+  // a person's close. The state is set while drawing, as `shownSearch` is above, so this draw already has the rows open.
+  const [seeded, setSeeded] = useState(false)
+  if (!seeded && openAtFirst && dataSource && dataSource.length > 0) {
+    setSeeded(true)
+    const picked = dataSource.filter((row) => openAtFirst(row))
+    setOpenGroups(picked.filter((row) => (rowsIn?.(row)?.length ?? 0) > 0).map((row) => rowKey(row)))
+    setOpenRows(
+      picked.filter((row) => (rowsIn?.(row)?.length ?? 0) === 0 && details?.(row) != null).map((row) => rowKey(row)),
+    )
+  }
   const tableRef = useRef<HTMLDivElement>(null)
   // Ant Design has no prop for the focus of its scrolling region, so the attribute is set on the element.
   useEffect(() => {
@@ -309,10 +334,13 @@ export function AxisTable<T extends object>({
   const theme = useMemo(() => tableTheme(tokens, compact), [tokens, compact])
   const cellPadding = compact ? tokens.spacing.sm : tokens.spacing.lg
   // A table gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it, but
-  // only when a row of `dataSource` folds: a row that has rows in it or details. A table where no row folds has no gap.
-  const foldable = (dataSource ?? []).some(
-    (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) != null),
-  )
+  // only when a row of `dataSource` folds: a row that has rows in it or details. A table where no row folds has no gap,
+  // unless `foldRoom` keeps the gap so that its words line up with another table's.
+  const foldable =
+    foldRoom ||
+    (dataSource ?? []).some(
+      (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) != null),
+    )
   const foldWidth = tokens.size.smallControl
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.
