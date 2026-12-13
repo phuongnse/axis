@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { colourTokens, spacingTokens } from '../platform/designTokens'
 import { fetchSites, type SiteListItem } from '../platform/site'
 import type {
   StudioReleaseChange,
@@ -108,6 +109,20 @@ describe('Get started', () => {
       '/studio?app=PurchaseRequests&view=releases',
     ])
     expect(steps[0]).toHaveTextContent(text('shell.studio.overview.start.entity'))
+  })
+
+  it('draws the steps as a numbered list at the indent of a bulleted list, in the text colour', () => {
+    renderOverview({ resources: [] })
+
+    const list = section('Get started').getByRole('list')
+    expect(list.tagName).toBe('OL')
+    expect(list).toHaveStyle({
+      listStyleType: 'decimal',
+      paddingInlineStart: `${spacingTokens.xl}px`,
+    })
+    for (const item of within(list).getAllByRole('listitem')) {
+      expect(item).toHaveStyle({ color: colourTokens.text.light })
+    }
   })
 
   it('is gone once the application has an entity', () => {

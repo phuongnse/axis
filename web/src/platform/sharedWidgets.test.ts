@@ -1,4 +1,4 @@
-// Holds the table in docs/reference/shared-widgets.md#which-widget to the SPA's exports, and the SPA's sources to useBulletList for every bulleted list and to ResizeHandle for every size handle.
+// Holds the table in docs/reference/shared-widgets.md#which-widget to the SPA's exports, and the SPA's sources to useBulletList for every bulleted or numbered list and to ResizeHandle for every size handle.
 import { describe, expect, it } from 'vitest'
 import { docsTables, tablesIn } from '../test/docTables'
 
@@ -110,19 +110,21 @@ const spaSources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}
   eager: true,
 }) as Record<string, string>
 
-/** A `<ul>` opening tag, which may span lines. */
-const listTag = /<ul\b[^>]*>/g
+/** A `<ul>` or `<ol>` opening tag, which may span lines, and the kind of list it opens. */
+const listTag = /<(ul|ol)\b[^>]*>/g
 
 /**
- * The `<ul>` tags that show bullets without `useBulletList`, each as `path: first line of the tag`. A tag passes when it
- * is a plain list with `listStyle: 'none'`, or when its style is `NAME.list` and the file has `NAME = useBulletList()`.
+ * The list tags that show bullets or numbers without `useBulletList`, each as `path: first line of the tag`. A tag
+ * passes when it is a plain list with `listStyle: 'none'`, or when its style is `NAME.list` for a `<ul>` or
+ * `NAME.numbered` for an `<ol>`, and the file has `NAME = useBulletList()`.
  */
 function rawBulletLists(sources: Record<string, string>): string[] {
   const refused: string[] = []
   for (const [path, text] of Object.entries(sources)) {
-    for (const [tag] of text.matchAll(listTag)) {
+    for (const [tag, kind] of text.matchAll(listTag)) {
       if (/listStyle:\s*'none'/.test(tag)) continue
-      const name = /style=\{(\w+)\.list\}/.exec(tag)?.[1]
+      const style = kind === 'ul' ? 'list' : 'numbered'
+      const name = new RegExp(`style=\\{(\\w+)\\.${style}\\}`).exec(tag)?.[1]
       if (name !== undefined && new RegExp(`\\b${name}\\s*=\\s*useBulletList\\(\\)`).test(text)) continue
       refused.push(`${path}: ${tag.split('\n')[0]}`)
     }
@@ -130,7 +132,7 @@ function rawBulletLists(sources: Record<string, string>): string[] {
   return refused
 }
 
-describe('bulleted lists', () => {
+describe('bulleted and numbered lists', () => {
   const hook = 'const bullets = useBulletList()\n'
 
   it('accepts a list that draws through useBulletList, also when its tag spans lines', () => {
@@ -142,20 +144,45 @@ describe('bulleted lists', () => {
     ).toEqual([])
   })
 
+  it('accepts a numbered list that draws through useBulletList', () => {
+    expect(rawBulletLists({ 'a.tsx': hook + '<ol style={bullets.numbered}>' })).toEqual([])
+  })
+
   it("accepts a plain list with listStyle: 'none'", () => {
     expect(rawBulletLists({ 'a.tsx': "<ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>" })).toEqual([])
+    expect(rawBulletLists({ 'a.tsx': "<ol style={{ listStyle: 'none' }}>" })).toEqual([])
   })
 
   it('refuses a bare list', () => {
     expect(rawBulletLists({ 'a.tsx': '<ul>' })).toEqual(['a.tsx: <ul>'])
   })
 
+  it('refuses a bare numbered list', () => {
+    expect(rawBulletLists({ 'a.tsx': '<ol>' })).toEqual(['a.tsx: <ol>'])
+  })
+
   it('refuses a list with a style of its own', () => {
     expect(rawBulletLists({ 'a.tsx': '<ul style={{ margin: 0 }}>' })).toEqual(['a.tsx: <ul style={{ margin: 0 }}>'])
+    expect(rawBulletLists({ 'a.tsx': '<ol style={{ margin: 0 }}>' })).toEqual(['a.tsx: <ol style={{ margin: 0 }}>'])
   })
 
   it('refuses a list that names a style its file does not take from useBulletList', () => {
     expect(rawBulletLists({ 'a.tsx': '<ul style={bullets.list}>' })).toEqual(['a.tsx: <ul style={bullets.list}>'])
+  })
+
+  it('refuses a numbered list that names a bulleted style, and a bulleted list that names the numbered style', () => {
+    expect(rawBulletLists({ 'a.tsx': hook + '<ol style={bullets.list}>' })).toEqual([
+      'a.tsx: <ol style={bullets.list}>',
+    ])
+    expect(rawBulletLists({ 'a.tsx': hook + '<ul style={bullets.numbered}>' })).toEqual([
+      'a.tsx: <ul style={bullets.numbered}>',
+    ])
+  })
+
+  it('refuses a numbered list whose style the file does not take from useBulletList', () => {
+    expect(rawBulletLists({ 'a.tsx': '<ol style={bullets.numbered}>' })).toEqual([
+      'a.tsx: <ol style={bullets.numbered}>',
+    ])
   })
 
   it('finds no list in the SPA that skips useBulletList', () => {

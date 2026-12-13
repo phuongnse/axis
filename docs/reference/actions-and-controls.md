@@ -437,6 +437,9 @@ How a list is drawn shows what it is: its items, its groups and its order.
   led by a mark of its own, such as a problem's severity tag, keeps its bullet, and the mark follows it. A list of
   rows that are not sentences, such as notices, links or an outline, draws no bullet, as indenting alone never makes
   something an item of a list.
+- **Numbered lists use one style.** A list whose order is its meaning, such as steps, takes `useBulletList`'s
+  `numbered` instead of `list`. It has decimal numbers at the same indent as a bulleted list, and each item takes
+  `item` as a bulleted item does.
 - **Order.** A list keeps the order that [list order](#list-order) gives it.
 
 ## Opening things

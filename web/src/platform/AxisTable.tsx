@@ -308,8 +308,11 @@ export function AxisTable<T extends object>({
   // The same theme object between draws, so the cells under the table are not drawn again for nothing.
   const theme = useMemo(() => tableTheme(tokens, compact), [tokens, compact])
   const cellPadding = compact ? tokens.spacing.sm : tokens.spacing.lg
-  // A table with folds gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it.
-  const foldable = rowsIn !== undefined || details !== undefined
+  // A table gives its first column a start padding as wide as a fold and the gap after it, and the folds sit in it, but
+  // only when a row of `dataSource` folds: a row that has rows in it or details. A table where no row folds has no gap.
+  const foldable = (dataSource ?? []).some(
+    (row) => (rowsIn?.(row)?.length ?? 0) > 0 || (details !== undefined && details(row) != null),
+  )
   const foldWidth = tokens.size.smallControl
   const foldIndent = foldWidth + tokens.spacing.xs
   // The widths the columns need when drawn and not stretched. A moved column is not drawn, so it is remembered.
