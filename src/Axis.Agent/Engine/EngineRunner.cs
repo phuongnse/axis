@@ -34,7 +34,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
     /// <summary>Runs the action's session and answers the action's result with Axis's plan, title and review beside it.</summary>
     /// <exception cref="AuthoringTokenEndedException">The author's token ended.</exception>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim.</exception>
-    /// <exception cref="AuthoringKeyStoppedException">The binding needs a key and the author has no usable AI connection, or its secret does not open: <c>noKey</c>.</exception>
+    /// <exception cref="AuthoringKeyStoppedException">The binding needs a key and the author has no usable AI connection, or its secret does not open: <c>noKey</c>. The provider answered 401 or 403 to the author's key: <c>keyRefused</c>.</exception>
     public async Task<EngineRunnerAnswer> RunAsync(JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -70,6 +70,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
             return Outcome.Error("The request has no model binding.");
         }
 
+        var ownKey = NeedsKey(binding);
         var budget = action["budget"] as JsonObject;
         using var timeout = Seconds(budget) is { } seconds ? new CancellationTokenSource(TimeSpan.FromSeconds(seconds), time) : new CancellationTokenSource();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -81,6 +82,11 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         {
             // Only the budget's time, or the HTTP client's own limit on a call, ends a session this way.
             return timeout.IsCancellationRequested ? Outcome.TimedOut() : Outcome.Transient("The model call timed out.");
+        }
+        catch (ModelCallException exception) when (ownKey && exception.Refused)
+        {
+            // The provider refused the author's own key, see docs/reference/authoring-requests.md#states and docs/reference/model-bindings.md#the-runner. No retry and no other key: the turn stops the request keyRefused.
+            throw new AuthoringKeyStoppedException("keyRefused");
         }
         catch (ModelCallException exception) when (exception.RateLimitReset is { } reset)
         {
@@ -198,13 +204,18 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         return outcome with { Messages = loop.Messages };
     }
 
+    // A binding with a KeyFile needs a key. Only then does a session run on the author's key, so only then can a refusal be the author's key.
+    private bool NeedsKey(string binding) => settings.Bindings.TryGetValue(binding, out var configured) && configured.Key is not null;
+
     // A binding with a KeyFile needs a key, and then the session runs on the author's connection. No other key is ever read: not the binding's, and not the tenant's.
     private async Task<IModelAdapter> OpenModelAsync(AuthoringStepContext context, string binding, CancellationToken cancellationToken)
     {
-        if (!settings.Bindings.TryGetValue(binding, out var configured) || configured.Key is null)
+        if (!NeedsKey(binding))
         {
             return adapters.ForBinding(context.TenantId, binding);
         }
+
+        var configured = settings.Bindings[binding];
 
         var author = context.Request.Author;
         var key = author is null || authorKeys is null

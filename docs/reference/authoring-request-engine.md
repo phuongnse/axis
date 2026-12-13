@@ -107,7 +107,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
 | `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
 | `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key                                               |
-| `stopped` with `keyRefused` _(planned for M35)_          | The agent host's turn, when the provider refuses the author's key                                         |
+| `stopped` with `keyRefused`                              | The agent host's turn, when the provider refuses the author's key                                         |
 | `partEnded`, `blockerClosed` _(planned for M35)_                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 | `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
@@ -219,10 +219,10 @@ The engine does what Axis's own loop never did. Each is shown to the author by [
 - **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
   for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
   is `limited`.
-- **A stop by the host.** The agent host sends `stopped` for `noKey`, and the
-  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states). The disable route sends it
+- **A stop by the host.** The agent host sends `stopped` for `noKey` or `keyRefused`, and the
+  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states) and
+  [refused keys](authoring-requests.md#states). The disable route sends it
   for `authorDisabled`, see [disabled authors](authoring-requests.md#states).
-- **A stop for a refused key.** _(planned for M35)_ The agent host sends `stopped` for `keyRefused`, and the request ends `failed` with that outcome.
 
 ## Moving open requests
 

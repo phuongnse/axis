@@ -98,6 +98,20 @@ public sealed class ModelAdapterRetryTests
         Assert.Contains("401", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    public async Task A_401_or_403_is_refused_and_any_other_error_is_not(HttpStatusCode status, bool refused)
+    {
+        var handler = new RecordingHandler().Answer(status, "{}");
+
+        var exception = await Assert.ThrowsAsync<ModelCallException>(() => Adapter(handler).CallAsync(Call(), CancellationToken));
+
+        Assert.Single(handler.Requests);
+        Assert.Equal(refused, exception.Refused);
+    }
+
     private static AnthropicModelAdapter Adapter(RecordingHandler handler, TimeProvider? time = null) =>
         new(Binding(ModelBindingKind.Anthropic), new HttpClient(handler), time ?? TimeProvider.System, NullLogger.Instance);
 

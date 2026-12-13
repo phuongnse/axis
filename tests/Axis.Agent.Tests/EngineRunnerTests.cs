@@ -365,14 +365,17 @@ public sealed class EngineRunnerTests : IDisposable
         Assert.DoesNotContain(Key, result.ToJsonString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Any_other_provider_failure_is_an_error()
+    // A binding with no KeyFile has no author's key to refuse, so its 401 or 403 is the runner's error, see docs/reference/model-bindings.md#the-runner.
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Any_other_provider_failure_is_an_error(HttpStatusCode status)
     {
-        await using var provider = Provider(new RecordingHandler().Answer(HttpStatusCode.Unauthorized, "{}"));
+        await using var provider = Provider(new RecordingHandler().Answer(status, "{}"));
 
         var result = (await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken)).Result;
 
-        Assert.Contains("401", (string)result["error"]!, StringComparison.Ordinal);
+        Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), (string)result["error"]!, StringComparison.Ordinal);
         Assert.False((bool)result["transient"]!);
         Assert.DoesNotContain(Key, result.ToJsonString(), StringComparison.Ordinal);
     }
@@ -446,6 +449,28 @@ public sealed class EngineRunnerTests : IDisposable
         {
             Assert.Equal("passed", (string?)answer.Review!["outcome"]);
         }
+    }
+
+    [Theory]
+    [InlineData("plan", HttpStatusCode.Unauthorized)]
+    [InlineData("plan", HttpStatusCode.Forbidden)]
+    [InlineData("review", HttpStatusCode.Unauthorized)]
+    [InlineData("review", HttpStatusCode.Forbidden)]
+    public async Task On_a_binding_with_a_key_file_a_provider_that_refuses_the_authors_key_stops_the_session_keyRefused(string stage, HttpStatusCode status)
+    {
+        var handler = new RecordingHandler().Answer(status, "{}");
+        var authorKeys = new FakeAuthorKeys(new AuthorKey(ModelBindingKind.Anthropic, "http://author.example", AuthorsKey));
+        await using var provider = Provider(handler, keyed: true, authorKeys);
+
+        var stopped = await Assert.ThrowsAsync<AuthoringKeyStoppedException>(
+            () => provider.GetRequiredService<EngineRunner>().RunAsync(Recorded(stage), Context(new FakeMcp().Client(), _draftId), CancellationToken));
+
+        Assert.Equal("keyRefused", stopped.Outcome);
+        // No retry and no other key: one call, to the author's host.
+        var call = Assert.Single(handler.Requests);
+        Assert.Equal("author.example", call.Uri.Host);
+        Assert.DoesNotContain(AuthorsKey, stopped.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Key, stopped.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

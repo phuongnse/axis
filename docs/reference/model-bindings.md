@@ -104,7 +104,8 @@ the engine's runner contract, so the engine never sees a key.
   the step of a session that ended without a result for another reason as `unfinished`, or `noPlan` for a plan. A provider that cannot be reached, a status of 500 or more and an MCP server that did not
   answer as expected are `transient`. A 429 or a 529 after the [retries](#bindings) is `limit`. Any other failure of
   the provider or the binding, an unknown stage and an access that does not match the stage are `error`, and the
-  last two call no model.
+  last two call no model. A `401` or a `403` to the author's own key is not an answer: the session stops at once and the turn sends
+  `stopped` with `keyRefused`. On a binding that needs no key, the same status is `error`.
 - **The reset.** The reset of `limit` is the time of the last answer plus its `Retry-After`, in seconds or as a
   date, with no cap. Without `Retry-After` it is 60 seconds after that answer, the longest the retries ever wait.
   The answer holds no key.
@@ -114,6 +115,9 @@ the engine's runner contract, so the engine never sees a key.
 - **When the author has no key.** When the binding needs a key and the author has no usable AI connection, or the secret of the
   connection does not open, the session is not run and the turn sends the engine `stopped` with `noKey`, see
   [key failures](authoring-requests.md#states) and [events](authoring-request-engine.md#events).
+- **When the provider refuses the key.** When the provider answers `401` or `403` to the author's key, the session is not tried
+  again and no other key is tried. The turn sends the engine `stopped` with `keyRefused`, see
+  [refused keys](authoring-requests.md#states) and [events](authoring-request-engine.md#events).
 
 ## A person's own key
 
