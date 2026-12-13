@@ -361,9 +361,16 @@ the checks, an independent review and fix rounds.
 - **Key failures** _(planned for M35)_. When the provider refuses the author's key with `401` or `403`, the
   request stops as `failed` with the outcome `keyRefused`. When the key is removed, or no longer opens, the
   request stops as `failed` with the outcome `noKey`. The draft is kept in both cases.
-- **Disabled authors** _(planned for M35)_. Disabling a user stops each of their requests that is not `accepted`,
-  `noChange`, `dropped` or `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped
-  request sends no more model calls with the author's key.
+- **Disabled authors.** Disabling a user stops each of their requests that is not `accepted`, `noChange`, `dropped` or
+  `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped request sends no more
+  model calls with the author's key. The disable route does the stop, not the agent host, because the agent host has no
+  access to the realm and never claims a request that waits for its author. It sends the engine's `stopped` event for each
+  request, and one commit stores the answer, writes one step of the kind of the request's state (`plan` for `planning` and
+  `awaitingApproval`, `work`, `fix`, `check`, `review`, and `accept` for `ready`) and frees the request's claim. A session
+  that a turn is running finds its claim gone at its next lease renewal and stops, and no later turn claims the request. A
+  request with no state document is left as it is, see [moving open requests](authoring-request-engine.md#moving-open-requests).
+  When the engine cannot be reached, the route answers `503` and writes no audit record, so a second disable stops the rest, see
+  [disabled users](user-administration.md#disabled-users).
 - **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),
   Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it. A split request ends
@@ -464,8 +471,9 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 - **Outcomes that any step may end with.** A step ends `interrupted`, `tokenEnded`, `overBudget` or `timedOut`.
   An `interrupted` step is one that a lost lease cut short, and it keeps no tokens. A step that the author's usage
   limit pauses ends `limited`, and the request carries on when the limit resets.
-- **Key stops** _(planned for M35)_. A step ends `keyRefused`, `noKey` or `authorDisabled`, as
-  [key failures](#states) and [disabled authors](#states) say.
+- **Disabled authors.** A step ends `authorDisabled` when the disable route stopped its request, as
+  [disabled authors](#states) says.
+- **Key stops** _(planned for M35)_. A step ends `keyRefused` or `noKey`, as [key failures](#states) say.
 - **Questions and answers** _(planned for M35)_. The `question` and `answer` kinds are those of
   [the engine](authoring-request-engine.md#what-the-engine-adds).
 

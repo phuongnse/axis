@@ -407,7 +407,10 @@ Keycloak's other defaults.
 An administrator disables a person to stop their access at once, and enables them to give it back.
 
 - **Disable.** Disabling a person, an account or a user of a brokered provider, stops every sign-in of theirs to the
-  tenant and ends their Axis sessions and their realm sessions at once.
+  tenant and ends their Axis sessions and their realm sessions at once. It also stops each of their open authoring
+  requests, see [disabled authors](authoring-requests.md#states). When the engine cannot be reached, the person is
+  disabled at the identity provider and the route answers `503` with no audit record, and running disable again stops the
+  rest.
 - **Enable.** Enabling them lets them sign in again. Their roles stay as they were.
 
 ## Roles
