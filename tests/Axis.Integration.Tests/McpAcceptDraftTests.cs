@@ -21,7 +21,7 @@ namespace Axis.Integration.Tests;
 /// <c>-32042</c> with a URL elicitation for a client that declared <c>elicitation.url</c>. Either stores nothing, and a caller without a ready request of
 /// theirs gets a plain tool error. A person without the author role never reaches the tool. No publisher runs, so a queued accept stays queued.
 /// The tests reach their draft through a ready authoring request of the person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and pass
-/// <c>authoringRequest</c>. Only the last test, of the <c>draft</c> input, still passes the draft. The server is tenant <c>a</c> on a real PostgreSQL database,
+/// <c>authoringRequest</c>. The server is tenant <c>a</c> on a real PostgreSQL database,
 /// and the folder holds the purchase-requests sample.
 /// </summary>
 public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -200,30 +200,6 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         // Another ready request of the person holds another draft, so this accept is unknown to it.
         var (_, other) = await SeedReadyRequestAsync();
         Assert.Equal(StudioPublishEndpoints.NoRequest, (await CallAsync("accept_draft", Arguments(("authoringRequest", other.ToString("D")), ("request", accept)))).Error);
-    }
-
-    [Fact]
-    public async Task The_draft_input_accepts_a_ready_draft_only_for_its_own_ready_request_and_answers_no_draft_once_the_draft_is_gone()
-    {
-        var (draft, request) = await SeedReadyRequestAsync();
-        const string NoReady = "No ready authoring request of yours has this draft.";
-
-        await SetAsync($"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{request}'");
-        Assert.Equal(NoReady, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
-        await SetAsync($"UPDATE axis.authoring_requests SET author = '{_subject}' WHERE id = '{request}'");
-        await SetAsync($"UPDATE axis.authoring_requests SET state = 'working' WHERE id = '{request}'");
-        Assert.Equal(NoReady, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
-        await SetAsync($"UPDATE axis.authoring_requests SET state = 'ready' WHERE id = '{request}'");
-
-        var accept = (await CallAsync("accept_draft", Arguments(("draft", draft)))).Output!["request"]!.GetValue<string>();
-        await SetAsync($"UPDATE axis.publish_requests SET status = 'succeeded' WHERE id = '{accept}'");
-        var writeLock = new PlatformStudioWriteLock(NpgsqlDataSource.Create(_platform!), NullLogger<PlatformStudioWriteLock>.Instance);
-        Assert.Null((await StudioDrafts.For(_revisions, Folder, _subject!, "Author", writeLock)!.DropAsync(draft, CancellationToken)).Refusal);
-
-        Assert.Equal(StudioRevisionEndpoints.NoDraft, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
-        var other = Guid.NewGuid().ToString("D");
-        Assert.Equal(StudioPublishEndpoints.NoRequest, (await CallAsync("accept_draft", Arguments(("draft", other), ("request", accept)))).Error);
-        Assert.Equal(StudioRevisionEndpoints.NoDraft, (await CallAsync("accept_draft", Arguments(("draft", "not-a-draft"), ("request", accept)))).Error);
     }
 
     public async ValueTask InitializeAsync()

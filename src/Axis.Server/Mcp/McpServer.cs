@@ -50,7 +50,6 @@ internal static partial class McpServer
     private const string ReadResourceTool = "read_resource";
     private const string ReadModuleResourceTool = "read_module_resource";
     private const string ReadNamesTool = "read_names";
-    private const string CreateDraftTool = "create_draft";
     private const string WriteResourceTool = "write_resource";
     private const string DeleteResourceTool = "delete_resource";
     private const string WriteLayerTool = "write_layer";
@@ -80,12 +79,10 @@ internal static partial class McpServer
         "topic", $"The topic: a resource kind, one of {string.Join(", ", McpReference.Pages.Keys)}.", true);
     private static readonly ToolProperty _draftInput = new("draft", "The id of one of your drafts of the application. Leave it out to read the working folder.", false);
     private static readonly ToolProperty _writeDraftInput = new("draft", "The id of one of your drafts of the application.", true);
-    private static readonly ToolProperty _eitherDraftInput = new(
-        "draft", "The id of one of your drafts of the application. Give it or authoringRequest, not both.", false);
     private static readonly ToolProperty _requestWriteInput = new(
         "authoringRequest",
-        "The id of your authoring request whose draft the call works on. The first write on it makes its draft. Give it or draft, not both.",
-        false);
+        "The id of your authoring request whose draft the call works on. The first write on it makes its draft.",
+        true);
     private static readonly ToolProperty _idInput = new("id", "The id of the resource.", true);
     private static readonly ToolProperty _contentInput = new("content", "The full content of the resource, a JSON object with its id and kind.", true, "object");
     private static readonly ToolProperty _pathInput = new("path", "The JSON Pointer of the string in the resource that holds the expression, such as /condition.", true);
@@ -161,25 +158,20 @@ internal static partial class McpServer
             [_applicationInput, _draftInput],
             Paged: true),
         new(
-            CreateDraftTool,
-            "Creates a draft of the application for you, at the tip of its working folder's history. Answers the draft's id and the commit it starts from. "
-            + "The working folder does not change.",
-            [_applicationInput]),
-        new(
             WriteResourceTool,
-            "Creates or replaces one resource in your draft, or the draft of your authoring request, by the checks of the authoring API. Answers the resource's id, kind, name, file and version, "
+            "Creates or replaces one resource in the draft of your authoring request, by the checks of the authoring API. Answers the resource's id, kind, name, file and version, "
             + "and the draft's diagnostics. A resource with diagnostics is still saved. A write may not change the kind of a resource the draft has.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _contentInput]),
+            [_applicationInput, _requestWriteInput, _contentInput]),
         new(
             DeleteResourceTool,
-            "Removes one resource from your draft, or the draft of your authoring request, by its id, and answers the draft's diagnostics. The manifest cannot be removed.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _idInput]),
+            "Removes one resource from the draft of your authoring request, by its id, and answers the draft's diagnostics. The manifest cannot be removed.",
+            [_applicationInput, _requestWriteInput, _idInput]),
         new(
             WriteLayerTool,
-            "Writes, in your draft or the draft of your authoring request, the customization layer that holds only the difference between the edited module resource and the pinned module version. "
+            "Writes, in the draft of your authoring request, the customization layer that holds only the difference between the edited module resource and the pinned module version. "
             + "An edit with no difference removes the layer the draft has for that resource. Answers the layer's file and version, "
             + "both null when no layer is left, and the draft's diagnostics.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _moduleInput, _idInput, _layerContentInput]),
+            [_applicationInput, _requestWriteInput, _moduleInput, _idInput, _layerContentInput]),
         new(
             CheckExpressionTool,
             "Checks an expression at a path of one resource of your draft, in the draft's context, and answers its type, diagnostics and reading. Writes nothing.",
@@ -187,9 +179,9 @@ internal static partial class McpServer
             Paged: true),
         new(
             ValidateDraftTool,
-            "Answers the compile diagnostics of your draft or the draft of your authoring request, the module contract checks included, as the diagnostics route answers them for the working folder. "
+            "Answers the compile diagnostics of the draft of your authoring request, the module contract checks included, as the diagnostics route answers them for the working folder. "
             + "Writes nothing.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput],
+            [_applicationInput, _requestWriteInput],
             Paged: true),
         new(
             DiffDraftTool,
@@ -198,15 +190,15 @@ internal static partial class McpServer
             [_applicationInput, _writeDraftInput, _cursorInput]),
         new(
             RunScenariosTool,
-            "Runs the scenarios of your draft or the draft of your authoring request through the publisher. Without request it starts a run and answers its request id at once. "
+            "Runs the scenarios of the draft of your authoring request through the publisher. Without request it starts a run and answers its request id at once. "
             + "With request it answers that run's status, diagnostics and scenario results. The working folder is not used.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _namesInput, _requestInput]),
+            [_applicationInput, _requestWriteInput, _namesInput, _requestInput]),
         new(
             AcceptDraftTool,
-            "Asks the publisher to move your draft, or the draft of your authoring request, into the working folder. It does so only when the application allows auto-accept, "
+            "Asks the publisher to move the draft of your authoring request into the working folder. It does so only when the application allows auto-accept, "
             + "the authoring request of the draft asked for it and its last checks and review passed. Without request it answers the accept it queued, "
             + "or the one already queued or running for the draft. With request it answers that accept's status and diagnostics. Nothing goes live.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _acceptRequestInput]),
+            [_applicationInput, _requestWriteInput, _acceptRequestInput]),
         new(
             ListPackageFilesTool,
             "Lists the files of the application's packages, the files under packages/: each one's package, path and version. "
@@ -220,14 +212,14 @@ internal static partial class McpServer
             Paged: true),
         new(
             WritePackageFileTool,
-            "Creates or replaces one package file in your draft, or the draft of your authoring request, by the checks of the authoring API, and answers its version and the draft's diagnostics. "
+            "Creates or replaces one package file in the draft of your authoring request, by the checks of the authoring API, and answers its version and the draft's diagnostics. "
             + "Needs the developer role and the tenant's application packages switch on. Makes one commit on the draft's branch. The working folder does not change.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _packageInput, _filePathInput, _fileContentInput]),
+            [_applicationInput, _requestWriteInput, _packageInput, _filePathInput, _fileContentInput]),
         new(
             DeletePackageFileTool,
-            "Removes one package file from your draft, or the draft of your authoring request, and answers the draft's diagnostics. "
+            "Removes one package file from the draft of your authoring request, and answers the draft's diagnostics. "
             + "Needs the developer role and the tenant's application packages switch on. Makes one commit on the draft's branch.",
-            [_applicationInput, _eitherDraftInput, _requestWriteInput, _packageInput, _filePathInput]),
+            [_applicationInput, _requestWriteInput, _packageInput, _filePathInput]),
         new(
             TestPackageTool,
             "Tests one package of your draft through the publisher, which sends its files to application-package-host to build and run its tests. "
@@ -527,7 +519,6 @@ internal static partial class McpServer
             ReadResourceTool => await McpReadTools.ReadResourceAsync(context, arguments[_applicationInput.Name], arguments[_idInput.Name], draft, ct),
             ReadModuleResourceTool => McpReadTools.ReadModuleResource(context, arguments[_applicationInput.Name], arguments[_moduleInput.Name], arguments[_idInput.Name]),
             ReadNamesTool => await McpReadTools.ReadNamesAsync(context, arguments[_applicationInput.Name], draft, ct),
-            CreateDraftTool => await McpWriteTools.CreateDraftAsync(context, arguments[_applicationInput.Name], ct),
             WriteResourceTool => await OnDraftAsync(
                 context,
                 arguments,
@@ -592,10 +583,11 @@ internal static partial class McpServer
                 context,
                 arguments,
                 arguments.ContainsKey(_acceptRequestInput.Name) ? McpWriteTools.RequestUse.ReadBack : McpWriteTools.RequestUse.Accept,
-                (target, _) => McpWriteTools.AcceptDraftAsync(
+                (target, authoring) => McpWriteTools.AcceptDraftAsync(
                     context,
                     arguments[_applicationInput.Name],
                     target,
+                    authoring,
                     arguments.TryGetValue(_acceptRequestInput.Name, out var accept) ? accept : null,
                     ct),
                 ct),
@@ -643,30 +635,18 @@ internal static partial class McpServer
         };
     }
 
-    // Runs a tool of the eight that work on a draft. A call names its draft or its authoring request, never both and never neither. A call
-    // that names the request works on the request's draft, which the first write makes, and may be sent to the request's page instead.
+    // Runs a tool of the eight that work on a draft. A call names its authoring request and works on the request's draft, which the first
+    // write makes. It may be sent to the request's page instead, see docs/reference/mcp-server.md#tools.
     private static async Task<(object? Output, string? Error)> OnDraftAsync(
         McpToolContext context,
         IReadOnlyDictionary<string, string> arguments,
         McpWriteTools.RequestUse use,
-        Func<string, Guid?, Task<(object? Output, string? Error)>> run,
+        Func<string, Guid, Task<(object? Output, string? Error)>> run,
         CancellationToken ct)
     {
-        var named = arguments.TryGetValue(_eitherDraftInput.Name, out var draft);
-        var namedRequest = arguments.TryGetValue(_requestWriteInput.Name, out var authoringRequest);
-        if (named == namedRequest)
-        {
-            return (null, "Name the draft or the authoring request, not both.");
-        }
-
-        if (!namedRequest)
-        {
-            return await run(draft!, null);
-        }
-
         var (resolved, request, gate, error) = await McpWriteTools.ResolveRequestAsync(
-            context, arguments[_applicationInput.Name], authoringRequest!, use, ct);
-        return gate is not null ? (gate, null) : resolved is null ? (null, error) : await run(resolved, request);
+            context, arguments[_applicationInput.Name], arguments[_requestWriteInput.Name], use, ct);
+        return gate is not null ? (gate, null) : resolved is null ? (null, error) : await run(resolved, request!.Value);
     }
 
     private static IResult ToolError(JsonNode? id, string title) =>

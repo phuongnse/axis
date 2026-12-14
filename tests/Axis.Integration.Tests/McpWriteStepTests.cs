@@ -15,12 +15,11 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// Each <c>write_resource</c>, <c>delete_resource</c> and <c>write_layer</c> call of the MCP server stores one finished <c>write</c> step with
-/// its outcome and its resource on the person's authoring request that holds the draft, only while that request is <c>working</c> or <c>fixing</c>,
-/// see docs/reference/authoring-requests.md#states. A call on any other draft stores none. The server is tenant <c>a</c> on a real PostgreSQL
-/// database, and the folder holds the purchase-requests sample. A call that names the person's authoring request through <c>authoringRequest</c>
-/// works on the request's draft instead, see docs/reference/mcp-server.md#tools: its first write makes the draft, it is sent to the request's
-/// page while the plan awaits approval, and it is refused for another author's request, for a state that does not fit and for naming both or neither of
-/// <c>draft</c> and <c>authoringRequest</c>.
+/// its outcome and its resource on the person's authoring request that the call names through <c>authoringRequest</c>, only while that request is
+/// <c>working</c> or <c>fixing</c>, see docs/reference/authoring-requests.md#states. The server is tenant <c>a</c> on a real PostgreSQL
+/// database, and the folder holds the purchase-requests sample. A call works on the request's draft, see docs/reference/mcp-server.md#tools: its first
+/// write makes the draft, it is sent to the request's page while the plan awaits approval, and it is refused for another author's request and for a
+/// state that does not fit.
 /// </summary>
 public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
@@ -85,40 +84,6 @@ public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Role(role, "reviewer")))).IsError);
 
         Assert.Equal("1:check,2:write", await ScalarAsync($"SELECT string_agg(ordinal || ':' || kind, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{request}'"));
-    }
-
-    [Theory]
-    [InlineData("planning")]
-    [InlineData("awaitingApproval")]
-    [InlineData("checking")]
-    [InlineData("reviewing")]
-    [InlineData("ready")]
-    [InlineData("accepted")]
-    [InlineData("dropped")]
-    [InlineData("failed")]
-    public async Task A_write_while_the_request_is_in_another_state_stores_no_step(string state)
-    {
-        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, state, CancellationToken);
-
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(Role(Guid.NewGuid().ToString("D"), "reviewer")))).IsError);
-
-        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{request}'"));
-    }
-
-    [Fact]
-    public async Task A_write_on_the_draft_of_another_author_or_on_a_draft_no_request_holds_stores_no_step()
-    {
-        var before = await ScalarAsync("SELECT count(*) FROM axis.authoring_request_steps");
-        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, "working", CancellationToken);
-        await SetAsync($"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{request}'");
-
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(Role(Guid.NewGuid().ToString("D"), "reviewer")))).IsError);
-
-        // A draft that no request holds, and a draft id that is not one.
-        var lonely = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", lonely)), Content(Role(Guid.NewGuid().ToString("D"), "approver")))).IsError);
-        Assert.True((await CallAsync("write_resource", Arguments(("draft", "not-a-draft")), Content(Role(Guid.NewGuid().ToString("D"), "approver")))).IsError);
-        Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM axis.authoring_request_steps"));
     }
 
     [Fact]
@@ -249,28 +214,6 @@ public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task A_call_that_names_both_the_draft_and_the_request_or_neither_is_a_tool_error_that_stores_nothing()
-    {
-        var (draft, held) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, "working", CancellationToken);
-        var request = await SeedOwnRequestAsync("working");
-        var content = Content(Role(Guid.NewGuid().ToString("D"), "reviewer"));
-        const string Text = "Name the draft or the authoring request, not both.";
-
-        var both = await CallAsync("write_resource", Arguments(("draft", draft), ("authoringRequest", request.ToString("D"))), content);
-        var neither = await CallAsync("write_resource", Arguments(), content);
-        var validate = await CallAsync("validate_draft", Arguments());
-        var delete = await CallAsync("delete_resource", Arguments(("id", Guid.NewGuid().ToString("D"))));
-
-        Assert.All(new[] { both, neither, validate, delete }, answer =>
-        {
-            Assert.True(answer.IsError);
-            Assert.Equal(Text, answer.Error);
-        });
-        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{request}'"));
-        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id IN ('{request}', '{held}')"));
-    }
-
-    [Fact]
     public async Task A_request_in_checking_answers_validate_draft_and_run_scenarios_through_the_request_and_refuses_a_write_and_an_accept_that_store_nothing()
     {
         var request = await SeedOwnRequestAsync("working");
@@ -322,17 +265,6 @@ public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.True(noDraft.IsError);
         Assert.Equal("The authoring request has no draft yet.", noDraft.Error);
         Assert.Equal(0, DraftCount());
-    }
-
-    [Fact]
-    public async Task The_draft_input_validates_the_draft_that_a_working_request_of_the_person_holds_and_answers_no_draft_for_another_author()
-    {
-        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, "working", CancellationToken);
-        var (theirs, _) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, "someone-else", "working", CancellationToken);
-
-        Assert.False((await CallAsync("validate_draft", Arguments(("draft", draft)))).IsError);
-        Assert.Equal("The application has no draft with this id.", (await CallAsync("validate_draft", Arguments(("draft", theirs)))).Error);
-        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{request}'"));
     }
 
     public async ValueTask InitializeAsync()

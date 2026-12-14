@@ -155,7 +155,7 @@ clients may connect at all.
 
 ## Tools
 
-Each tool that reads or writes an application takes its `name`, and a tool that writes names a draft or its authoring request. Every write goes
+Each tool that reads or writes an application takes its `name`, and a tool that writes names its authoring request. Every write goes
 through the authoring API's checks, so a tool can do nothing that the person could not do in Studio.
 A tool with an optional draft reads the working folder without it and the person's own
 [draft](revisions-and-drafts.md#drafts) with it.
@@ -169,18 +169,17 @@ A tool with an optional draft reads the working folder without it and the person
 | `read_module_resource` | application, module, `id`, optional `cursor`             | A resource of the pinned module version, with the application's layer applied                                                                                                                                                                                                                         |
 | `read_names`           | application, optional draft, optional `cursor`          | The names the application defines, as the [names route](authoring.md#names) gives them                                                                                                                                                                                                                |
 | `check_expression`     | application, draft, `id`, path, expression, optional `cursor` | The expression's type, diagnostics and reading, as [the expression check](authoring.md#expression-check) answers them, in the draft                                                                                                                                                                            |
-| `create_draft`         | application                                              | A new [draft](revisions-and-drafts.md#drafts): its id and the commit of the working folder's history it starts from                                                                                                                                                                                   |
-| `write_resource`       | application, draft or `authoringRequest`, `content`                            | Creates or replaces a resource in the draft, with its diagnostics                                                                                                                                                                                                                                     |
-| `write_layer`          | application, draft or `authoringRequest`, `module`, `id`, `content`            | Writes the layer that holds the difference in the draft, as Studio saves do, see [customization layers](customization-layers.md#in-studio), with the draft's diagnostics                                                                                                                              |
-| `delete_resource`      | application, draft or `authoringRequest`, `id`                                 | Removes a resource from the draft, with the draft's diagnostics                                                                                                                                                                                                                                       |
-| `validate_draft`       | application, draft or `authoringRequest`, optional `cursor`                    | The draft's diagnostics, contract checks included, as the [diagnostics](authoring.md#diagnostics) route gives them. With the tenant's application packages switch on, the draft's own packages compile and `AXC0148` is not reported |
-| `run_scenarios`        | application, draft or `authoringRequest`, optional `names`, optional `request` | Without `request`, a `test` request of the draft stored for the publisher, as `{ request, status, diagnostics, scenarios }`. With `request`, the same for that request of this draft and person, see [test](authoring-publishing.md#test)                                                                        |
+| `write_resource`       | application, `authoringRequest`, `content`                            | Creates or replaces a resource in the draft, with its diagnostics                                                                                                                                                                                                                                     |
+| `write_layer`          | application, `authoringRequest`, `module`, `id`, `content`            | Writes the layer that holds the difference in the draft, as Studio saves do, see [customization layers](customization-layers.md#in-studio), with the draft's diagnostics                                                                                                                              |
+| `delete_resource`      | application, `authoringRequest`, `id`                                 | Removes a resource from the draft, with the draft's diagnostics                                                                                                                                                                                                                                       |
+| `validate_draft`       | application, `authoringRequest`, optional `cursor`                    | The draft's diagnostics, contract checks included, as the [diagnostics](authoring.md#diagnostics) route gives them. With the tenant's application packages switch on, the draft's own packages compile and `AXC0148` is not reported |
+| `run_scenarios`        | application, `authoringRequest`, optional `names`, optional `request` | Without `request`, a `test` request of the draft stored for the publisher, as `{ request, status, diagnostics, scenarios }`. With `request`, the same for that request of this draft and person, see [test](authoring-publishing.md#test)                                                                        |
 | `diff_draft`           | application, draft, optional `cursor`                    | One page of the draft's changes from the working folder, resource by resource, as the [draft diff](authoring-revisions.md#draft-diff) route gives them                                                                                                                                                |
-| `accept_draft`         | application, draft or `authoringRequest`, optional `request`                   | Without `request`, an `accept` publish request of the draft stored for the publisher, or the one already queued or running, as `{ request, status, diagnostics }`, under the rules of [accepting](authoring-requests.md#accepting). With `request`, the same for that accept of this draft and person, also after the accept has removed the draft |
+| `accept_draft`         | application, `authoringRequest`, optional `request`                   | Without `request`, an `accept` publish request of the draft stored for the publisher, or the one already queued or running, as `{ request, status, diagnostics }`, under the rules of [accepting](authoring-requests.md#accepting). With `request`, the same for that accept of this draft and person, also after the accept has removed the draft |
 | `list_package_files` | application, optional draft, optional `cursor` | Each file of the application's packages, with its package id, `path` and `version` |
 | `read_package_file` | application, package, `path`, optional draft, optional `cursor` | The file's content and version |
-| `write_package_file` | application, draft or `authoringRequest`, package, `path`, `content` | Creates or replaces a package file in the draft, as a Studio save does, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
-| `delete_package_file` | application, draft or `authoringRequest`, package, `path` | Removes a package file from the draft, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
+| `write_package_file` | application, `authoringRequest`, package, `path`, `content` | Creates or replaces a package file in the draft, as a Studio save does, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
+| `delete_package_file` | application, `authoringRequest`, package, `path` | Removes a package file from the draft, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
 | `test_package` | application, draft, package, optional `request` | Without `request`, a `test` request of the package in the draft stored for the publisher, as `{ request, status, diagnostics, tests }`, where each of `tests` has `name`, `outcome`, `message` and `durationMs`, and a failed test with a place has `file`, `line` and `column`. With `request`, the same for that request of this draft, package and person, see [a package's tests](authoring-publishing.md#test). It needs the developer role and the tenant's application packages switch on |
 | `propose_plan` | application, `title`, `plan`, optional `text`, optional `autoAccept` | Stores a new authoring request of the person in `awaitingApproval` through this client, with its title, plan, `text` (the title when left out) and `autoAccept`, and answers it as `read_request` does |
 | `read_request` | application, `authoringRequest` | The read route's answer for the request, with its steps, see [routes](authoring-requests.md#routes), plus its `address`. Any author may read any request of the application |
@@ -191,7 +190,7 @@ A tool with an optional draft reads the working folder without it and the person
 - **Package tests.** `test_package` runs only the package's own tests, in `application-package-host`, see
   [an application's packages](package-runners.md#an-applications-packages).
 - **Checked.** `McpToolsDocumentationTests` compares the table with the tools the server serves and
-  with the `tools/list` answer. `McpToolOutputTests` calls every tool of `tools/list` on a tenant that holds
+  with the `tools/list` answer, and each Input cell's `authoringRequest` and draft with the tool's schema. `McpToolOutputTests` calls every tool of `tools/list` on a tenant that holds
   a record, a `secret` binding, a `url` binding and the sign-in client secret, and fails when an output
   holds one of them or a tool answers an error. `McpToolGuardSelfTests` shows that the guard reports a
   leaking output, a tool with no input and a tool error.
@@ -201,7 +200,7 @@ A tool with an optional draft reads the working folder without it and the person
 - **Errors.** A refused call answers a tool error with the authoring API's problem title and
   diagnostics, never a stack trace or a path on disk.
 - **Steps of writes.** A call of `write_resource`, `delete_resource` or `write_layer` stores a `write` step on the
-  authoring request that holds the draft, under the rules of [writes](authoring-requests.md#states).
+  authoring request the call names, under the rules of [writes](authoring-requests.md#states).
 - **Proposing a plan.** `propose_plan` checks the plan against the shape of the planning step's plan, through the same check, see
   [states](authoring-requests.md#states), and refuses one that does not fit with a tool error that says what is wrong. The plan has no `parts`,
   because only the planning step proposes a split, see [states](authoring-requests.md#states). It is refused
@@ -213,15 +212,15 @@ A tool with an optional draft reads the working folder without it and the person
   [states](authoring-request-engine.md#states). The agent host never picks the request up.
 - **A plan on a request** _(planned for M35)_. With `authoringRequest`, `propose_plan` stores the plan of the person's request
   in `planning`.
-- **Plans first** _(planned for M35)_. `propose_plan` replaces `create_draft`, which goes. The first write on an
+- **Plans first.** No tool makes a draft. An outside app proposes a plan with `propose_plan`, and the first write on the
   approved request makes its draft.
-- **Write tools take the request** _(planned for M35)_. `write_resource`, `write_layer`, `delete_resource`,
+- **Write tools take the request.** `write_resource`, `write_layer`, `delete_resource`,
   `write_package_file`, `delete_package_file`, `validate_draft`, `run_scenarios` and `accept_draft` take
-  `authoringRequest` in place of `draft`. The input is not named `request`, which already names a publish request in
+  `authoringRequest` and no `draft`, and a call with `draft` does not match the tool's input schema. The input is not named `request`, which already names a publish request in
   `accept_draft`, `run_scenarios` and `test_package`. A write acts only on that request's draft, only for its author
-  and only in Change. On an outside app's own request in Change, a passing `validate_draft` or `run_scenarios` ends
-  the Change, see [outside apps](authoring-requests.md#states). `accept_draft` acts only in Ready, under
-  [accepting](authoring-requests.md#accepting).
+  and only in Change. `accept_draft` acts only in Ready, under [accepting](authoring-requests.md#accepting).
+- **A check ends the Change** _(planned for M35)_. On an outside app's own request in Change, a passing `validate_draft` or
+  `run_scenarios` ends the Change, see [outside apps](authoring-requests.md#states).
 - **The page's address.** Each answer about a request carries `address`, which is
   `https://<host>/studio?app=<name>&view=requests&request=<id>`, see
   [the request panel](ai-authoring-in-studio.md#the-request-panel).
@@ -236,8 +235,7 @@ A tool with an optional draft reads the working folder without it and the person
   as [the accept gate](#tools) does, with the text that the author approves the plan on the request's page, and stores no
   draft and no step. In any other state the call does not fit, such as a write on a `ready` request or an
   `accept_draft` on a `working` one, it is a plain tool error, as it is for an unknown request or one of another author or application.
-- **One of two inputs.** For now, the eight tools that write, validate, run or accept a draft take `draft` or
-  `authoringRequest`, and a call that names both or neither is a tool error. With `authoringRequest`, the first write makes the
+- **One input.** The eight tools that write, validate, run or accept a draft take `authoringRequest`. The first write makes the
   request's draft and every later call uses it. `validate_draft` and `run_scenarios` on a request with no draft are a tool error and make none. A
   write acts on a request in `working` or `fixing`. `validate_draft` and `run_scenarios` also act on one in `checking`, where the agent host runs its
   checks, and `accept_draft` acts on one in `ready`. A `run_scenarios` or `accept_draft` with `request` reads back a run or an accept of the request's draft in any state of the request, because an accept
@@ -299,7 +297,7 @@ A call to the server is limited in rate and size, and counts toward no quota.
   a page is at most 1 MiB. The same input with the page's `cursor` reads the next page, and the last page's
   `cursor` is null. A cursor that the current output did not give, because it is made up or the output changed
   since, answers the tool error "The cursor is not one this output gave."
-- **Output size of the write and run tools** _(planned for M35)_. `create_draft`, `write_resource`, `delete_resource`,
+- **Output size of the write and run tools** _(planned for M35)_. `write_resource`, `delete_resource`,
   `write_layer`, `write_package_file`, `delete_package_file`, `run_scenarios`, `test_package` and `accept_draft`
   answer at most 1 MiB, and a larger output is cut into pages that its `cursor` reads.
 

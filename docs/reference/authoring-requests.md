@@ -290,7 +290,7 @@ the checks, an independent review and fix rounds.
   the plan in the request's `plan` and its title in `title`, ends the step and moves the request to `awaitingApproval`. An invalid call
   gets a tool error that says what is wrong, and the model may call again. A turn that ends, or is cut off at the output limit,
   without a valid call has no plan.
-- **Working writes only its draft.** The agent never calls `create_draft`. The model is offered
+- **Working writes only its draft.** No tool makes a draft. The model is offered
   the seven read tools of planning plus `write_resource`, `delete_resource`, `write_layer`, `check_expression`,
   `validate_draft`, `diff_draft`, `write_package_file`, `delete_package_file` and `test_package`, and only for the request's application and its draft. The agent host
   names the request in each tool that writes or validates, as `authoringRequest`, and the first write makes the request's draft and stores its id in
@@ -302,7 +302,7 @@ the checks, an independent review and fix rounds.
 - **Writes.** Each call of `write_resource`, `delete_resource` or `write_layer` on the draft of a request in
   `working` or `fixing` stores a finished `write` step, whoever makes the call: the agent host or an outside app.
   The MCP server stores it in its own transaction after the call, so a call on any other draft, on a request in
-  another state or on one of another author stores none. An outside app names the request by its draft or by
+  another state or on one of another author stores none. An outside app names the request by
   `authoringRequest`, see [the MCP server](mcp-server.md#tools), and the step goes to the request it names. Its outcome is `saved` or `refused`, its `input_summary`
   is the name of the tool, and its `resource` is `{ kind, id, name }`, where a part the call did not name is null.
   A call that the agent host refuses never reaches the MCP server and stores no step. A package file has no
