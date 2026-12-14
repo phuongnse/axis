@@ -89,19 +89,19 @@ The page shows one word for the state of a request, the same for every reader. T
 [authoring requests](authoring-requests.md#states). Each word has one tone of a
 [status tag](shared-widgets.md#which-widget), which says what the state asks of the reader.
 
-| State              | Word              | Tone        |
-| ------------------ | ----------------- | ----------- |
-| `blocked` | Blocked | `muted` |
-| `planning`         | Planning          | `progress` _(planned, #6199)_ |
-| `awaitingApproval` | Awaiting approval | `attention` |
-| `working`, `fixing` | Working          | `progress` _(planned, #6199)_ |
-| `checking`         | Checking          | `progress` _(planned, #6199)_ |
-| `reviewing`        | Reviewing         | `progress` _(planned, #6199)_ |
-| `ready`            | Ready             | `attention` |
-| `accepted`         | Accepted          | `success`   |
-| `dropped`          | Dropped           | `muted`     |
-| `failed`           | Failed            | `danger`    |
-| `noChange` | No change needed | `muted` |
+| State               | Word              | Tone        |
+| ------------------- | ----------------- | ----------- |
+| `blocked`           | Blocked           | `muted`     |
+| `planning`          | Planning          | `progress`  |
+| `awaitingApproval`  | Awaiting approval | `attention` |
+| `working`, `fixing` | Working           | `progress`  |
+| `checking`          | Checking          | `progress`  |
+| `reviewing`         | Reviewing         | `progress`  |
+| `ready`             | Ready             | `attention` |
+| `accepted`          | Accepted          | `success`   |
+| `dropped`           | Dropped           | `muted`     |
+| `failed`            | Failed            | `danger`    |
+| `noChange`          | No change needed  | `muted`     |
 
 A fix round reads as Working too.
 

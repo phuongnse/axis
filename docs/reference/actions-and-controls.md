@@ -411,10 +411,10 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
     informs: a policy's actions and fields, a grant's module and Shared, a layer's mark and Customized, a condition's mark
     on the form canvas, a field's properties, an expression's kind, a choice's mark, and a lifecycle state's Initial and
     Deletable.
-- **A tone is named by what it asks of the reader** _(planned, #6199)_. `StatusTag` has six tones: `neutral`,
+- **A tone is named by what it asks of the reader**. `StatusTag` has six tones: `neutral`,
   `progress`, `attention`, `success`, `muted` and `danger`. A tone is never named by a colour, such as blue, by `info`,
   which is an alert's kind, or by a state's name, such as running or active.
-- **A state in progress is `progress`** _(planned, #6199)_. `progress` marks a state in which work goes on by itself, or
+- **A state in progress is `progress`**. `progress` marks a state in which work goes on by itself, or
   waits on the engine or a queue to go on, so the reader only waits. Examples are an AI request that is Working, a running
   process instance, a queued job and a pending delivery. `neutral` also marks names and marks, so recolouring it would turn
   those blue too. Blocked stays `muted`.

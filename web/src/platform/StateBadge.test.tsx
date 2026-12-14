@@ -16,8 +16,8 @@ const catalogs = [{ texts: platformEnglish, fallbackTexts: platformEnglish }]
 /** Each run state, the key of its words, its tone and the icon colour of that tone, as the process graph's rules say. */
 const states: [RunState, TextKey, StatusTone, ColourName][] = [
   ['done', 'shell.inspector.runStates.done', 'success', 'successText'],
-  ['running', 'shell.inspector.runStates.running', 'neutral', 'infoText'],
-  ['waitingForEvent', 'shell.inspector.runStates.waitingForEvent', 'neutral', 'infoText'],
+  ['running', 'shell.inspector.runStates.running', 'progress', 'infoText'],
+  ['waitingForEvent', 'shell.inspector.runStates.waitingForEvent', 'progress', 'infoText'],
   ['waitingForPerson', 'shell.inspector.runStates.waitingForPerson', 'attention', 'warningText'],
   ['failed', 'shell.inspector.runStates.failed', 'danger', 'dangerText'],
   ['cancelled', 'shell.inspector.runStates.cancelled', 'muted', 'textMuted'],

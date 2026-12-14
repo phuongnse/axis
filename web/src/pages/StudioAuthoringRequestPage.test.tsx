@@ -366,12 +366,12 @@ describe('StudioAuthoringRequestPage', () => {
 
   it.each([
     ['blocked', 'muted', 'shell.studio.aiRequest.state.blocked'],
-    ['planning', 'neutral', 'shell.studio.aiRequest.state.planning'],
+    ['planning', 'progress', 'shell.studio.aiRequest.state.planning'],
     ['awaitingApproval', 'attention', 'shell.studio.aiRequest.state.awaitingApproval'],
-    ['working', 'neutral', 'shell.studio.aiRequest.state.working'],
-    ['fixing', 'neutral', 'shell.studio.aiRequest.state.working'],
-    ['checking', 'neutral', 'shell.studio.aiRequest.state.checking'],
-    ['reviewing', 'neutral', 'shell.studio.aiRequest.state.reviewing'],
+    ['working', 'progress', 'shell.studio.aiRequest.state.working'],
+    ['fixing', 'progress', 'shell.studio.aiRequest.state.working'],
+    ['checking', 'progress', 'shell.studio.aiRequest.state.checking'],
+    ['reviewing', 'progress', 'shell.studio.aiRequest.state.reviewing'],
     ['ready', 'attention', 'shell.studio.aiRequest.state.ready'],
     ['accepted', 'success', 'shell.studio.aiRequest.state.accepted'],
     ['dropped', 'muted', 'shell.studio.aiRequest.state.dropped'],

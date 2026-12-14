@@ -6,7 +6,7 @@ import type { StatusTone } from './statusTones'
 export type { StatusTone }
 
 /**
- * Any tag on any screen, whether a status, a mark or a value's name: a filled, tinted tag in one of five tones. It has
+ * Any tag on any screen, whether a status, a mark or a value's name: a filled, tinted tag in one of six tones. It has
  * no margin of its own, so the heading that holds it sets the spacing. Data attributes, `role` and `aria-label` pass
  * to the tag, and `data-tone` names the tone. See docs/reference/shared-widgets.md#which-widget.
  */

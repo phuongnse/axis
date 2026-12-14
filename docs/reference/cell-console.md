@@ -103,7 +103,7 @@ tenant button of the Tenants view and the actions of the Tenant view.
   A row shows the time, the kind, the tenant and the state, a `StatusTag`, each
   step with its state, or one line when no step has run yet, and the error of a failed job or step. A failed job other than a `purge` job has a Run
   again button, with a confirmation that names the job and the tenant, see [actions](#actions).
-  - **The state's tone** _(planned, #6199)_. `queued` and `running` are `progress`, `succeeded` is `success` and `failed`
+  - **The state's tone**. `queued` and `running` are `progress`, `succeeded` is `success` and `failed`
     is `danger`, the tones of `jobStateTones`, see [which widget](shared-widgets.md#which-widget).
 - **Tenants.** One row per tenant, with AxisTable's Search, which looks in the id and the hosts, its Filter on every
   column, its Columns, Refresh, a sort on the header of every column but Hosts, a pager with a page size, and a Create tenant
@@ -112,7 +112,7 @@ tenant button of the Tenants view and the actions of the Tenant view.
   the columns, the sort, the page and the page size live in the address, see [tables](tables.md#tables).
   A row shows:
   - the id, the status, a `StatusTag`, and the hosts;
-  - **The status's tone** _(planned, #6199)_. `active` is `neutral`, `provisioning` and `deleting` are `progress`, and
+  - **The status's tone**. `active` is `neutral`, `provisioning` and `deleting` are `progress`, and
     `readOnly` and `suspended` are `attention`;
   - the counts of failed instances, calls with an unknown outcome and open dead letters, with a dash for a
     tenant that the worker has not counted yet;

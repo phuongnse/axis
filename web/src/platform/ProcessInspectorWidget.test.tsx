@@ -215,8 +215,8 @@ describe('ProcessInspectorWidget', () => {
 
   it('shows each instance state as a status tag in its tone', async () => {
     const states = [
-      ['running', 'neutral', text('shell.inspector.states.running')],
-      ['waiting', 'neutral', text('shell.inspector.states.waiting')],
+      ['running', 'progress', text('shell.inspector.states.running')],
+      ['waiting', 'progress', text('shell.inspector.states.waiting')],
       ['completed', 'success', text('shell.inspector.states.completed')],
       ['failed', 'danger', text('shell.inspector.states.failed')],
       ['cancelled', 'muted', text('shell.inspector.states.cancelled')],

@@ -523,7 +523,7 @@ describe('CellTenantPage', () => {
   it.each([
     ['suspended', 'shell.cell.tenants.status.suspended', 'attention'],
     ['readOnly', 'shell.cell.tenants.status.readOnly', 'attention'],
-    ['provisioning', 'shell.cell.tenants.status.provisioning', 'neutral'],
+    ['provisioning', 'shell.cell.tenants.status.provisioning', 'progress'],
   ] as const)('tags a %s tenant in the tone of the tenants list', async (status, key, tone) => {
     stubRoutes(ok({ ...acme, status }))
     renderPage('/tenants/acme')
@@ -591,7 +591,7 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const details = await screen.findByTestId('cell-tenant')
-    expect(statusTag(text('shell.cell.tenants.status.deleting'))).toHaveAttribute('data-tone', 'neutral')
+    expect(statusTag(text('shell.cell.tenants.status.deleting'))).toHaveAttribute('data-tone', 'progress')
     expect(details).toHaveTextContent(
       `${text('shell.cell.tenant.deleteAfter')}${new Date('2026-11-12T10:00:00Z').toLocaleString('en')}`,
     )

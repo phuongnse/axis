@@ -318,7 +318,7 @@ describe('ConsolePublishing', () => {
     expect(within(view).getByText(text('shell.console.publishing.status.queued'))).toBeVisible()
     expect(
       within(view).getByText(text('shell.console.publishing.status.queued')).closest('[data-tone]'),
-    ).toHaveAttribute('data-tone', 'neutral')
+    ).toHaveAttribute('data-tone', 'progress')
     expect(within(view).queryByText('Back again')).toBeNull()
     expect(within(view).getAllByText(text('shell.console.publishing.active'))).toHaveLength(1)
   })

@@ -1315,7 +1315,7 @@ describe('StudioPackageWorkspace', () => {
 
     it('saves every changed file before it posts the build of the package, and opens the Output tab', async () => {
       const calls: string[] = []
-      stubPackage({}, calls)
+      stubPackage({}, calls, () => json(queuedBuild))
       renderWorkspace(true)
       await editTwoFiles()
 
@@ -1326,6 +1326,7 @@ describe('StudioPackageWorkspace', () => {
       expect(
         await screen.findByRole('tab', { name: text('shell.studio.packages.output'), selected: true }),
       ).toBeInTheDocument()
+      expect(await screen.findByTestId('studio-package-build-state')).toHaveAttribute('data-tone', 'progress')
     })
 
     it('posts nothing when a file changed elsewhere, and opens that file with its notice', async () => {
@@ -1515,6 +1516,8 @@ describe('StudioPackageWorkspace', () => {
       await waitFor(() => expect(testButton()).toBeDisabled())
       expect(buildButton()).toBeDisabled()
       expect(screen.getByText(text('shell.studio.tests.pending'))).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.packages.output') }))
+      expect(await screen.findByTestId('studio-package-build-state')).toHaveAttribute('data-tone', 'progress')
       ended = true
       await waitFor(() => expect(testButton()).toBeEnabled())
       expect(buildButton()).toBeEnabled()

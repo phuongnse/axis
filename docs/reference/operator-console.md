@@ -252,7 +252,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   `webhookDeliveries.search`, `webhookDeliveries.filter`, `webhookDeliveries.sort`,
   `webhookDeliveries.page`, `webhookDeliveries.pageSize` and `webhookDeliveries.columns`, because
   Schedules keeps the plain names and Failed work, Dead letters and Publishing their own prefixes.
-  - **The State column** _(planned, #6199)_ is a `StatusTag`: `delivered` is `success`, `pending` is `progress`,
+  - **The State column** is a `StatusTag`: `delivered` is `success`, `pending` is `progress`,
     `deadLettered` is `danger` and `discarded` is `muted`.
 - **Schedules.** Each schedule trigger of each active release, with its process, its schedule and
   time zone, and its last and next occurrence, see [schedules](process-events.md#schedules). The
@@ -282,7 +282,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   `publishRequests.columns`. Picking another application starts again at page 1 and keeps the rest
   of the view. A failed load shows the error in each table in place of its rows, and the requests
   table keeps its toolbar. It offers no publish or activate button.
-  - **The Status column** _(planned, #6199)_ is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running`
+  - **The Status column** is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running`
     are `progress`, `succeeded` is `success` and `failed` is `danger`.
 - **The releases table.** The releases table is a small table, with no view controls, no header
   sort and no paging, so it shows every release.
