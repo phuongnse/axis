@@ -6,6 +6,7 @@ using Axis.Agent.Models;
 using Axis.Configuration.Tests;
 using Axis.Data.Storage;
 using Axis.Processes.Storage;
+using Axis.Studio;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -16,14 +17,14 @@ using static Axis.Integration.Tests.AuthoringRealm;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The working session of the agent host's engine turn makes the approved change in the request's draft through the write and layer tools of the MCP server, see
+/// The working session of the agent host's engine turn makes the approved change in the request's draft through the write and layer tools of the MCP server, which name the request and whose first call makes the draft and sends no <c>create_draft</c>, see
 /// <c>docs/reference/authoring-requests.md#states</c>. A request is sent through the send route, planned on the engine turn and approved through the approve route, and the tests
 /// run <c>EngineTurn.RunTurnAsync</c> one turn at a time up to the step they test. The model is the scripted adapter, and the session reaches the server of
 /// <see cref="AuthoringRealm"/> as the author. A call to a tool that is not offered, or one that names another draft or another application, gets a tool error and never reaches the
 /// server. A session whose model does not end its turn within 50 model calls, or whose answer stops at the output limit, stops the request as <c>failed</c> with the outcome
 /// <c>unfinished</c>, see <c>docs/reference/authoring-requests.md#budgets</c>. A request that the author sent back with the request-changes route, see
 /// <c>docs/reference/authoring-requests.md#routes</c>, keeps its draft, and its fix session's first message holds the comment. A work or fix session that loses its host's lease is recorded <c>interrupted</c> with no tokens and runs again in the
-/// stored draft with no <c>create_draft</c>, and the request does not end <c>failed</c>, see <c>docs/reference/authoring-requests.md#durable-requests</c>. The host is built and not started.
+/// request, whose first write makes the draft, and the request does not end <c>failed</c>, see <c>docs/reference/authoring-requests.md#durable-requests</c>. The host is built and not started.
 /// </summary>
 public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -68,22 +69,32 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
         Assert.True(Guid.TryParse(draft, out _), "The request holds no draft.");
         Assert.Matches(@"^\d+:work:-:160:true$", await StepsAsync(id, "work"));
-        // The plan session lists the applications first. The work session lists them and makes the draft before its writes, and looks at the draft's tip when it ends.
-        Assert.Equal(["create_draft", "write_layer", "write_resource", "diff_draft"], worked.Skip(1).Where(tool => tool != "list_applications"));
+        // The plan session lists the applications first. The work session lists them, makes no draft before its writes, and looks at the draft's tip when it ends.
+        Assert.Equal(["write_layer", "write_resource", "diff_draft"], worked.Skip(1).Where(tool => tool != "list_applications"));
         // The steps are the plan, one write for each write call and the work session's row, which is written when its action finishes.
         Assert.Equal("plan,write,write,work", await ScalarAsync($"SELECT string_agg(kind, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
         Assert.Equal(
             $"write_layer:saved:process:BudgetApproval:{ProcessId},write_resource:saved:scenario:FinanceReviewAdded",
             (await ScalarAsync(
                 $"SELECT string_agg(input_summary || ':' || outcome || ':' || (resource->>'kind') || ':' || (resource->>'name') || CASE WHEN input_summary = 'write_layer' THEN ':' || (resource->>'id') ELSE '' END, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'write'")));
-        foreach (var tool in new[] { "create_draft", "write_layer", "write_resource" })
+        foreach (var tool in new[] { "write_layer", "write_resource" })
         {
             Assert.Equal(
                 "1",
                 await ScalarAsync($"SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled' AND details->>'draftId' = '{draft}' AND details->>'tool' = '{tool}'"));
         }
 
-        // The model left out the draft, so the session filled it in, and the writes were saved. The plan session made the first call.
+        // The model left out the draft and the request, so the session named the request in each write and no draft, and the writes were saved. The first write made the draft, with the
+        // request's id in its record, as StudioDrafts stores it. The plan session made the first call.
+        Assert.All(
+            server.Calls.Where(call => call.Name is "write_layer" or "write_resource"),
+            call =>
+            {
+                Assert.Equal(id.ToString("D"), (string?)call.Arguments!["authoringRequest"]);
+                Assert.Null(call.Arguments["draft"]);
+            });
+        Assert.DoesNotContain("create_draft", server.ToolCalls);
+        Assert.Equal(id, (await DraftRecordAsync(id, draft)).Request);
         var results = script.Calls[2].Messages[^1].Content.OfType<ModelToolResult>().ToList();
         Assert.Equal(["layer-1", "scenario-1"], results.Select(result => result.CallId));
         Assert.All(results, result => Assert.False(result.IsError, result.Content));
@@ -96,11 +107,11 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
                 "write_resource",
             ],
             script.Calls[1].Tools.Select(tool => tool.Name).Order(StringComparer.Ordinal));
-        Assert.Contains(draft, script.Calls[1].System, StringComparison.Ordinal);
+        Assert.DoesNotContain(draft, script.Calls[1].System, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_call_to_a_tool_that_is_not_offered_or_to_another_draft_or_application_gets_a_tool_error_and_never_reaches_the_server()
+    public async Task A_call_to_a_tool_that_is_not_offered_or_to_another_request_draft_or_application_gets_a_tool_error_and_never_reaches_the_server()
     {
         using var client = await _realm.SignInAsync();
         var script = new ScriptedModelAdapter(
@@ -114,6 +125,9 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
                     new ModelToolCall("draft-2", "validate_draft", AgentPlanningTests.Json("""{"application":"PurchaseRequests","draft":7}""")),
                     new ModelToolCall("other-1", "list_resources", AgentPlanningTests.Json("""{"application":"LeaveRequests"}""")),
                     new ModelToolCall("own-1", "read_names", AgentPlanningTests.Json("""{"application":"purchaserequests"}""")),
+                    new ModelToolCall("diff-1", "diff_draft", AgentPlanningTests.Json("""{"application":"PurchaseRequests"}""")),
+                    new ModelToolCall("request-1", "write_resource", AgentPlanningTests.Json($$$"""{"authoringRequest":"{{{Guid.NewGuid():D}}}","content":{}}""")),
+                    new ModelToolCall("write-1", "write_resource", AgentPlanningTests.Json(ScenarioInput())),
                 ],
                 ModelStopReason.ToolUse,
                 new ModelTokens(10, 5)),
@@ -126,19 +140,24 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         await TurnsUntilStepAsync(turn, _realm.SchemaConnection, id, "work");
 
         var results = script.Calls[2].Messages[^1].Content.OfType<ModelToolResult>().ToList();
-        Assert.Equal(["create-1", "run-1", "draft-1", "draft-2", "other-1", "own-1"], results.Select(result => result.CallId));
+        Assert.Equal(["create-1", "run-1", "draft-1", "draft-2", "other-1", "own-1", "diff-1", "request-1", "write-1"], results.Select(result => result.CallId));
         Assert.All(results.Take(5), result => Assert.True(result.IsError, result.Content));
+        Assert.All(results.Skip(6).Take(2), result => Assert.True(result.IsError, result.Content));
         Assert.Equal("The tool is not offered in working.", results[0].Content);
         Assert.Equal("The tool is not offered in working.", results[1].Content);
-        Assert.StartsWith("The tool may name only the draft '", results[2].Content, StringComparison.Ordinal);
-        Assert.StartsWith("The tool may name only the draft '", results[3].Content, StringComparison.Ordinal);
+        // The request has no draft before its first write, so no draft may be named.
+        Assert.Equal("The request has no draft yet. Name no draft.", results[2].Content);
+        Assert.Equal("The request has no draft yet. Name no draft.", results[3].Content);
         Assert.StartsWith("The tool may name only the application '", results[4].Content, StringComparison.Ordinal);
-        // The name of the application is matched ignoring letter case, as the server matches it, and the draft is filled in.
+        // The name of the application is matched ignoring letter case, as the server matches it, and a read before the first write reads with no draft.
         Assert.False(results[5].IsError, results[5].Content);
-        // The session's own create_draft and the own application's read_names reach the server, and none of the refused calls does. The last call is the engine's own look at the
+        // A tool that needs a draft gets the agent host's own error before the first write, and a write that names another request is refused.
+        Assert.Equal("The request has no draft yet. Write first.", results[6].Content);
+        Assert.StartsWith("The tool may name only the request '", results[7].Content, StringComparison.Ordinal);
+        Assert.False(results[8].IsError, results[8].Content);
+        // The own application's read_names and the one valid write reach the server, and none of the refused calls does. The last call is the engine's own look at the
         // draft's tip when the session ends.
-        Assert.Equal(["create_draft", "read_names", "diff_draft"], server.ToolCalls.Skip(1).Where(tool => tool != "list_applications"));
-        Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled'"));
+        Assert.Equal(["read_names", "write_resource", "diff_draft"], server.ToolCalls.Skip(1).Where(tool => tool != "list_applications"));
     }
 
     [Fact]
@@ -169,13 +188,12 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var first = Assert.IsType<ModelText>(Assert.Single(script.Calls[calls].Messages[0].Content)).Text;
         Assert.Contains(Comment, first, StringComparison.Ordinal);
         Assert.Contains("Purchases get a cost centre.", first, StringComparison.Ordinal);
-        Assert.Contains(draft, script.Calls[calls].System, StringComparison.Ordinal);
         Assert.DoesNotContain("create_draft", server.ToolCalls.Skip(toolCalls));
         Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
     [Fact]
-    public async Task A_work_session_lost_with_its_hosts_lease_is_interrupted_and_runs_again_in_the_stored_draft_with_no_new_draft()
+    public async Task A_work_session_lost_with_its_hosts_lease_before_its_first_write_is_interrupted_and_runs_again_and_its_first_write_makes_the_draft()
     {
         using var client = await _realm.SignInAsync();
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
@@ -190,10 +208,10 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         var planTokens = await ScalarAsync($"SELECT tokens FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'plan'");
         var lostId = await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, lease, new BlockingHandler(LostSessionAnswer));
-        var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
-        Assert.True(Guid.TryParse(draft, out _), "The lost session made no draft.");
+        // The lost session had not written yet, so it made no draft.
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
 
-        var script = new ScriptedModelAdapter([Answer("Done.", 30, 10)]);
+        var script = new ScriptedModelAdapter([ToolUse("write-1", "write_resource", ScenarioInput(), 30, 10), Answer("Done.")]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var second = BuildAgent(_realm, script, server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() }, options: lease);
         var secondTurn = second.Services.GetRequiredService<EngineTurn>();
@@ -209,9 +227,10 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         // The lost session is one interrupted row with no tokens, the rerun finished, and the request did not fail.
         Assert.Matches(@"^\d+:work:interrupted:0:true,\d+:work:-:40:true$", await StepsAsync(id, "work"));
         Assert.NotEqual("failed", await StateAsync(id));
-        Assert.Equal(draft, await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
+        Assert.True(Guid.TryParse(draft, out _), "The rerun made no draft.");
+        Assert.Equal(id, (await DraftRecordAsync(id, draft)).Request);
         Assert.DoesNotContain("create_draft", server.ToolCalls);
-        Assert.Contains(draft, script.Calls[0].System, StringComparison.Ordinal);
         // The lost session spent 35 tokens, which the request's tokens leave out.
         var stepTokens = await ScalarAsync($"SELECT sum(tokens) FROM axis.authoring_request_steps WHERE request_id = '{id}'");
         Assert.Equal(stepTokens, await ScalarAsync($"SELECT tokens FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -257,7 +276,6 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.NotEqual("failed", await StateAsync(id));
         Assert.Equal(draft, await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.DoesNotContain("create_draft", server.ToolCalls);
-        Assert.Contains(draft, script.Calls[0].System, StringComparison.Ordinal);
         Assert.Equal(
             await ScalarAsync($"SELECT sum(tokens) FROM axis.authoring_request_steps WHERE request_id = '{id}'"),
             await ScalarAsync($"SELECT tokens FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -447,6 +465,15 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         scenario["id"] = Guid.NewGuid().ToString("D");
         scenario["name"] = "FinanceReviewAdded";
         return new JsonObject { ["application"] = "PurchaseRequests", ["content"] = scenario }.ToJsonString();
+    }
+
+    // The record of the draft in the revisions repository, which holds the id of the request that made it.
+    private async Task<StudioDraft> DraftRecordAsync(Guid request, string draft)
+    {
+        var author = await ScalarAsync($"SELECT author FROM axis.authoring_requests WHERE id = '{request}'");
+        var found = await StudioDrafts.For(_revisions, _folder, author, author, _realm.Factory.Services.GetRequiredService<IStudioWriteLock>())!.FindAsync(draft, CancellationToken);
+        Assert.Null(found.Refusal);
+        return found.Value!;
     }
 
     private async Task<string> ScalarAsync(string sql) =>

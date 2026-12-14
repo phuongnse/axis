@@ -77,6 +77,7 @@ public sealed class DraftChecksTests
             (_, _) => Task.CompletedTask,
             _ => Task.FromResult("token"),
             (_, _) => Task.CompletedTask,
+            _ => Task.FromResult<Guid?>(null),
             client,
             long.MaxValue);
     }
@@ -180,7 +181,7 @@ public sealed class DraftChecksTests
         var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
         var request = new AuthoringRequestToWork(Guid.NewGuid(), "checking", DateTimeOffset.UtcNow, _applicationId, "Add a review", "A plan", null, [], null, null, 0, null);
         var client = new AuthorMcpClient(new HttpClient(handler), "a.example.test", _ => Task.FromResult("token"));
-        var context = new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, client, long.MaxValue);
+        var context = new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, _ => Task.FromResult<Guid?>(null), client, long.MaxValue);
 
         var result = await draftChecks.RunAsync(context, CancellationToken);
 

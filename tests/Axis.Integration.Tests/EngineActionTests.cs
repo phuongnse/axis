@@ -22,7 +22,7 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The agent host carries out the engine's <c>publish</c>, <c>replaceChange</c>, <c>runChecks</c> and <c>accept</c> actions on a real tenant and answers each with its step row,
 /// which the commit of part 1 stores with the engine's next document, see <c>docs/reference/authoring-request-engine.md#actions</c>. An accept that meets the
-/// <see cref="DiagnosticCodes.AcceptConflict"/> diagnostic answers the refusal <c>conflict</c>, and a <c>replaceChange</c> then gives a new draft, see
+/// <see cref="DiagnosticCodes.AcceptConflict"/> diagnostic answers the refusal <c>conflict</c>, and a <c>replaceChange</c> then clears the draft, see
 /// <c>docs/reference/authoring-requests.md#accepting</c>. The request is planned, approved and worked on the engine turn first, as in production, and the actions then run on its draft. The publisher runs beside the host as it does in production. The host's engine turn carries out a pending
 /// <c>publish</c> and <c>runChecks</c> of a document that NexKit's real engine stepped, and commits each answer, see <c>docs/reference/authoring-request-engine.md#events</c>.
 /// </summary>
@@ -85,7 +85,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task An_accept_that_meets_a_conflict_answers_the_refusal_conflict_with_the_step_outcome_conflict_and_a_replaceChange_then_stores_a_new_draft()
+    public async Task An_accept_that_meets_a_conflict_answers_the_refusal_conflict_with_the_step_outcome_conflict_and_a_replaceChange_then_clears_the_draft()
     {
         using var client = await _realm.SignInAsync();
         await using var publisher = RunPublisher();
@@ -117,10 +117,11 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         var replaced = await actions.RunAsync(Tenant, request, ClaimedBy, Action("a9.1", "replaceChange"), CancellationToken);
 
-        var second = replaced.DraftId!.Value;
-        Assert.NotEqual(first, second);
-        Assert.Equal(second.ToString("D"), replaced.Finished!["result"]!["change"]!["id"]!.GetValue<string>());
-        Assert.Equal(second.ToString("D"), await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
+        // The conflicted draft is cleared and none is made: the next write does it. The engine gets the request as a stand-in change.
+        Assert.Null(replaced.DraftId);
+        Assert.Equal(id.ToString("D"), replaced.Finished!["result"]!["change"]!["id"]!.GetValue<string>());
+        Assert.Null(replaced.Finished["result"]!["observed"]);
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("working|conflict", await ScalarAsync($"SELECT state || '|' || (SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept') FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
@@ -204,7 +205,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     // An agent host that runs the move of open requests, as production does, and is built and not started, so only the test's turns run. Its model plans the request and then
-    // reads the supplier and writes a scenario in the draft.
+    // writes a scenario, which makes the draft, and reads the supplier in it.
     private WebApplication BuildHost() =>
         BuildAgent(
             _realm,
@@ -218,7 +219,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
     private static JsonObject Action(string id, string kind) => new() { ["id"] = id, ["kind"] = kind, ["next"] = null };
 
     // Sends a request that asked for auto-accept and takes it through the engine turn as production does: the plan session, the approve route and the work session, which makes
-    // the draft, reads the supplier and writes a scenario in it. The test then claims the request and runs the publish action itself, which finds the stored draft. The
+    // the draft with its first write, and then reads the supplier in it. The test then claims the request and runs the publish action itself, which finds the stored draft. The
     // actions that the tests run next are not committed by a turn, so the test commits their answers.
     private async Task<(Guid Id, Guid Draft, AuthoringRequestToWork Claimed)> PublishAsync(HttpClient client, WebApplication host)
     {
@@ -252,8 +253,9 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
     private static ModelAnswer[] ReadAndWrite() =>
     [
-        ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 10, 5),
+        // The write comes first, because the first write makes the draft, and the read after it records the supplier's version in the draft.
         ToolUse("write-1", "write_resource", ScenarioInput(), 10, 5),
+        ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 10, 5),
         Answer("Done.", 1, 1),
     ];
 

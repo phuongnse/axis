@@ -14,10 +14,10 @@ namespace Axis.Agent.Engine;
 public sealed record EngineActionOutcome(JsonObject? Finished, EngineStepRow? Step, Guid? DraftId, DateTimeOffset? NotBefore);
 
 /// <summary>
-/// Carries out the engine's actions that need no model, see <c>docs/reference/authoring-request-engine.md#actions</c>. <c>publish</c> and <c>updateChange</c> reuse
-/// the request's draft or make one, and <c>replaceChange</c> always makes a new draft of the folder as it is now, as a conflict does, see
-/// <c>docs/reference/authoring-requests.md#accepting</c>. The three answer the draft's tip as the change version, see <c>docs/reference/model-bindings.md#the-runner</c>,
-/// and one whose tip cannot be read throws, so the lease lapses and a later turn runs it again. <c>runChecks</c> runs <see cref="DraftChecks"/> and <c>accept</c> runs <see cref="DraftAccept"/>, which the checking
+/// Carries out the engine's actions that need no model, see <c>docs/reference/authoring-request-engine.md#actions</c>. No action makes a draft: the first write makes it, see
+/// <see cref="RequestDraft"/>. <c>publish</c> and <c>updateChange</c> use the request's draft and answer its tip as the change version, see <c>docs/reference/model-bindings.md#the-runner</c>,
+/// and one whose tip cannot be read throws, so the lease lapses and a later turn runs it again. With no draft they refuse. <c>replaceChange</c> clears the request's draft, so the next write
+/// makes a new draft of the folder as it is now, as a conflict does, see <c>docs/reference/authoring-requests.md#accepting</c>, and it answers the request as a stand-in change. <c>runChecks</c> runs <see cref="DraftChecks"/> and <c>accept</c> runs <see cref="DraftAccept"/>, which the checking
 /// and accepting steps run too. <c>close</c> and <c>cancel</c> make no call and are finished at once, and <c>wait</c> is finished when its time has passed. An executor
 /// commits nothing: it answers the event, the step row and the draft, and the turn commits them with the engine's next document, see
 /// <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>. A <c>runChecks</c> that cannot finish answers a failed check and the step outcome <c>unfinished</c>, see
@@ -29,6 +29,7 @@ public sealed class EngineActions
 {
     internal const string ChecksStep = "check";
     internal const string AcceptStep = "accept";
+    internal const string NoDraftText = "The request has no draft yet.";
 
     private readonly Func<string, AuthoringRequestToWork, string, AuthoringStepContext> _contexts;
     private readonly DraftChecks _checks;
@@ -110,20 +111,28 @@ public sealed class EngineActions
     private async Task<EngineActionOutcome> DraftActionAsync(
         AuthoringRequestToWork request, JsonObject action, string kind, AuthoringStepContext context, CancellationToken cancellationToken)
     {
-        var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
-        var draft = application is null
-            ? null
-            : kind == "replaceChange"
-                ? await RequestDraft.ReplaceAsync(context, application, cancellationToken)
-                : await RequestDraft.FindOrCreateAsync(context, application, cancellationToken);
-        if (draft is not { } held)
+        if (kind == "replaceChange")
         {
-            return Done(request, action, new JsonObject { ["change"] = null, ["observed"] = null, ["refused"] = "The draft could not be made." });
+            // The conflicted draft stays in the revisions repository, and the next write makes a new draft from the folder as it is now. The engine needs a change in the answer, so
+            // it gets the request as a stand-in, with no observation. The later publish answers the new draft and its tip, see docs/reference/authoring-request-engine.md#actions.
+            await RequestDraft.ClearAsync(context, cancellationToken);
+            return Done(request, action, new JsonObject
+            {
+                ["change"] = new JsonObject { ["id"] = request.Id.ToString("D"), ["version"] = EngineStateDocument.DraftVersion },
+                ["observed"] = null,
+            });
+        }
+
+        // Nothing is published or updated without a draft, and no action makes one, so a request with no draft makes no call.
+        var application = request.DraftId is null ? null : await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
+        if (application is null || request.DraftId is not { } held)
+        {
+            return Done(request, action, new JsonObject { ["change"] = null, ["observed"] = null, ["refused"] = NoDraftText });
         }
 
         // The draft's tip is its version, as the runner's write stages answer it, so a fix round that wrote gives the engine a new version, see docs/reference/model-bindings.md#the-runner.
         // A tip that cannot be read is a transient failure, not a refusal: the exception passes on, the lease lapses and a later turn runs the action again.
-        var version = await RequestDraft.TipAsync(context, application!, held, cancellationToken)
+        var version = await RequestDraft.TipAsync(context, application, held, cancellationToken)
             ?? throw new InvalidOperationException("The draft's version could not be read.");
         var result = new JsonObject
         {
@@ -136,12 +145,8 @@ public sealed class EngineActions
                 ["merged"] = false,
                 ["version"] = version,
             },
+            ["refused"] = null,
         };
-        if (kind != "replaceChange")
-        {
-            result["refused"] = null;
-        }
-
         return Done(request, action, result) with { DraftId = held };
     }
 

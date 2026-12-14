@@ -615,14 +615,44 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
-    public async Task The_authors_retry_of_a_conflicted_accept_goes_to_working_with_a_replaceChange_and_the_next_turns_make_a_new_draft()
+    public async Task The_implement_sessions_first_write_makes_the_requests_draft_with_the_requests_id_and_no_create_draft_is_sent()
+    {
+        using var client = await _realm.SignInAsync();
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
+        await using var host = BuildAgent(_realm, ReadyScript(), server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAndPlanAsync(client, turn);
+
+        await ApproveRouteAsync(client, id);
+
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        // The approval leaves the engine's cancel of the plan session first, then the implement session.
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+
+        var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
+        Assert.True(Guid.TryParse(draft, out _), "The first write made no draft.");
+        var author = await ScalarAsync($"SELECT author FROM axis.authoring_requests WHERE id = '{id}'");
+        var found = await Axis.Studio.StudioDrafts.For(_revisions, _folder, author, author, _realm.Factory.Services.GetRequiredService<Axis.Studio.IStudioWriteLock>())!.FindAsync(draft, CancellationToken);
+        Assert.Null(found.Refusal);
+        Assert.Equal(id, found.Value!.Request);
+        var write = Assert.Single(server.Calls, call => call.Name == "write_resource");
+        Assert.Equal(id.ToString("D"), (string?)write.Arguments!["authoringRequest"]);
+        Assert.Null(write.Arguments["draft"]);
+        Assert.DoesNotContain("create_draft", server.ToolCalls);
+    }
+
+    [Fact]
+    public async Task The_authors_retry_of_a_conflicted_accept_goes_to_working_with_a_replaceChange_that_clears_the_draft_and_makes_no_new_one()
     {
         using var client = await _realm.SignInAsync();
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(
             _realm,
             ReadyScript(),
-            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            server,
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
@@ -659,12 +689,14 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             document["pending"]!.AsArray().OfType<JsonObject>().Select(pending => pending["kind"]!.GetValue<string>()).Where(kind => kind is not ("needPerson" or "show")));
         await AssertColumnsMatchDocumentAsync(store, id);
 
-        // The agent host's next two turns carry out the cancel and make the new draft, one action each. Neither calls the model.
+        // The agent host's next two turns carry out the cancel and the replaceChange, one action each. Neither calls the model, and the replaceChange clears the draft and makes no
+        // new one: the next write makes it.
         Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
         Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
 
-        Assert.NotEqual(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.DoesNotContain("create_draft", server.ToolCalls);
         Assert.DoesNotContain(
             (await DocumentAsync(store, id))["pending"]!.AsArray().OfType<JsonObject>(), pending => pending["kind"]!.GetValue<string>() == "replaceChange");
         await AssertColumnsMatchDocumentAsync(store, id);
@@ -728,12 +760,12 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("awaitingApproval|awaitingApproval", await RowAndDocumentAsync(_realm.SchemaConnection, first));
         await ApproveAsync(client, first);
 
-        // The approval leaves the cancel of the plan session. Then the work session reads the supplier and writes a layer that does not compile.
+        // The approval leaves the cancel of the plan session. Then the work session writes a layer that does not compile and reads the supplier.
         Assert.True(await TurnOnNewHostAsync([first]));
         Assert.True(await TurnOnNewHostAsync(
             [first],
-            ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
             ToolUse("layer-1", "write_layer", LayerInput(), 100, 20),
+            ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
             Answer("Done.", 30, 10)));
         Assert.True(await TurnOnNewHostAsync([first]));
         Assert.True(await TurnOnNewHostAsync([first]));
@@ -804,7 +836,10 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         }
 
         Assert.Equal("cancel,replaceChange,runAgent:implement,publish:implement,runChecks,runAgent:review,accept", string.Join(',', round));
-        Assert.NotEqual(conflicted, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{first}'"));
+        // The replaceChange cleared the conflicted draft, and the implement session's first write made the new one.
+        var renewed = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{first}'");
+        Assert.NotEqual("", renewed);
+        Assert.NotEqual(conflicted, renewed);
         Assert.Equal(
             FirstRound + ",retry:-:0,write:saved:0,work:-:57,check:passed:0,review:passed:57,accept:refused:0",
             await StepsAsync(_realm.SchemaConnection, first));
@@ -1009,8 +1044,9 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     internal static ModelAnswer[] ReadyAnswers() =>
     [
         Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title),
-        ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
+        // The write comes first, because the first write makes the draft, and a read after it records the supplier's version in the draft, so a later change to the supplier is a conflict.
         ToolUse("write-1", "write_resource", ScenarioInput(), 40, 6),
+        ToolUse("read-1", "read_resource", $$"""{"application":"PurchaseRequests","id":"{{SupplierId}}"}""", 30, 5),
         Answer("Done.", 10, 1),
         ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7),
     ];

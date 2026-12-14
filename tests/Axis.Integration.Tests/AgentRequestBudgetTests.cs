@@ -45,7 +45,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         var script = new ScriptedModelAdapter(
         [
             Plan("A plan.", inputTokens: 100, outputTokens: 20),
-            ToolUse("call-1", "read_names", """{"application":"PurchaseRequests"}""", 3000, 100),
+            ToolUse("call-1", "write_resource", AgentWorkingTests.ScenarioInput(), 3000, 100),
             Plan("Never sent."),
         ]);
         await using var host = BuildHost(script, new Dictionary<string, string?> { ["Ai:RequestTokenBudget"] = "20000" }, out var server);
@@ -58,9 +58,9 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         await RunTurnsAsync(turn);
 
         Assert.Equal(2, script.Calls.Count);
-        Assert.Contains("read_names", server.ToolCalls);
+        Assert.Contains("write_resource", server.ToolCalls);
         Assert.Equal("failed", await StateAsync(id));
-        Assert.Equal("1:plan:-:120:true,2:work:overBudget:3100:true", await StepsAsync(id));
+        Assert.Equal("1:plan:-:120:true,2:write:saved:0:true,3:work:overBudget:3100:true", await StepsAsync(id));
         Assert.True(Guid.TryParse(await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"), out _), "The request lost its draft.");
         Assert.Equal("true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
         var document = await DocumentAsync(id);
@@ -89,7 +89,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
-    public async Task A_session_still_running_at_the_time_limit_is_cancelled_and_the_request_ends_failed_with_a_timedOut_work_step_and_its_draft()
+    public async Task A_session_still_running_at_the_time_limit_is_cancelled_and_the_request_ends_failed_with_a_timedOut_work_step_and_no_draft()
     {
         // The engine asks for the session with the time that is left when it is asked, so the server's limit is the session's budget.
         await StartAsync("00:00:02");
@@ -121,7 +121,8 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal("failed", await StateAsync(id));
         // Only the plan and the work session ran: a time-out at the limit is not a reason to ask the engine for another plan.
         Assert.Equal("1:plan:-:120:true,2:work:timedOut:0:true", await StepsAsync(id));
-        Assert.True(Guid.TryParse(await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"), out _), "The request lost its draft.");
+        // The session was cancelled before its first write, which makes the draft.
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("true", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("failed", (await DocumentAsync(id))["attention"]!["reason"]!.GetValue<string>());
         Assert.False(await turn.RunTurnAsync(Tenant, CancellationToken));
@@ -133,8 +134,8 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         await StartAsync(Limit);
         using var client = await Realm.SignInAsync();
         var clock = new ShiftedClock();
-        // The work session ends its turn with no text, which is no result.
-        var script = new ScriptedModelAdapter([Plan("A plan.", inputTokens: 100, outputTokens: 20), Answer("", 10, 1)]);
+        // The work session writes, which makes the draft, and ends its turn with no text, which is no result.
+        var script = new ScriptedModelAdapter([Plan("A plan.", inputTokens: 100, outputTokens: 20), ToolUse("write-1", "write_resource", AgentWorkingTests.ScenarioInput(), 0, 0), Answer("", 10, 1)]);
         await using var host = BuildHost(script, new Dictionary<string, string?> { ["Ai:RequestTimeout"] = Limit }, out _, services => services.AddSingleton<TimeProvider>(clock));
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAsync(client);
@@ -145,9 +146,9 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         clock.Shift(TimeSpan.FromMinutes(31));
         await RunTurnsAsync(turn);
 
-        Assert.Equal(2, script.Calls.Count);
+        Assert.Equal(3, script.Calls.Count);
         Assert.Equal("failed", await StateAsync(id));
-        Assert.Equal("1:plan:-:120:true,2:work:unfinished:11:true", await StepsAsync(id));
+        Assert.Equal("1:plan:-:120:true,2:write:saved:0:true,3:work:unfinished:11:true", await StepsAsync(id));
         Assert.True(Guid.TryParse(await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"), out _), "The request lost its draft.");
         // The engine fails the session's end for the time, not as a round that gave no result.
         Assert.Equal("failed", (await DocumentAsync(id))["attention"]!["reason"]!.GetValue<string>());

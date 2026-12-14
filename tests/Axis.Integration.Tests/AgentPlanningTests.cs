@@ -481,9 +481,12 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     // Passes every call to the server and records the name of each tools/call.
     internal sealed class RecordingHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
-        private readonly ConcurrentQueue<string> _toolCalls = new();
+        private readonly ConcurrentQueue<(string Name, JsonNode? Arguments)> _calls = new();
 
-        public IReadOnlyList<string> ToolCalls => [.. _toolCalls];
+        public IReadOnlyList<string> ToolCalls => [.. _calls.Select(call => call.Name)];
+
+        /// <summary>Each tool call with the arguments it was sent, in the order the server got them.</summary>
+        public IReadOnlyList<(string Name, JsonNode? Arguments)> Calls => [.. _calls];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -492,7 +495,8 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
                 using var body = JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
                 if (body.RootElement.TryGetProperty("method", out var method) && method.GetString() == "tools/call")
                 {
-                    _toolCalls.Enqueue(body.RootElement.GetProperty("params").GetProperty("name").GetString()!);
+                    var called = body.RootElement.GetProperty("params");
+                    _calls.Enqueue((called.GetProperty("name").GetString()!, called.TryGetProperty("arguments", out var arguments) ? JsonNode.Parse(arguments.GetRawText()) : null));
                 }
             }
 

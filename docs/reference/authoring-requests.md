@@ -116,7 +116,7 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/change-plan`                         | Moves a request from `awaitingApproval` back to `planning` and keeps the comment as a `planChange` step    |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/drop`                                | Moves a request to `dropped` from any state but `accepted` and `dropped`                                   |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/accept`                              | Stores an `accept` publish request for the draft of a `ready` request and answers `202` with it            |
-| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict back to `working`, where the engine asks for a new draft |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict back to `working`, where the engine asks to replace its change |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Sends a `ready` request into another round on its draft and keeps the comment as a `changeRequest` step    |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`                              | Answers the engine's questions of the work with an option for each and keeps them as an `answer` step      |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
@@ -202,8 +202,8 @@ an accept, which [accepting](#accepting) describes.
   what the publisher did: it sends `changeApproved` by the author and finishes the engine's `accept` as refused with
   `conflict`, under the policies `accept` `autoWhenPassed` and `conflicts` `redo`, see
   [Axis's policies](authoring-request-engine.md#axiss-policies). It sends no `requested` `retry`. One commit keeps one
-  `retry` step with no comment and no `accept` step. The request goes back to `working` and the engine asks for a new draft
-  (`replaceChange`) after a `cancel` of the refused accept's action. The agent host's next two turns carry them out, as after the agent's own conflict, see
+  `retry` step with no comment and no `accept` step. The request goes back to `working` and the engine asks to replace the change
+  (`replaceChange`), which clears the request's draft so the next write makes a new one, after a `cancel` of the refused accept's action. The agent host's next two turns carry them out, as after the agent's own conflict, see
   [retrying a conflict](#accepting). So the author's retry keeps its round and its time limit, as the agent's own retry
   does. A refusal of the engine anywhere is `503`, and nothing is written. The route answers the request as it now is.
 - **The request diff.** Any author reads the changes of the request. A request with a draft that is not
@@ -270,7 +270,7 @@ the checks, an independent review and fix rounds.
 | `blocked`          | A part of a split request waits for the parts it needs, see [splits](#states)                                                                     | `planning`, or `dropped`                                    |
 | `planning`         | The agent reads the application through the tools and proposes a plan in [the plan's shape](#states): what it will change and which scenarios it will add | `awaitingApproval`                                          |
 | `awaitingApproval` | The author reads the plan and approves it, or asks for another plan with a comment                                                                | `working`, or `planning` again                              |
-| `working`          | The agent creates the draft and makes the change through the tools                                                                                | `checking`                                                  |
+| `working`          | The agent makes the change through the tools, and its first write makes the draft                                                                  | `checking`                                                  |
 | `checking`         | The compiler, the tests of each package the draft changed, the application's scenarios and the contract scenarios of its modules run on the draft | `reviewing`, or `fixing` on a failure                       |
 | `reviewing`        | A second agent session, with no memory of the first, reviews the draft against the request and the plan                                           | `ready`, or `fixing` on findings                            |
 | `fixing`           | The agent works on the failures and findings                                                                                                      | `checking`                                                  |
@@ -290,12 +290,15 @@ the checks, an independent review and fix rounds.
   the plan in the request's `plan` and its title in `title`, ends the step and moves the request to `awaitingApproval`. An invalid call
   gets a tool error that says what is wrong, and the model may call again. A turn that ends, or is cut off at the output limit,
   without a valid call has no plan.
-- **Working writes only its draft.** The step makes the draft with `create_draft` and keeps its id in
-  `draft_id` before the first model call, and a step that runs again uses the same draft. The model is offered
+- **Working writes only its draft.** The agent never calls `create_draft`. The model is offered
   the seven read tools of planning plus `write_resource`, `delete_resource`, `write_layer`, `check_expression`,
-  `validate_draft`, `diff_draft`, `write_package_file`, `delete_package_file` and `test_package`, and only for the request's application and its draft. A call without a
-  draft gets the request's draft. Any other call gets a tool error from the agent host and never reaches the
-  MCP server. When the model ends its turn, the request moves to `checking`.
+  `validate_draft`, `diff_draft`, `write_package_file`, `delete_package_file` and `test_package`, and only for the request's application and its draft. The agent host
+  names the request in each tool that writes or validates, as `authoringRequest`, and the first write makes the request's draft and stores its id in
+  `draft_id`, see [drafts](revisions-and-drafts.md#drafts). After a write the agent host reads `draft_id` back and names the draft in the tools that read or check it.
+  A step that runs again uses the same draft. Until the first write, the read tools read the folder, and `check_expression`, `diff_draft` and
+  `test_package` get a tool error from the agent host that says the request has no draft yet. A call that names another request or another draft, and any other call, gets a tool error from the agent host and never reaches the
+  MCP server. A reading made before the first write is recorded by no draft, so a conflict covers the resources the agent read or wrote from its first write on.
+  When the model ends its turn, the request moves to `checking`, and a session that wrote nothing has no draft and gives the engine no result.
 - **Writes.** Each call of `write_resource`, `delete_resource` or `write_layer` on the draft of a request in
   `working` or `fixing` stores a finished `write` step, whoever makes the call: the agent host or an outside app.
   The MCP server stores it in its own transaction after the call, so a call on any other draft, on a request in
@@ -357,8 +360,8 @@ the checks, an independent review and fix rounds.
   until the accept ends. The accept ends with one of four outcomes. `accepted` is a success, and the request is
   `accepted`. `refused` is a refusal of `accept_draft`, such as the application's auto-accept being off: the request
   stays `ready`, the agent does not ask again, and the author can still accept or drop it. `conflict` is a failure
-  with the `AXC0377` diagnostic: the engine moves the request to `working` and asks for a new draft (`replaceChange`)
-  from the folder as it is now, so the work, the checks and the review run again, see [retrying a conflict](#accepting).
+  with the `AXC0377` diagnostic: the engine moves the request to `working` and asks to replace the change (`replaceChange`), so the next write
+  makes a new draft from the folder as it is now, so the work, the checks and the review run again, see [retrying a conflict](#accepting).
   Any other failure, such as a draft that no longer compiles on the folder, a tool error, an application the author
   can no longer list or an accept that does not end in time, stops the request as `failed` with the outcome
   `notAccepted` and keeps its draft. The accept step stores no `checks`, and the accept's own diagnostics stay on its
@@ -609,7 +612,7 @@ only [publishing](authoring-publishing.md#publishing) does.
   named `Axis`. Both are null when no such revision is found, for example for a resource moved to a third path.
   `GET .../requests/{id}` answers both on the accept's publish request, and no other diagnostic carries them.
 - **Retrying a conflict.** When the agent's accept meets a conflict, or the author retries after theirs, the request goes back to `working`. After the
-  author's retry the request keeps its conflicted draft until the agent host's turn makes the new one. The agent reads the folder again, makes the change on a new draft and runs the checks and the review
+  author's retry the request keeps its conflicted draft until the agent host's turn clears it with `replaceChange`. The agent reads the folder again, makes the change on a new draft, which its first write makes, and runs the checks and the review
   again, within the request's budgets: the request keeps its `round`, tokens and time limit. The conflicted draft
   stays in the revisions repository, because no tool deletes a draft. A folder that keeps changing can conflict
   again in every round, and the budgets bound it. Studio shows a conflict to a person, who decides, see

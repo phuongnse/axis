@@ -8,7 +8,8 @@ public sealed class AuthoringStepContext
 {
     private readonly Func<long, CancellationToken, Task> _addTokens;
     private readonly Func<CancellationToken, Task<string>> _accessToken;
-    private readonly Func<Guid, CancellationToken, Task> _setDraft;
+    private readonly Func<Guid?, CancellationToken, Task> _setDraft;
+    private readonly Func<CancellationToken, Task<Guid?>> _findDraft;
     private long _tokens;
 
     internal AuthoringStepContext(
@@ -16,7 +17,8 @@ public sealed class AuthoringStepContext
         AuthoringRequestToWork request,
         Func<long, CancellationToken, Task> addTokens,
         Func<CancellationToken, Task<string>> accessToken,
-        Func<Guid, CancellationToken, Task> setDraft,
+        Func<Guid?, CancellationToken, Task> setDraft,
+        Func<CancellationToken, Task<Guid?>> findDraft,
         AuthorMcpClient mcp,
         long tokenBudget)
     {
@@ -25,6 +27,7 @@ public sealed class AuthoringStepContext
         _addTokens = addTokens;
         _accessToken = accessToken;
         _setDraft = setDraft;
+        _findDraft = findDraft;
         Mcp = mcp;
         TokenBudget = tokenBudget;
         _tokens = request.Tokens;
@@ -52,9 +55,15 @@ public sealed class AuthoringStepContext
         Interlocked.Add(ref _tokens, tokens);
     }
 
-    /// <summary>Stores the id of the request's draft on the request now, so an action that runs again finds it.</summary>
+    /// <summary>Stores the id of the request's draft on the request now, or clears it with null, so an action that runs again finds it.</summary>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim, or the request was dropped.</exception>
-    public Task SetDraftAsync(Guid draftId, CancellationToken cancellationToken) => _setDraft(draftId, cancellationToken);
+    public Task SetDraftAsync(Guid? draftId, CancellationToken cancellationToken) => _setDraft(draftId, cancellationToken);
+
+    /// <summary>
+    /// Reads the id of the request's draft from the request's row now, which a write through <c>authoringRequest</c> stores on its first call. Null while the request has no draft.
+    /// </summary>
+    /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim, or the request was dropped.</exception>
+    public Task<Guid?> FindDraftAsync(CancellationToken cancellationToken) => _findDraft(cancellationToken);
 
     /// <summary>
     /// Refreshes the request's token at the tenant's realm and answers a current access token of the agent host for the author. The
