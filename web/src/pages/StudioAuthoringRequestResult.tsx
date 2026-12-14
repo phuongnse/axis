@@ -14,7 +14,6 @@ import {
   findPreviewLinks,
   type PreviewLink,
   previewStudioDraft,
-  type ReviewFinding,
   ServerUnreachableError,
   type StudioRequest,
   type StudioResourceItem,
@@ -24,7 +23,7 @@ import { useStudioConnection } from '../platform/studioConnection'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowJob } from '../platform/useFollowJob'
-import { ResourceReference } from './ResourceReference'
+import { FindingList } from './FindingList'
 import {
   gateNameKeys,
   hasDetails,
@@ -164,16 +163,7 @@ export function StudioAuthoringRequestResult({
               <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{gate.summary}</Typography.Paragraph>
             )}
             {gate.reasonKey !== null && <Typography.Text>{t(gate.reasonKey)}</Typography.Text>}
-            {gate.findings.length > 0 && (
-              <EntryList
-                entries={gate.findings.map((finding, index) => ({
-                  key: `${index}`,
-                  lead: <ReviewMark kind={finding.severity} />,
-                  text: finding.text,
-                  end: finding.file === null ? undefined : findingReference(finding),
-                }))}
-              />
-            )}
+            <FindingList application={application} findings={gate.findings} resources={resources} files={files} />
           </Flex>
         )
       case 'criteria':
@@ -189,21 +179,6 @@ export function StudioAuthoringRequestResult({
           />
         )
     }
-  }
-
-  /** A finding's resource: a link to it in Studio, or to its block in the changes when the draft adds it. */
-  function findingReference(finding: ReviewFinding): ReactNode {
-    const file = finding.file ?? ''
-    const found = resources.find((item) => item.file === file)
-    const added = files.find((item) => item.file === file)
-    return (
-      <ResourceReference
-        file={file}
-        resource={found ?? (added?.kind && added.name ? { kind: added.kind, name: added.name } : undefined)}
-        id={found?.id ?? added?.id}
-        href={found ? studioResourceAddress(application, found.id, finding.path ?? undefined) : undefined}
-      />
-    )
   }
 
   return (

@@ -309,6 +309,25 @@ function entriesVerdict(entries: ReviewOutcomeEntry[] | null, outcome: GateVerdi
   return entries.some((entry) => entry.outcome === 'skipped') ? 'partlyChecked' : 'met'
 }
 
+/** The newest review after the newest check that passed or found something, or undefined. The Review group and the bar read it. */
+function newestReviewOf(afterChecks: AuthoringRequestStep[]): AuthoringRequestStep | undefined {
+  return afterChecks.findLast(
+    (step) => step.kind === 'review' && (step.outcome === 'passed' || step.outcome === 'findings'),
+  )
+}
+
+/**
+ * The blocking findings that the newest review after the newest check still holds open, in its `open` list. An author's bar
+ * asks AI to fix them or accepts anyway, see docs/reference/ai-authoring-in-studio.md#the-guide.
+ */
+export function openBlockingFindings(request: AuthoringRequest): ReviewFinding[] {
+  const steps = request.steps ?? []
+  const newest = newestReviewOf(steps.slice(newestCheckIndex(steps) + 1))
+  const open = (newest?.checks as AuthoringRequestReviewChecks | null | undefined)?.review?.open
+  // A review stored by an older agent may lack `open`.
+  return Array.isArray(open) ? open.filter((finding) => finding.severity === 'blocking') : []
+}
+
 /**
  * The Review group of a request, from the newest review after its check: Outcome, then Acceptance criteria when the plan has
  * some, then Checklist. A ready or accepted request with no such review was not reviewed, and any other request with none
@@ -320,9 +339,7 @@ function reviewGatesOf(
   isAuthor: boolean,
   afterChecks: AuthoringRequestStep[],
 ): ResultGate[] {
-  const newest = afterChecks.findLast(
-    (step) => step.kind === 'review' && (step.outcome === 'passed' || step.outcome === 'findings'),
-  )
+  const newest = newestReviewOf(afterChecks)
   const review = newest === undefined ? null : ((newest.checks as AuthoringRequestReviewChecks | null)?.review ?? null)
   const reviewed = request.state === 'ready' || request.state === 'accepted'
   const outcome: GateVerdict =
