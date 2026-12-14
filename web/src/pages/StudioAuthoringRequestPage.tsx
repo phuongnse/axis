@@ -5,6 +5,7 @@ import { ActionBar } from '../platform/ActionBar'
 import { AuthoringRequestStateTag } from '../platform/AuthoringRequestStateTag'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
+import { AxisChoiceField } from '../platform/AxisChoiceField'
 import type { AxisAction } from '../platform/menuActions'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
@@ -20,7 +21,9 @@ import { studioRequestAddress, studioResourceAddress } from '../platform/studioA
 import { useStudioConnection } from '../platform/studioConnection'
 import {
   acceptAuthoringRequest,
+  answerAuthoringRequest,
   approveAuthoringRequest,
+  type AuthoringPlan,
   type AuthoringRequest,
   changeAuthoringRequestPlan,
   dropAuthoringRequest,
@@ -48,6 +51,7 @@ import {
   type FeedEntry,
   type HistoryRow,
   endedAuthoringRequestStates,
+  openQuestions,
   proposedParts,
   requestFeed,
   requestHistory,
@@ -65,25 +69,41 @@ import { useRequestDiff } from './useRequestDiff'
  */
 const acceptConflict = 'AXC0377'
 
+/** The state the guide bar's words depend on, see `guideWords`. */
+interface GuideState {
+  /** The author's plan waits with its questions, and `questions` counts them. */
+  asking: boolean
+  questions: number
+  /** AI waits for the author's answer to a question of the work. */
+  answering: boolean
+  /** The plan proposes a split, which its author approves. */
+  split: boolean
+  /** The request paused at the usage limit, for its author. */
+  paused: boolean
+  /** An accept met conflicts, for its author. */
+  conflicted: boolean
+  /** An outside app holds the request, for its author. */
+  app: boolean
+}
+
 /**
  * The words of the guide bar, see docs/reference/ai-authoring-in-studio.md#the-guide. They say only what the state tag
- * cannot: the questions the author's plan waits for, while `asking` is true, the split the plan proposes, while `split`
+ * cannot: the questions the author's plan waits for, while `asking` is true, the question AI asks during the work, while
+ * `answering` is true, the split the plan proposes, while `split` is true, the pause at the usage limit, while `paused`
  * is true, the conflict of an accept, while `conflicted` is true, or the app's line, while `app` is true, see
  * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Otherwise the bar has no words, so the result is null.
- * `questions` counts the plan's questions.
+ * The pause's words take its time as `{time}`.
  */
-function guideWords(
-  asking: boolean,
-  questions: number,
-  conflicted: boolean,
-  app: boolean,
-  split: boolean,
-): string | null {
-  if (asking)
-    return questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
-  if (split) return 'shell.studio.aiRequest.guide.split'
-  if (conflicted) return 'shell.studio.aiRequest.guide.conflict'
-  if (app) return 'shell.studio.aiRequest.guide.app'
+function guideWords(state: GuideState): string | null {
+  if (state.asking)
+    return state.questions === 1
+      ? 'shell.studio.aiRequest.guide.questionsOne'
+      : 'shell.studio.aiRequest.guide.questions'
+  if (state.answering) return 'shell.studio.aiRequest.guide.question'
+  if (state.split) return 'shell.studio.aiRequest.guide.split'
+  if (state.paused) return 'shell.studio.aiRequest.guide.paused'
+  if (state.conflicted) return 'shell.studio.aiRequest.guide.conflict'
+  if (state.app) return 'shell.studio.aiRequest.guide.app'
   return null
 }
 
@@ -105,7 +125,10 @@ function guideWords(
  * draft and sends the request back to work, and the page forgets that accept. A failed request's bar gives its author Send
  * again and Drop…. Send again posts the request's words and its auto-accept choice as a new request, and opens that
  * request's address. The bar shows only to the author, and only while they have an action: no reader who is not the
- * author sees it, and no accepting, accepted, dropped or no-change request shows it.
+ * author sees it, and no accepting, accepted, dropped or no-change request shows it. While AI waits on a question of the work,
+ * every reader sees the question in the Work part, and its author's bar offers Answer… and Drop…, where Answer… opens
+ * "Answer AI's question" and sends the answer route. A request paused at the usage limit shows its pause in the bar, with
+ * Drop… and no other action.
  * While an outside app holds the request, the Plan or Work part shows the app's line to every reader, and the bar gives its
  * author the same words without the full stop, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
@@ -131,6 +154,7 @@ export function StudioAuthoringRequestPage({
   previewHost: string | null
 }) {
   const t = useText()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const navigate = useNavigate()
@@ -140,6 +164,7 @@ export function StudioAuthoringRequestPage({
   const [actionError, setActionError] = useState(false)
   const [changePlanOpen, setChangePlanOpen] = useState(false)
   const [answerOpen, setAnswerOpen] = useState(false)
+  const [questionOpen, setQuestionOpen] = useState(false)
   const [requestChangesOpen, setRequestChangesOpen] = useState(false)
   const [dropOpen, setDropOpen] = useState(false)
   const [acting, setActing] = useState(false)
@@ -228,7 +253,16 @@ export function StudioAuthoringRequestPage({
   // While the plan has questions its author answers them in place of approving it, see
   // docs/reference/ai-authoring-in-studio.md#the-plans-groups.
   const questions = request.plan?.questions.length ?? 0
-  const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
+  // The questions AI asks during the work, which every reader sees in the Work part and only the author answers, see
+  // docs/reference/ai-authoring-in-studio.md#the-work-item. While they wait, the author's bar offers Answer… in place of the plan's.
+  const workQuestions = openQuestions(request)
+  const answering = isAuthor && workQuestions !== null
+  const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0 && !answering
+  // A request paused at the usage limit says when it carries on, see docs/reference/ai-authoring-in-studio.md#the-guide.
+  const pausedAt = request.pausedUntil ?? null
+  const paused = isAuthor && pausedAt !== null
+  const pausedTime =
+    pausedAt === null ? '' : formatValue({ name: 'pausedUntil', type: 'date-time' }, pausedAt, {}, { locale, text: t })
   // The parts a waiting plan proposes, which its author approves as a split in place of the plan, see
   // docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large. A plan with questions proposes none.
   const split = request.state === 'awaitingApproval' ? proposedParts(request.plan) : null
@@ -240,7 +274,15 @@ export function StudioAuthoringRequestPage({
         app: appName(request),
       })
     : null
-  const words = guideWords(asking, questions, conflicted, isAuthor && holds, isAuthor && split !== null)
+  const words = guideWords({
+    asking,
+    questions,
+    answering,
+    split: isAuthor && split !== null,
+    paused,
+    conflicted,
+    app: isAuthor && holds,
+  })
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
   const stopped = stoppedAt(request)
@@ -297,6 +339,7 @@ export function StudioAuthoringRequestPage({
             request={request}
             resources={resources}
             appLine={appLine}
+            questions={workQuestions}
             failure={stopped === 'work' ? failure : null}
           />
         </SectionPart>
@@ -351,7 +394,7 @@ export function StudioAuthoringRequestPage({
     }
   }
   const fold: AxisAction[] = []
-  if (isAuthor && request.state === 'awaitingApproval' && !asking) {
+  if (isAuthor && request.state === 'awaitingApproval' && !asking && !answering) {
     fold.push({
       key: 'changePlan',
       labelKey: 'shell.studio.aiRequest.changePlan',
@@ -376,7 +419,18 @@ export function StudioAuthoringRequestPage({
     })
   }
 
-  const main: ReactNode | undefined = asking ? (
+  // The answer to AI's question of the work replaces Approve plan, which the engine would refuse, see
+  // docs/reference/ai-authoring-in-studio.md#replies. A paused request has no main action.
+  const main: ReactNode | undefined = answering ? (
+    <AxisButton
+      role="finish"
+      data-testid="studio-ai-request-answer-question"
+      disabled={acting}
+      onClick={() => setQuestionOpen(true)}
+    >
+      {t('shell.studio.aiRequest.answer')}
+    </AxisButton>
+  ) : asking ? (
     <AxisButton
       role="finish"
       data-testid="studio-ai-request-answer"
@@ -475,7 +529,9 @@ export function StudioAuthoringRequestPage({
               data-testid="studio-ai-request-guide"
               start={
                 words === null ? undefined : (
-                  <span>{fillText(t(words), { count: split?.length ?? questions, app: appName(request) })}</span>
+                  <span>
+                    {fillText(t(words), { count: split?.length ?? questions, app: appName(request), time: pausedTime })}
+                  </span>
                 )
               }
               fold={fold}
@@ -520,6 +576,53 @@ export function StudioAuthoringRequestPage({
             onClose={() => setAnswerOpen(false)}
             onChanged={() => setActionError(false)}
           />
+        )}
+        {questionOpen && workQuestions !== null && (
+          <ReasonDialog
+            optional
+            title={t('shell.studio.aiRequest.question.title')}
+            label={t('shell.studio.aiRequest.question.note')}
+            help={t('shell.studio.aiRequest.question.noteHelp')}
+            finishText={t('shell.studio.aiRequest.question.send')}
+            cancelText={t('shell.studio.cancel')}
+            tooLongMessage={t('shell.studio.aiRequest.changePlan.tooLong')}
+            maxLength={2000}
+            failedText={t('shell.studio.aiRequest.failed')}
+            onSend={async (note, values) => {
+              const answers = (values.answers as string[]).map((option, index) => ({
+                question: index + 1,
+                option: Number(option),
+              }))
+              adopt(
+                await answerAuthoringRequest(application, requestId, {
+                  answers,
+                  ...(note.trim() === '' ? {} : { note }),
+                }),
+              )
+              return { ok: true }
+            }}
+            onClose={() => setQuestionOpen(false)}
+            onChanged={() => setActionError(false)}
+          >
+            {workQuestions.map((question, index) => (
+              <AxisChoiceField
+                key={index}
+                name={['answers', index]}
+                label={question.question}
+                help=""
+                options={question.options.map((option, position) => ({
+                  value: String(position + 1),
+                  label:
+                    position + 1 === question.recommended
+                      ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
+                      : option,
+                  help: '',
+                }))}
+                initialValue={question.recommended > 0 ? String(question.recommended) : undefined}
+                requiredMessage={t('shell.studio.aiRequest.question.pick')}
+              />
+            ))}
+          </ReasonDialog>
         )}
         {requestChangesOpen && (
           <ReasonDialog
@@ -567,8 +670,10 @@ export function StudioAuthoringRequestPage({
 
 /**
  * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the app's line first, while an outside
- * app holds the request, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request, then the failure of a request
- * that stopped here, then the History alone, a table of every step with no paging, newest first, once the request has steps,
+ * app holds the request, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request, then the questions AI asks,
+ * with their options, while they wait for the author, see docs/reference/ai-authoring-in-studio.md#replies, then the line
+ * "Finding out what failed" while a fix round diagnoses, then the failure of a request that stopped here, then the History
+ * alone, a table of every step with no paging, newest first, once the request has steps,
  * see docs/reference/ai-authoring-in-studio.md#the-history. A run of writes is one row that opens to each write, and a write
  * names its resource, a link when `resources`, the application's resource list, holds it, or, for a resource only the draft
  * adds, a link to its block in the Result's diff, see `ResourceReference`.
@@ -578,12 +683,15 @@ function WorkBody({
   request,
   resources,
   appLine,
+  questions,
   failure,
 }: {
   application: string
   request: AuthoringRequest
   resources: StudioResourceItem[]
   appLine: string | null
+  /** The questions AI waits for the author to answer, or null. */
+  questions: AuthoringPlan['questions'] | null
   failure: ReactNode
 }) {
   const t = useText()
@@ -640,6 +748,19 @@ function WorkBody({
   return (
     <Flex vertical gap={spacing.xs}>
       {appLine !== null && <Typography.Text data-testid="studio-ai-request-app-line">{appLine}</Typography.Text>}
+      {questions !== null && (
+        <>
+          <Typography.Text data-testid="studio-ai-request-question">
+            {t('shell.studio.aiRequest.work.question')}
+          </Typography.Text>
+          <QuestionList questions={questions} />
+        </>
+      )}
+      {request.diagnosing === true && (
+        <Typography.Text data-testid="studio-ai-request-diagnosing">
+          {t('shell.studio.aiRequest.work.diagnosing')}
+        </Typography.Text>
+      )}
       {failure}
       {hasSteps && (
         <AxisTable<HistoryRow>
@@ -713,25 +834,7 @@ function PlanBody({
                   group(
                     'questions',
                     'shell.studio.aiRequest.plan.questions',
-                    <EntryList
-                      entries={plan.questions.map((question, index) => ({
-                        key: String(index),
-                        text: (
-                          <>
-                            {question.question}
-                            <EntryList
-                              entries={question.options.map((option, position) => ({
-                                key: String(position),
-                                text:
-                                  question.recommended === position + 1
-                                    ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
-                                    : option,
-                              }))}
-                            />
-                          </>
-                        ),
-                      }))}
-                    />,
+                    <QuestionList questions={plan.questions} />,
                   )}
                 {group('changes', 'shell.studio.aiRequest.plan.changes', plain(changes))}
                 {plan.decisions.length > 0 &&
@@ -753,6 +856,35 @@ function PlanBody({
         )
       )}
     </Flex>
+  )
+}
+
+/**
+ * The questions of a request, each with its options as a nested list, and the recommended option marked, see
+ * docs/reference/ai-authoring-in-studio.md#the-plans-groups. The plan's questions and the questions of the work share it.
+ */
+function QuestionList({ questions }: { questions: AuthoringPlan['questions'] }) {
+  const t = useText()
+  return (
+    <EntryList
+      entries={questions.map((question, index) => ({
+        key: String(index),
+        text: (
+          <>
+            {question.question}
+            <EntryList
+              entries={question.options.map((option, position) => ({
+                key: String(position),
+                text:
+                  question.recommended === position + 1
+                    ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
+                    : option,
+              }))}
+            />
+          </>
+        ),
+      }))}
+    />
   )
 }
 

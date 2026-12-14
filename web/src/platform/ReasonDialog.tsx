@@ -10,13 +10,18 @@ import { useDesignTokens } from './themeMode'
 
 interface ReasonDialogProps {
   title: string
-  /** Sends the command with the reason the user typed. */
-  onSend: (reason: string) => Promise<CommandResult>
+  /**
+   * Sends the command with the text the user typed, or an empty text when the field is `optional`. It gets the values of the
+   * dialog's other fields, such as the choices in `children`, under their names.
+   */
+  onSend: (reason: string, values: Record<string, unknown>) => Promise<CommandResult>
   onClose: () => void
   /** Called after the command was accepted, so the caller reads its data again. */
   onChanged: () => void
   /** What the dialog shows inside its form, after its error and above the field, such as a warning. */
   children?: ReactNode
+  /** Whether the text may stay empty. Without it the field must be filled in. */
+  optional?: boolean
   /** The field's label. Defaults to the operator's "Reason". */
   label?: string
   /** The field's help. Defaults to the operator's help. */
@@ -38,10 +43,11 @@ interface ReasonDialogProps {
 }
 
 /**
- * The dialog that asks for one required text, such as the reason of an operator command, and sends it. A refusal shows
- * the server's problem title, and any other failure shows a generic text, inside the dialog. Without its optional
+ * The dialog that asks for one text, such as the reason of an operator command, and sends it. The text is required unless
+ * `optional` says it may stay empty. Its `children` are fields of the same form, and their values reach `onSend`. A refusal
+ * shows the server's problem title, and any other failure shows a generic text, inside the dialog. Without its optional
  * props it asks for an operator's reason, and a reply on a request's page gives its own words, see
- * docs/reference/ai-authoring-in-studio.md#replies.
+ * docs/reference/ai-authoring-in-studio.md#replies, where an answer to AI's questions adds its choices as `children`.
  */
 export function ReasonDialog({
   title,
@@ -49,6 +55,7 @@ export function ReasonDialog({
   onClose,
   onChanged,
   children,
+  optional = false,
   label,
   help,
   finishText,
@@ -61,15 +68,15 @@ export function ReasonDialog({
 }: ReasonDialogProps) {
   const t = useText()
   const { size } = useDesignTokens()
-  const [form] = Form.useForm<{ reason: string }>()
+  const [form] = Form.useForm<Record<string, unknown>>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
 
-  const send = async (reason: string) => {
+  const send = async (reason: string, values: Record<string, unknown>) => {
     setSending(true)
     setError(undefined)
     try {
-      const result = await onSend(reason)
+      const result = await onSend(reason, values)
       if (result.ok) {
         onClose()
         onChanged()
@@ -104,7 +111,7 @@ export function ReasonDialog({
       <AxisForm
         form={form}
         initialValues={{ reason: initialValue }}
-        onFinish={({ reason }) => void send(reason)}
+        onFinish={({ reason, ...values }) => void send((reason as string | undefined) ?? '', values)}
         message={
           error !== undefined && <AxisAlert data-testid="inspector-command-error" kind="error" message={error} />
         }
@@ -114,7 +121,7 @@ export function ReasonDialog({
           name="reason"
           label={label ?? t('shell.inspector.commands.reason')}
           help={help ?? t('shell.inspector.commands.reason.help')}
-          requiredMessage={requiredMessage ?? t('shell.inspector.commands.reasonRequired')}
+          requiredMessage={optional ? undefined : (requiredMessage ?? t('shell.inspector.commands.reasonRequired'))}
           rules={[{ max: maxLength, message: tooLongMessage ?? t('shell.inspector.commands.reasonTooLong') }]}
         >
           <Input.TextArea rows={3} showCount maxLength={maxLength} />
