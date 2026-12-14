@@ -50,18 +50,18 @@ const explorerWidth = 240
  */
 const outputHeight = 320
 
-/** The tone and the text key of a build's state in the Output tab. */
+/** The tone and the text key of a build's state in the Output tab. Proposed (#6128): `queued` and `running` use `progress`. */
 const buildStates: Record<StudioRequest['status'], { tone: StatusTone; text: string }> = {
-  queued: { tone: 'neutral', text: 'shell.studio.packages.buildQueued' },
-  running: { tone: 'neutral', text: 'shell.studio.packages.buildRunning' },
+  queued: { tone: 'progress', text: 'shell.studio.packages.buildQueued' },
+  running: { tone: 'progress', text: 'shell.studio.packages.buildRunning' },
   succeeded: { tone: 'success', text: 'shell.studio.packages.buildSucceeded' },
   failed: { tone: 'danger', text: 'shell.studio.packages.buildFailed' },
 }
 
-/** The tone and the text key of a package test's state in the Output tab. */
+/** The tone and the text key of a package test's state in the Output tab. Proposed (#6128): `queued` and `running` use `progress`. */
 const testStates: Record<StudioRequest['status'], { tone: StatusTone; text: string }> = {
-  queued: { tone: 'neutral', text: 'shell.studio.packages.testQueued' },
-  running: { tone: 'neutral', text: 'shell.studio.packages.testRunning' },
+  queued: { tone: 'progress', text: 'shell.studio.packages.testQueued' },
+  running: { tone: 'progress', text: 'shell.studio.packages.testRunning' },
   succeeded: { tone: 'success', text: 'shell.studio.packages.testSucceeded' },
   failed: { tone: 'danger', text: 'shell.studio.packages.testFailed' },
 }

@@ -11,7 +11,8 @@ export type StatusTone = 'neutral' | 'progress' | 'attention' | 'success' | 'mut
  * docs/reference/process-inspector-widget.md#process-graph. A tag's colours come from `useStatusTints`.
  */
 export const toneIconColours: Record<StatusTone, ColourName> = {
-  neutral: 'infoText',
+  // Proposed (#6128): `neutral` uses the primary text colour, matching `StatusTag`, while `progress` holds `infoText`.
+  neutral: 'text',
   // Proposed (#6128): `progress` takes the blue `infoText` icon colour.
   progress: 'infoText',
   attention: 'warningText',

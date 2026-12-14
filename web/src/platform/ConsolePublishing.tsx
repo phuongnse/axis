@@ -36,9 +36,10 @@ interface LoadState {
   failed: boolean
 }
 
+// Proposed (#6128): `queued` and `running` use `progress`.
 const statusTones: Record<ConsolePublishRequest['status'], StatusTone> = {
-  queued: 'neutral',
-  running: 'neutral',
+  queued: 'progress',
+  running: 'progress',
   succeeded: 'success',
   failed: 'danger',
 }

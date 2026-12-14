@@ -20,9 +20,10 @@ interface ConsoleWebhookDeliveriesProps {
   locale: string
 }
 
+// Proposed (#6128): `pending` uses `progress`.
 const stateTones: Record<ConsoleWebhookDelivery['state'], StatusTone> = {
   delivered: 'success',
-  pending: 'neutral',
+  pending: 'progress',
   deadLettered: 'danger',
   discarded: 'muted',
 }

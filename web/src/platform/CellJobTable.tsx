@@ -40,9 +40,10 @@ export function CellJobTable({
   const t = useText()
   const { colour } = useDesignTokens()
   const emptyStyle = useEmptyStyle()
+  // Proposed (#6128): `queued` and `running` use `progress`.
   const stateTones: Record<CellJob['state'], StatusTone> = {
-    queued: 'neutral',
-    running: 'neutral',
+    queued: 'progress',
+    running: 'progress',
     succeeded: 'success',
     failed: 'danger',
   }

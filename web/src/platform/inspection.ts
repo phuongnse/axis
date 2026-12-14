@@ -28,9 +28,10 @@ function textOf(t: (key: string) => string, prefix: string, known: readonly stri
   return known.includes(state) ? t(`${prefix}${state}`) : state
 }
 
+// Proposed (#6128): open instance states where work proceeds or waits on the engine use `progress`.
 const instanceTones: Record<(typeof instanceStates)[number], StatusTone> = {
-  running: 'neutral',
-  waiting: 'neutral',
+  running: 'progress',
+  waiting: 'progress',
   completed: 'success',
   failed: 'danger',
   cancelled: 'muted',
@@ -55,10 +56,11 @@ export const runStates = ['done', 'running', 'waitingForEvent', 'waitingForPerso
 /** The run state of a step. */
 export type RunState = (typeof runStates)[number]
 
+// Proposed (#6128): `running` and `waitingForEvent` use `progress`.
 const runTones: Record<RunState, StatusTone> = {
   done: 'success',
-  running: 'neutral',
-  waitingForEvent: 'neutral',
+  running: 'progress',
+  waitingForEvent: 'progress',
   waitingForPerson: 'attention',
   failed: 'danger',
   cancelled: 'muted',
@@ -129,9 +131,10 @@ export function eventText(t: (key: string) => string, step: GraphStep | undefine
 /** The states of a process call, see docs/reference/process-inspection.md#instance-detail. */
 export const callStates = ['pending', 'sending', 'unknown', 'succeeded', 'failed', 'cancelled'] as const
 
+// Proposed (#6128): `pending` and `sending` use `progress`.
 const callTones: Record<(typeof callStates)[number], StatusTone> = {
-  pending: 'neutral',
-  sending: 'neutral',
+  pending: 'progress',
+  sending: 'progress',
   unknown: 'attention',
   succeeded: 'success',
   failed: 'danger',
