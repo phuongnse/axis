@@ -25,7 +25,7 @@ The server speaks the Streamable HTTP transport of the MCP specification, on the
   the version is written. An upgrade of the version is a change of its own, checked like any other
   dependency, and the [authoring eval](model-bindings.md#the-authoring-eval) runs on it.
 - **Sessions.** `initialize` with the pinned version answers an `Mcp-Session-Id`. The id is a
-  data-protected token that holds the person's subject, the client id (`azp`) and the protocol version.
+  data-protected token that holds the person's subject, the client id (`azp`), the protocol version and whether the client declared `elicitation.url` at `initialize`.
   Its protection is bound to the tenant, so the server stores nothing and a session id of one tenant
   never reads on another. Every later call sends the id and the version in `MCP-Protocol-Version`.
   Without the id, or with another version than the session's, the answer is `400`. An id that is not
@@ -225,12 +225,15 @@ A tool with an optional draft reads the working folder without it and the person
 - **The page's address.** Each answer about a request carries `address`, which is
   `https://<host>/studio?app=<name>&view=requests&request=<id>`, see
   [the request panel](ai-authoring-in-studio.md#the-request-panel).
-- **Gates** _(planned for M35)_. No tool approves a plan. A write on a request in `awaitingApproval`, and an
-  `accept_draft` that the rules refuse, answer the JSON-RPC error `-32042` (`URLElicitationRequiredError` of
+- **The accept gate**. An `accept_draft` that the rules refuse at the gate, see
+  [the gate](authoring-requests.md#accepting), answers the JSON-RPC error `-32042` (`URLElicitationRequiredError` of
   [the pinned version](#route-and-transport)) whose `data.elicitations` holds one elicitation of the mode `url`, with an `elicitationId`, a
   `message` and the page's address as its `url`. A gate never uses form mode, because
   an AI drives the answer in form mode, while a URL opens Axis in the person's own browser session. A client that
-  did not declare `elicitation.url` at `initialize` gets a tool error that names the address.
+  did not declare `elicitation.url` at `initialize` gets a tool error whose text is the refusal's text followed by the address.
+  The server sends no `notifications/elicitation/complete`, because it offers no server-sent stream, so the client reads the result by calling again.
+- **Gates** _(planned for M35)_. No tool approves a plan. A write on a request in `awaitingApproval` answers
+  as [the accept gate](#tools) does.
 
 ### Reference topics
 

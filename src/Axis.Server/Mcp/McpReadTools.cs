@@ -15,6 +15,7 @@ namespace Axis.Server.Mcp;
 /// What a tool needs from the request: the tenant's Studio options, the person, the installed packages and modules, the write lock,
 /// and the tenant database and loggers that a write tool needs for its audit record and its revisions. <c>TenantId</c> is the tenant of the host, <c>Origin</c> the
 /// host's own origin that a page address starts with, and <c>Services</c> the request's services, which the authoring request tools resolve what they need from.
+/// <c>UrlElicitation</c> is whether the client declared <c>elicitation.url</c> at <c>initialize</c>, which decides how a gate answers, see <see cref="McpGate"/>.
 /// </summary>
 internal sealed record McpToolContext(
     StudioOptions Options,
@@ -27,7 +28,10 @@ internal sealed record McpToolContext(
     bool ApplicationPackages,
     string TenantId,
     string Origin,
-    IServiceProvider Services);
+    IServiceProvider Services)
+{
+    public bool UrlElicitation { get; init; }
+}
 
 /// <summary>
 /// The read tools of the MCP server, see <c>docs/reference/mcp-server.md#tools</c>. Each answers the output of the matching

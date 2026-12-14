@@ -19,7 +19,8 @@ public sealed record AuthorMcpToolResult(bool IsError, JsonNode? StructuredConte
 /// so with <see cref="AuthoringTokenEndedException"/>, which stops the request as <c>failed</c>, see
 /// <c>docs/reference/authoring-requests.md#acting-for-the-author</c>. Any other failure throws <see cref="InvalidOperationException"/>, whose message names the
 /// method and the status and never a token, a session id or a body. The client reads only JSON answers, because the server never streams.
-/// It serves one call at a time.
+/// It serves one call at a time. It declares no elicitation capability, because the agent host cannot open a browser, so a gate such as the
+/// refusal of <c>accept_draft</c> reaches it as a tool error that names the request's page, see <c>docs/reference/mcp-server.md#tools</c>.
 /// </summary>
 public sealed class AuthorMcpClient
 {

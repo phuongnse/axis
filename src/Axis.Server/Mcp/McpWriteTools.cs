@@ -500,7 +500,8 @@ internal static class McpWriteTools
     /// draft belongs to a <c>ready</c> authoring request of the person, the application's auto-accept is on, that request asked for it
     /// and its last check and review passed, and the newest review holds no open blocking finding. It answers the accept already queued or running instead of storing a second one. With
     /// <paramref name="request"/>, answers that request, only when it is an <c>accept</c> of this draft by this person, and the draft need not exist any more. A refusal is a
-    /// fixed text that names the rule and stores nothing. See <c>docs/reference/authoring-requests.md#accepting</c>.
+    /// fixed text that names the rule and stores nothing. A caller without a <c>ready</c> request of theirs gets a tool error. Any other refusal is
+    /// an <see cref="McpGate"/> with the request's page address. See <c>docs/reference/authoring-requests.md#accepting</c> (the gate).
     /// </summary>
     public static async Task<(object? Output, string? Error)> AcceptDraftAsync(
         McpToolContext context, string application, string draft, string? request, CancellationToken ct)
@@ -551,7 +552,10 @@ internal static class McpWriteTools
         if (refused is not null)
         {
             await transaction.RollbackAsync(ct);
-            return (null, refused);
+            // Only a missing request is a plain refusal. The other refusals are the gate, which sends the author to the request's page.
+            return requestId is null
+                ? (null, refused)
+                : (new McpGate(refused, McpAuthoringRequestTools.Address(context, application, requestId.Value)), null);
         }
 
         if (await StudioAuthoringRequestEndpoints.FindPendingAcceptAsync(connection, transaction, draftId, ct) is { } pending)

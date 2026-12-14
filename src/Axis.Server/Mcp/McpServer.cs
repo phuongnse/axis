@@ -73,6 +73,7 @@ internal static partial class McpServer
     private const int InvalidRequest = -32600;
     private const int MethodNotFound = -32601;
     private const int InvalidParams = -32602;
+    private const int UrlElicitationRequired = -32042;
 
     private static readonly ToolProperty _applicationInput = new("application", "The name of the application.", true);
     private static readonly ToolProperty _topicInput = new(
@@ -359,7 +360,10 @@ internal static partial class McpServer
                     new JsonObject { ["supported"] = new JsonArray(ProtocolVersion), ["requested"] = requested });
             }
 
-            context.Response.Headers[SessionHeader] = sessions.Create(tenantId, new McpSessionData(caller.Id, caller.ClientId, ProtocolVersion));
+            // Only a client that declared the url mode gets a gate as -32042. `elicitation: {}` alone means the form mode only.
+            var urlElicitation = message["params"]?["capabilities"]?["elicitation"]?["url"] is JsonObject;
+            context.Response.Headers[SessionHeader] = sessions.Create(
+                tenantId, new McpSessionData(caller.Id, caller.ClientId, ProtocolVersion, urlElicitation));
             return Result(id, new JsonObject
             {
                 ["protocolVersion"] = ProtocolVersion,
@@ -409,7 +413,10 @@ internal static partial class McpServer
                     catalog.Find(tenantId) is { ApplicationPackages: true },
                     tenantId,
                     $"{context.Request.Scheme}://{context.Request.Host}",
-                    context.RequestServices),
+                    context.RequestServices)
+                {
+                    UrlElicitation = session.UrlElicitation,
+                },
                 loggers.CreateLogger(typeof(McpServer).FullName!),
                 context.RequestAborted),
             _ => Error(StatusCodes.Status200OK, id, MethodNotFound, "The method is not supported."),
@@ -423,7 +430,9 @@ internal static partial class McpServer
     /// <summary>
     /// Runs one tool. A call that names no tool is the JSON-RPC error <c>-32602</c>. An unknown tool, input that breaks the tool's
     /// input schema, a refused call and a cursor that a paged tool's output did not give are a tool error, a result marked
-    /// <c>isError</c> whose text is a problem title of the authoring API or a fixed one. The output of a paged tool over 1 MiB is
+    /// <c>isError</c> whose text is a problem title of the authoring API or a fixed one. A tool that answers an <see cref="McpGate"/> sends the person to a page:
+    /// a client that declared <c>elicitation.url</c> gets the JSON-RPC error <c>-32042</c> with one URL elicitation, any other client a tool error that names the
+    /// address, see <see href="docs/reference/mcp-server.md#tools">tools</see>. The output of a paged tool over 1 MiB is
     /// answered as one page, see <see href="docs/reference/mcp-server.md#limits">limits</see>. Each call writes one log entry, which
     /// names the tool only when it is known, never the input or the output.
     /// </summary>
@@ -453,6 +462,28 @@ internal static partial class McpServer
         {
             LogToolCall(logger, tool, clientId, "tool error");
             return ToolError(id, error);
+        }
+
+        if (output is McpGate gate)
+        {
+            LogToolCall(logger, tool, clientId, "needs a person");
+            return context.UrlElicitation
+                ? Error(
+                    StatusCodes.Status200OK,
+                    id,
+                    UrlElicitationRequired,
+                    "The draft needs its author on the request's page.",
+                    new JsonObject
+                    {
+                        ["elicitations"] = new JsonArray(new JsonObject
+                        {
+                            ["mode"] = "url",
+                            ["elicitationId"] = Guid.NewGuid().ToString("D"),
+                            ["message"] = gate.Message,
+                            ["url"] = gate.Address,
+                        }),
+                    })
+                : ToolError(id, $"{gate.Message} Accept it on the request's page: {gate.Address}");
         }
 
         var node = JsonSerializer.SerializeToNode(output, JsonSerializerOptions.Web);
@@ -628,6 +659,13 @@ internal static partial class McpServer
         return Results.Json(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = error }, statusCode: status);
     }
 }
+
+/// <summary>
+/// What a tool answers when a rule sends the person to the request's page instead of refusing outright, see
+/// <c>docs/reference/mcp-server.md#tools</c> (the page's address and the accept gate). <paramref name="Message"/> is the rule's text and
+/// <paramref name="Address"/> the page's address. The server turns it into <c>-32042</c> or a tool error, so a tool never builds a JSON-RPC error itself.
+/// </summary>
+internal sealed record McpGate(string Message, string Address);
 
 /// <summary>The endpoint metadata of the protected-resource metadata route, which the guard reads to keep a preview tenant off it.</summary>
 internal sealed class McpMetadataRoute
