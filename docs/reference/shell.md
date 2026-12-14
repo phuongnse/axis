@@ -627,10 +627,10 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in twenty-eight states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in thirty states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision, Release page, Package file revision, Authoring request, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
+  Revision, Release page, Package file revision, Authoring request, Authoring request with failed checks, Authoring request with changes requested, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
   Authoring request blocked part, Ask AI without a connection, Ask AI, Publish page,
   Problems panel with many problems and Filter dialog. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
@@ -641,16 +641,15 @@ to the frame shows in every state. How previews work is in
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
   Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the
   `approval-rules` package. Authoring request opens a ready AI request of the signed-in author, whose
-  draft changes the same files. Authoring request with a split plan opens a request of the signed-in author in `awaitingApproval` whose plan proposes three parts. Authoring request split into parts opens a split request of the signed-in author, `working`, whose parts are accepted, working and blocked. Authoring request first part, Authoring request part and Authoring request blocked part open the split's three parts, the first accepted, the second working and the third blocked, over the same fixtures. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
+  draft changes the same files. Authoring request with failed checks opens a failed request of the signed-in author, whose checks found a failing package test and a failing scenario, and Authoring request with changes requested opens a failed request of the same author, whose review asks for changes with a blocking finding. Authoring request with a split plan opens a request of the signed-in author in `awaitingApproval` whose plan proposes three parts. Authoring request split into parts opens a split request of the signed-in author, `working`, whose parts are accepted, working and blocked. Authoring request first part, Authoring request part and Authoring request blocked part open the split's three parts, the first accepted, the second working and the third blocked, over the same fixtures. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
   the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
   with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
-  - **Result states** _(planned for M35, #5208)_. The `studio` preview gains Authoring request with failed checks and Authoring
-    request with changes requested, two failed requests. The Authoring request state's checks ran three scenarios and the
-    package's tests, and its review met every criterion and left one suggestion.
+  - **Result states.** The Authoring request state's checks ran three scenarios and the package's tests, and its review met
+    every criterion and left one suggestion.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.

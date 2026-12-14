@@ -8,8 +8,11 @@ import type {
   ExpressionCheck,
   ExpressionReading,
   ExpressionScope,
+  ReviewFinding,
   StudioApplication,
   StudioBindings,
+  StudioPackageTestResult,
+  StudioScenarioResult,
   StudioCatalog,
   StudioDiagnostic,
   StudioFormMetadataAnswer,
@@ -994,6 +997,15 @@ export const firstPartId = id(54)
 export const partId = id(55)
 export const blockedPartId = id(56)
 
+/**
+ * The ids of the failed requests of the Authoring request with failed checks and Authoring request with changes requested
+ * states, which open at `&request=<id>`. Their drafts are the next two ids.
+ */
+export const failedChecksRequestId = id(57)
+export const changesRequestedRequestId = id(58)
+const failedChecksDraftId = id(59)
+const changesRequestedDraftId = id(60)
+
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
 
@@ -1132,7 +1144,7 @@ const withExpressions: Record<string, FixtureRoute> = {
     ({ type: null, fields: [], functions: [] } satisfies ExpressionScope),
 }
 
-/** The plan the author approved: a summary and the three changes that the draft makes to the package's files. */
+/** The plan the author approved: a summary, the three changes that the draft makes to the package's files and two criteria. */
 const approvedPlan = {
   summary: 'Raise the first approval limit to 1000, and move the review limit into its own file.',
   questions: [],
@@ -1143,17 +1155,90 @@ const approvedPlan = {
   ],
   decisions: [],
   risks: [],
-  checks: [],
-  checklist: [],
+  checks: ['The first approval limit is 1000.', 'The review limit is read from new.py.'],
+  checklist: [{ item: 'The package keeps its tests passing.', how: 'Run the package tests.' }],
   details: [],
 } satisfies AuthoringPlan
 
-/** The checks of the draft: it compiles and its packages build, and no scenario ran for this change. */
+/** The three tests of the approval-rules package, which the draft's checks ran, in their order. */
+const packageTests = [
+  {
+    name: 'the first limit is 1000',
+    outcome: 'passed',
+    message: null,
+    durationMs: 12,
+    file: 'packages/approval-rules/test_adapter.py',
+    line: 4,
+  },
+  {
+    name: 'the review limit is read from new.py',
+    outcome: 'passed',
+    message: null,
+    durationMs: 9,
+    file: 'packages/approval-rules/test_adapter.py',
+    line: 11,
+  },
+  {
+    name: 'an amount above 5000 needs level 3',
+    outcome: 'passed',
+    message: null,
+    durationMs: 7,
+    file: 'packages/approval-rules/test_adapter.py',
+    line: 18,
+  },
+] satisfies StudioPackageTestResult[]
+
+/** The three scenarios that the draft's checks ran, which all passed. */
+const passedScenarios = [
+  {
+    name: 'A purchase of 400 needs level 1',
+    resourceId: id(61),
+    file: 'scenarios/approval-levels.json',
+    outcome: 'passed',
+    durationMs: 120,
+    step: null,
+    path: null,
+    message: null,
+  },
+  {
+    name: 'A purchase of 800 needs level 2',
+    resourceId: id(62),
+    file: 'scenarios/approval-levels.json',
+    outcome: 'passed',
+    durationMs: 95,
+    step: null,
+    path: null,
+    message: null,
+  },
+  {
+    name: 'A purchase of 6000 needs level 3',
+    resourceId: id(63),
+    file: 'scenarios/approval-levels.json',
+    outcome: 'passed',
+    durationMs: 110,
+    step: null,
+    path: null,
+    message: null,
+  },
+] satisfies StudioScenarioResult[]
+
+/** The checks of the draft: it compiles, its package's tests pass and its three scenarios pass. */
 const draftChecks = {
   compile: { outcome: 'passed', diagnostics: [] },
-  packages: { outcome: 'passed', items: [] },
-  scenarios: { outcome: 'notRun', request: null, diagnostics: [], items: [] },
+  packages: {
+    outcome: 'passed',
+    items: [{ package: 'approval-rules', request: null, status: 'succeeded', diagnostics: [], tests: packageTests }],
+  },
+  scenarios: { outcome: 'passed', request: null, diagnostics: [], items: passedScenarios },
 } satisfies AuthoringRequestChecks
+
+/** The review's suggestion on the RequestApproval process, which every review of the draft leaves. */
+const processSuggestion = {
+  severity: 'suggestion',
+  text: 'Name the review limit after the file that holds it.',
+  file: 'processes/request-approval.json',
+  path: '/steps/0',
+} satisfies ReviewFinding
 
 /** The finished steps of the ready request, in order: its plan, the work on the draft, the checks and the review. */
 const draftSteps = [
@@ -1198,10 +1283,13 @@ const draftSteps = [
       review: {
         outcome: 'passed',
         summary: 'The draft does the request.',
-        findings: [],
-        criteria: [],
-        checklist: [],
-        open: [],
+        findings: [processSuggestion],
+        criteria: [
+          { check: approvedPlan.checks[0], outcome: 'met', note: null },
+          { check: approvedPlan.checks[1], outcome: 'met', note: null },
+        ],
+        checklist: [{ item: approvedPlan.checklist[0].item, outcome: 'met', note: null }],
+        open: [processSuggestion],
       },
     },
     resource: null,
@@ -1262,6 +1350,167 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
   ...workspaceRoutes(typicalFolder),
   [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
   [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
+
+/** The scenario that failed in the failed checks: the third one, which found the level 2 where level 3 was due. */
+const failedScenario = {
+  name: 'A purchase of 6000 needs level 3',
+  resourceId: id(63),
+  file: 'scenarios/approval-levels.json',
+  outcome: 'failed',
+  durationMs: 110,
+  step: 2,
+  path: '/steps/1',
+  message: 'The approval level is 2, not 3.',
+} satisfies StudioScenarioResult
+
+/** The package test that failed in the failed checks: the third one, which had the same amount as the scenario. */
+const failedPackageTest = {
+  name: 'an amount above 5000 needs level 3',
+  outcome: 'failed',
+  message: 'Expected level 3, got 2.',
+  durationMs: 8,
+  file: 'packages/approval-rules/test_adapter.py',
+  line: 18,
+} satisfies StudioPackageTestResult
+
+/** The checks of the failed request: it compiles, but one of the package's three tests and one of three scenarios fail. */
+const failedChecks = {
+  compile: { outcome: 'passed', diagnostics: [] },
+  packages: {
+    outcome: 'failed',
+    items: [
+      {
+        package: 'approval-rules',
+        request: null,
+        status: 'failed',
+        diagnostics: [],
+        tests: [packageTests[0], packageTests[1], failedPackageTest],
+      },
+    ],
+  },
+  scenarios: {
+    outcome: 'failed',
+    request: null,
+    diagnostics: [],
+    items: [passedScenarios[0], passedScenarios[1], failedScenario],
+  },
+} satisfies AuthoringRequestChecks
+
+/** The steps of the failed checks request: its plan, its work, then the check that failed. It has no review. */
+const failedChecksSteps = [
+  ...draftSteps.slice(0, 2),
+  {
+    kind: 'check',
+    summary: null,
+    outcome: 'failed',
+    tokens: 0,
+    startedAt: '2026-11-23T09:05:00Z',
+    finishedAt: '2026-11-23T09:06:00Z',
+    checks: failedChecks,
+    resource: null,
+  },
+] satisfies AuthoringRequestStep[]
+
+/** The failed request whose checks failed, with the author's approved plan and its draft. */
+const failedChecksRequest = {
+  id: failedChecksRequestId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: readyRequest.text,
+  title: readyRequest.title,
+  state: 'failed',
+  plan: approvedPlan,
+  round: 3,
+  tokens: 40000,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: '2026-11-23T09:01:30Z',
+  finishedAt: '2026-11-23T09:06:00Z',
+  draft: failedChecksDraftId,
+  app: { client: 'studio', name: null },
+  steps: failedChecksSteps,
+} satisfies AuthoringRequest
+
+/** The review's blocking finding in the changes requested: the adapter still imports the limit from the old file. */
+const adapterBlockingFinding = {
+  severity: 'blocking',
+  text: 'The adapter still imports the review limit from old.py.',
+  file: 'packages/approval-rules/adapter.py',
+  path: null,
+} satisfies ReviewFinding
+
+/** The steps of the changes requested request: its plan, its work, the passed checks, then a review that asks for changes. */
+const changesRequestedSteps = [
+  ...draftSteps.slice(0, 3),
+  {
+    kind: 'review',
+    summary: null,
+    outcome: 'findings',
+    tokens: 2400,
+    startedAt: '2026-11-23T09:06:00Z',
+    finishedAt: '2026-11-23T09:07:00Z',
+    checks: {
+      review: {
+        outcome: 'findings',
+        summary: 'The limit is right, but the adapter still reads the review limit from the old file.',
+        // The suggestion comes first, so the Result must sort the blocking finding before it.
+        findings: [processSuggestion, adapterBlockingFinding],
+        criteria: [
+          { check: approvedPlan.checks[0], outcome: 'met', note: null },
+          {
+            check: approvedPlan.checks[1],
+            outcome: 'notMet',
+            note: 'The adapter still imports the limit from old.py.',
+          },
+        ],
+        checklist: [{ item: approvedPlan.checklist[0].item, outcome: 'met', note: null }],
+        open: [],
+      },
+    },
+    resource: null,
+  },
+] satisfies AuthoringRequestStep[]
+
+/** The failed request whose review asks for changes, with the author's approved plan and its draft. */
+const changesRequestedRequest = {
+  id: changesRequestedRequestId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: readyRequest.text,
+  title: readyRequest.title,
+  state: 'failed',
+  plan: approvedPlan,
+  round: 2,
+  tokens: 39000,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: '2026-11-23T09:01:30Z',
+  finishedAt: '2026-11-23T09:07:00Z',
+  draft: changesRequestedDraftId,
+  app: { client: 'studio', name: null },
+  steps: changesRequestedSteps,
+} satisfies AuthoringRequest
+
+/**
+ * The routes of the failed request states: Typical's, with the failed request and the changes requested request, each with
+ * its draft's changes, and the author's Ask AI.
+ */
+const failedRequestRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  [`${folderPath}/authoring-requests/${failedChecksRequestId}`]: () => failedChecksRequest,
+  [`${folderPath}/authoring-requests/${failedChecksRequestId}/diff`]: () => ({
+    ...draftDiff,
+    tip: failedChecksDraftId,
+  }),
+  [`${folderPath}/authoring-requests/${changesRequestedRequestId}`]: () => changesRequestedRequest,
+  [`${folderPath}/authoring-requests/${changesRequestedRequestId}/diff`]: () => ({
+    ...draftDiff,
+    tip: changesRequestedDraftId,
+  }),
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
@@ -1523,6 +1772,7 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
+  authoringRequestFailed: failedRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,
   authoringRequestSplit: splitRoutes,
   askAi: askAiRoutes(true),
