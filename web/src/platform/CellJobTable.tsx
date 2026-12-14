@@ -4,7 +4,8 @@ import { Link } from 'react-router'
 import { AxisTable, type AxisColumn, type AxisTableView } from './AxisTable'
 import { cellTenantAddress, type CellJob } from './cell'
 import { EmptyDash } from './EmptyValue'
-import { StatusTag, type StatusTone } from './StatusTag'
+import { StatusTag } from './StatusTag'
+import { jobStateTones } from './statusTones'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { useEmptyStyle } from './useEmptyStyle'
@@ -40,13 +41,6 @@ export function CellJobTable({
   const t = useText()
   const { colour } = useDesignTokens()
   const emptyStyle = useEmptyStyle()
-  // Proposed (#6128): `queued` and `running` use `progress`.
-  const stateTones: Record<CellJob['state'], StatusTone> = {
-    queued: 'progress',
-    running: 'progress',
-    succeeded: 'success',
-    failed: 'danger',
-  }
   const states: CellJob['state'][] = ['queued', 'running', 'succeeded', 'failed']
   const kinds = ['suspend', 'resume', 'read-only', 'create', 'export', 'delete', 'cancel-deletion', 'purge']
   // The sorts and filters belong to a table with a view, which the server serves.
@@ -91,7 +85,7 @@ export function CellJobTable({
         },
       }),
       render: (_value, job) => (
-        <StatusTag tone={stateTones[job.state]}>{t(`shell.cell.jobs.state.${job.state}`)}</StatusTag>
+        <StatusTag tone={jobStateTones[job.state]}>{t(`shell.cell.jobs.state.${job.state}`)}</StatusTag>
       ),
     },
     {

@@ -12,7 +12,8 @@ import { PageActions, PageLayout } from '../platform/PageLayout'
 import { PaneHeader } from '../platform/PaneHeader'
 import { QuotaRefusedError } from '../platform/quota'
 import { SaveBar } from '../platform/SaveBar'
-import { StatusTag, type StatusTone } from '../platform/StatusTag'
+import { StatusTag } from '../platform/StatusTag'
+import { jobStateTones } from '../platform/statusTones'
 import { studioFileAddress } from '../platform/studioAddress'
 import {
   buildStudioPackage,
@@ -50,20 +51,20 @@ const explorerWidth = 240
  */
 const outputHeight = 320
 
-/** The tone and the text key of a build's state in the Output tab. Proposed (#6128): `queued` and `running` use `progress`. */
-const buildStates: Record<StudioRequest['status'], { tone: StatusTone; text: string }> = {
-  queued: { tone: 'progress', text: 'shell.studio.packages.buildQueued' },
-  running: { tone: 'progress', text: 'shell.studio.packages.buildRunning' },
-  succeeded: { tone: 'success', text: 'shell.studio.packages.buildSucceeded' },
-  failed: { tone: 'danger', text: 'shell.studio.packages.buildFailed' },
+/** The text key of a build's state in the Output tab. */
+const buildTexts: Record<StudioRequest['status'], string> = {
+  queued: 'shell.studio.packages.buildQueued',
+  running: 'shell.studio.packages.buildRunning',
+  succeeded: 'shell.studio.packages.buildSucceeded',
+  failed: 'shell.studio.packages.buildFailed',
 }
 
-/** The tone and the text key of a package test's state in the Output tab. Proposed (#6128): `queued` and `running` use `progress`. */
-const testStates: Record<StudioRequest['status'], { tone: StatusTone; text: string }> = {
-  queued: { tone: 'progress', text: 'shell.studio.packages.testQueued' },
-  running: { tone: 'progress', text: 'shell.studio.packages.testRunning' },
-  succeeded: { tone: 'success', text: 'shell.studio.packages.testSucceeded' },
-  failed: { tone: 'danger', text: 'shell.studio.packages.testFailed' },
+/** The text key of a package test's state in the Output tab. */
+const testTexts: Record<StudioRequest['status'], string> = {
+  queued: 'shell.studio.packages.testQueued',
+  running: 'shell.studio.packages.testRunning',
+  succeeded: 'shell.studio.packages.testSucceeded',
+  failed: 'shell.studio.packages.testFailed',
 }
 
 /** A file the workspace has read: its `saved` text, the `text` the editor shows and its `version`, or `failed` when it did not load. */
@@ -713,11 +714,8 @@ function Workspace({
                                 : 'shell.studio.packages.buildTitle',
                             )}
                             tag={
-                              <StatusTag
-                                tone={(job.kind === 'test' ? testStates : buildStates)[job.status].tone}
-                                data-testid="studio-package-build-state"
-                              >
-                                {t((job.kind === 'test' ? testStates : buildStates)[job.status].text)}
+                              <StatusTag tone={jobStateTones[job.status]} data-testid="studio-package-build-state">
+                                {t((job.kind === 'test' ? testTexts : buildTexts)[job.status])}
                               </StatusTag>
                             }
                           />

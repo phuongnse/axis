@@ -14,7 +14,8 @@ import { PersonName } from './PersonName'
 import { ReleaseOffStandard } from './ReleaseOffStandard'
 import { ReleasePublisher } from './ReleasePublisher'
 import { SectionPart } from './SectionParts'
-import { StatusTag, type StatusTone } from './StatusTag'
+import { StatusTag } from './StatusTag'
+import { jobStateTones } from './statusTones'
 import { studioReleaseAddress } from './studioAddress'
 import { recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
@@ -34,14 +35,6 @@ interface LoadState {
   /** The last answer loaded. It stays while the next view loads. */
   publishing?: ConsolePublishing
   failed: boolean
-}
-
-// Proposed (#6128): `queued` and `running` use `progress`.
-const statusTones: Record<ConsolePublishRequest['status'], StatusTone> = {
-  queued: 'progress',
-  running: 'progress',
-  succeeded: 'success',
-  failed: 'danger',
 }
 
 /** The columns the requests table's search, filter and sort can name, see docs/reference/operator-console.md#api. */
@@ -212,7 +205,7 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
         },
         sorter: true,
         render: (_value, row) => (
-          <StatusTag tone={statusTones[row.status]}>{t(`shell.console.publishing.status.${row.status}`)}</StatusTag>
+          <StatusTag tone={jobStateTones[row.status]}>{t(`shell.console.publishing.status.${row.status}`)}</StatusTag>
         ),
       },
       {

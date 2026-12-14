@@ -20,3 +20,14 @@ export const toneIconColours: Record<StatusTone, ColourName> = {
   danger: 'dangerText',
   muted: 'textMuted',
 }
+
+/**
+ * The tone of each queued job or request state (`queued`, `running`, `succeeded`, `failed`), shared across publishing
+ * requests, cell jobs, and package builds and tests. Proposed (#6128): `queued` and `running` use `progress`.
+ */
+export const jobStateTones: Record<'queued' | 'running' | 'succeeded' | 'failed', StatusTone> = {
+  queued: 'progress',
+  running: 'progress',
+  succeeded: 'success',
+  failed: 'danger',
+}
