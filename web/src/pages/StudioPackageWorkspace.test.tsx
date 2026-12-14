@@ -1491,7 +1491,7 @@ describe('StudioPackageWorkspace', () => {
       expect(passed).toHaveAttribute('data-outcome', 'passed')
       expect(passed).toHaveTextContent('Passedtest_adds< 1 sec')
       expect(failed).toHaveAttribute('data-outcome', 'failed')
-      expect(failed).toHaveTextContent('Failedtest_greets< 1 sec')
+      expect(failed).toHaveTextContent('Failedtest_greetspackages/tools/lib/x.py, line 3< 1 sec')
       expect(failed).toHaveTextContent('AssertionError: Hello Ada != Hi Ada')
       expect(panel.queryByRole('heading', { name: text('shell.studio.tests.title') })).not.toBeInTheDocument()
 

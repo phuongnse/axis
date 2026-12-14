@@ -253,6 +253,55 @@ describe('AxisTable', () => {
       expect(start('Buy ink')).toBe(room)
       expect(parseFloat(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart)).toBe(room)
     })
+
+    it('keeps the fold room with foldRoom when no row folds, so the words start where a folding table starts', () => {
+      renderTable({ dataSource: detailed, details: () => null, foldRoom: true })
+      const start = (name: string) => parseFloat(screen.getByRole('cell', { name }).style.paddingInlineStart)
+
+      const { size, spacing } = designTokensFor('light')
+      const room = spacing.lg + size.smallControl + spacing.xs
+      expect(start('Buy paper')).toBe(room)
+      expect(parseFloat(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart)).toBe(room)
+      expect(screen.queryByRole('button', { name: text('shell.table.showDetails') })).not.toBeInTheDocument()
+    })
+
+    it('opens the rows openAtFirst picks on the first draw, leaves the others closed, and lets a person close one', async () => {
+      renderTable({ dataSource: detailed, details, openAtFirst: (row) => row.id === '1' })
+      const rowOf = (name: string) => screen.getByText(name).closest('tr')!
+
+      expect(screen.getByText('More about Buy paper')).toBeVisible()
+      expect(screen.queryByText('More about Buy ink')).not.toBeInTheDocument()
+      expect(within(rowOf('Nothing more')).queryByRole('button')).not.toBeInTheDocument()
+
+      await userEvent.click(within(rowOf('Buy paper')).getByRole('button', { name: text('shell.table.hideDetails') }))
+
+      expect(screen.queryByText('More about Buy paper')).not.toBeVisible()
+      expect(within(rowOf('Buy paper')).getByRole('button', { name: text('shell.table.showDetails') })).toBeVisible()
+    })
+
+    it('opens a row that openAtFirst picked again from its fold after a person closed it', async () => {
+      renderTable({ dataSource: detailed, details, openAtFirst: (row) => row.id === '1' })
+      const rowOf = (name: string) => screen.getByText(name).closest('tr')!
+
+      await userEvent.click(within(rowOf('Buy paper')).getByRole('button', { name: text('shell.table.hideDetails') }))
+      await userEvent.click(within(rowOf('Buy paper')).getByRole('button', { name: text('shell.table.showDetails') }))
+
+      expect(screen.getByText('More about Buy paper')).toBeVisible()
+    })
+
+    it('opens the picked rows once, when the rows first arrive, and a later refresh keeps a closed row closed', async () => {
+      const openAtFirst = (row: Row) => row.id === '1'
+      const { rerender } = renderTable({ dataSource: [], details, openAtFirst })
+      const rowOf = (name: string) => screen.getByText(name).closest('tr')!
+
+      rerender(tableElement({ dataSource: detailed, details, openAtFirst }))
+      expect(screen.getByText('More about Buy paper')).toBeVisible()
+
+      await userEvent.click(within(rowOf('Buy paper')).getByRole('button', { name: text('shell.table.hideDetails') }))
+      rerender(tableElement({ dataSource: [...detailed], details, openAtFirst }))
+
+      expect(screen.queryByText('More about Buy paper')).not.toBeVisible()
+    })
   })
 
   describe('group rows', () => {
@@ -306,6 +355,17 @@ describe('AxisTable', () => {
       expect(screen.getByRole('columnheader', { name: 'Headline' }).style.paddingInlineStart).toBe('')
       expect(screen.getByRole('cell', { name: 'Paper' }).style.paddingInlineStart).toBe('')
       expect(screen.queryByRole('button', { name: text('shell.table.showRows') })).not.toBeInTheDocument()
+    })
+
+    it('opens the group rows openAtFirst picks on the first draw and leaves the others closed', () => {
+      renderTable({ dataSource: topLevel, rowsIn, openAtFirst: (row) => row.id === '1' })
+
+      expect(screen.getByText('Sheets')).toBeVisible()
+      expect(screen.getByRole('button', { name: text('shell.table.hideRows') })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
+      expect(screen.queryByText('Cartridges')).not.toBeInTheDocument()
     })
 
     it('opens a nested level on its own and starts each level one fold further in', async () => {

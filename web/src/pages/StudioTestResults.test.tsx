@@ -146,6 +146,25 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     )
   })
 
+  it('draws the scenarios in one two-column list, each row with the padding of a compact table', () => {
+    renderResults(request({ status: 'failed', scenarios: [finance, approval] }))
+
+    const [passed, failed] = screen.getAllByTestId('studio-test-result')
+    const list = passed.parentElement!
+    expect(list.tagName).toBe('UL')
+    expect(list).toHaveStyle({ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)' })
+    for (const row of [passed, failed]) {
+      expect(row.parentElement).toBe(list)
+      expect(row).toHaveStyle({
+        paddingTop: `${designTokensFor(mode).spacing.xs}px`,
+        paddingBottom: `${designTokensFor(mode).spacing.xs}px`,
+        paddingLeft: `${designTokensFor(mode).spacing.sm}px`,
+        paddingRight: `${designTokensFor(mode).spacing.sm}px`,
+      })
+      expect(row.getAttribute('style')).not.toContain('4px 15px')
+    }
+  })
+
   it('shows a skipped contract scenario with its relaxed point, and opens nothing', () => {
     const skipped: StudioSkippedScenarioResult = {
       name: 'department-budgets/ApprovalRecordsDecision',
@@ -166,6 +185,7 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
       'muted',
     )
     expect(rows[0]).toHaveTextContent('department-budgets/ApprovalRecordsDecision')
+    expect(within(rows[0]).getByText('department-budgets/ApprovalRecordsDecision').closest('strong')).toBeNull()
     expect(
       within(rows[0]).getByText(text('shell.studio.tests.relaxedPoint', { point: 'Budget/effects/decisionRecorded' })),
     ).toBeInTheDocument()
@@ -309,5 +329,51 @@ describe('StudioTestResults without scenarioAddressOf', () => {
     ).toBeVisible()
     expect(within(failed).queryByRole('link')).not.toBeInTheDocument()
     expect(within(failed).queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
+describe.each(['light', 'dark'] as const)('StudioTestResults package rows in %s mode', (mode) => {
+  beforeEach(() => localStorage.setItem('axis.themeMode', mode))
+
+  it('draws the tests in one two-column list, each outcome tag alone in its own cell', () => {
+    renderResults(request({ status: 'failed', package: 'tools', packageTests: [passingTest, failingTest] }), {
+      fileAddressOf: (file, line) => studioFileAddress('Shop', file, line),
+    })
+
+    const [passed, failed] = screen.getAllByTestId('studio-test-result')
+    const list = failed.parentElement!
+    expect(list.tagName).toBe('UL')
+    expect(list).toHaveStyle({ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)' })
+    expect(passed.parentElement).toBe(list)
+    expect(within(passed).getByTestId('studio-test-result-outcome').parentElement).toBe(passed)
+    expect(within(failed).getByTestId('studio-test-result-outcome').parentElement).toBe(failed)
+    expect(within(passed).getByTestId('studio-test-result-outcome').textContent).toBe(text('shell.studio.tests.passed'))
+    expect(within(failed).getByTestId('studio-test-result-outcome').textContent).toBe(text('shell.studio.tests.failed'))
+    for (const row of [passed, failed]) {
+      expect(row.getAttribute('style')).not.toContain('4px 15px')
+      expect(row).toHaveStyle({
+        paddingTop: `${designTokensFor(mode).spacing.xs}px`,
+        paddingLeft: `${designTokensFor(mode).spacing.sm}px`,
+      })
+    }
+  })
+
+  it('draws a package test name in the text weight, with its time muted and its message in the text colour', () => {
+    renderResults(request({ status: 'failed', package: 'tools', packageTests: [passingTest, failingTest] }))
+
+    const [, failed] = screen.getAllByTestId('studio-test-result')
+    const name = within(failed).getByText('test_greets')
+    expect(name.closest('strong, b')).toBeNull()
+    expect(within(failed).getByText('AssertionError: Hello Ada != Hi Ada')).toHaveStyle({
+      color: designTokensFor(mode).colour.text,
+    })
+    expect(within(failed).getByText('AssertionError: Hello Ada != Hi Ada')).not.toHaveStyle({
+      color: designTokensFor(mode).colour.dangerText,
+    })
+    expect(within(failed).getByText(text('shell.value.underSecond'))).toHaveStyle({
+      color: designTokensFor(mode).colour.textMuted,
+    })
+    const passed = screen.getAllByTestId('studio-test-result')[0]
+    expect(within(passed).getByText('test_adds').closest('strong, b')).toBeNull()
   })
 })
