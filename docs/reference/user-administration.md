@@ -25,8 +25,7 @@ like the author and the operator roles.
 The users page lists every user of the tenant and holds the commands an administrator runs on them: invite, resend an
 invitation, disable, enable, reset an account's authenticator, give a role and remove a role. Each command asks for
 confirmation first and writes an [audit record](#audit). What the page shows, and what it says for each answer, is in
-[users page](platform-pages.md#users-page). An administrator also sets the tenant's own model key from the page's
-[Model key section](platform-pages.md#model-key), which calls [these routes](#the-tenants-model-key).
+[users page](platform-pages.md#users-page).
 
 ### The list
 
@@ -180,30 +179,13 @@ A platform role's kind is `author`, `publisher`, `developer`, `operator` or `adm
 
 ### The tenant's model key
 
-Where `Ai:AllowTenantKeys` is on, an administrator sets, changes and removes the tenant's own model key, see
-[a tenant's own key](model-bindings.md#a-tenants-own-key). The routes answer to an administrator with a browser session
-only, as the command routes do.
+A tenant has no model key.
 
-| Route                          | Body                 | Answer                                                           |
-| ------------------------------ | -------------------- | ---------------------------------------------------------------- |
-| `GET /api/tenant/model-key`    | None                 | `200` with `{ "set": true, "ending": "<last four characters>" }` |
-| `PUT /api/tenant/model-key`    | `{ "key": "<key>" }` | `204`                                                            |
-| `DELETE /api/tenant/model-key` | None                 | `204`                                                            |
-
-- **The order of the checks.** A request is checked in this order: a signed-in user (`401`),
-  `Users:AdministratorRole` (`403`), `Ai:AllowTenantKeys` (`403`), then a tenant with a row in the tenant directory that is
-  not a preview tenant (`404`). With the setting off, the routes answer `403` to every caller who has the role. The routes
-  work on any host whose tenant has such a row, in a cell or not.
-- **Set and change.** `PUT` reads the body after the checks. It answers `400` with a fixed title for a body that is
-  missing or malformed and for a blank key. It trims the key and stores it as the tenant secret `model_key`, replacing
-  any key the tenant has. Each change raises the tenant's version, so every host loads the new key at its next refresh.
-- **Remove.** `DELETE` clears the key. Removing a key that is not there answers `204` and changes nothing.
-- **Read.** `GET` answers `set` and `ending`, the last four characters of the key. `ending` is `null` when no key is set
-  and when the key has four characters or fewer, so the answer never holds the whole key. No route answers the key.
-- **Audit.** A set, a change and a remove each write a platform audit record with no key value, see
-  [when a record is written](tenant-setting-commands.md#when-a-record-is-written).
-- **No tenant key** _(planned for M35)_. A tenant has no model key, so these routes go, because each author's own
-  key pays for the author's requests, see [a tenant's own key](model-bindings.md#a-tenants-own-key).
+- **No tenant key.** A tenant has no model key, because each author's own key pays for the author's requests, see
+  [a person's own key](model-bindings.md#a-persons-own-key). The server maps no `/api/tenant/model-key` route. `GET`
+  answers `404`, as any unknown `/api` path does, and `PUT` and `DELETE` answer `405`, as they do on any unknown `/api`
+  path. They answer so whatever `Ai:AllowTenantKeys` says, and they write nothing. The users page does not read the
+  route and shows no Model key section.
 
 ### AI authoring
 
@@ -406,8 +388,11 @@ Keycloak's other defaults.
 
 An administrator disables a person to stop their access at once, and enables them to give it back.
 
-- **Disable.** Disabling a person, an account or a user of a brokered provider, stops every sign-in of theirs to the
-  tenant and ends their Axis sessions and their realm sessions at once.
+- **Disable.** Disabling a person, an account or a user of a brokered provider, first stops each of their open authoring
+  requests, see [disabled authors](authoring-requests.md#states). It then stops every sign-in of theirs to the tenant and
+  ends their Axis sessions and their realm sessions at once. When the engine cannot be reached, the route answers `503`
+  and changes nothing else: the person stays enabled and keeps their sessions, the route writes no audit record, and the
+  administrator can run disable again from the page.
 - **Enable.** Enabling them lets them sign in again. Their roles stay as they were.
 
 ## Roles

@@ -99,8 +99,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
-            moveOpenRequests: true);
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         // A request that was sent before the switch to the engine has its refresh token and no document.
@@ -150,53 +149,47 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task A_plan_with_parts_waits_in_awaitingApproval_with_its_parts_and_the_engine_reads_it_too_large()
+    {
+        using var client = await _realm.SignInAsync();
+        var input = PlanInput(Summary, Title);
+        ((JsonObject)input["plan"]!)["parts"] = new JsonArray(
+            new JsonObject { ["title"] = "Cost centres", ["summary"] = "Add a cost centre to the application.", ["needs"] = new JsonArray() },
+            new JsonObject { ["title"] = "Purchase form", ["summary"] = "Ask for a cost centre on the purchase form.", ["needs"] = new JsonArray(1) },
+            new JsonObject { ["title"] = "Spend report", ["summary"] = "Report spend by cost centre.", ["needs"] = new JsonArray(1, 2) });
+        var script = new ScriptedModelAdapter([ToolUse("plan-1", "propose_plan", input.ToJsonString(), 100, 20)]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAsync(client);
+
+        await RunTurnsAsync(turn);
+
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("3", await ScalarAsync($"SELECT jsonb_array_length(plan->'parts')::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
+        var split = (await DocumentAsync(store, id))["plan"]!;
+        Assert.True(split["tooLarge"]!.GetValue<bool>());
+        Assert.Equal(3, split["split"]!.AsArray().Count);
+        Assert.Equal("plan:-:120", await StepsAsync(_realm.SchemaConnection, id));
+        await AssertColumnsMatchDocumentAsync(store, id);
+        Assert.Single(script.Calls);
+    }
+
+    [Fact]
     public async Task A_host_that_stops_in_a_model_call_leaves_a_started_action_and_a_later_host_sends_actionLost_records_the_step_interrupted_and_runs_the_action_again()
     {
         using var http = new HttpClient();
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var blocking = new BlockingHandler();
         var id = await SendAsync(client);
 
-        // The first host calls the model of a real binding, which never answers. It stops while the call is out.
-        string lostId;
-        await using (var first = BuildAgent(
-            _realm,
-            script: null,
-            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            new Dictionary<string, string?>
-            {
-                ["Ai:EngineUrl"] = _engineAddress.ToString(),
-                ["Ai:Bindings:main:Kind"] = "anthropic",
-                ["Ai:Bindings:main:Endpoint"] = "http://models.example",
-                ["Ai:Bindings:main:Model"] = "model-1",
-                ["Ai:Bindings:main:KeyFile"] = keyFile,
-                ["Ai:DefaultBinding"] = "main",
-            },
-            options: lease,
-            configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => blocking)))
-        {
-            var store = first.Services.GetRequiredService<AuthoringRequestStore>();
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
-            var turn = first.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, stop.Token);
-            await blocking.Reached.Task.WaitAsync(TimeSpan.FromSeconds(60), CancellationToken);
-            await stop.CancelAsync();
-            Assert.True(await turn);
-
-            var pending = (await DocumentAsync(store, id))["pending"]!.AsArray().OfType<JsonObject>().Single(action => action["kind"]!.GetValue<string>() == "runAgent");
-            lostId = pending["id"]!.GetValue<string>();
-            Assert.True(pending["started"]!.GetValue<bool>());
-        }
-
-        // The claim of the stopped host is still live, so no turn lists the request until its lease lapses.
-        Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NOT NULL AND claimed_until > now())::text FROM axis.authoring_requests WHERE id = '{id}'"));
-        await Polling.WaitForAsync(
-            () => ScalarAsync($"SELECT (claimed_until < now())::text FROM axis.authoring_requests WHERE id = '{id}'"),
-            lapsed => lapsed == "true",
-            "The lease of the stopped host did not lapse.",
-            TimeSpan.FromSeconds(30));
+        var lostId = await LoseInModelCallAsync(_realm, _engineAddress, id, lease, blocking);
 
         var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
         await using var second = BuildAgent(
@@ -222,12 +215,60 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Single(script.Calls);
     }
 
+    /// <summary>
+    /// A first host calls the model of a real binding, whose handler <paramref name="blocking"/> never answers, and stops while the call is out. The request keeps a started
+    /// <c>runAgent</c>, see <c>docs/reference/authoring-request-engine.md#events</c>. The helper waits until the lease of the stopped host lapses, so the next turn finds the action lost,
+    /// and answers the id of the lost action.
+    /// </summary>
+    internal static async Task<string> LoseInModelCallAsync(AuthoringRealm realm, Uri engineAddress, Guid id, AuthoringLoopOptions lease, BlockingHandler blocking)
+    {
+        string lostId;
+        await using (var first = BuildAgent(
+            realm,
+            script: null,
+            new RecordingHandler(realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?>
+            {
+                ["Ai:EngineUrl"] = engineAddress.ToString(),
+                ["Ai:Bindings:main:Kind"] = "anthropic",
+                ["Ai:Bindings:main:Endpoint"] = "http://models.example",
+                ["Ai:Bindings:main:Model"] = "model-1",
+                ["Ai:DefaultBinding"] = "main",
+            },
+            options: lease,
+            configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => blocking)))
+        {
+            var store = first.Services.GetRequiredService<AuthoringRequestStore>();
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
+            var turn = first.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, stop.Token);
+            await blocking.Reached.Task.WaitAsync(TimeSpan.FromSeconds(60), CancellationToken);
+            await stop.CancelAsync();
+            Assert.True(await turn);
+
+            var pending = (await DocumentAsync(store, id))["pending"]!.AsArray().OfType<JsonObject>().Single(action => action["kind"]!.GetValue<string>() == "runAgent");
+            lostId = pending["id"]!.GetValue<string>();
+            Assert.True(pending["started"]!.GetValue<bool>());
+        }
+
+        // The claim of the stopped host is still live, so no turn lists the request until its lease lapses.
+        Assert.Equal("true", await LeaseScalarAsync(realm, id, "(claimed_by IS NOT NULL AND claimed_until > now())"));
+        await Polling.WaitForAsync(
+            () => LeaseScalarAsync(realm, id, "(claimed_until < now())"),
+            lapsed => lapsed == "true",
+            "The lease of the stopped host did not lapse.",
+            TimeSpan.FromSeconds(30));
+        return lostId;
+    }
+
+    private static async Task<string> LeaseScalarAsync(AuthoringRealm realm, Guid id, string expression) =>
+        Convert.ToString(
+            await PostgreSqlServer.AdminScalarAsync(realm.SchemaConnection, $"SELECT {expression}::text FROM axis.authoring_requests WHERE id = '{id}'", CancellationToken),
+            CultureInfo.InvariantCulture) ?? "";
+
     [Fact]
     public async Task A_usage_limit_ends_the_step_limited_and_the_request_is_not_claimed_before_the_reset_and_the_first_turn_after_it_carries_on()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var clock = new ShiftedClock();
         var id = await SendAsync(client);
 
@@ -237,7 +278,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script: null,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            BindingSettings(_engineAddress, keyFile),
+            BindingSettings(_engineAddress),
             configure: services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
@@ -857,8 +898,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             _realm,
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
-            moveOpenRequests: true);
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var claimed = await host.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, CancellationToken);
         Assert.Equal(answers.Length, script.Calls.Count);
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();

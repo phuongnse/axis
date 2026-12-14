@@ -22,7 +22,7 @@ namespace Axis.Integration.Tests;
 /// over both. A short request of tenant <c>a</c>, which needs only its plan, reaches <c>awaitingApproval</c> before the long, approved request of tenant <c>b</c> has
 /// carried out three actions (cancel, implement and publish), which the engine calls the host made show in their order, not in elapsed time ("Fair use"). A model
 /// session that runs past its first lease by the database clock still holds its claim when it ends, and its commit takes the request to <c>awaitingApproval</c>
-/// ("Claimed with a lease"). The tests of the old loop's own mechanics are gone. The rules that are still documented are covered on the engine turn: a lost lease and a
+/// ("Claimed with a lease"). The rules of <c>docs/reference/authoring-requests.md#durable-requests</c> are covered on the engine turn: a lost lease and a
 /// stop in a model call by <c>EngineTurnRunAgentTests.A_host_that_stops_in_a_model_call_…</c>, a stale revision by
 /// <c>AuthoringRequestEngineStateTests.A_commit_from_a_stale_revision_changes_no_document_column_or_step_row</c>, and a claim freed after each action by the consistency check of
 /// the full-request test of <c>EngineTurnRunAgentTests</c>.
@@ -75,7 +75,6 @@ public sealed class AgentRequestLeaseTests(KeycloakFixture keycloak, PostgreSqlF
             script,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
             settings,
-            moveOpenRequests: true,
             configure: services => services.Replace(ServiceDescriptor.Singleton<IEngineTransport>(recording)));
         await host.StartAsync(CancellationToken);
 
@@ -102,15 +101,13 @@ public sealed class AgentRequestLeaseTests(KeycloakFixture keycloak, PostgreSqlF
     public async Task A_model_session_that_outlasts_its_first_lease_still_holds_the_claim_at_its_end_and_its_commit_takes_the_request_to_awaitingApproval()
     {
         using var client = await _realm.SignInAsync();
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var slow = new OutlastingModelHandler(sql => ScalarAsync(_realm.SchemaConnection, sql), lease.Lease);
         await using var host = BuildAgent(
             _realm,
             script: null,
             new RecordingHandler(_realm.Factory.Server.CreateHandler()),
-            BindingSettings(_engineAddress, keyFile),
+            BindingSettings(_engineAddress),
             options: lease,
             configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => slow));
         var id = await SendAsync(client);

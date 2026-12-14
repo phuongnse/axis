@@ -41,9 +41,12 @@ public static class AuthoringRequestEngineCommits
     /// <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision fences the commit, not <c>claimed_by</c>, so the claim
     /// stays as it is. A request that is <c>accepted</c> stays so, whatever the document says: the publisher moved it, and no step moves an <c>accepted</c> request, see
     /// <c>docs/reference/authoring-requests.md#accepting</c>. Its document still changes, which is how the turn settles it, and its <c>finished_at</c> and erased refresh token
-    /// stay. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
+    /// stay. The commit of a split request, one that has part rows, derives its <c>state</c> from them and not from the document, see <see cref="EngineRequestState.SplitStateOf"/>:
+    /// <c>working</c> while a part has not ended, then <c>accepted</c>, <c>noChange</c> or <c>dropped</c>, with <c>finished_at</c> and the erased token that an end brings. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
     /// any other commit leaves the stored ones as they are. It answers <c>false</c> and writes no step row, plan or title when the revision moved on or there is no such
-    /// request. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
+    /// request. The commit that moves the request also stores the author's notice of the move, see
+    /// <c>docs/reference/notifications.md#tenant-notices</c>: <see cref="AuthoringRequestNotices.Of"/> chooses it from the engine state before and after, and it
+    /// rolls back with the commit. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
     /// </summary>
     /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
     /// <param name="plan">The request's plan as JSON text, stored as <c>jsonb</c>, or <see langword="null"/> to leave the plan as it is.</param>
@@ -69,7 +72,19 @@ public static class AuthoringRequestEngineCommits
         var canonical = Canonical(document);
         var derived = DeriveColumns(canonical);
 
-        if (!await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
+        // The row is locked from here to the end of the transaction, so the move that the notice names is the one that this commit writes.
+        var before = await ReadBeforeAsync(connection, transaction, requestId, expectedRevision, cancellationToken);
+
+        // A split request takes its state from its parts, whatever its document says, see SplitStateOf. The approve route commits the split request before it inserts the
+        // parts, so that commit finds none and stores the state of the document.
+        if (before is not null && await ReadPartStatesAsync(connection, transaction, requestId, cancellationToken) is { Count: > 0 } parts)
+        {
+            var split = EngineRequestState.SplitStateOf(parts);
+            derived = derived with { State = split, Ends = EngineRequestState.Ends(split) };
+        }
+
+        if (before is null
+            || !await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
         {
             return false;
         }
@@ -77,6 +92,13 @@ public static class AuthoringRequestEngineCommits
         foreach (var step in steps)
         {
             await InsertStepAsync(connection, transaction, requestId, step, cancellationToken);
+        }
+
+        // A request with no application name stores no notice, because the notice could not name its application.
+        if (before.Value.ApplicationName is { } applicationName
+            && AuthoringRequestNotices.Of(before.Value.State, before.Value.EngineState, derived.EngineState, derived.State) is { } notice)
+        {
+            await AuthoringRequestNotices.InsertAsync(transaction, notice, requestId, before.Value.Author, applicationName, cancellationToken);
         }
 
         return true;
@@ -161,9 +183,8 @@ public static class AuthoringRequestEngineCommits
     {
         using var parsed = JsonDocument.Parse(document);
         var root = parsed.RootElement;
-        var state = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("state", out var name) && name.ValueKind == JsonValueKind.String
-            ? EngineRequestState.RequestStateOf(name.GetString()!)
-            : throw new ArgumentException("The engine state document has no 'state'.", nameof(document));
+        var state = EngineRequestState.RequestStateOf(root);
+        var name = root.GetProperty("state");
         var started = Property(root, "rounds", "started");
         if (!started.TryGetInt32(out var round) || round < 0)
         {
@@ -181,7 +202,45 @@ public static class AuthoringRequestEngineCommits
             tokens = checked(tokens + count);
         }
 
-        return new DerivedColumns(state, round, tokens, EngineRequestState.Ends(state));
+        return new DerivedColumns(state, round, tokens, EngineRequestState.Ends(state), name.GetString()!);
+    }
+
+    // The columns that the notice of a move reads before the commit writes. The row is locked, so no other write moves it before this commit does.
+    private static async Task<StateBefore?> ReadBeforeAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, long expectedRevision, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT state, engine_state->>'state', author, application_name FROM axis.authoring_requests WHERE id = @id AND engine_revision = @expected FOR UPDATE",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("expected", expectedRevision);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new StateBefore(
+            reader.GetString(0),
+            await reader.IsDBNullAsync(1, cancellationToken) ? null : reader.GetString(1),
+            reader.GetString(2),
+            await reader.IsDBNullAsync(3, cancellationToken) ? null : reader.GetString(3));
+    }
+
+    // The states of the parts of a request, or none when it has no part.
+    private static async Task<List<string>> ReadPartStatesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT state FROM axis.authoring_requests WHERE part_of = @id", connection, transaction);
+        command.Parameters.AddWithValue("id", requestId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var states = new List<string>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            states.Add(reader.GetString(0));
+        }
+
+        return states;
     }
 
     private static JsonElement Property(JsonElement document, params string[] path)
@@ -200,7 +259,9 @@ public static class AuthoringRequestEngineCommits
             : throw new ArgumentException($"The engine state document's '{string.Join('.', path)}' is not a number.", nameof(document));
     }
 
-    private readonly record struct DerivedColumns(string State, int Round, long Tokens, bool Ends);
+    private readonly record struct DerivedColumns(string State, int Round, long Tokens, bool Ends, string EngineState);
+
+    private readonly record struct StateBefore(string State, string? EngineState, string Author, string? ApplicationName);
 
     private static async Task<bool> WriteAsync(
         NpgsqlConnection connection,

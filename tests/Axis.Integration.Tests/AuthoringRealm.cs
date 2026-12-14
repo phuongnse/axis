@@ -71,6 +71,9 @@ internal sealed class AuthoringRealm(
     /// <summary>The connection string of the second tenant's database as its owner, when the realm was made with a second tenant.</summary>
     public string SecondSchemaConnection => _secondSchemaConnection ?? throw new InvalidOperationException("The realm has no second tenant, or the test host is not started.");
 
+    /// <summary>The folder of the studio application the server serves, the purchase-requests sample.</summary>
+    public string FolderPath => _folder?.Path ?? throw new InvalidOperationException("The test host is not started.");
+
     public Uri Authority => new(_baseAddress, $"realms/{_realm}");
 
     public string UserId => _userId ?? throw new InvalidOperationException("The author is not made.");
@@ -86,46 +89,13 @@ internal sealed class AuthoringRealm(
         AgentTestHost.TenantSettings(SecondTenant, SecondHost, PostgreSqlServer.RuntimeConnectionString(SecondSchemaConnection), Authority, PlatformSecret, AgentSecret, DataKey);
 
     /// <summary>
-    /// Takes the engine state document away from a request that a send stored, and sets its revision to 0, so the request has the old row path that only the old loop and the
-    /// routes without a document use, as a request that the migration could not build a document for has. A test that plays the agent host through SQL calls it right after the
-    /// send, until those paths go.
+    /// Takes the engine state document away from a request that a send stored, and sets its revision to 0, so the request has no document, as one that the migration could not
+    /// build a document for has. The routes answer 409 for it, see <c>docs/reference/authoring-requests.md#routes</c>, and the move of open requests gives it a document,
+    /// see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. The tests of those two rules call it right after the send.
     /// </summary>
     internal static async Task ClearEngineStateAsync(string schemaConnection, object id) =>
         await PostgreSqlServer.AdminScalarAsync(
             schemaConnection, $"UPDATE axis.authoring_requests SET engine_state = NULL, engine_revision = 0 WHERE id = '{id}' RETURNING 1", TestContext.Current.CancellationToken);
-
-    /// <summary>
-    /// Plays one of Studio's change routes on a request that has no engine state document, in SQL, as the routes' row path did before they answered 409 for such a request, see
-    /// <c>docs/reference/authoring-requests.md#routes</c>: <c>approve</c> moves it to <c>working</c> and sets <c>approved_at</c>, <c>change-plan</c> moves it back to <c>planning</c>
-    /// and keeps the comment as a <c>planChange</c> step, and <c>request-changes</c> moves it to <c>working</c> with round 0, no claim and the comment as a <c>changeRequest</c> step.
-    /// It is a seam for the tests of the old loop, which run requests that have no document, until that loop is removed.
-    /// </summary>
-    internal static async Task PlayChangeWithoutDocumentAsync(string schemaConnection, Guid id, string route, string? comment = null)
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        var (set, step) = route switch
-        {
-            "approve" => ("state = 'working', approved_at = now()", null),
-            "change-plan" => ("state = 'planning'", "planChange"),
-            "request-changes" => ("state = 'working', round = 0, claimed_by = NULL, claimed_until = NULL", "changeRequest"),
-            _ => throw new ArgumentException($"The route '{route}' has no row path.", nameof(route)),
-        };
-        await using var connection = new NpgsqlConnection(schemaConnection);
-        await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using (var update = new NpgsqlCommand($"UPDATE axis.authoring_requests SET {set} WHERE id = @id AND engine_state IS NULL", connection, transaction))
-        {
-            update.Parameters.AddWithValue("id", id);
-            Assert.Equal(1, await update.ExecuteNonQueryAsync(cancellationToken));
-        }
-
-        if (step is not null)
-        {
-            await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, id, new EngineStepRow(step, InputSummary: comment), cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-    }
 
     public async Task InitializeAsync()
     {
@@ -205,9 +175,10 @@ internal sealed class AuthoringRealm(
 
     /// <summary>
     /// Signs in through the platform client at the realm's login form, and checks that the session holds the author role. A session belongs to one tenant, so a test
-    /// that serves a second tenant signs in again at <paramref name="host"/>, with a code of a later period.
+    /// that serves a second tenant signs in again at <paramref name="host"/>, with a code of a later period. With <paramref name="author"/> false, it checks that the session
+    /// holds no author role instead, for a test of a caller whose role was taken away.
     /// </summary>
-    public async Task<HttpClient> SignInAsync(string host = Host)
+    public async Task<HttpClient> SignInAsync(string host = Host, bool author = true)
     {
         var serverAddress = new Uri($"http://{host}:5206");
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -222,7 +193,16 @@ internal sealed class AuthoringRealm(
         Assert.Equal(HttpStatusCode.Found, signedIn.StatusCode);
         using var me = await client.GetAsync("/api/me", CancellationToken);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-        Assert.Contains($"\"{AuthorRole}\"", await me.Content.ReadAsStringAsync(CancellationToken));
+        var profile = await me.Content.ReadAsStringAsync(CancellationToken);
+        if (author)
+        {
+            Assert.Contains($"\"{AuthorRole}\"", profile);
+        }
+        else
+        {
+            Assert.DoesNotContain($"\"{AuthorRole}\"", profile);
+        }
+
         return client;
     }
 

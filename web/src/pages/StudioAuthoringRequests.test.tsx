@@ -33,6 +33,7 @@ const request = (
   approvedAt: null,
   finishedAt: null,
   draft: null,
+  app: { client: 'studio', name: null },
   ...overrides,
 })
 
@@ -116,23 +117,25 @@ describe('StudioAuthoringRequests', () => {
     expect(fixing).toHaveAttribute('data-tone', 'neutral')
   })
 
-  it('shows a request that was split, or that needs no change, as a status tag with its word', async () => {
+  it('shows a blocked request, or one that needs no change, through the state tag with its word and tone', async () => {
     stubRequests(() =>
       answer(
-        [request('r1', 'split', { title: 'Cost centre' }), request('r2', 'noChange', { title: 'Supplier field' })],
+        [request('r1', 'blocked', { title: 'Cost centre' }), request('r2', 'noChange', { title: 'Supplier field' })],
         2,
       ),
     )
     renderRequests()
 
-    const [split, noChange] = await screen.findAllByTestId('studio-ai-requests-state')
-    expect(split).toHaveTextContent(text('shell.studio.aiRequest.state.split'))
-    expect(split).toHaveAttribute('data-tone', 'neutral')
+    const [blocked, noChange] = await screen.findAllByTestId('studio-ai-requests-state')
+    expect(blocked).toHaveTextContent(text('shell.studio.aiRequest.state.blocked'))
+    expect(blocked).toHaveAttribute('data-tone', 'muted')
+    expect(blocked).toHaveAttribute('data-state', 'blocked')
     expect(noChange).toHaveTextContent(text('shell.studio.aiRequest.state.noChange'))
     expect(noChange).toHaveAttribute('data-tone', 'muted')
+    expect(noChange).toHaveAttribute('data-state', 'noChange')
   })
 
-  it('offers Split and No change needed in the filter on State, after Accepted', async () => {
+  it('offers Blocked first and No change needed after Accepted in the filter on State, and no Split', async () => {
     stubRequests(() => answer([request('r1', 'awaitingApproval', { title: 'Cost centre' })], 1))
     renderRequests()
     expect(await screen.findByText('Cost centre')).toBeVisible()
@@ -142,9 +145,14 @@ describe('StudioAuthoringRequests', () => {
     await userEvent.click(within(dialog()).getAllByRole('combobox', { name: text('shell.table.filterValue') })[0])
 
     const options = optionTexts()
-    expect(options).toContain(text('shell.studio.aiRequest.state.split'))
+    // The column picker's own options may still be listed before the states, so Blocked is first among the states.
+    const blocked = options.indexOf(text('shell.studio.aiRequest.state.blocked'))
+    expect(blocked).toBeGreaterThanOrEqual(0)
+    expect(options[blocked + 1]).toBe(text('shell.studio.aiRequest.state.planning'))
+    expect(options.slice(0, blocked)).not.toContain(text('shell.studio.aiRequest.state.planning'))
+    expect(options).not.toContain('Split')
     expect(options).toContain(text('shell.studio.aiRequest.state.noChange'))
-    expect(options.indexOf(text('shell.studio.aiRequest.state.split'))).toBeGreaterThan(
+    expect(options.indexOf(text('shell.studio.aiRequest.state.noChange'))).toBeGreaterThan(
       options.indexOf(text('shell.studio.aiRequest.state.accepted')),
     )
   })

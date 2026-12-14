@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Axis.Agent;
 using Axis.Agent.Engine;
 using Axis.Agent.Models;
 using Axis.Configuration.Tests;
@@ -21,7 +22,8 @@ namespace Axis.Integration.Tests;
 /// <see cref="AuthoringRealm"/> as the author. A call to a tool that is not offered, or one that names another draft or another application, gets a tool error and never reaches the
 /// server. A session whose model does not end its turn within 50 model calls, or whose answer stops at the output limit, stops the request as <c>failed</c> with the outcome
 /// <c>unfinished</c>, see <c>docs/reference/authoring-requests.md#budgets</c>. A request that the author sent back with the request-changes route, see
-/// <c>docs/reference/authoring-requests.md#routes</c>, keeps its draft, and its fix session's first message holds the comment. The host is built and not started.
+/// <c>docs/reference/authoring-requests.md#routes</c>, keeps its draft, and its fix session's first message holds the comment. A work or fix session that loses its host's lease is recorded <c>interrupted</c> with no tokens and runs again in the
+/// stored draft with no <c>create_draft</c>, and the request does not end <c>failed</c>, see <c>docs/reference/authoring-requests.md#durable-requests</c>. The host is built and not started.
 /// </summary>
 public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -173,6 +175,95 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     [Fact]
+    public async Task A_work_session_lost_with_its_hosts_lease_is_interrupted_and_runs_again_in_the_stored_draft_with_no_new_draft()
+    {
+        using var client = await _realm.SignInAsync();
+        var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
+        Guid id;
+        await using (var planner = BuildEngineAgent(new ScriptedModelAdapter([Plan("Add a finance review step.", inputTokens: 100, outputTokens: 20)]), new RecordingHandler(_realm.Factory.Server.CreateHandler())))
+        {
+            var turn = planner.Services.GetRequiredService<EngineTurn>();
+            var store = planner.Services.GetRequiredService<AuthoringRequestStore>();
+            id = await PlanAndApproveAsync(client, turn);
+            await TurnsUntilActionAsync(turn, store, id, "runAgent:implement");
+        }
+
+        var planTokens = await ScalarAsync($"SELECT tokens FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'plan'");
+        var lostId = await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, lease, new BlockingHandler(LostSessionAnswer));
+        var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
+        Assert.True(Guid.TryParse(draft, out _), "The lost session made no draft.");
+
+        var script = new ScriptedModelAdapter([Answer("Done.", 30, 10)]);
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
+        await using var second = BuildAgent(_realm, script, server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() }, options: lease);
+        var secondTurn = second.Services.GetRequiredService<EngineTurn>();
+        var secondStore = second.Services.GetRequiredService<AuthoringRequestStore>();
+        Assert.True(await secondTurn.RunTurnAsync(Tenant, CancellationToken));
+        var document = await EngineTurnRunAgentTests.DocumentAsync(secondStore, id);
+        Assert.Contains("lost-" + lostId, document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
+        for (var turns = 0; turns < 3 && !(await StepsAsync(id, "work")).EndsWith(":work:-:40:true", StringComparison.Ordinal); turns++)
+        {
+            Assert.True(await secondTurn.RunTurnAsync(Tenant, CancellationToken), "No turn claimed the request.");
+        }
+
+        // The lost session is one interrupted row with no tokens, the rerun finished, and the request did not fail.
+        Assert.Matches(@"^\d+:work:interrupted:0:true,\d+:work:-:40:true$", await StepsAsync(id, "work"));
+        Assert.NotEqual("failed", await StateAsync(id));
+        Assert.Equal(draft, await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.DoesNotContain("create_draft", server.ToolCalls);
+        Assert.Contains(draft, script.Calls[0].System, StringComparison.Ordinal);
+        // The lost session spent 35 tokens, which the request's tokens leave out.
+        var stepTokens = await ScalarAsync($"SELECT sum(tokens) FROM axis.authoring_request_steps WHERE request_id = '{id}'");
+        Assert.Equal(stepTokens, await ScalarAsync($"SELECT tokens FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal((long.Parse(planTokens, System.Globalization.CultureInfo.InvariantCulture) + 40).ToString(System.Globalization.CultureInfo.InvariantCulture), stepTokens);
+        Assert.Equal("false", await ScalarAsync($"SELECT (refresh_token IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
+    }
+
+    [Fact]
+    public async Task A_fix_session_lost_with_its_hosts_lease_after_request_changes_runs_again_in_the_stored_draft()
+    {
+        using var client = await _realm.SignInAsync();
+        var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        Guid id;
+        await using (var planner = BuildEngineAgent(new ScriptedModelAdapter(EngineTurnRunAgentTests.ReadyAnswers()), new RecordingHandler(_realm.Factory.Server.CreateHandler())))
+        {
+            var turn = planner.Services.GetRequiredService<EngineTurn>();
+            var store = planner.Services.GetRequiredService<AuthoringRequestStore>();
+            id = await PlanAndApproveAsync(client, turn);
+            await RunTurnsAsync(turn);
+            Assert.Equal("ready", await StateAsync(id));
+
+            using var changes = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, new JsonObject { ["comment"] = Comment }.ToJsonString());
+            Assert.Equal(HttpStatusCode.OK, changes.StatusCode);
+            await TurnsUntilActionAsync(turn, store, id, "runAgent:fix", most: 3);
+        }
+
+        var draft = await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'");
+        Assert.True(Guid.TryParse(draft, out _), "The request holds no draft.");
+        await EngineTurnRunAgentTests.LoseInModelCallAsync(_realm, _engineAddress, id, lease, new BlockingHandler(LostSessionAnswer));
+
+        var script = new ScriptedModelAdapter([Answer("Done.", 30, 10)]);
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
+        await using var second = BuildAgent(_realm, script, server, new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() }, options: lease);
+        var secondTurn = second.Services.GetRequiredService<EngineTurn>();
+        Assert.True(await secondTurn.RunTurnAsync(Tenant, CancellationToken));
+        for (var turns = 0; turns < 3 && !(await StepsAsync(id, "fix")).EndsWith(":fix:-:40:true", StringComparison.Ordinal); turns++)
+        {
+            Assert.True(await secondTurn.RunTurnAsync(Tenant, CancellationToken), "No turn claimed the request.");
+        }
+
+        Assert.Matches(@"^\d+:fix:interrupted:0:true,\d+:fix:-:40:true$", await StepsAsync(id, "fix"));
+        Assert.NotEqual("failed", await StateAsync(id));
+        Assert.Equal(draft, await ScalarAsync($"SELECT coalesce(draft_id::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.DoesNotContain("create_draft", server.ToolCalls);
+        Assert.Contains(draft, script.Calls[0].System, StringComparison.Ordinal);
+        Assert.Equal(
+            await ScalarAsync($"SELECT sum(tokens) FROM axis.authoring_request_steps WHERE request_id = '{id}'"),
+            await ScalarAsync($"SELECT tokens FROM axis.authoring_requests WHERE id = '{id}'"));
+    }
+
+    [Fact]
     public async Task A_model_that_never_ends_its_turn_within_50_model_calls_stops_the_request_failed_with_the_outcome_unfinished()
     {
         using var client = await _realm.SignInAsync();
@@ -286,6 +377,26 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         }
 
         Assert.Fail($"The turns did not finish a {kind} step.");
+    }
+
+    // The first answer of a session that is lost later: it reads the names and spends 35 tokens, and the next model call blocks.
+    private const string LostSessionAnswer =
+        """{"content":[{"type":"tool_use","id":"read-lost","name":"read_names","input":{"application":"PurchaseRequests"}}],"stop_reason":"tool_use","usage":{"input_tokens":30,"output_tokens":5}}""";
+
+    /// <summary>Runs single turns until the engine's next action is <paramref name="action"/>, such as <c>runAgent:implement</c>, and fails at the cap. It runs none when the action is next already.</summary>
+    private static async Task TurnsUntilActionAsync(EngineTurn turn, AuthoringRequestStore store, Guid id, string action, int most = 2)
+    {
+        for (var turns = 0; ; turns++)
+        {
+            var next = EngineTurnRunAgentTests.NextAction(await EngineTurnRunAgentTests.DocumentAsync(store, id));
+            if (next is not null && EngineTurnRunAgentTests.ActionName(next) == action)
+            {
+                return;
+            }
+
+            Assert.True(turns < most, $"The next action did not become {action}.");
+            Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken), "No turn claimed the request.");
+        }
     }
 
     // Runs single turns until the request is failed, and fails at the cap.

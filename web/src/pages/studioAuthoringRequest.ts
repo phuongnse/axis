@@ -1,6 +1,6 @@
-import type { StepMark } from '../platform/StepsBar'
 import type { StatusTone } from '../platform/StatusTag'
 import type {
+  AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestReviewChecks,
@@ -18,31 +18,61 @@ export const requestFields = [
   { name: 'sentAt', type: 'date' },
 ] as const
 
-/** The word and the tone of each state, from the states in docs/reference/ai-authoring-in-studio.md#the-states. */
-export const authoringRequestStates: Record<AuthoringRequestState, { word: string; tone: StatusTone }> = {
-  planning: { word: 'shell.studio.aiRequest.state.planning', tone: 'neutral' },
-  awaitingApproval: { word: 'shell.studio.aiRequest.state.awaitingApproval', tone: 'attention' },
-  working: { word: 'shell.studio.aiRequest.state.working', tone: 'neutral' },
-  fixing: { word: 'shell.studio.aiRequest.state.working', tone: 'neutral' },
-  checking: { word: 'shell.studio.aiRequest.state.checking', tone: 'neutral' },
-  reviewing: { word: 'shell.studio.aiRequest.state.reviewing', tone: 'neutral' },
-  ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
-  accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
-  split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
-  noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
-  dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
-  failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
-}
-
-/** The states in which a request waits for its author or ends, so the page stops asking for it. */
-export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
-  'awaitingApproval',
-  'ready',
+/**
+ * The states in which a request has ended for good, whose Next is none, see docs/reference/authoring-requests.md#states. A
+ * `blocked` request is not here: it waits on earlier parts, not on its author, and the author can still drop it.
+ */
+export const finalAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
   'accepted',
   'noChange',
   'dropped',
+])
+
+/** The states in which a request waits for its author or ends, so the page stops asking for it. */
+export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
+  ...finalAuthoringRequestStates,
+  'awaitingApproval',
+  'ready',
   'failed',
 ])
+
+/**
+ * The parts a plan proposes for a split, in order, or null when it proposes none. A plan with questions proposes no split:
+ * its author answers the questions first, see docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large.
+ */
+export function proposedParts(plan: AuthoringPlan | null): NonNullable<AuthoringPlan['parts']> | null {
+  if (plan === null || plan.parts === undefined || plan.parts.length === 0 || plan.questions.length > 0) {
+    return null
+  }
+  return plan.parts
+}
+
+/**
+ * Whether the author can drop a request: it has not reached a final state, and no accept of it is running. See
+ * docs/reference/ai-authoring-in-studio.md#the-guide and #replies, where Drop… is offered.
+ */
+export function canDrop(request: Pick<AuthoringRequest, 'state'>, accepting: boolean): boolean {
+  return !finalAuthoringRequestStates.has(request.state) && !accepting
+}
+
+/**
+ * Whether an outside app holds a request: its client is not `studio`, and the request is in planning, working or fixing, so
+ * the app goes on with it, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
+ */
+export function appHolds(request: Pick<AuthoringRequest, 'app' | 'state'>): boolean {
+  return (
+    request.app.client !== 'studio' &&
+    (request.state === 'planning' || request.state === 'working' || request.state === 'fixing')
+  )
+}
+
+/**
+ * The name of an outside app on the screens: its registered name, or its client id when the request holds no name, see
+ * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
+ */
+export function appName(request: Pick<AuthoringRequest, 'app'>): string {
+  return request.app.name ?? request.app.client
+}
 
 /** The longest name the heading shows before its ellipsis. */
 const maxNameLength = 80
@@ -90,7 +120,7 @@ export interface ReviewResult {
   summary: string | null
 }
 
-/** What the Result item of a request shows, see docs/reference/ai-authoring-in-studio.md#checks-and-review. */
+/** What the Result part of a request shows, see docs/reference/ai-authoring-in-studio.md#checks-and-review. */
 export interface RequestResult {
   checks: ChecksResult | null
   review: ReviewResult | null
@@ -198,7 +228,7 @@ function failureKeyOf(request: AuthoringRequest, steps: AuthoringRequestStep[]):
 }
 
 /**
- * What the Result item of a request shows, from its steps. The Checks line is the newest `check` step that has checks, and
+ * What the Result part of a request shows, from its steps. The Checks line is the newest `check` step that has checks, and
  * the Review line is the newest review after it. `isAuthor` picks the text of a review that was not reviewed. See
  * docs/reference/ai-authoring-in-studio.md#checks-and-review.
  */
@@ -213,85 +243,101 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
   }
 }
 
-/** An item of a request's feed, see docs/reference/ai-authoring-in-studio.md#the-feed. */
-export interface FeedEntry {
-  key: 'plan' | 'work' | 'result' | 'dropped'
-  mark: StepMark
-}
-
-const runningStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
-  'working',
-  'fixing',
-  'checking',
-  'reviewing',
-])
-
-/** The kinds of the steps that make up a request's work. The plan, a changed plan and the accept are not part of it. */
-const workKinds: ReadonlySet<string> = new Set(['work', 'write', 'fix', 'check', 'review'])
-
-/** The mark of the Plan item, from the request's state and whether its plan was approved. */
-function planMark(request: AuthoringRequest): StepMark {
-  if (request.state === 'planning') return 'now'
-  if (request.state === 'awaitingApproval') return 'waiting'
-  if (request.approvedAt !== null) return 'done'
-  return request.state === 'failed' ? 'stopped' : 'idle'
-}
-
-/** The mark of the Work item, which shows once the plan is approved. */
-function workMark(request: AuthoringRequest): StepMark {
-  if (runningStates.has(request.state)) return 'now'
-  if (request.state === 'ready' || request.state === 'accepted') return 'done'
-  return request.state === 'failed' ? 'stopped' : 'idle'
+/** Whether a value is one question of the work, as its `question` step's summary gives it. */
+function isQuestion(value: unknown): value is AuthoringPlan['questions'][number] {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const question = value as Record<string, unknown>
+  return (
+    typeof question.question === 'string' &&
+    Array.isArray(question.options) &&
+    question.options.every((option) => typeof option === 'string') &&
+    typeof question.recommended === 'number'
+  )
 }
 
 /**
- * The items of a request's feed in order, each with its mark, see
- * docs/reference/ai-authoring-in-studio.md#the-feed. Plan shows while AI writes it, once it exists and when the request
- * failed before it was approved. Work shows once the plan is approved. Result shows on an accepted request and on a ready
- * or failed one that has checks. Dropped shows on a dropped request.
+ * The questions AI asks the author during the work that no answer has closed yet, or null. The newest `question` step holds
+ * them as the JSON text of its summary. An `answer` step after it closes them. A request not awaiting approval after its
+ * approval, or a summary that is not such a list, shows none. See docs/reference/ai-authoring-in-studio.md#the-work-item.
+ */
+export function openQuestions(request: AuthoringRequest): AuthoringPlan['questions'] | null {
+  if (request.state !== 'awaitingApproval' || request.approvedAt === null) {
+    return null
+  }
+  const steps = request.steps ?? []
+  const newest = steps.findLast((step) => step.kind === 'question' || step.kind === 'answer')
+  if (newest === undefined || newest.kind !== 'question') {
+    return null
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(newest.summary ?? '')
+  } catch {
+    return null
+  }
+  return Array.isArray(parsed) && parsed.length > 0 && parsed.every(isQuestion) ? parsed : null
+}
+
+/**
+ * A part of a request's story after its words, see docs/reference/ai-authoring-in-studio.md#the-feed. `changeOfPlan` is
+ * one comment that asked for another plan. `parts` is the Parts of a split request, and the other keys are the plan, the
+ * work and the result.
+ */
+export type FeedEntry = { key: 'changeOfPlan'; comment: string } | { key: 'plan' | 'work' | 'parts' | 'result' }
+
+/**
+ * The parts of a request's story after its words, in order, see docs/reference/ai-authoring-in-studio.md#the-feed. One
+ * Change of plan part comes for each comment that asked for another plan, oldest first. Plan shows while AI writes it,
+ * once it exists and when the request failed before it was approved. Work shows once the plan is approved, but not on a
+ * request that ends in no change. A split request shows Parts in place of Work, in every state, and has no Result, as it
+ * has no draft, see docs/reference/ai-authoring-in-studio.md#a-split-request. Result shows on an accepted request and on a
+ * ready or failed one that has checks.
  */
 export function requestFeed(request: AuthoringRequest): FeedEntry[] {
-  const feed: FeedEntry[] = []
+  const feed: FeedEntry[] = planChanges(request).map((comment) => ({ key: 'changeOfPlan', comment }))
   const approved = request.approvedAt !== null
   if (request.state === 'planning' || request.plan !== null || (request.state === 'failed' && !approved)) {
-    feed.push({ key: 'plan', mark: planMark(request) })
+    feed.push({ key: 'plan' })
   }
-  if (approved) {
-    feed.push({ key: 'work', mark: workMark(request) })
+  if (request.parts !== undefined) {
+    feed.push({ key: 'parts' })
+    return feed
+  }
+  // A request that ends in no change has no work to show, so its Work part is left out, see docs/reference/ai-authoring-in-studio.md#the-feed.
+  if (approved && request.state !== 'noChange') {
+    feed.push({ key: 'work' })
   }
   const hasChecks =
     (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
   if (request.state === 'accepted' || hasChecks) {
-    feed.push({
-      key: 'result',
-      mark: request.state === 'ready' ? 'waiting' : request.state === 'accepted' ? 'done' : 'idle',
-    })
-  }
-  if (request.state === 'dropped') {
-    feed.push({ key: 'dropped', mark: 'idle' })
+    feed.push({ key: 'result' })
   }
   return feed
 }
 
 /**
- * The line of the Work item, see docs/reference/ai-authoring-in-studio.md#the-work-item. While a step runs it is the key
- * of what runs now, in present words. Otherwise it is the count of the work's steps and their duration in milliseconds,
- * from the first start to the last finish, and null when the request has no such step.
+ * How many parts of a split request are done, and how many parts it has, or null when the request is not split. A part is
+ * done once it is accepted or needs no change, see docs/reference/ai-authoring-in-studio.md#a-split-request.
  */
-export type WorkLine = { key: string } | { count: number; ms: number } | null
-
-export function workLine(request: AuthoringRequest): WorkLine {
-  if (runningStates.has(request.state)) {
-    return { key: `shell.studio.aiRequest.work.${request.state}` }
-  }
-  const steps = (request.steps ?? []).filter((step) => workKinds.has(step.kind))
-  if (steps.length === 0) {
+export function partsDone(request: Pick<AuthoringRequest, 'parts'>): { done: number; count: number } | null {
+  if (request.parts === undefined) {
     return null
   }
-  const starts = steps.map((step) => Date.parse(step.startedAt))
-  const finishes = steps.flatMap((step) => (step.finishedAt === null ? [] : [Date.parse(step.finishedAt)]))
-  const ms = finishes.length === 0 ? 0 : Math.max(0, Math.max(...finishes) - Math.min(...starts))
-  return { count: steps.length, ms }
+  const done = request.parts.filter((part) => part.state === 'accepted' || part.state === 'noChange').length
+  return { done, count: request.parts.length }
+}
+
+/**
+ * The part where a failed request stopped, see docs/reference/ai-authoring-in-studio.md#the-feed: the plan when it failed
+ * before its plan was approved, otherwise the work. Null on any other state.
+ */
+export function stoppedAt(request: AuthoringRequest): 'plan' | 'work' | null {
+  if (request.state !== 'failed') {
+    return null
+  }
+  return request.approvedAt === null ? 'plan' : 'work'
 }
 
 /** The comments that asked for another plan, oldest first: the summary of each `planChange` step. */
@@ -332,6 +378,8 @@ const historyStepKeys: Record<string, string> = {
   retry: 'shell.studio.aiRequest.history.step.retry',
   accept: 'shell.studio.aiRequest.history.step.accept',
   write: 'shell.studio.aiRequest.history.step.write',
+  question: 'shell.studio.aiRequest.history.step.question',
+  answer: 'shell.studio.aiRequest.history.step.answer',
 }
 
 /** The words of a `write` step made by the tool `delete_resource`, which remove a resource and do not write it. */

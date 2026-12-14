@@ -104,10 +104,8 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         }
 
         // A real binding sends the session's call to a handler that never answers, so only the limit ends the session.
-        var keyFile = Path.Combine(_revisions, "key");
-        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var blocking = new BlockingHandler();
-        var binding = BindingSettings(_engineAddress, keyFile);
+        var binding = BindingSettings(_engineAddress);
         binding["Ai:RequestTimeout"] = "00:00:02";
         await using var second = BuildAgent(
             Realm,

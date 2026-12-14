@@ -22,25 +22,28 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The agent host adds the tokens of every model call of a tenant to the tenant's usage of the UTC day, by binding and model, and counts the tokens
 /// of the tenant's own key apart. A usage write that fails never fails the call, see <c>docs/reference/tenant-quotas.md#usage</c>. The tests that call
-/// <see cref="TenantModelAdapters"/> directly show the rule's cases, and one test runs a plan session of two directory tenants on NexKit's engine turn, where a
-/// tenant's own key is sent on that tenant's calls only, see <c>docs/reference/model-bindings.md#a-tenants-own-key</c>.
+/// <see cref="TenantModelAdapters"/> directly show the rule's cases, and one test runs a plan session of two directory tenants on NexKit's engine turn, where each author's own key is sent on that author's
+/// calls only and a stored tenant key is never sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
 /// </summary>
 public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
     private const string TenantKey = "sk-tenant-a-6601234567890";
     private const string InstallationKey = "sk-installation-9901234567890";
-    private const string Application = "PurchaseRequests";
+    internal const string Application = "PurchaseRequests";
 
     // The application of every request of the engine test, which the MCP stand-in lists.
     private static readonly Guid _applicationId = Guid.Parse("0f4c3b52-7a1e-4d8e-9b36-5a2c7d1e8f40");
 
     // The name of the HTTP client that refreshes an author's token at a tenant's realm, which AuthoringRequestTokenRefresher.HttpClientName gives. The type is internal to the
     // agent host. A name that drifted would send the refresh to 127.0.0.1:1, and the test would fail.
-    private const string RealmClientName = "AgentRealm";
+    internal const string RealmClientName = "AgentRealm";
 
     private const string Answer = """{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":4}}""";
 
     private readonly string _folder = Directory.CreateTempSubdirectory("axis-agent-token-usage-tests-").FullName;
+
+    /// <summary>The application that the stand-in MCP server lists.</summary>
+    internal static Guid ApplicationId => _applicationId;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -81,11 +84,13 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     }
 
     [Fact]
-    public async Task A_plan_session_on_the_engine_turn_adds_each_tenants_tokens_to_its_usage_of_the_day_and_sends_a_tenants_own_key_only_on_its_calls()
+    public async Task A_plan_session_on_the_engine_turn_runs_on_each_authors_own_key_and_never_sends_a_stored_tenant_key_or_the_installations_key()
     {
         const string First = "acme";
         const string Second = "beta";
         var platform = await CellTestPlatform.CreateAsync(database, new Uri("https://127.0.0.1:1/realms/axis"), CancellationToken);
+        var hostKey = AgentOwnKeyTests.NewHostKey(_folder);
+        var authorKeys = new Dictionary<string, string> { [First] = "sk-author-acme-1234567890", [Second] = "sk-author-beta-1234567890" };
         var requests = new Dictionary<string, Guid>();
         var tenantDatabases = new Dictionary<string, string>();
         foreach (var id in new[] { First, Second })
@@ -93,6 +98,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
             tenantDatabases[id] = await CellTestPlatform.AddRealmTenantAsync(
                 database, platform, id, "active", new Uri("https://127.0.0.1:1/"), "users-secret-1", CancellationToken, host: $"{id}.example.test");
             await AddAgentAccessAsync(platform, id);
+            await AgentOwnKeyTests.StoreConnectionAsync(platform, id, "author-1", hostKey.Public, authorKeys[id], "http://models.example");
             requests[id] = Guid.CreateVersion7();
             await PostgreSqlServer.AdminScalarAsync(
                 tenantDatabases[id],
@@ -100,6 +106,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
                 CancellationToken);
         }
 
+        // The tenant's own key stays stored and its setting stays on, and still pays for nothing.
         await AgentTenantModelKeyTests.StoreKeyAsync(platform, First, TenantKey);
         var logs = new LogCollector();
         var model = new KeyRecordingHandler();
@@ -109,7 +116,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
             allowTenantKeys: "true",
             logs,
             model,
-            new Dictionary<string, string?> { ["Ai:EngineUrl"] = engineAddress.ToString() },
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = engineAddress.ToString(), ["Ai:HostKeyFile"] = hostKey.File },
             services =>
             {
                 services.AddHttpClient(RealmClientName).ConfigurePrimaryHttpMessageHandler(() => new StubIdentityProvider());
@@ -120,21 +127,9 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
         await host.Services.GetRequiredService<BackgroundTenantCatalog>().LoadAsync(CancellationToken);
         var refreshTokens = new Dictionary<string, string>();
         using var http = new HttpClient();
-        var client = EngineTestDocuments.Client(http, engineAddress);
-        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
-        var values = host.Services.GetRequiredService<SensitiveValues>();
-        var now = DateTimeOffset.UtcNow;
         foreach (var (id, requestId) in requests)
         {
-            refreshTokens[id] = $"refresh-token-{id}-123456";
-            var stored = await values.EncryptTextAsync(AuthoringRequestTokens.Scope(id, requestId), AuthoringRequestTokens.FieldName, refreshTokens[id], CancellationToken);
-            await PostgreSqlServer.AdminScalarAsync(
-                tenantDatabases[id],
-                $"UPDATE axis.authoring_requests SET refresh_token = '\\x{Convert.ToHexString(stored)}'::bytea WHERE id = '{requestId}' RETURNING 1",
-                CancellationToken);
-            var created = await EngineTestDocuments.CreatedAsync(client, requestId, now, CancellationToken);
-            var started = await EngineTestDocuments.StartedForPlanAsync(client, created, requestId, now, CancellationToken);
-            Assert.True(await store.WriteEngineStateAsync(id, requestId, 0, started.ToJsonString(), CancellationToken));
+            refreshTokens[id] = await AgentOwnKeyTests.StartPlanAsync(host, http, engineAddress, id, tenantDatabases[id], requestId, CancellationToken);
         }
 
         var turn = host.Services.GetRequiredService<EngineTurn>();
@@ -145,18 +140,24 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
 
         Assert.NotEmpty(firstKeys);
         Assert.NotEmpty(secondKeys);
-        Assert.All(firstKeys, key => Assert.Equal(TenantKey, key));
-        Assert.All(secondKeys, key => Assert.Equal(InstallationKey, key));
+        Assert.All(firstKeys, key => Assert.Equal(authorKeys[First], key));
+        Assert.All(secondKeys, key => Assert.Equal(authorKeys[Second], key));
+        Assert.DoesNotContain(model.Keys, key => key is TenantKey or InstallationKey);
         foreach (var id in new[] { First, Second })
         {
             Assert.Equal("awaitingApproval", Convert.ToString(await PostgreSqlServer.AdminScalarAsync(tenantDatabases[id], $"SELECT state FROM axis.authoring_requests WHERE id = '{requests[id]}'", CancellationToken)));
         }
 
+        // The tokens of each tenant are still counted by binding and model, and no call is the tenant's own key.
         Assert.Equal(
-            [$"{First}|main|model-1|True|{3 * firstKeys.Count}|{4 * firstKeys.Count}", $"{Second}|main|model-1|False|{3 * secondKeys.Count}|{4 * secondKeys.Count}"],
+            [$"{First}|main|model-1|False|{3 * firstKeys.Count}|{4 * firstKeys.Count}", $"{Second}|main|model-1|False|{3 * secondKeys.Count}|{4 * secondKeys.Count}"],
             await RowsAsync(platform));
         Assert.Equal(2L, await PostgreSqlServer.AdminScalarAsync(platform, "SELECT count(*) FROM platform.tenant_token_usage WHERE day = (now() AT TIME ZONE 'UTC')::date", CancellationToken));
-        Assert.DoesNotContain(logs.Entries, entry => entry.Contains(TenantKey, StringComparison.Ordinal));
+        foreach (var secret in authorKeys.Values.Append(TenantKey))
+        {
+            Assert.DoesNotContain(logs.Entries, entry => entry.Contains(secret, StringComparison.Ordinal));
+        }
+
         Assert.DoesNotContain(logs.Entries, entry => refreshTokens.Values.Any(token => entry.Contains(token, StringComparison.Ordinal)));
     }
 
@@ -238,7 +239,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     }
 
     // The agent client's secret and a data key of the tenant, sealed as the platform seals them, so the host reads a tenant's token at its realm and its sensitive values.
-    private static async Task AddAgentAccessAsync(string platform, string tenantId)
+    internal static async Task AddAgentAccessAsync(string platform, string tenantId)
     {
         var cipher = AgentTenantModelKeyTests.Cipher();
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(platform).Options);
@@ -262,15 +263,28 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     }
 
     // Records the key of each call, and answers a valid plan with 3 input tokens and 4 output tokens.
-    private sealed class KeyRecordingHandler : HttpMessageHandler
+    internal sealed class KeyRecordingHandler : HttpMessageHandler
     {
         private readonly ConcurrentQueue<string?> _keys = new();
+        private readonly ConcurrentQueue<Uri> _uris = new();
 
         public IReadOnlyList<string?> Keys => [.. _keys];
 
+        /// <summary>The address of each call.</summary>
+        public IReadOnlyList<Uri> Uris => [.. _uris];
+
+        /// <summary>When set, the status that every call answers with an empty body, after the call is recorded, as a provider that refuses the key does.</summary>
+        public HttpStatusCode? Refuse { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            _uris.Enqueue(request.RequestUri!);
             _keys.Enqueue(request.Headers.TryGetValues("x-api-key", out var values) ? string.Join(",", values) : null);
+            if (Refuse is { } refused)
+            {
+                return Task.FromResult(new HttpResponseMessage(refused) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
+            }
+
             var answer = new JsonObject
             {
                 ["content"] = new JsonArray(new JsonObject
@@ -288,11 +302,18 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     }
 
     // A stand-in MCP server that lists one application, which the plan session reads before it calls the model, and one read tool.
-    private sealed class ApplicationsMcp : HttpMessageHandler
+    internal sealed class ApplicationsMcp : HttpMessageHandler
     {
+        private readonly ConcurrentQueue<string> _seen = new();
+
+        /// <summary>The headers and the body of every request, as text.</summary>
+        public IReadOnlyList<string> Seen => [.. _seen];
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var message = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+            var text = await request.Content!.ReadAsStringAsync(cancellationToken);
+            _seen.Enqueue(request.Headers.ToString() + text);
+            var message = JsonNode.Parse(text)!;
             var method = message["method"]!.GetValue<string>();
             if (method == "notifications/initialized")
             {

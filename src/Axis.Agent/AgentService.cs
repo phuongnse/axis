@@ -12,10 +12,8 @@ namespace Axis.Agent;
 /// its tenants as the worker does, see <c>docs/reference/host-settings.md#ai-settings</c>: under the <c>directory</c> source it retries the
 /// first read of the tenant directory every <c>Tenancy:RefreshInterval</c> until it works, and then reads the directory again every
 /// interval. A tenant whose runtime database role fails the <see cref="RuntimeRoleCheck"/> is left out until it passes. Beside the refresh it
-/// runs the work loop: it takes the tenants in turn through <see cref="TenantRounds"/> and runs one turn per tenant. A turn first tries the
-/// <see cref="EngineTurn"/>, which carries out one action of a request that has an engine state document, and only when that claimed nothing the
-/// <see cref="AuthoringRequestRunner"/>, which runs one step of a request that has none, in a state that has a registered step, see
-/// <c>docs/reference/authoring-requests.md#durable-requests</c>. Under the directory source, with a host key, it also publishes the public half of
+/// runs the work loop: it takes the tenants in turn through <see cref="TenantRounds"/> and runs one turn per tenant. A turn is the
+/// <see cref="EngineTurn"/>, which carries out one action of a request, see <c>docs/reference/authoring-requests.md#durable-requests</c>. Under the directory source, with a host key, it also publishes the public half of
 /// the key in <c>platform.host_keys</c>, see <see cref="PublishHostKeyAsync"/>.
 /// </summary>
 internal sealed partial class AgentService(
@@ -25,13 +23,12 @@ internal sealed partial class AgentService(
     BackgroundTenantCatalog? tenants = null,
     TenantConnectionFactory? pools = null,
     AuthoringRequestStore? store = null,
-    AuthoringRequestRunner? runner = null,
     AuthoringLoopOptions? loop = null,
     AgentHostKey? hostKey = null,
     HostKeyStore? hostKeys = null,
     EngineTurn? engineTurn = null) : BackgroundService
 {
-    // Every tenant gets one step per turn, with the same share, see AgentFairShare.
+    // Every tenant gets one action per turn, with the same share, see AgentFairShare and docs/reference/authoring-requests.md#durable-requests.
     private readonly TenantRounds _rounds = new(AgentFairShare.StepsPerTurn, _ => AgentFairShare.TenantWeight);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -91,11 +88,11 @@ internal sealed partial class AgentService(
         }
     }
 
-    // The loop runs even when no old step is registered, because the engine turn needs none. Each poll interval adds the served tenants to the turns, and a tenant
-    // whose claims find nothing leaves them until a later poll.
+    // Each poll interval adds the served tenants to the turns, and a tenant whose claims find nothing leaves them until a later poll, see
+    // docs/reference/authoring-requests.md#durable-requests.
     private async Task WorkAsync(BackgroundTenantCatalog catalog, CancellationToken stoppingToken)
     {
-        if (runner is null || loop is null || engineTurn is null)
+        if (loop is null || engineTurn is null)
         {
             return;
         }
@@ -120,7 +117,7 @@ internal sealed partial class AgentService(
             var claimed = false;
             try
             {
-                claimed = await engineTurn.RunTurnAsync(tenantId, stoppingToken) || await runner.RunTurnAsync(tenantId, stoppingToken);
+                claimed = await engineTurn.RunTurnAsync(tenantId, stoppingToken);
             }
             finally
             {

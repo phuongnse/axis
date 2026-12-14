@@ -2080,6 +2080,7 @@ export async function fetchStudioLiveDiff(application: string, signal?: AbortSig
 
 /** The states of an authoring request, see docs/reference/authoring-requests.md#states. */
 export type AuthoringRequestState =
+  | 'blocked'
   | 'planning'
   | 'awaitingApproval'
   | 'working'
@@ -2088,10 +2089,21 @@ export type AuthoringRequestState =
   | 'fixing'
   | 'ready'
   | 'accepted'
-  | 'split'
   | 'noChange'
   | 'dropped'
   | 'failed'
+
+/**
+ * One package the draft changed, as a `check` step stores it: the run of its tests, see
+ * docs/reference/authoring-request-storage.md. `request` is the run's id, or null when it has none.
+ */
+export interface AuthoringPackageCheck {
+  package: string
+  request: string | null
+  status: StudioRequestStatus
+  diagnostics: StudioDiagnostic[]
+  tests: StudioPackageTestResult[]
+}
 
 /**
  * The checks of a `check` step, `{ compile, packages, scenarios }`. The compile's diagnostics are those of `validate_draft`,
@@ -2099,7 +2111,7 @@ export type AuthoringRequestState =
  */
 export interface AuthoringRequestChecks {
   compile: { outcome: 'passed' | 'failed'; diagnostics: StudioDiagnostic[] }
-  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: unknown[] }
+  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: AuthoringPackageCheck[] }
   scenarios: {
     outcome: 'passed' | 'failed' | 'notRun'
     request: string | null
@@ -2177,11 +2189,27 @@ export interface AuthoringPlan {
   details: string[]
   /** Why no change is needed, set only when the plan found none, see docs/reference/authoring-requests.md#states. */
   noChange?: string
+  /**
+   * The parts of a split the plan proposes, in order, set only when the plan proposed one. `needs` holds the numbers of the earlier parts a part is
+   * blocked by, counting from 1, see docs/reference/authoring-requests.md#states.
+   */
+  parts?: { title: string; summary: string; needs: number[] }[]
+}
+
+/**
+ * A request that another request names as a part or as a link, as the read route answers it, see
+ * [the routes](../../../docs/reference/authoring-requests.md#routes). `title` is `null` before the request has one.
+ */
+export interface AuthoringRequestLink {
+  id: string
+  title: string | null
+  state: AuthoringRequestState
 }
 
 /**
  * An authoring request as the read route answers it. `title` is the title AI gave it with its plan, and `plan` is the plan, both null
- * until AI has proposed a plan. `steps` is set only by the read route, and the other routes leave it out.
+ * until AI has proposed a plan. `steps` is set only by the read route, and the other routes leave it out. `pausedUntil` and
+ * `diagnosing` come only from the read route too, see docs/reference/authoring-requests.md#routes.
  */
 export interface AuthoringRequest {
   id: string
@@ -2200,7 +2228,30 @@ export interface AuthoringRequest {
   finishedAt: string | null
   /** The id of the request's draft, or `null` when it has none. */
   draft: string | null
+  /** The client that made the request: `studio`, or an outside app's client id with its registered name. */
+  app: { client: string; name: string | null }
   steps?: AuthoringRequestStep[]
+  /** A split request's parts in plan order. The read route answers it, and only for a split request. */
+  parts?: AuthoringRequestLink[]
+  /** The split request a part belongs to. The read route answers it, and only for a part. */
+  partOf?: AuthoringRequestLink
+  /** The parts a part needs, fixed by the split plan, so they stay once those parts are done. The read route answers it for a part, a list that may be empty. */
+  blockedBy?: AuthoringRequestLink[]
+  /** The parts that need a part, fixed by the split plan. The read route answers it for a part, a list that may be empty. */
+  blocking?: AuthoringRequestLink[]
+  /** The time a request paused at the usage limit carries on, or null. Set only by the read route, see docs/reference/authoring-requests.md#routes. */
+  pausedUntil?: string | null
+  /** Whether a fix round is diagnosing the checks that failed. Set only by the read route, see docs/reference/authoring-requests.md#routes. */
+  diagnosing?: boolean
+}
+
+/**
+ * The author's answers to the engine's questions of the work: one option for each question, counting from 1, in the order the
+ * questions are listed, and an optional `note` of 1 to 2,000 characters. See docs/reference/authoring-requests.md#routes.
+ */
+export interface AuthoringRequestAnswer {
+  answers: { question: number; option: number }[]
+  note?: string
 }
 
 /**
@@ -2305,14 +2356,14 @@ export async function fetchAuthoringRequestDiff(
 }
 
 /**
- * Posts an action on one authoring request, `approve`, `change-plan`, `request-changes`, `retry` or `drop`, and answers the request. A 401 shows the
- * sign-in prompt and throws, as any other failed status does.
+ * Posts an action on one authoring request, `approve`, `change-plan`, `request-changes`, `answer`, `retry` or `drop`, and answers
+ * the request. A 401 shows the sign-in prompt and throws, as any other failed status does.
  */
 async function postAuthoringRequestAction(
   application: string,
   id: string,
-  action: 'approve' | 'change-plan' | 'request-changes' | 'retry' | 'drop',
-  body?: { comment: string },
+  action: 'approve' | 'change-plan' | 'request-changes' | 'answer' | 'retry' | 'drop',
+  body?: { comment: string } | AuthoringRequestAnswer,
 ): Promise<AuthoringRequest> {
   const path = `/api/studio/apps/${encodeURIComponent(application)}/authoring-requests/${encodeURIComponent(id)}/${action}`
   const response = await studioFetch(path, {
@@ -2349,6 +2400,18 @@ export function requestAuthoringRequestChanges(
   comment: string,
 ): Promise<AuthoringRequest> {
   return postAuthoringRequestAction(application, id, 'request-changes', { comment })
+}
+
+/**
+ * Answers the engine's questions of the work with the author's `answer`, which moves the request back to `working`, see
+ * docs/reference/authoring-requests.md#routes. A 409 or 400 throws, as any other failed status does.
+ */
+export function answerAuthoringRequest(
+  application: string,
+  id: string,
+  answer: AuthoringRequestAnswer,
+): Promise<AuthoringRequest> {
+  return postAuthoringRequestAction(application, id, 'answer', answer)
 }
 
 /**

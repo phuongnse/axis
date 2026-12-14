@@ -17,16 +17,18 @@ namespace Axis.Agent.Engine;
 /// not added to the request as the session runs, because the commit derives <c>tokens</c> from the document. Every other action is carried out by
 /// <see cref="EngineActions"/>. Each answer of the engine is committed with its step row, see <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>, and the
 /// <c>actionFinished</c> of a plan session also commits the request's plan and title. A commit that finds the revision moved on stops the turn and frees the claim,
-/// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
+/// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, and a later turn runs the action again, see <c>docs/reference/authoring-requests.md#durable-requests</c>. A request is
 /// not claimed when its <c>wait</c> has not come due. That is also how a usage limit pauses a request: a runner <c>limit</c> goes to the engine in <c>actionFinished</c>, with the
 /// step written as <c>limited</c>, and the engine asks for a <c>wait</c> until the reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The
 /// first turn at the reset sends <c>tick</c> and carries on. Axis never holds a request for a person, so it sends <c>held</c> and <c>released</c> only to ask the engine for the action of a moved request, see below. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
-/// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c>, writes the step of the action as <c>interrupted</c> and carries out the action
+/// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c> with <c>startAgain</c>, so the engine starts a run of the author's round again under <c>lostWaits</c>, writes the step of the action as <c>interrupted</c> and carries out the action
 /// that the engine asks for next, in the same claim. An author whose sign-in ended, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, stops the request:
 /// the turn sends <c>stopped</c> with <c>tokenEnded</c> and writes the step as <c>tokenEnded</c>, and the commit ends the request <c>failed</c> and erases its refresh token.
 /// Before its first turn for a tenant, the turn runs <see cref="OpenRequestMove"/>, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. It does so once per process:
 /// a move that throws fails the turn of that tenant, which is logged once, and the next turn moves again. A moved document holds no pending action, so the sweep also offers a
 /// document that <see cref="AwaitsFirstEvent"/>, and the claim sends it the event that makes the engine ask for the action of its state, in one commit, before anything else.
+/// Before that, the turn tells the engine which parts of a split request ended, see <see cref="EndPartsAsync"/>: it sends <c>blockerClosed</c> to each part that waits for an ended
+/// part, and <c>start</c> once its last wait closed, and <c>partEnded</c> to the split request, which has no claim of its own. It runs no model session, so the same turn goes on to its sweep.
 /// A request that the publisher accepted is settled first, before the sweep, and the settle is the turn's one claim: it runs no model session and the engine's fair share has nothing
 /// to weigh, because the publisher did the work. The document of such a request is still <c>ready</c> or <c>accepting</c>, see <see cref="AuthoringRequestStore.ListAcceptedOnEngineAsync"/>.
 /// For the author's accept the turn sends <c>changeApproved</c> by the author, see <see cref="EngineEvents.ChangeApproved"/>, and for each accept, the author's or the agent's whose
@@ -113,6 +115,9 @@ public sealed partial class EngineTurn
                 return true;
             }
 
+            // The catch-up claims nothing and runs no model session, so the same turn goes on to its sweep, and a part that it just unblocked can start its plan session now.
+            await EndPartsAsync(tenantId, cancellationToken);
+
             var started = await SweepAsync(tenantId, cancellationToken);
             claimed = started is { } id ? await _store.ClaimOnEngineAsync(tenantId, id, claimedBy, _options.Lease, cancellationToken) : null;
             _failures.TryRemove(tenantId, out _);
@@ -153,6 +158,82 @@ public sealed partial class EngineTurn
         }
 
         return false;
+    }
+
+    // Sends the events to the engine in order, each to the document the one before answered, and answers the last document. Nothing is stored.
+    private async Task<JsonObject> StepAllAsync(JsonObject state, IEnumerable<JsonObject> events, JsonObject policies, CancellationToken cancellationToken)
+    {
+        var next = state;
+        foreach (var @event in events)
+        {
+            var answer = await _engine.StepAsync(
+                new JsonObject { ["state"] = next.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
+                cancellationToken);
+            next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
+        }
+
+        return next;
+    }
+
+    // Tells the engine which parts of a split request ended, whichever way they ended: through a turn, the publisher's accept or the drop route, see
+    // docs/reference/authoring-request-engine.md#events. A part that waited for an ended part gets blockerClosed, and when its last wait closed it also gets the start that a part
+    // with no blocker gets from the approve route, because the engine leaves a part in new until it is asked to start. The split request gets partEnded for a part that its document
+    // has not recorded, and its commit derives its state from its parts. Each is one revision-fenced commit: a commit that finds the revision moved on is left to the next turn,
+    // and an event that was sent is recorded by the document, so it is never sent twice. A failure stops only the request it concerns.
+    private async Task EndPartsAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        foreach (var waiting in (await _store.ListPartsWaitingOnEndedAsync(tenantId, cancellationToken)).GroupBy(part => part.Id))
+        {
+            var part = waiting.First();
+            var closed = waiting.Select(row => EngineEvents.BlockerClosed(part.Id, row.Blocker, row.BlockerOutcome != "dropped", now));
+            await CatchUpAsync(tenantId, part.Id, part.Document, part.Revision, part.ApplicationAllowsAutoAccept, part.RequestAsksAutoAccept, async (state, policies) =>
+            {
+                var next = await StepAllAsync(state, closed, policies, cancellationToken);
+                return IsWaitingToStart(next) ? await StepAllAsync(next, [EngineEvents.Start(part.Id, now)], policies, cancellationToken) : next;
+            }, cancellationToken);
+        }
+
+        foreach (var ended in (await _store.ListEndedPartsAsync(tenantId, cancellationToken)).GroupBy(part => part.SplitId))
+        {
+            var split = ended.First();
+            var events = ended.Select(part => EngineEvents.PartEnded(split.SplitId, part.Id, part.Outcome, now));
+            await CatchUpAsync(tenantId, split.SplitId, split.SplitDocument, split.SplitRevision, split.ApplicationAllowsAutoAccept, split.SplitAsksAutoAccept,
+                (state, policies) => StepAllAsync(state, events, policies, cancellationToken), cancellationToken);
+        }
+    }
+
+    private async Task CatchUpAsync(
+        string tenantId,
+        Guid id,
+        string document,
+        long revision,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        Func<JsonObject, JsonObject, Task<JsonObject>> send,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var state = JsonNode.Parse(document) as JsonObject ?? throw new InvalidOperationException("The stored engine state document is not a JSON object.");
+            var next = await send(state, EnginePolicies.Step(_settings.Engine, applicationAllowsAutoAccept, requestAsksAutoAccept));
+            if (!JsonNode.DeepEquals(next, state) && !await _store.CommitEngineAnswerAsync(tenantId, id, revision, next.ToJsonString(), [], null, null, cancellationToken))
+            {
+                LogRevisionMoved(id);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Only the type is logged: a message may hold a connection value. A later turn tries again.
+            LogCatchUpFailed(id, exception.GetType().Name);
+        }
+    }
+
+    // Whether a part is in new with no wait for a blocker left and a wait to start, which only the start event ends: the engine leaves it with nothing pending.
+    private static bool IsWaitingToStart(JsonObject document)
+    {
+        var waits = (document["waits"] as JsonArray)?.OfType<JsonObject>().Select(wait => TextOf(wait, "for")).ToList() ?? [];
+        return TextOf(document, "state") == "new" && waits.Contains("start") && !waits.Contains("blocker");
     }
 
     // The request that the engine's sweep starts, or null when no request has an action to carry out or the sweep starts none. Nothing is sent to the engine when
@@ -208,13 +289,12 @@ public sealed partial class EngineTurn
             async Task<bool> SendEventsAsync(IReadOnlyList<JsonObject> events, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null)
             {
                 steps ??= [];
-                var next = state;
-                foreach (var @event in events)
+                var next = await StepAllAsync(state, events, policies, cancellationToken);
+
+                // A question that the engine adds for the author is stored with the commit, see docs/reference/authoring-requests.md#steps.
+                if (EngineRequestState.NewQuestions(state, next) is { } questions)
                 {
-                    var answer = await _engine.StepAsync(
-                        new JsonObject { ["state"] = next.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
-                        cancellationToken);
-                    next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
+                    steps = [.. steps, new EngineStepRow("question", InputSummary: questions.ToJsonString())];
                 }
 
                 if (steps.Count == 0 && plan is null && JsonNode.DeepEquals(next, state))
@@ -312,11 +392,12 @@ public sealed partial class EngineTurn
             }
 
             // The claim was free, so a started action lost its lease, see docs/reference/authoring-request-engine.md#events. The engine's answer holds the action again, with
-            // a new id, or holds the restart back, and the next action is read from the new document.
+            // a new id, or holds the restart back, and the next action is read from the new document. The event asks to start again, so a lost run of a round the author started
+            // runs again in its stored draft under lostWaits and does not wait for a person, see docs/reference/authoring-request-engine.md#axiss-policies.
             if (LostAction(state) is { } lost)
             {
                 var lostStep = RunAgentSteps.StepKindOf(lost) is { } lostKind ? new[] { new EngineStepRow(lostKind, "interrupted") } : [];
-                if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow()), lostStep))
+                if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow(), TextOf(lost, "changeVersion")), lostStep))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
                     return true;
@@ -357,6 +438,22 @@ public sealed partial class EngineTurn
             try
             {
                 outcome = await RunActionAsync(tenantId, request, claimedBy, started, prompt, cancellationToken);
+            }
+            catch (AuthoringKeyStoppedException stop)
+            {
+                // The request's binding needs the author's own key and the author has no usable one, or the provider refused it, see docs/reference/model-bindings.md#a-persons-own-key. The engine fails the request,
+                // see docs/reference/authoring-request-engine.md#events. Only the request id and the outcome are logged.
+                LogKeyStopped(request.Id, stop.Outcome);
+                var stopped = new[] { new EngineStepRow(RunAgentSteps.StepKindOf(started) ?? "work", stop.Outcome) };
+                var text = stop.Outcome == "keyRefused" ? "The provider refused the author's AI key." : "The author has no usable AI key.";
+                if (!await SendAsync(EngineEvents.Stopped(request.Id, stop.Outcome, text, _time.GetUtcNow()), stopped))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return true;
+                }
+
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return true;
             }
             catch (AuthoringTokenEndedException)
             {
@@ -403,7 +500,7 @@ public sealed partial class EngineTurn
         return true;
     }
 
-    // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
+    // The renewal runs beside the action and cancels the action's token when the claim is gone, see docs/reference/authoring-requests.md#durable-requests.
     private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, string? prompt, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -547,6 +644,9 @@ public sealed partial class EngineTurn
     [LoggerMessage(LogLevel.Warning, "The agent host no longer holds the claim on authoring request {RequestId}. It writes nothing more to it.")]
     private partial void LogClaimLost(Guid requestId);
 
+    [LoggerMessage(LogLevel.Warning, "Telling the engine that a part of authoring request {RequestId} ended failed ({Cause}). A later turn tries again.")]
+    private partial void LogCatchUpFailed(Guid requestId, string cause);
+
     [LoggerMessage(LogLevel.Information, "The publisher accepted authoring request {RequestId}, so the turn settled its engine state document as accepted.")]
     private partial void LogSettled(Guid requestId);
 
@@ -555,6 +655,9 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Information, "The token of authoring request {RequestId} has ended, so the request stops as failed.")]
     private partial void LogTokenEnded(Guid requestId);
+
+    [LoggerMessage(LogLevel.Information, "Authoring request {RequestId} stops as failed with the outcome {Outcome}, because it cannot run on its author's own AI key.")]
+    private partial void LogKeyStopped(Guid requestId, string outcome);
 
     [LoggerMessage(LogLevel.Information, "The agent host stopped working on authoring request {RequestId}. The lease lapses and a later turn resumes it.")]
     private partial void LogStopped(Guid requestId);

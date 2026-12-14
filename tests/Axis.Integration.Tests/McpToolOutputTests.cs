@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
 using Axis.Data.Naming;
+using Axis.Data.Storage;
 using Axis.Server.Mcp;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
@@ -22,7 +23,7 @@ namespace Axis.Integration.Tests;
 /// it. The server is tenant <c>a</c> of <see cref="TaskApiFixture"/>, which holds a record, signed in through Keycloak at
 /// <c>localhost</c>, with a <c>secret</c> and a <c>url</c> binding and the sign-in client secret set.
 /// </summary>
-public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture fixture) : IClassFixture<TaskApiFixture>, IAsyncLifetime
+public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture fixture, NexKitEngineFixture engine) : IClassFixture<TaskApiFixture>, IAsyncLifetime
 {
     private const string Host = "localhost";
     private const string Version = "2025-11-25";
@@ -40,8 +41,10 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
         var record = await fixture.InsertRequestAsync(TaskApiFixture.TenantA, null);
         var secret = $"guard-secret-{Guid.NewGuid():N}";
         var url = $"https://guard-binding-{Guid.NewGuid():N}.example.test/api";
+        var engineUrl = await engine.BaseAddressAsync();
         await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("Ai:EngineUrl", engineUrl.ToString());
             builder.UseSetting("Tenants:a:Hosts:1", Host);
             builder.UseSetting("Tenants:a:Oidc:Authority", _authority!.ToString());
             builder.UseSetting("Tenants:a:Oidc:ClientId", KeycloakFixture.ClientId);
@@ -165,6 +168,18 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
                 ["write_package_file"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard","path":"notes.txt","content":"guard notes, written"}""",
                 ["delete_package_file"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard","path":"old.txt"}""",
                 ["test_package"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard"}""",
+                ["propose_plan"] = new JsonObject
+                {
+                    ["application"] = "StepApp",
+                    ["title"] = "Guard a plan",
+                    ["plan"] = new JsonObject
+                    {
+                        ["summary"] = "Guard the plan.",
+                        ["changes"] = new JsonArray("Guard a change."),
+                        ["checklist"] = new JsonArray([.. AuthoringPlans.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["how"] = "It does." })]),
+                    },
+                }.ToJsonString(),
+                ["read_request"] = $$"""{"application":"StepApp","authoringRequest":"{{authoringRequest}}"}""",
             },
             (tool, arguments) => SendAsync(McpTestCalls.ToolCall(tool, arguments)),
             [TaskApiFixture.RequestTitle(record), secret, url, KeycloakFixture.ClientSecret],

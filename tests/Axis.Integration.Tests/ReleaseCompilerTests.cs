@@ -68,7 +68,10 @@ public sealed class ReleaseCompilerTests(ConfigurationDatabaseFixture database) 
             migration => Assert.EndsWith("_AddPublishRequestRun", migration, StringComparison.Ordinal),
             migration => Assert.EndsWith("_AddAuthoringRequestTitle", migration, StringComparison.Ordinal),
             migration => Assert.EndsWith("_AddAuthoringRequestStepResource", migration, StringComparison.Ordinal),
-            migration => Assert.EndsWith("_AddAuthoringRequestEngineState", migration, StringComparison.Ordinal));
+            migration => Assert.EndsWith("_AddAuthoringRequestEngineState", migration, StringComparison.Ordinal),
+            migration => Assert.EndsWith("_AddAuthoringRequestApplicationName", migration, StringComparison.Ordinal),
+            migration => Assert.EndsWith("_AddAuthoringRequestClient", migration, StringComparison.Ordinal),
+            migration => Assert.EndsWith("_AddAuthoringRequestParts", migration, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -13,14 +13,14 @@ their own controls where they expect them.
 
 - **Header.** One row of the `bar` height, on `surface` with a `borderSubtle` rule below it. From the
   left it holds the button that collapses the sidebar, the site's mark and the site's title. On the
-  right it holds the notification bell, on an application site and on the platform site for an
-  administrator, then the app switcher, the language and theme menu and the account button. The
+  right it holds the notification bell, on an application site and on the platform site for every signed-in person,
+  then the app switcher, the language and theme menu and the account button. The
   header's items are centred by its flex row, never by its line height. The header has `spacing-md`
   padding at its sides, and the items on its right are `spacing-sm` apart.
   On the cell console's host the header has no app switcher and no bell, and a signed-in operator has the same
   account button as everyone else, see [the operator's account button](#account-button) and
   [the console's views](cell-console.md#views).
-- **The bell's audience** _(planned for M35)_. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
+- **The bell's audience**. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
 - **Read-only banner.** While the tenant is [read-only](subscriptions.md#the-read-only-tenant), a
   warning banner with the alert role sits at the top of the content, under the header and beside the
   sidebar, on every page of every site. It says that the workspace is read-only and why. An
@@ -131,7 +131,7 @@ their own controls where they expect them.
   rule reaches past the page's padding to the page area's edges. In a drawer, a dialog, the sidebar, a
   tile or a column of a grid it stays inside. A runtime page's widget list, a record's detail and a record form also
   keep it inside.
-- **Every arrangement follows a written rule** _(planned for M35, #5840)_. A rule between two blocks comes only from a
+- **Every arrangement follows a written rule** _(planned, #6131)_. A rule between two blocks comes only from a
   rule of the layout, such as parts a rule apart, and a part after the first always has a heading, so a rule never parts
   two blocks that have no name.
 - **Rules, not boxes**. One `borderSubtle` rule parts a block from the one beside it, and no border, box
@@ -557,8 +557,8 @@ to the frame shows in every state. How previews work is in
   Tenant view's Quotas and daily usage tables, whose columns are all fixed.
 - **Users states**. The `shell` preview gains Users page, the platform's `/users`, and User page,
   `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
-  `GET /api/me/tables/users`. Users page answers the seven tenant routes its views read, `GET /api/tenant/outside-clients`,
-  `usage`, `hosts`, `model-key`, `ai-authoring`, `application-packages` and `package-runners`, and
+  `GET /api/me/tables/users`. Users page answers the six tenant routes its views read, `GET /api/tenant/outside-clients`,
+  `usage`, `hosts`, `ai-authoring`, `application-packages` and `package-runners`, and
   `GET /api/tenant/connected-apps`, with fixtures. Its `GET /api/me` has tenant exports, so all six views and the Users
   quota strip show.
 - **Usage states**. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
@@ -627,10 +627,11 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in twenty-three states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in twenty-eight states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI, Publish page,
+  Revision, Release page, Package file revision, Authoring request, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
+  Authoring request blocked part, Ask AI without a connection, Ask AI, Publish page,
   Problems panel with many problems and Filter dialog. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
@@ -640,17 +641,13 @@ to the frame shows in every state. How previews work is in
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
   Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the
   `approval-rules` package. Authoring request opens a ready AI request of the signed-in author, whose
-  draft changes the same files. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
+  draft changes the same files. Authoring request with a split plan opens a request of the signed-in author in `awaitingApproval` whose plan proposes three parts. Authoring request split into parts opens a split request of the signed-in author, `working`, whose parts are accepted, working and blocked. Authoring request first part, Authoring request part and Authoring request blocked part open the split's three parts, the first accepted, the second working and the third blocked, over the same fixtures. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
   the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
   with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
-  - **Split request states** _(planned for M35, #5840)_. The `studio` preview gains five states: Authoring request with a split
-    plan, a request in `awaitingApproval` whose plan proposes three parts, Authoring request split into parts, a split request
-    that is `working` whose parts are accepted, working and blocked, and Authoring request first part, Authoring request part and
-    Authoring request blocked part, the split's three parts.
   - **Result states** _(planned for M35, #5208)_. The `studio` preview gains Authoring request with failed checks and Authoring
     request with changes requested, two failed requests. The Authoring request state's checks ran three scenarios and the
     package's tests, and its review met every criterion and left one suggestion.

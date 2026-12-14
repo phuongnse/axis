@@ -341,7 +341,7 @@ test("after the colleague undoes the change, the author accepts the request and 
   try {
     await page.goto(readyRequestUrl)
     await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
-    await expect(page.getByText(text('shell.studio.aiRequest.guide.ready'), { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true })).toBeVisible()
 
     // The accept and the publish are the publisher's work, so it runs from just before Accept until the publish ends.
     publisher = await startSpecPublisher(applications)

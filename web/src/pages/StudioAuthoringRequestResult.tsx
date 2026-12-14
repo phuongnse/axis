@@ -28,10 +28,10 @@ import { StudioRequestStatus } from './StudioRequestStatus'
 import { StudioTestResults } from './StudioTestResults'
 
 /**
- * The body of the Result item of a ready, failed or accepted request: the Checks and Review lines with their verdicts,
- * then the request's changes, `files`, which the page reads with `useRequestDiff`, folded resource by resource. Show the
- * checks opens the compile's problems and the scenario results, whose names link to Studio, or to their block in the
- * changes when the draft adds the scenario. A ready request's author sees Preview the draft after the changes when
+ * The body of the Result part of a ready, failed or accepted request: the Checks and Review lines with their verdicts,
+ * then the request's changes, `files`, which the page reads with `useRequestDiff`, folded resource by resource. The
+ * checks' detail always shows under the Checks line: the compile's problems and the scenario results, whose names link to
+ * Studio, or to their block in the changes when the draft adds the scenario. A ready request's author sees Preview the draft after the changes when
  * `previewHost` is set. It sends the draft's preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it runs.
  * Its status line ends with a link to each of `sites` on the preview host, as the band's Preview does. See
  * docs/reference/ai-authoring-in-studio.md#the-diff and #preview-the-draft.
@@ -54,7 +54,6 @@ export function StudioAuthoringRequestResult({
   const t = useText()
   const { spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
-  const [checksOpen, setChecksOpen] = useState(false)
   // The preview that the author sent in this visit and the links it ended with. It is never read back from the server.
   const [previewed, setPreviewed] = useState<{ requestId: string; value: StudioRequest; links: PreviewLink[] }>()
   const [sending, setSending] = useState(false)
@@ -124,13 +123,8 @@ export function StudioAuthoringRequestResult({
           <StatusTag tone={checks.passed ? 'success' : 'danger'}>
             {t(checks.passed ? 'shell.studio.aiRequest.checks.passed' : 'shell.studio.aiRequest.checks.failed')}
           </StatusTag>
-          <Flex wrap gap="small" align="center" style={whole}>
-            <Typography.Text>{fillText(t(checks.summaryKey), checks.values)}</Typography.Text>
-            <AxisButton role="secondary" aria-expanded={checksOpen} onClick={() => setChecksOpen((open) => !open)}>
-              {t(checksOpen ? 'shell.studio.aiRequest.checks.hide' : 'shell.studio.aiRequest.checks.show')}
-            </AxisButton>
-          </Flex>
-          {checksOpen && (
+          <Typography.Text style={whole}>{fillText(t(checks.summaryKey), checks.values)}</Typography.Text>
+          {(checks.checks.compile.diagnostics.length > 0 || checks.checks.scenarios.outcome !== 'notRun') && (
             <Flex
               vertical
               gap={spacing.xs}

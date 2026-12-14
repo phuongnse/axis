@@ -975,6 +975,11 @@ const framedPreviews: Record<
       "Release page",
       "Package file revision",
       "Authoring request",
+      "Authoring request with a split plan",
+      "Authoring request split into parts",
+      "Authoring request first part",
+      "Authoring request part",
+      "Authoring request blocked part",
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
@@ -1134,7 +1139,10 @@ test("a framed studio state fills the window, never less than its height, and fo
     await pageFrame.evaluate((element) => getComputedStyle(element).overflowY),
   ).toBe("auto");
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // The studio group's State control wraps onto one more line with its four new captions, which moves the frame 28px down.
+  // A 900px window is then too short for the frame's least height, so the resize goes to 940px, where the frame still
+  // fills the window above that least height.
+  await page.setViewportSize({ width: 1280, height: 940 });
   await expect
     .poll(async () => Math.abs(await gapUnderFrame()))
     .toBeLessThanOrEqual(1);
@@ -1415,6 +1423,17 @@ for (const [slug, expectKeyElement] of [
     async (state: FrameLocator) => {
       await expect(state.getByTestId("studio-ai-request")).toBeVisible();
       await expect(state.getByTestId("studio-changes-file")).toHaveCount(3);
+    },
+  ],
+  [
+    "authoring-request-with-a-split-plan",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-ai-request")).toBeVisible();
+      await expect(
+        state.getByText(text("shell.studio.aiRequest.plan.split"), {
+          exact: true,
+        }),
+      ).toBeVisible();
     },
   ],
   [

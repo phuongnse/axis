@@ -42,7 +42,7 @@ Each quota has a key, a cell-wide default and a kind, which says how it is count
   rows from its [plan](plans.md#from-a-plan-to-the-quotas), with no schema change.
 - **Authoring requests.** `authoringRequests` counts the requests sent since 00:00 UTC on the first
   day of the month, once each, when the author sends it. A dropped or failed request still counts,
-  and a change of plan does not count again. Its default is no limit.
+  and a change of plan does not count again. A part of a split request does not count, because the author sent one request. Its default is no limit.
 - **No request quota** _(planned for M35)_. There is no `authoringRequests` quota. Each author's own key pays
   for the author's requests, so Axis counts no request, see [a person's own key](model-bindings.md#a-persons-own-key).
 - **Lowering a quota below use.** It refuses new use and removes nothing. A tenant over its storage
@@ -92,7 +92,6 @@ nothing:
   be read: the server logs a warning and the write goes on, because a quota is a billing limit and not
   a security boundary.
 - **Platform rows only.** The routes of a tenant administrator that write only platform rows, such as its
-  [model key](user-administration.md#the-tenants-model-key), its
   [outside clients](user-administration.md#outside-mcp-clients) and its
   [host requests](tenant-lifecycle.md#hosts-by-a-tenant-administrator), are never refused over the `storage` quota,
   because they write no tenant data.

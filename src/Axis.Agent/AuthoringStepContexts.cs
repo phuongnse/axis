@@ -5,7 +5,7 @@ namespace Axis.Agent;
 /// <summary>
 /// Builds the <see cref="AuthoringStepContext"/> of a request the host holds a claim on: the author's access token, refreshed at the tenant's realm, the draft write
 /// fenced by the claim and the client of the tenant's MCP server, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c> and
-/// <c>docs/reference/authoring-requests.md#the-agent-host</c>. The runner of the steps and the engine's actions both build their context here.
+/// <c>docs/reference/authoring-requests.md#the-agent-host</c>. The engine turn builds the context of every action it carries out here, see <c>docs/reference/authoring-requests.md#durable-requests</c>.
 /// </summary>
 internal sealed class AuthoringStepContexts(
     AuthoringRequestStore store,

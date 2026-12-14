@@ -342,7 +342,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Choose the language and a light or dark theme | [App switcher and preferences](reference/shell.md#app-switcher-and-preferences) |
 | Use every page at phone width | [Narrow width](reference/frontend.md#narrow-width) |
 | Read notifications under a bell | [The bell](reference/notifications.md#the-bell) |
-| Mark notifications as needing action and clear them | _(planned for M35)_ |
+| Mark notifications as needing action and clear them | [The bell](reference/notifications.md#the-bell) |
 | Choose which notifications arrive and get digests | [Notification preferences](reference/notifications.md#notification-preferences) _(planned for M43)_ |
 | See changes by others without reloading | [Live pages](reference/frontend.md#live-pages) _(planned for M43)_ |
 | Comment on and mention people in records and tasks | [Mentions](reference/comments.md#mentions) _(planned for M43)_ |
@@ -506,7 +506,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Describe a change in words in Studio and review its plan and diff | [The request panel](reference/ai-authoring-in-studio.md#the-request-panel) |
 | An agent builds a whole application or module | _(planned for M36)_ |
 | Choose the model the agent uses | [Bindings](reference/model-bindings.md#bindings) |
-| Each author pays for their requests with their own key | _(planned for M35)_ |
+| Each author pays for their requests with their own key | [A person's own key](reference/model-bindings.md#a-persons-own-key) |
 | Keep records, files and secrets away from the model | [What reaches the model](reference/authoring-requests.md#what-reaches-the-model) |
 | Bound each request's tokens and fix rounds | [Budgets](reference/authoring-requests.md#budgets) |
 | Audit each AI request | [Audit](reference/authoring-requests.md#audit) |

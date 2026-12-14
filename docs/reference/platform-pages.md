@@ -224,7 +224,7 @@ labels, and never shows a field marked `sensitive` or record data. Its texts are
   - **Plan and usage**, `?section=usage`, icon `chart`. It is titled **Usage** when there is no subscription. See
     [export data and usage](#export-data-and-usage).
   - **Hosts**, `?section=hosts`, icon `device`. See [export data and usage](#export-data-and-usage).
-  - **AI and packages**, `?section=ai-and-packages`, icon `tool`: [Model key](#model-key), [AI authoring](#ai-authoring),
+  - **AI and packages**, `?section=ai-and-packages`, icon `tool`: [AI authoring](#ai-authoring),
     [Application packages](#application-packages) and [Package runners](#package-runners), in one `SectionParts`. It
     mounts only the parts that are available.
   - **Connected apps**, `?section=connected-apps`, icon `settings`. See [connected apps](#connected-apps).
@@ -238,11 +238,11 @@ labels, and never shows a field marked `sensitive` or record data. Its texts are
 - **Only People loads the people**. The table and its loads run only in People, so no other view writes table
   settings into its address. A page opened on another view asks `GET /api/users` once itself.
 - **A saved change holds across views**. Every view unmounts when the administrator leaves it. A change a section saved,
-  such as a Connected apps mode, a new host or a model key, is kept by the page, so the view shows it when the
+  such as a Connected apps mode or a new host, is kept by the page, so the view shows it when the
   administrator comes back, with no second read of its route.
 - **Title alone in each view**. The band holds only the view's h1 title. Each part is a `SectionPart`
   with its own h2, see [page header](shell.md#page-header).
-- **One read of each tenant route**. The page reads `usage`, `hosts`, `model-key`, `ai-authoring`,
+- **One read of each tenant route**. The page reads `usage`, `hosts`, `ai-authoring`,
   `application-packages`, `package-runners` and `outside-clients` under `/api/tenant/` once, after the first
   `GET /api/users` answers `200`, and none of them after a `403` or `404`. Later searches, pages and Refresh of the
   people do not read them again. A `403` or `404` from a route leaves its section out and logs nothing. Any other
@@ -421,32 +421,14 @@ be loaded." under it, and no Add a host. Its texts are `shell.users.hosts.*`, an
   read-only banner explains the refusal.
 - **After adding.** The section reads `GET /api/tenant/hosts` again, so the new host shows as pending.
 
-### Model key
-
-Where `Ai:AllowTenantKeys` is on, the "Model key" section lets an administrator set, change and remove the tenant's own
-model key, see [the tenant's model key](user-administration.md#the-tenants-model-key).
-The section is a component of its own. The page reads `GET /api/tenant/model-key` and hands the answer to it, see
-[the users page](#users-page). A `403` or `404` leaves the section out. That keeps it hidden from a user who is not an
-administrator, where `Ai:AllowTenantKeys` is off, and for a tenant with no directory row or a preview tenant. Any other
-failure shows "The model key could not be loaded." under the heading. Its texts are `shell.users.modelKey.*`.
-
-- **State.** The section says "No key is set." or shows a set key as `••••` followed by its last four characters. A key
-  of four characters or fewer shows `••••` alone. The page never holds the whole key after it is saved.
-- **Set and change.** The "Set key…" button, which reads "Change key…" once a key is set, opens a dialog with a password
-  field. Its "Save" button is the only thing that sends the key, as `PUT /api/tenant/model-key`, and a click with the
-  field blank shows what to enter under it and sends nothing. Closing the dialog clears the field. A failed save shows "The key was not saved."
-- **Remove.** The "Remove key…" button opens a confirmation titled "Remove the model key?". Only the confirmation's
-  "Remove" button sends `DELETE /api/tenant/model-key`. A failed remove shows "The key was not removed."
-- **After a change.** The section reads `GET /api/tenant/model-key` again, so it shows what the server stored.
 ### AI authoring
 
-The "AI authoring" section lets an administrator turn AI authoring on or off for the tenant, see [AI authoring](user-administration.md#ai-authoring). The section is a `SectionPart` of its own, like
-Model key. Its title is "AI authoring" ("Dùng AI trong Studio"), and its line reads "Authors set up their own AI
+The "AI authoring" section lets an administrator turn AI authoring on or off for the tenant, see [AI authoring](user-administration.md#ai-authoring). The section is a `SectionPart` of its own, like the other
+parts of AI and packages. Its title is "AI authoring" ("Dùng AI trong Studio"), and its line reads "Authors set up their own AI
 connection in Account. Outside MCP clients keep their own setting under Connected apps." Its texts are
 `shell.users.aiAuthoring.*`.
 
-- **Loading.** The page reads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys` and
-  `GET /api/tenant/model-key`, and hands the answer to the section, see [the users page](#users-page). A `403` or `404`
+- **Loading.** The page reads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys`, and hands the answer to the section, see [the users page](#users-page). A `403` or `404`
   leaves the section out. That hides it from a user who is not an administrator, from a preview tenant and from a
   tenant with no directory row. Any other failure shows "The AI authoring setting could not be loaded." in the
   section.
@@ -463,8 +445,8 @@ connection in Account. Outside MCP clients keep their own setting under Connecte
 ### Application packages
 
 The "Application packages" section lets an administrator turn the tenant's application packages on or off, see
-[application packages](user-administration.md#application-packages). The section is a component of its own, like Model
-key. The page reads `GET /api/tenant/application-packages` and hands the answer to it, see [the users page](#users-page).
+[application packages](user-administration.md#application-packages). The section is a component of its own, like AI
+authoring. The page reads `GET /api/tenant/application-packages` and hands the answer to it, see [the users page](#users-page).
 A `403` or `404` leaves it out, so a user who is not an administrator and a preview tenant do not see it. Any other
 failure shows the heading and its line with "The application packages setting could not be loaded." under them, and no
 tag and no button. Its texts are `shell.users.applicationPackages.*`.
@@ -479,7 +461,7 @@ tag and no button. Its texts are `shell.users.applicationPackages.*`.
 
 The "Package runners" section lets an administrator add a
 [customer-hosted runner](package-runners.md#customer-hosted-runners), see the tenant's runners and revoke one. The
-section is a `SectionPart` of its own, like Model key. Its title is "Package runners" ("Trình chạy gói mở rộng"), and
+section is a `SectionPart` of its own, like the other parts of AI and packages. Its title is "Package runners" ("Trình chạy gói mở rộng"), and
 its line reads "Customer-hosted runners that run extension packages in the organization's own network." The routes and
 their answers are in [package runners](user-administration.md#package-runners).
 

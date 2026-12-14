@@ -241,6 +241,14 @@ export function isBlurred(element: HTMLElement): boolean {
   return element.closest('.ant-spin-blur, .ant-spin-spinning') !== null
 }
 
+/**
+ * The spinner or the busy mark that `scope` shows, or null when it shows neither: an Ant Design spin, or an element
+ * marked busy.
+ */
+export function busyMark(scope: ParentNode = document): Element | null {
+  return scope.querySelector('.ant-spin, [aria-busy="true"]')
+}
+
 /** The label of a segmented control's item with `text`. */
 export function segmentLabel(text: string): HTMLElement {
   return screen.getByText(text, { selector: '.ant-segmented-item-label' })

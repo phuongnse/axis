@@ -2,11 +2,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatDuration, formatValue } from '../platform/formatValue'
+import { formatValue } from '../platform/formatValue'
 import type {
   AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestDiff,
+  AuthoringRequestLink,
   AuthoringRequestState,
   AuthoringRequestStep,
   StudioDiagnostic,
@@ -14,16 +15,32 @@ import type {
   StudioRequestStatus,
   StudioResourceItem,
 } from '../platform/studio'
-import { studioResourceAddress } from '../platform/studioAddress'
+import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { alertDescription, typographyOf } from '../test/antd'
-import { platformCatalog, text, textPattern, type TextKey } from '../test/texts'
+import { alertDescription, busyMark } from '../test/antd'
+import { platformCatalog, text, textPattern } from '../test/texts'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
 import { requestName } from './studioAuthoringRequest'
 
 const application = 'PurchaseRequests'
 const sentAt = '2026-11-18T09:30:00Z'
+
+/** Each state with the key of the words its state tag shows, as `authoringRequestStates` gives them. */
+const stateWords = [
+  ['blocked', 'shell.studio.aiRequest.state.blocked'],
+  ['planning', 'shell.studio.aiRequest.state.planning'],
+  ['awaitingApproval', 'shell.studio.aiRequest.state.awaitingApproval'],
+  ['working', 'shell.studio.aiRequest.state.working'],
+  ['checking', 'shell.studio.aiRequest.state.checking'],
+  ['reviewing', 'shell.studio.aiRequest.state.reviewing'],
+  ['fixing', 'shell.studio.aiRequest.state.working'],
+  ['ready', 'shell.studio.aiRequest.state.ready'],
+  ['accepted', 'shell.studio.aiRequest.state.accepted'],
+  ['noChange', 'shell.studio.aiRequest.state.noChange'],
+  ['dropped', 'shell.studio.aiRequest.state.dropped'],
+  ['failed', 'shell.studio.aiRequest.state.failed'],
+] as const
 
 /** A plan of the plan's shape: its summary and changes, and every other group empty. */
 function planOf(summary: string, changes: string[] = []): AuthoringPlan {
@@ -47,6 +64,7 @@ function request(overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
     approvedAt: null,
     finishedAt: null,
     draft: null,
+    app: { client: 'studio', name: null },
     ...overrides,
   }
 }
@@ -260,6 +278,7 @@ function serverOf(current: AuthoringRequest, refuse: string[] = [], changed: Aut
         approve: 'working',
         'change-plan': 'planning',
         'request-changes': 'working',
+        answer: 'working',
         retry: 'working',
         drop: 'dropped',
       }[action] as AuthoringRequestState
@@ -328,6 +347,7 @@ describe('StudioAuthoringRequestPage', () => {
   })
 
   it.each([
+    ['blocked', 'muted', 'shell.studio.aiRequest.state.blocked'],
     ['planning', 'neutral', 'shell.studio.aiRequest.state.planning'],
     ['awaitingApproval', 'attention', 'shell.studio.aiRequest.state.awaitingApproval'],
     ['working', 'neutral', 'shell.studio.aiRequest.state.working'],
@@ -348,6 +368,7 @@ describe('StudioAuthoringRequestPage', () => {
     const tag = await screen.findByTestId('studio-ai-request-state')
     expect(tag.textContent).toBe(text(key))
     expect(tag).toHaveAttribute('data-tone', tone)
+    expect(tag).toHaveAttribute('data-state', state)
   })
 
   it('shows that the request does not exist, with an Ask AI link that opens the request panel', async () => {
@@ -363,7 +384,7 @@ describe('StudioAuthoringRequestPage', () => {
     expect(onAskAi).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the name cut at 80 characters, the words in full and the sender line of another person', async () => {
+  it('shows the name cut at 80 characters and the words in full, with the line AI request and no sender line', async () => {
     const sentence =
       'Add a supplier field to the purchase request form so that every request names the supplier it comes from'
     const body = `${sentence}. It must be required for every new request.`
@@ -377,8 +398,8 @@ describe('StudioAuthoringRequestPage', () => {
     expect(name).toHaveLength(81)
     expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible()
     expect(screen.getByText(body)).toBeVisible()
-    const time = formatValue({ name: 'sentAt', type: 'date-time' }, sentAt, {}, { locale: 'en', text: (key) => key })
-    expect(screen.getByText(text('shell.studio.aiRequest.sentBy', { name: 'Linh Nguyen', time }))).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.kind'))).toBeVisible()
+    expect(screen.queryByText(/^Sent by/)).toBeNull()
   })
 
   it("shows AI's title as the heading once AI has set one, in place of the first sentence of the words", async () => {
@@ -404,35 +425,6 @@ describe('StudioAuthoringRequestPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Add a supplier field.' })).toBeVisible()
   })
-
-  /** Answers `/api/me` with the signed-in person, and every other read with the request. */
-  function stubAs(me: { id: string; users: boolean }, body = request({ author: 'u1' })) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => (input === '/api/me' ? new Response(JSON.stringify(me)) : answer(body))),
-    )
-  }
-  const sentTime = () =>
-    formatValue({ name: 'sentAt', type: 'date-time' }, sentAt, {}, { locale: 'en', text: (key) => key })
-
-  it("names the author in the sender's line, followed by (you), when the request is the reader's own", async () => {
-    stubAs({ id: 'u1', users: false })
-    renderPage()
-
-    const you = await screen.findByText(text('shell.person.you'))
-    expect(you.parentElement).toHaveTextContent(
-      text('shell.studio.aiRequest.sentBy', { name: `Linh Nguyen ${text('shell.person.you')}`, time: sentTime() }),
-    )
-    expect(screen.queryByText(/Sent by you/)).not.toBeInTheDocument()
-  })
-
-  it("links the author's name to the user page for a reader who may administer users", async () => {
-    stubAs({ id: 'u9', users: true }, request({ author: 'u1' }))
-    renderPage({ userId: 'u9' })
-
-    expect(await screen.findByRole('link', { name: 'Linh Nguyen' })).toHaveAttribute('href', '/users/u1')
-    expect(screen.queryByText(text('shell.person.you'))).not.toBeInTheDocument()
-  })
 })
 
 describe('the plan and the guide', () => {
@@ -443,13 +435,15 @@ describe('the plan and the guide', () => {
   const waiting = () => request({ author: 'u1', state: 'awaitingApproval', plan })
   const button = (name: string) => screen.queryByRole('button', { name })
 
-  it('shows its author the plan, where the request stands and the three actions', async () => {
+  it('shows its author the plan, where the request stands and the three actions, with no words', async () => {
     vi.stubGlobal('fetch', serverOf(waiting()).fetch)
     renderPage()
 
     expect(await screen.findByText('Add a supplier text field to the Request entity.')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
     const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.awaitingApproval'))).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
@@ -466,12 +460,15 @@ describe('the plan and the guide', () => {
     expect(summary.compareDocumentPosition(items[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('shows another reader the plan and who it waits for, with no actions', async () => {
+  it('shows another reader the plan with no bar, and so no actions', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'awaitingApproval', plan })).fetch)
     renderPage()
 
-    expect(await screen.findByText(/Add a supplier text field to the Request entity\./)).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
+    expect(screen.getByText(/Add a supplier text field to the Request entity\./)).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
@@ -482,30 +479,58 @@ describe('the plan and the guide', () => {
     renderPage()
 
     expect(await screen.findByText(text('shell.studio.aiRequest.plan.writing'))).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.planning'),
+    )
     expect(button(text('shell.studio.aiRequest.drop'))).not.toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
   })
 
   it.each([
-    ['working', 'shell.studio.aiRequest.guide.working', true],
-    ['accepted', 'shell.studio.aiRequest.guide.accepted', false],
-    ['dropped', 'shell.studio.aiRequest.guide.dropped', false],
-  ] as const)('shows the guide words of a %s request, with Drop… only while AI works', async (state, key, drop) => {
+    ['working', 'shell.studio.aiRequest.state.working'],
+    ['fixing', 'shell.studio.aiRequest.state.working'],
+    ['checking', 'shell.studio.aiRequest.state.checking'],
+    ['reviewing', 'shell.studio.aiRequest.state.reviewing'],
+  ] as const)('shows its author a %s request with no words, and Drop… as its action', async (state, word) => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state, plan })).fetch)
     renderPage()
 
-    expect(await screen.findByText(text(key))).toBeVisible()
-    expect(button(text('shell.studio.aiRequest.drop')) !== null).toBe(drop)
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeNull()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
   })
 
-  it('gives the author of a failed request the words "AI could not finish", with Send again and Drop…', async () => {
+  it.each([
+    ['accepted', 'shell.studio.aiRequest.state.accepted'],
+    ['dropped', 'shell.studio.aiRequest.state.dropped'],
+    ['noChange', 'shell.studio.aiRequest.state.noChange'],
+  ] as const)('shows its author a %s request with no bar', async (state, word) => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state, plan })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it.each(stateWords)('shows another reader a %s request with no bar', async (state, word) => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state, plan })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(text(word))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('gives the author of a failed request no words, with Send again and Drop…', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'failed', plan })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.failed'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.failed'),
+    )
+    const guide = screen.getByTestId('studio-ai-request-guide')
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.sendAgain') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
   })
@@ -525,12 +550,14 @@ describe('the plan and the guide', () => {
     ])
   })
 
-  it('shows another reader the words of a failed request, with no Send again and no Drop…', async () => {
+  it('shows another reader a failed request with no bar, and so no Send again and no Drop…', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'failed', plan })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.failed'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.failed'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.sendAgain'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
@@ -557,9 +584,10 @@ describe('the plan and the guide', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.approve') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.working'))).toBeVisible()
-    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
-      text('shell.studio.aiRequest.state.working'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
     )
     expect(server.calls).toEqual([{ action: 'approve', body: undefined }])
     expect(screen.queryByTestId('studio-ai-request-error')).toBeNull()
@@ -595,7 +623,11 @@ describe('the plan and the guide', () => {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.changePlan.send') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.planning'),
+      ),
+    )
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
       text('shell.studio.aiRequest.state.planning'),
     )
@@ -645,10 +677,12 @@ describe('the plan and the guide', () => {
     expect(server.calls).toEqual([])
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.drop.confirm') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.dropped'))).toBeVisible()
-    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
-      text('shell.studio.aiRequest.state.dropped'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.dropped'),
+      ),
     )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(server.calls).toEqual([{ action: 'drop', body: undefined }])
   })
 
@@ -671,6 +705,250 @@ describe('the plan and the guide', () => {
   })
 })
 
+describe('the split a plan proposes', () => {
+  const parts = [
+    { title: 'Suppliers with their contacts', summary: 'Add the Supplier entity with its contacts.', needs: [] },
+    { title: 'A supplier on each purchase request', summary: 'Add the supplier field to the request.', needs: [1] },
+    { title: 'A weekly report of spend by supplier', summary: 'Add the spend report.', needs: [1] },
+  ]
+  const splitPlan: AuthoringPlan = {
+    ...planOf('Add suppliers with their contacts, a supplier on each request and a weekly report.', [
+      'Add a Supplier entity.',
+    ]),
+    parts,
+  }
+  const waitingSplit = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({ author: 'u1', state: 'awaitingApproval', plan: splitPlan, ...overrides })
+  const button = (name: string) => screen.queryByRole('button', { name })
+  const splitGroup = async () => {
+    const groups = await screen.findAllByTestId('studio-ai-request-plan-group')
+    return groups.find((group) => group.firstElementChild?.textContent === text('shell.studio.aiRequest.plan.split'))
+  }
+
+  it('shows its author Suggested split with the part titles, the bar and Approve the split, with Change the plan… and Drop…', async () => {
+    const server = serverOf(waitingSplit())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    const group = await splitGroup()
+    expect(group).toBeDefined()
+    expect(
+      within(group!)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(parts.map((part) => part.title))
+    expect(screen.queryByText(parts[0].summary)).toBeNull()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.split', { count: 3 }))).toBeVisible()
+    expect(within(guide).getByTestId('studio-ai-request-approve-split')).toHaveTextContent(
+      text('shell.studio.aiRequest.approveSplit'),
+    )
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+  })
+
+  it('approves the split through the approve route and shows the request as Working', async () => {
+    const server = serverOf(waitingSplit())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.approveSplit') }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
+    expect(server.calls).toEqual([{ action: 'approve', body: undefined }])
+  })
+
+  it('shows no split for a plan with questions: no Suggested split, no split words and no Approve the split', async () => {
+    const questions = [{ question: 'Which type is the supplier?', options: ['Text', 'Number'], recommended: 1 }]
+    vi.stubGlobal('fetch', serverOf(waitingSplit({ plan: { ...splitPlan, questions } })).fetch)
+    renderPage()
+
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.questionsOne'))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeVisible()
+    expect(screen.queryByText(text('shell.studio.aiRequest.plan.split'))).toBeNull()
+    expect(screen.queryByText(textPattern('shell.studio.aiRequest.guide.split', { count: 3 }))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approveSplit'))).toBeNull()
+  })
+
+  it('shows another reader Suggested split with no bar, and so no Approve the split', async () => {
+    vi.stubGlobal('fetch', serverOf(waitingSplit()).fetch)
+    renderPage({ userId: 'u2' })
+
+    expect(await splitGroup()).toBeDefined()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approveSplit'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
+  })
+})
+
+describe('a split request and its parts', () => {
+  const parts = [
+    { title: 'Suppliers with their contacts', summary: 'Add the Supplier entity.', needs: [] },
+    { title: 'A supplier on each purchase request', summary: 'Add the supplier field.', needs: [1] },
+    { title: 'A weekly report of spend by supplier', summary: 'Add the spend report.', needs: [2] },
+  ]
+  const splitPlan: AuthoringPlan = {
+    ...planOf('Add suppliers, a supplier on each request and a weekly report.'),
+    parts,
+  }
+  const splitLink: AuthoringRequestLink = { id: 'r0', title: 'Add suppliers to purchase requests', state: 'working' }
+  const splitParts: AuthoringRequestLink[] = [
+    { id: 'p1', title: parts[0].title, state: 'accepted' },
+    { id: 'p2', title: parts[1].title, state: 'noChange' },
+    { id: 'p3', title: parts[2].title, state: 'working' },
+  ]
+  const button = (name: string) => screen.queryByRole('button', { name })
+
+  it('shows its author Parts with each part as a link and its tag, and the bar reads the parts done, with Drop… and no Work or Result', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'working',
+          approvedAt: sentAt,
+          plan: splitPlan,
+          parts: splitParts,
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    const section = await screen.findByTestId('studio-ai-request-parts-part')
+    expect(within(section).getByRole('heading', { name: text('shell.studio.aiRequest.part.parts') })).toBeVisible()
+    expect(within(section).getByText(text('shell.studio.aiRequest.part.parts.line'))).toBeVisible()
+    const links = within(section).getAllByTestId('studio-ai-request-parts-link')
+    expect(links.map((link) => link.textContent)).toEqual(parts.map((part) => part.title))
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      splitParts.map((part) => studioRequestAddress(application, part.id)),
+    )
+    expect(
+      Array.from(screen.getByTestId('studio-ai-request-parts').querySelectorAll('[data-state]')).map((tag) =>
+        tag.getAttribute('data-state'),
+      ),
+    ).toEqual(['accepted', 'noChange', 'working'])
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.parts', { done: 2, count: 3 }))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.plan.split'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-result-part')).toBeNull()
+  })
+
+  it('shows an accepted split request its Plan and Parts and no Result, and shows another reader no bar', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'accepted',
+          approvedAt: sentAt,
+          plan: splitPlan,
+          parts: splitParts,
+          steps: [checkStep(passedChecks, 'passed')],
+        }),
+      ).fetch,
+    )
+    renderPage({ userId: 'u2' })
+
+    expect(await screen.findByTestId('studio-ai-request-parts-part')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-plan-part')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-result-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
+  })
+
+  it('shows a blocked part its facts, Parent request, Blocked by and Blocking, each a line of links with no tag', async () => {
+    const blockedBy: AuthoringRequestLink[] = [
+      { id: 'p1', title: parts[0].title, state: 'accepted' },
+      { id: 'p2', title: parts[1].title, state: 'working' },
+    ]
+    const blocking: AuthoringRequestLink[] = [{ id: 'p4', title: 'The last part', state: 'blocked' }]
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'blocked',
+          text: 'Add a weekly report of spend by supplier.',
+          partOf: splitLink,
+          blockedBy,
+          blocking,
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    const facts = await screen.findByTestId('studio-ai-request-facts')
+    expect(screen.getByTestId('studio-ai-request-part-of')).toHaveTextContent(splitLink.title!)
+    expect(screen.getByTestId('studio-ai-request-part-of').querySelector('a')).toHaveAttribute(
+      'href',
+      studioRequestAddress(application, 'r0'),
+    )
+    expect(screen.getByTestId('studio-ai-request-blocked-by').textContent).toBe(`${parts[0].title}, ${parts[1].title}`)
+    expect(
+      Array.from(screen.getByTestId('studio-ai-request-blocked-by').querySelectorAll('a')).map((link) =>
+        link.getAttribute('href'),
+      ),
+    ).toEqual(blockedBy.map((part) => studioRequestAddress(application, part.id)))
+    expect(screen.getByTestId('studio-ai-request-blocking').textContent).toBe('The last part')
+    expect(facts.querySelectorAll('[data-state]')).toHaveLength(0)
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.partOf'))).toBeVisible()
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.blockedBy'))).toBeVisible()
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.blocking'))).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request'))).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request.line'))).toBeVisible()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.blocked'))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+  })
+
+  it('shows no Blocked by and no blocked words for a working part that waits for no part', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'working',
+          approvedAt: sentAt,
+          plan: planOf('Add the Supplier entity.'),
+          partOf: splitLink,
+          blockedBy: [],
+          blocking: [],
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-part-of')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-blocked-by')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-blocking')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.guide.blocked'))).toBeNull()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request'))).toBeVisible()
+  })
+
+  it('shows a plain request no facts and no Request heading', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ author: 'u1', state: 'awaitingApproval', plan: planOf('Add a supplier field.') })).fetch,
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-plan-part')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-facts')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.part.request'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-parts-part')).toBeNull()
+  })
+})
+
 describe("the plan's groups", () => {
   const fullPlan: AuthoringPlan = {
     summary: 'Add a supplier field.',
@@ -689,7 +967,7 @@ describe("the plan's groups", () => {
     request({ author: 'u1', state: 'awaitingApproval', plan: fullPlan, ...overrides })
   const button = (name: string) => screen.queryByRole('button', { name })
 
-  it('shows the seven groups in the documented order', async () => {
+  it('shows the six groups in the documented order, with no Checklist group', async () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
@@ -700,9 +978,11 @@ describe("the plan's groups", () => {
       text('shell.studio.aiRequest.plan.decisions'),
       text('shell.studio.aiRequest.plan.risks'),
       text('shell.studio.aiRequest.plan.checks'),
-      text('shell.studio.aiRequest.plan.checklist'),
       text('shell.studio.aiRequest.plan.notes'),
     ])
+    expect(screen.queryByText('Checklist')).toBeNull()
+    expect(screen.queryByText('The draft does what the plan says.')).toBeNull()
+    expect(screen.queryByText('It adds only the field.')).toBeNull()
   })
 
   it('shows no heading for an empty group', async () => {
@@ -714,13 +994,28 @@ describe("the plan's groups", () => {
     expect(screen.getByText(text('shell.studio.aiRequest.plan.decisions'))).toBeVisible()
   })
 
-  it('shows each decision with its reason and each checklist item with how the plan meets it', async () => {
+  it('shows each decision and its reason in one list item, with no line break', async () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
-    const items = (await screen.findAllByRole('listitem')).map((item) => item.textContent)
-    expect(items).toContain('Use a referenceIt keeps one supplier name.')
-    expect(items).toContain('The draft does what the plan says.It adds only the field.')
+    const items = await screen.findAllByRole('listitem')
+    const decision = items.find((item) => item.textContent === 'Use a reference It keeps one supplier name.')
+    expect(decision).toBeInTheDocument()
+    expect(decision?.querySelector('br')).toBeNull()
+  })
+
+  it('lists the acceptance criteria as a plain list of entries', async () => {
+    vi.stubGlobal('fetch', serverOf(asking()).fetch)
+    renderPage()
+
+    const groups = await screen.findAllByTestId('studio-ai-request-plan-group')
+    const criteria = groups.find(
+      (group) => group.firstElementChild?.textContent === text('shell.studio.aiRequest.plan.checks'),
+    )
+    expect(criteria).toBeDefined()
+    const items = within(criteria as HTMLElement).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['A request saves with a supplier.'])
+    expect(items[0].querySelector('br')).toBeNull()
   })
 
   it('lists the options of each question and marks the recommended one', async () => {
@@ -734,15 +1029,12 @@ describe("the plan's groups", () => {
     expect(screen.getAllByText(textPattern('shell.studio.aiRequest.plan.recommended'))).toHaveLength(1)
   })
 
-  it('keeps the implementation notes hidden until their button is clicked', async () => {
+  it('shows the implementation notes at first, with no button to fold them', async () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
-    expect(screen.queryByText('Add the field to the Request entity.')).toBeNull()
-    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.plan.notes.show') }))
-    expect(screen.getByText('Add the field to the Request entity.')).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.aiRequest.plan.notes.hide') }))
-    expect(screen.queryByText('Add the field to the Request entity.')).toBeNull()
+    expect(await screen.findByText('Add the field to the Request entity.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the / })).toBeNull()
   })
 
   it('tells its author that two questions wait and offers Answer… in place of Approve plan', async () => {
@@ -778,7 +1070,11 @@ describe("the plan's groups", () => {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.changePlan.send') }))
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.planning'),
+      ),
+    )
     expect(server.calls).toEqual([{ action: 'change-plan', body: { comment: 'A reference, required' } }])
   })
 
@@ -795,154 +1091,141 @@ describe("the plan's groups", () => {
     expect(server.calls).toEqual([])
   })
 
-  it('gives another reader no Answer… and the words of a plan that waits for its author', async () => {
+  it('shows another reader a plan with questions and no bar, and so no Answer…', async () => {
     vi.stubGlobal('fetch', serverOf(asking({ author: 'u2' })).fetch)
     renderPage()
 
-    expect(await screen.findByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.answer'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
 })
 
-describe('the feed', () => {
-  const plan = planOf('Add a supplier field.')
+describe('the story of a request', () => {
+  const plan = planOf('The plan adds the field.')
   const approvedAt = '2026-11-18T09:05:00Z'
   const approved = { author: 'u1', plan, approvedAt }
   const ready = checkStep(passedChecks, 'passed')
+  /** A step of a kind with its comment, as the author's words and the plan's changes give it. */
+  const commented = (kind: string, summary: string | null): AuthoringRequestStep => ({
+    kind,
+    summary,
+    outcome: null,
+    tokens: 0,
+    startedAt: sentAt,
+    finishedAt: sentAt,
+    checks: null,
+    resource: null,
+  })
 
-  const cases: [string, Partial<AuthoringRequest>, [TextKey, TextKey][]][] = [
-    ['planning', { state: 'planning' }, [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.now']]],
-    [
-      'awaitingApproval',
-      { author: 'u1', state: 'awaitingApproval', plan },
-      [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.waiting']],
-    ],
-    [
-      'working',
-      { ...approved, state: 'working' },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.now'],
-      ],
-    ],
-    [
-      'ready',
-      { ...approved, state: 'ready', steps: [ready] },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.waiting'],
-      ],
-    ],
-    [
-      'accepted',
-      { ...approved, state: 'accepted', steps: [ready] },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.done'],
-      ],
-    ],
-    [
-      'failed after approval',
-      { ...approved, state: 'failed', steps: [checkStep(failedCompile, 'failed')] },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.stopped'],
-        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.idle'],
-      ],
-    ],
-    [
-      'failed before approval',
-      { author: 'u1', state: 'failed' },
-      [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.stopped']],
-    ],
-    [
-      'dropped before approval',
-      { author: 'u1', state: 'dropped', plan },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.idle'],
-        ['shell.studio.aiRequest.dropped', 'shell.stepsBar.mark.idle'],
-      ],
-    ],
-    [
-      'dropped after approval',
-      { ...approved, state: 'dropped', finishedAt: '2026-11-18T10:00:00Z' },
-      [
-        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
-        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.idle'],
-        ['shell.studio.aiRequest.dropped', 'shell.stepsBar.mark.idle'],
-      ],
-    ],
-  ]
-
-  it.each(cases)('reads a %s request as one feed with the marks of its items', async (_, overrides, expected) => {
-    vi.stubGlobal('fetch', serverOf(request(overrides)).fetch)
+  it('shows the words first with no heading, then Change of plan, Plan, Work and Result as parts in that order', async () => {
+    const steps = [
+      commented('planChange', 'Add the cost centre.'),
+      commented('planChange', 'Also add it to the form.'),
+      ready,
+    ]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'accepted', steps })).fetch)
     renderPage()
 
-    const bar = await screen.findByTestId('steps-bar')
-    const items = Array.from(bar.children) as HTMLElement[]
-    const markNames = [
-      'shell.stepsBar.mark.done',
-      'shell.stepsBar.mark.now',
-      'shell.stepsBar.mark.waiting',
-      'shell.stepsBar.mark.stopped',
-      'shell.stepsBar.mark.idle',
+    const feed = await screen.findByTestId('studio-ai-request-feed')
+    const words = within(feed).getByTestId('studio-ai-request-words')
+    expect(within(words).getByText('Add a supplier field.')).toBeVisible()
+    expect(within(words).queryByRole('heading')).toBeNull()
+    expect(
+      within(feed)
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      text('shell.studio.aiRequest.part.changeOfPlan'),
+      text('shell.studio.aiRequest.part.changeOfPlan'),
+      text('shell.studio.aiRequest.part.plan'),
+      text('shell.studio.aiRequest.part.work'),
+      text('shell.studio.aiRequest.part.result'),
+    ])
+    expect(within(feed).queryAllByRole('img')).toHaveLength(0)
+  })
+
+  it('gives each part after the words one line under its heading, as the table in the feed gives it', async () => {
+    const steps = [commented('planChange', 'Add the cost centre.'), ready]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'accepted', steps })).fetch)
+    renderPage()
+
+    const feed = await screen.findByTestId('studio-ai-request-feed')
+    const lines = [
+      ['studio-ai-request-change-of-plan', 'shell.studio.aiRequest.part.changeOfPlan.line'],
+      ['studio-ai-request-plan-part', 'shell.studio.aiRequest.part.plan.line'],
+      ['studio-ai-request-work-part', 'shell.studio.aiRequest.part.work.line'],
+      ['studio-ai-request-result-part', 'shell.studio.aiRequest.part.result.line'],
     ] as const
-    const markPattern = new RegExp(`^(${markNames.map((key) => text(key)).join('|')})$`)
-    expect(items.map((item) => within(item).getAllByRole('img', { name: markPattern }).length)).toEqual(
-      expected.map(() => 1),
-    )
-    expected.forEach(([titleKey, markKey], index) => {
-      expect(within(items[index]).getByText(text(titleKey), { exact: true })).toBeVisible()
-      expect(within(items[index]).getByRole('img', { name: text(markKey) })).toBeVisible()
-    })
-    expect(items).toHaveLength(expected.length)
-    expect(screen.getAllByTestId('steps-bar')).toHaveLength(1)
-    expect(screen.getByTestId('studio-ai-request-feed')).toContainElement(bar)
-    expect(screen.queryByRole('tablist')).toBeNull()
+    for (const [testId, key] of lines) {
+      expect(within(within(feed).getByTestId(testId)).getByText(text(key))).toBeVisible()
+    }
   })
 
-  it('shows when a dropped request was dropped, as the standing of its Dropped item', async () => {
-    const finishedAt = '2026-11-18T10:00:00Z'
-    vi.stubGlobal('fetch', serverOf(request({ state: 'dropped', finishedAt, plan })).fetch)
+  it('shows no mark and no line of who did what and when, and no Dropped part for a dropped request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ ...approved, state: 'dropped', finishedAt: '2026-11-18T10:00:00Z' })).fetch,
+    )
     renderPage()
 
-    const items = Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[]
-    const time = formatValue(
-      { name: 'finishedAt', type: 'date-time' },
-      finishedAt,
-      {},
-      { locale: 'en', text: (key) => key },
-    )
-    expect(within(items[1]).getByText(time)).toBeVisible()
+    const feed = await screen.findByTestId('studio-ai-request-feed')
+    expect(screen.getByRole('heading', { level: 1, name: 'Add a supplier field.' })).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.kind'))).toBeVisible()
+    expect(within(feed).queryAllByRole('img')).toHaveLength(0)
+    expect(screen.queryByText(/^Sent by/)).toBeNull()
+    expect(within(feed).queryByText(/Approved on/)).toBeNull()
+    expect(within(feed).queryByText(/^Dropped$/)).toBeNull()
   })
 
-  it('shows the failure of a request that failed after its plan was approved inside the Work item, as one alert line', async () => {
-    const steps = [checkStep(failedCompile, 'failed')]
-    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'failed', steps })).fetch)
+  it.each([
+    ['the author', 'u1'],
+    ['another reader', 'u9'],
+  ])('shows steps, plan notes and checks to %s, with no Show or Hide button', async (_, userId) => {
+    const detailed = {
+      ...planOf('The plan adds the field.', ['Show it on the form.']),
+      details: ['Keep the field optional.'],
+    }
+    const steps = [commented('work', null), ready]
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'ready', plan: detailed, approvedAt, steps })).fetch)
+    renderPage({ userId })
+
+    expect(await screen.findByTestId('studio-ai-request-history')).toBeVisible()
+    expect(screen.getByText('Keep the field optional.')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-checks-detail')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the / })).toBeNull()
+  })
+
+  it('shows the failure of a request that failed after its plan was approved in the Work part, as one alert', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ ...approved, state: 'failed', steps: [checkStep(failedCompile, 'failed')] })).fetch,
+    )
     renderPage()
 
-    const items = Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[]
-    expect(within(items[0]).queryByTestId('studio-ai-request-failure')).toBeNull()
-    expect(within(items[1]).getByTestId('studio-ai-request-failure')).toBeVisible()
+    const work = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(work).getByTestId('studio-ai-request-failure')).toBeVisible()
+    expect(
+      within(screen.getByTestId('studio-ai-request-plan-part')).queryByTestId('studio-ai-request-failure'),
+    ).toBeNull()
     expect(screen.getAllByTestId('studio-ai-request-failure')).toHaveLength(1)
   })
 
-  it('shows the failure of a request that failed before its plan was approved inside the Plan item', async () => {
+  it('shows the failure of a request that failed before its plan was approved in the Plan part', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'failed' })).fetch)
     renderPage()
 
-    const items = Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[]
-    expect(items).toHaveLength(1)
-    expect(within(items[0]).getByTestId('studio-ai-request-failure')).toHaveTextContent(
+    const planPart = await screen.findByTestId('studio-ai-request-plan-part')
+    expect(within(planPart).getByTestId('studio-ai-request-failure')).toHaveTextContent(
       text('shell.studio.aiRequest.failure.line', { reason: text('shell.studio.aiRequest.failure.unfinished') }),
     )
   })
 
-  it('shows the accept the page follows, and its conflict, first in the Result item, above its checks', async () => {
+  it('shows the accept the page follows, and its conflict, first in the Result part, above its checks', async () => {
     const server = serverOf(request({ ...approved, state: 'ready', steps: [ready] }))
     server.accept = ['failed']
     server.acceptDiagnostics = [{ ...problem('AXC0377'), message: 'Changed.', resourceId: 'e2' }]
@@ -952,8 +1235,9 @@ describe('the feed', () => {
     await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.accept') }))
 
     const conflict = await screen.findByTestId('studio-ai-request-conflict')
-    const items = Array.from(screen.getByTestId('steps-bar').children) as HTMLElement[]
-    expect(items[2]).toContainElement(conflict)
+    expect(within(screen.getByTestId('studio-ai-request-result-part')).getByTestId('studio-ai-request-conflict')).toBe(
+      conflict,
+    )
     const checks = screen.getByTestId('studio-ai-request-checks')
     expect(conflict.compareDocumentPosition(checks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -981,7 +1265,6 @@ describe('Preview the draft', () => {
     renderPage({ previewHost: host, resources: [site] })
 
     await screen.findByTestId('studio-ai-request-state')
-    await screen.findByTestId('studio-ai-request-guide')
     expect(screen.queryByTestId('studio-ai-request-preview')).toBeNull()
   })
 
@@ -1026,27 +1309,25 @@ describe('Preview the draft', () => {
   })
 })
 
-describe('the Work item', () => {
+describe('the Work part', () => {
   const approvedAt = '2026-11-18T09:05:00Z'
   const approved = { author: 'u1', plan: planOf('Add a supplier field.'), approvedAt }
-  const work = async () => {
-    const items = Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[]
-    return items[1]
-  }
+  const work = () => screen.findByTestId('studio-ai-request-work-part')
 
-  it.each([
-    ['working', 'shell.studio.aiRequest.work.working'],
-    ['fixing', 'shell.studio.aiRequest.work.fixing'],
-    ['checking', 'shell.studio.aiRequest.work.checking'],
-    ['reviewing', 'shell.studio.aiRequest.work.reviewing'],
-  ] as const)('reads what runs now while the request is %s', async (state, key) => {
-    vi.stubGlobal('fetch', serverOf(request({ ...approved, state })).fetch)
-    renderPage()
+  it.each(['working', 'fixing', 'checking', 'reviewing'] as const)(
+    'has no body line while the request is %s, so its body is the History alone',
+    async (state) => {
+      vi.stubGlobal('fetch', serverOf(request({ ...approved, state, round: 2 })).fetch)
+      renderPage()
 
-    expect(within(await work()).getByText(text(key))).toBeVisible()
-  })
+      // The heading and its line are all the part has while AI works, with no step to show yet.
+      expect((await work()).textContent).toBe(
+        `${text('shell.studio.aiRequest.part.work')}${text('shell.studio.aiRequest.part.work.line')}`,
+      )
+    },
+  )
 
-  it('reads the count of its steps and their duration once the request is ready, and nothing beside its title', async () => {
+  it('shows its steps at first once the request is ready, with no line of their count or duration', async () => {
     const timed = (kind: string, from: string, to: string): AuthoringRequestStep => ({
       ...checkStep(passedChecks, 'passed'),
       kind,
@@ -1062,22 +1343,19 @@ describe('the Work item', () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps })).fetch)
     renderPage()
 
-    const item = await work()
-    const duration = formatDuration(210_000, 'en', (key) => text(key as TextKey))
-    expect(within(item).getByText(`3 steps in ${duration}`)).toBeVisible()
-    expect(within(item).queryByText(/Fix round/)).toBeNull()
+    const part = await work()
+    expect(within(part).getByTestId('studio-ai-request-history')).toBeVisible()
+    expect(within(part).queryByText(/steps in/)).toBeNull()
+    expect(within(part).queryByRole('button')).toBeNull()
   })
 
-  it('reads "Fix round 2" beside its title while AI fixes', async () => {
+  it('is the region named Work while AI fixes, with no Fix round line', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'fixing', round: 2 })).fetch)
     renderPage()
 
-    const item = await work()
-    const standing = within(item).getByText('Fix round 2')
-    expect(standing).toBeVisible()
-    expect(typographyOf(within(item).getByText(text('shell.studio.aiRequest.work'))).parentElement).toContainElement(
-      standing,
-    )
+    const part = await work()
+    expect(within(part).queryByText(/Fix round/)).toBeNull()
+    expect(screen.getByRole('region', { name: text('shell.studio.aiRequest.part.work') })).toBe(part)
   })
 })
 
@@ -1098,11 +1376,8 @@ describe('the History', () => {
     resource: null,
     ...overrides,
   })
-  /** Opens the History from Show the steps and returns its table. */
-  const show = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.history.show') }))
-    return screen.findByTestId('studio-ai-request-history')
-  }
+  /** Returns the History, which shows at first, with no button to fold it. */
+  const show = () => screen.findByTestId('studio-ai-request-history')
   /** The words of each body row, its Step and Result cells, newest first. */
   const words = (table: HTMLElement) =>
     within(table)
@@ -1115,21 +1390,12 @@ describe('the History', () => {
           .map((cell) => cell.textContent),
       )
 
-  it('folds the History open from Show the steps, closed at first', async () => {
+  it('shows the History at first, with no button to fold it', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps: [step('work', 6)] })).fetch)
     renderPage()
 
-    const toggle = await screen.findByRole('button', { name: text('shell.studio.aiRequest.history.show') })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByTestId('studio-ai-request-history')).toBeNull()
-
-    await userEvent.click(toggle)
-
-    expect(screen.getByRole('button', { name: text('shell.studio.aiRequest.history.hide') })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(screen.getByTestId('studio-ai-request-history')).toBeVisible()
+    expect(await show()).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the / })).toBeNull()
   })
 
   it('shows the table of its steps with four columns, newest step first', async () => {
@@ -1305,7 +1571,8 @@ describe('the History', () => {
 
     const table = await show()
 
-    const pointer = within(table).getByRole('link', { name: 'Suppliers' })
+    // The diff loads after the History renders, so the link to the draft's block appears once it has loaded.
+    const pointer = await within(table).findByRole('link', { name: 'Suppliers' })
     expect(pointer).toHaveAttribute(
       'href',
       `/studio?app=${application}&view=requests&request=r1#change-entities-supplier-json`,
@@ -1313,15 +1580,16 @@ describe('the History', () => {
     expect(within(table).queryByText('Supplier', { exact: true })).not.toBeInTheDocument()
   })
 
-  it('shows Show the steps to a reader who is not the author', async () => {
+  it('shows the History to a reader who is not the author, with no button', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps: [step('work', 6)] })).fetch)
     renderPage({ userId: 'u9' })
 
-    expect(await screen.findByRole('button', { name: text('shell.studio.aiRequest.history.show') })).toBeVisible()
+    expect(await show()).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the / })).toBeNull()
   })
 })
 
-describe('the Plan item of an approved plan', () => {
+describe('the Plan part of an approved plan', () => {
   const approvedAt = '2026-11-18T09:05:00Z'
   const plan = planOf('Add a supplier field.', ['Show it on the form.'])
   const asked = (comment: string): AuthoringRequestStep => ({
@@ -1334,91 +1602,67 @@ describe('the Plan item of an approved plan', () => {
     checks: null,
     resource: null,
   })
-  const planItem = async () => (Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[])[0]
+  const planPart = () => screen.findByTestId('studio-ai-request-plan-part')
 
-  it('reads "Approved on <time>", folds the plan under its summary and shows its changes with Show the plan', async () => {
+  it("shows the plan's summary and its changes at first, with no approval line and no button", async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'working', plan, approvedAt })).fetch)
     renderPage()
 
-    const item = await planItem()
-    const time = formatValue(
-      { name: 'approvedAt', type: 'date-time' },
-      approvedAt,
-      {},
-      { locale: 'en', text: (key) => key },
-    )
-    expect(within(item).getByText(text('shell.studio.aiRequest.plan.approved', { time }))).toBeVisible()
-    expect(within(item).getByText('Add a supplier field.')).toBeVisible()
-    expect(within(item).queryByText('Show it on the form.')).toBeNull()
-    const show = within(item).getByRole('button', { name: text('shell.studio.aiRequest.plan.show') })
-    expect(show).toHaveAttribute('aria-expanded', 'false')
-
-    await userEvent.click(show)
-
-    expect(within(item).getByText('Show it on the form.')).toBeVisible()
-    const hide = within(item).getByRole('button', { name: text('shell.studio.aiRequest.plan.hide') })
-    expect(hide).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(hide)
-    expect(within(item).queryByText('Show it on the form.')).toBeNull()
+    const part = await planPart()
+    expect(within(part).getByText('Add a supplier field.')).toBeVisible()
+    expect(within(part).getByText('Show it on the form.')).toBeVisible()
+    expect(within(part).queryByRole('button')).toBeNull()
+    expect(within(part).queryByText(/Approved on/)).toBeNull()
   })
 
-  it('shows the comments that asked for another plan first, oldest first, as words to read', async () => {
+  it('shows each comment that asked for another plan as a Change of plan part before the plan, oldest first', async () => {
     const steps = [asked('Add the cost centre.'), asked('Also add it to the form.')]
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'working', plan, approvedAt, steps })).fetch)
     renderPage()
 
-    const item = await planItem()
-    const comments = within(item).getAllByText(textPattern('shell.studio.aiRequest.plan.asked'))
-    expect(comments.map((comment) => comment.textContent)).toEqual([
-      text('shell.studio.aiRequest.plan.asked', { comment: 'Add the cost centre.' }),
-      text('shell.studio.aiRequest.plan.asked', { comment: 'Also add it to the form.' }),
-    ])
-    const summary = within(item).getByText('Add a supplier field.')
-    for (const comment of comments) {
-      expect(comment.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
+    const [first, second] = await screen.findAllByTestId('studio-ai-request-change-of-plan')
+    expect(within(first).getByText('Add the cost centre.')).toBeVisible()
+    expect(within(second).getByText('Also add it to the form.')).toBeVisible()
+    expect(within(first).queryByText(/Asked for another plan/)).toBeNull()
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(second.compareDocumentPosition(await planPart()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('shows the whole plan open while it waits for its author, with no standing beside its title', async () => {
+  it('shows the whole plan while it waits for its author, with no button', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'awaitingApproval', plan })).fetch)
     renderPage()
 
-    const item = await planItem()
-    expect(within(item).getByText('Show it on the form.')).toBeVisible()
-    expect(within(item).getByRole('button', { name: text('shell.studio.aiRequest.plan.hide') })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(within(item).queryByText(textPattern('shell.studio.aiRequest.plan.approved'))).toBeNull()
+    const part = await planPart()
+    expect(within(part).getByText('Show it on the form.')).toBeVisible()
+    expect(within(part).queryByRole('button')).toBeNull()
   })
 
-  it('shows no Show the plan for a plan with no changes', async () => {
+  it('shows no group for a plan with no changes, and no button', async () => {
     vi.stubGlobal(
       'fetch',
       serverOf(request({ author: 'u1', state: 'working', plan: planOf('Add a field.'), approvedAt })).fetch,
     )
     renderPage()
 
-    const item = await planItem()
-    expect(within(item).getByText('Add a field.')).toBeVisible()
-    expect(within(item).queryByRole('button')).toBeNull()
-    expect(within(item).queryByText(text('shell.studio.aiRequest.plan.noChange'))).toBeNull()
+    const part = await planPart()
+    expect(within(part).getByText('Add a field.')).toBeVisible()
+    expect(within(part).queryByRole('button')).toBeNull()
+    expect(within(part).queryByTestId('studio-ai-request-plan-group')).toBeNull()
   })
 
-  it('shows the reason of a waiting plan that finds no change under its summary, and no Show the plan', async () => {
-    const plan = { ...planOf('Purchases need no change.'), noChange: 'Purchases already have a cost centre.' }
+  it('shows the reason of a waiting plan that finds no change under its summary, with no button', async () => {
+    const noChange = { ...planOf('Purchases need no change.'), noChange: 'Purchases already have a cost centre.' }
     vi.stubGlobal(
       'fetch',
-      serverOf(request({ author: 'u1', state: 'awaitingApproval', plan, title: 'Add a cost centre' })).fetch,
+      serverOf(request({ author: 'u1', state: 'awaitingApproval', plan: noChange, title: 'Add a cost centre' })).fetch,
     )
     renderPage()
 
-    const item = await planItem()
-    expect(within(item).getByText('Purchases need no change.')).toBeVisible()
-    expect(within(item).getByText(text('shell.studio.aiRequest.plan.noChange'))).toBeVisible()
-    expect(within(item).getByText('Purchases already have a cost centre.')).toBeVisible()
-    expect(within(item).queryByRole('button', { name: text('shell.studio.aiRequest.plan.show') })).toBeNull()
-    expect(within(item).queryByRole('button', { name: text('shell.studio.aiRequest.plan.hide') })).toBeNull()
+    const part = await planPart()
+    expect(within(part).getByText('Purchases need no change.')).toBeVisible()
+    expect(within(part).getByText(text('shell.studio.aiRequest.plan.noChange'))).toBeVisible()
+    expect(within(part).getByText('Purchases already have a cost centre.')).toBeVisible()
+    expect(within(part).queryByRole('button')).toBeNull()
   })
 })
 
@@ -1452,7 +1696,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
 
     const checks = await screen.findByTestId('studio-ai-request-checks')
     expect(within(checks).getByText(text('shell.studio.aiRequest.checks'))).toBeVisible()
-    expect(within(checks).getByText(text('shell.studio.aiRequest.checks.passed'))).toBeVisible()
+    expect(within(checks).getAllByText(text('shell.studio.aiRequest.checks.passed'))[0]).toBeVisible()
     expect(within(checks).getByText(text('shell.studio.aiRequest.checks.allPass'))).toBeVisible()
     const review = screen.getByTestId('studio-ai-request-review')
     expect(within(review).getByText(text('shell.studio.aiRequest.review.notReviewed'))).toBeVisible()
@@ -1551,8 +1795,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
     vi.stubGlobal('fetch', server.fetch)
     renderPage({ userId: 'u1' })
 
-    const summary = await screen.findByTestId('studio-ai-request-checks')
-    await userEvent.click(within(summary).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
+    await screen.findByTestId('studio-ai-request-checks')
     const [passed, muted] = within(screen.getByTestId('studio-ai-request-checks-detail')).getAllByTestId(
       'studio-test-result',
     )
@@ -1586,8 +1829,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
         }),
       ).toBeVisible()
 
-      const summary = await screen.findByTestId('studio-ai-request-checks')
-      await userEvent.click(within(summary).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
+      await screen.findByTestId('studio-ai-request-checks')
       const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
         name: 'ApprovalBelowThreshold',
       })
@@ -1619,8 +1861,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
 
     const block = await screen.findByTestId('studio-changes-file')
     expect(block).not.toHaveAttribute('id')
-    const summary = await screen.findByTestId('studio-ai-request-checks')
-    await userEvent.click(within(summary).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
+    await screen.findByTestId('studio-ai-request-checks')
     const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
       name: 'ApprovalBelowThreshold',
     })
@@ -1645,7 +1886,6 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(within(checks).getByText(text('shell.studio.aiRequest.checks.compile', { count: 2 }))).toBeVisible()
     expect(screen.queryByTestId('studio-ai-request-review')).not.toBeInTheDocument()
 
-    await userEvent.click(within(checks).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
     const detail = screen.getByTestId('studio-ai-request-checks-detail')
     expect(within(detail).getByText('AXIS-E101')).toBeVisible()
     expect(within(detail).getByText('AXIS-E102')).toBeVisible()
@@ -1690,23 +1930,26 @@ describe('accepting a ready request', () => {
   const timeOf = (value: string) =>
     formatValue({ name: 'changedAt', type: 'date-time' }, value, {}, { locale: 'en', text: (key) => key })
 
-  it('gives its author Accept and Drop… with the words "Checks and review passed"', async () => {
+  it('gives its author Accept and Drop…, with no words', async () => {
     vi.stubGlobal('fetch', serverOf(ready()).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.ready'))).toBeVisible()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.ready'),
+    )
+    const guide = screen.getByTestId('studio-ai-request-guide')
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
   })
 
-  it('tells another reader that it waits for its author, with no buttons', async () => {
+  it('shows another reader a ready request with no bar, and so no buttons', async () => {
     vi.stubGlobal('fetch', serverOf(ready({ author: 'u2' })).fetch)
     renderPage()
 
-    const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.readyOther'))).toBeVisible()
-    expect(within(guide).queryByRole('button')).toBeNull()
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.ready'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
   })
 
@@ -1727,11 +1970,11 @@ describe('accepting a ready request', () => {
       within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.requestChanges.send') }),
     )
 
-    expect(
-      await within(screen.getByTestId('studio-ai-request-guide')).findByText(
-        text('shell.studio.aiRequest.guide.working'),
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
       ),
-    ).toBeVisible()
+    )
     expect(server.calls).toEqual([{ action: 'request-changes', body: { comment } }])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -1740,21 +1983,20 @@ describe('accepting a ready request', () => {
     vi.stubGlobal('fetch', serverOf(ready({ author: 'u2' })).fetch)
     renderPage()
 
-    await screen.findByTestId('studio-ai-request-guide')
+    await screen.findByTestId('studio-ai-request-state')
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.requestChanges') })).toBeNull()
   })
 
-  it('shows "Accepting the draft" with no buttons while the accept is queued', async () => {
+  it('shows no bar while the accept is queued, and the request still reads Ready', async () => {
     const server = serverOf(ready())
     vi.stubGlobal('fetch', server.fetch)
     renderPage()
 
     await userEvent.click(await accept())
 
-    const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(await within(guide).findByText(text('shell.studio.aiRequest.guide.accepting'))).toBeVisible()
-    expect(within(guide).queryByRole('button')).toBeNull()
     expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(server.calls).toEqual([{ action: 'accept', body: undefined }])
   })
 
@@ -1770,7 +2012,7 @@ describe('accepting a ready request', () => {
     expect(status).toBeVisible()
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
     expect(await accept()).toBeVisible()
-    expect(screen.getByText(text('shell.studio.aiRequest.guide.ready'))).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-guide')).toBeVisible()
   })
 
   it('shows "Not accepted" with no conflict alert when the failed accept has no conflict', async () => {
@@ -1846,7 +2088,7 @@ describe('accepting a ready request', () => {
     expect(screen.queryByTestId('studio-request-status')).toBeNull()
   })
 
-  it('posts the retry when the author clicks "Make the change again", and then reads "AI is working on it"', async () => {
+  it('posts the retry when the author clicks "Make the change again", and then shows the request as working', async () => {
     const server = serverOf(ready())
     server.accept = ['queued', 'failed']
     server.acceptDiagnostics = [conflict('role-1', 'roles/employee.json', 'Linh Nguyen', '2026-11-18T10:15:00Z')]
@@ -1858,10 +2100,13 @@ describe('accepting a ready request', () => {
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.aiRequest.retry') }))
 
     expect(server.calls.at(-1)).toEqual({ action: 'retry', body: undefined })
-    const guide = screen.getByTestId('studio-ai-request-guide')
-    expect(await within(guide).findByText(text('shell.studio.aiRequest.guide.working'))).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
     expect(screen.queryByTestId('studio-ai-request-conflict')).toBeNull()
-    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.retry') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.retry') })).toBeNull()
   })
 
   it('shows "Accepted" and the state Accepted when the accept succeeds', async () => {
@@ -1879,6 +2124,7 @@ describe('accepting a ready request', () => {
       ),
     )
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
   })
 
   it('shows "That did not work. Try again." when the accept is refused', async () => {
@@ -1895,5 +2141,256 @@ describe('accepting a ready request', () => {
     expect(screen.queryByTestId('studio-request-status')).toBeNull()
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(text('shell.studio.aiRequest.state.ready'))
     expect(await accept()).toBeVisible()
+  })
+})
+
+describe("an outside app's request", () => {
+  const app = { client: 'claude-desktop', name: 'Claude' }
+  const approvedAt = '2026-11-18T09:05:00Z'
+  const plan = planOf('Add a supplier field.')
+  const authorLine = text('shell.studio.aiRequest.app.author', { app: 'Claude' })
+  const otherLine = text('shell.studio.aiRequest.app.other', { app: 'Claude' })
+  const guideLine = text('shell.studio.aiRequest.guide.app', { app: 'Claude' })
+  const held = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({ app, author: 'u1', state: 'working', plan, approvedAt, ...overrides })
+
+  it.each(['working', 'fixing'] as const)(
+    'gives its author the line in the bar and as the first line of the Work part while the request is %s, with no spinner',
+    async (state) => {
+      vi.stubGlobal('fetch', serverOf(held({ state })).fetch)
+      renderPage()
+
+      // The Work part has no steps yet, so its only body line is the app's line, after the heading and its line.
+      const part = await screen.findByTestId('studio-ai-request-work-part')
+      expect(part.textContent).toBe(
+        `${text('shell.studio.aiRequest.part.work')}${text('shell.studio.aiRequest.part.work.line')}${authorLine}`,
+      )
+      const guide = screen.getByTestId('studio-ai-request-guide')
+      expect(within(guide).getByText(guideLine)).toBeVisible()
+      expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+      expect(within(guide).getAllByRole('button')).toHaveLength(1)
+      expect(busyMark()).toBeNull()
+    },
+  )
+
+  it('shows a reader who is not the author the line in the Work part, and no bar', async () => {
+    vi.stubGlobal('fetch', serverOf(held()).fetch)
+    renderPage({ userId: 'u2' })
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(otherLine)
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('names the app by its client id when the request holds no name', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ app: { client: 'claude-desktop', name: null } })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(
+      text('shell.studio.aiRequest.app.author', { app: 'claude-desktop' }),
+    )
+    expect(screen.getByTestId('studio-ai-request-guide')).toHaveTextContent(
+      text('shell.studio.aiRequest.guide.app', { app: 'claude-desktop' }),
+    )
+  })
+
+  it('stands in the Plan part while the app writes the plan, in place of the writing line', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ state: 'planning', plan: null, approvedAt: null })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-plan-part')
+    expect(within(part).getByTestId('studio-ai-request-app-line').textContent).toBe(authorLine)
+    expect(within(part).queryByText(text('shell.studio.aiRequest.plan.writing'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.getByTestId('studio-ai-request-guide')).toHaveTextContent(guideLine)
+  })
+
+  it('shows neither line for a request that Studio made while it works', async () => {
+    vi.stubGlobal('fetch', serverOf(held({ app: { client: 'studio', name: null } })).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-app-line')).toBeNull()
+    expect(screen.queryByText(/Go on in|goes on with it/)).toBeNull()
+  })
+})
+
+describe('a request in its work', () => {
+  const approvedAt = '2026-11-18T09:05:00Z'
+  const plan = planOf('Add a supplier field.')
+  const pausedUntil = '2026-12-14T08:00:00Z'
+  const timeOf = (value: string) =>
+    formatValue({ name: 'pausedUntil', type: 'date-time' }, value, {}, { locale: 'en', text: (key) => key })
+  const drop = text('shell.studio.aiRequest.drop')
+
+  /** A step of the work that holds no outcome, such as a question or an answer. */
+  const stepOf = (kind: string, summary: string | null): AuthoringRequestStep => ({
+    kind,
+    summary,
+    outcome: null,
+    tokens: 0,
+    startedAt: sentAt,
+    finishedAt: sentAt,
+    checks: null,
+    resource: null,
+  })
+  const questions = [{ question: 'Which list?', options: ['A', 'B'], recommended: 2 }]
+  const asking = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({
+      author: 'u1',
+      state: 'awaitingApproval',
+      plan,
+      approvedAt,
+      steps: [stepOf('question', JSON.stringify(questions))],
+      ...overrides,
+    })
+
+  it('shows a request that ends in no change its reason in the Plan part, with no Work part and no bar', async () => {
+    const noChange = { ...plan, noChange: 'The supplier field exists already.' }
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'noChange', plan: noChange, approvedAt })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-plan-part')
+    expect(within(part).getByText('The supplier field exists already.')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.noChange'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('reads "Finding out what failed" in the Work part while a fix round diagnoses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ author: 'u2', state: 'fixing', round: 1, plan, approvedAt, diagnosing: true })).fetch,
+    )
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-diagnosing')).toHaveTextContent(
+      text('shell.studio.aiRequest.work.diagnosing'),
+    )
+  })
+
+  it('shows no diagnosis line in a fix round that is not diagnosing', async () => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'fixing', round: 1, plan, approvedAt })).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-diagnosing')).toBeNull()
+  })
+
+  it('says when a paused request carries on, and offers Drop… as its only action', async () => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'working', plan, approvedAt, pausedUntil })).fetch)
+    renderPage()
+
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(guide).toHaveTextContent(text('shell.studio.aiRequest.guide.paused', { time: timeOf(pausedUntil) }))
+    expect(
+      within(guide)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([drop])
+  })
+
+  it('shows the question and its options in the Work part, and Answer… in the bar', async () => {
+    vi.stubGlobal('fetch', serverOf(asking()).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-question')).toHaveTextContent(
+      text('shell.studio.aiRequest.work.question'),
+    )
+    expect(within(part).getByText('Which list?')).toBeVisible()
+    expect(within(part).getByText('A')).toBeVisible()
+    expect(within(part).getByText(text('shell.studio.aiRequest.plan.recommended', { option: 'B' }))).toBeVisible()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(guide).toHaveTextContent(text('shell.studio.aiRequest.guide.question'))
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeVisible()
+    expect(within(guide).getByRole('button', { name: drop })).toBeVisible()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeNull()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeNull()
+  })
+
+  it('opens "Answer AI\'s question" with the recommended option picked, and posts the chosen option and note', async () => {
+    const server = serverOf(asking())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    expect(
+      within(dialog).getByRole('radio', { name: text('shell.studio.aiRequest.plan.recommended', { option: 'B' }) }),
+    ).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'A' }))
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: text('shell.studio.aiRequest.question.note') }),
+      'Use the short list',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
+    expect(server.calls).toEqual([
+      { action: 'answer', body: { answers: [{ question: 1, option: 1 }], note: 'Use the short list' } },
+    ])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('posts the answers with no note when the note is left empty', async () => {
+    const server = serverOf(asking())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    await waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(server.calls).toEqual([{ action: 'answer', body: { answers: [{ question: 1, option: 2 }] } }])
+  })
+
+  it('asks for a pick before it sends an answer when a question has no recommended option', async () => {
+    const server = serverOf(
+      asking({ steps: [stepOf('question', JSON.stringify([{ ...questions[0], recommended: 0 }]))] }),
+    )
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    expect(await within(dialog).findByText(text('shell.studio.aiRequest.question.pick'))).toBeVisible()
+    expect(server.calls).toEqual([])
+  })
+
+  it('shows another reader the question with no bar, and so no Answer…', async () => {
+    vi.stubGlobal('fetch', serverOf(asking({ author: 'u2' })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-question')).toBeVisible()
+    expect(screen.getByText('Which list?')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeNull()
+  })
+
+  it('shows no question and offers no Answer… once an answer step follows it', async () => {
+    const answered = asking({
+      steps: [
+        stepOf('question', JSON.stringify(questions)),
+        stepOf('answer', '{"answers":[{"question":1,"option":1}]}'),
+      ],
+    })
+    vi.stubGlobal('fetch', serverOf(answered).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-question')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeNull()
   })
 })

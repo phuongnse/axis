@@ -197,13 +197,13 @@ keys and the recipient kind `platformRole` or `platformUser`, and no application
 - **Texts.** The texts are platform texts in the user's profile locale, matched by the whole tag
   ignoring letter case, with `en` as the fallback, so `vi-VN` shows `en`. Numbers are formatted in the
   profile locale, and a `date-time` shows in UTC, because a notice has no release time zone.
-- **AI request notices** _(planned for M35)_. The author of an [authoring request](authoring-requests.md) gets four notices. Each has the source `authoringRequest`, and each is stored in the same commit as the move of the request that it names:
-  - **Plan ready** on a move to `awaitingApproval`. The kind is `action`. The text key `notices.authoringPlanReady` gives the subject "Plan ready to approve" and the body "Read the plan for your request in {application} and approve it or ask for another."
-  - **Draft ready** on a move to `ready` when the request did not ask for auto-accept, or after the agent's accept is `refused`. The kind is `action`. The text key `notices.authoringDraftReady` gives "Draft ready to accept" and "The draft for your request in {application} passed its checks and review. Accept or drop it."
-  - **Draft accepted** when the agent's accept succeeds. The kind is `info`. The text key `notices.authoringAccepted` gives "Draft accepted" and "AI accepted the draft for your request in {application}. It goes live when someone publishes it."
+- **AI request notices**. The author of an [authoring request](authoring-requests.md) gets four notices. Each has the source `authoringRequest`, and each is stored in the same commit as the move of the request that it names:
+  - **Plan ready** on a move to `awaitingApproval`, and when the MCP server's `propose_plan` stores a request in `awaitingApproval`, see [tools](mcp-server.md#tools). The kind is `action`. The text key `notices.authoringPlanReady` gives the subject "Plan ready to approve" and the body "Read the plan for your request in {application} and approve it or ask for another."
+  - **Draft ready** on a move to `ready` that waits for the author's accept: the request or its application does not allow auto-accept, or the agent's accept was `refused`. A request on its way to an auto-accept stores none. The kind is `action`. The text key `notices.authoringDraftReady` gives "Draft ready to accept" and "The draft for your request in {application} passed its checks and review. Accept or drop it."
+  - **Draft accepted** is stored by the publisher, in the commit that moves the request to `accepted`, when the accept's client is not Studio. An accept from Studio stores none. The kind is `info`. The text key `notices.authoringAccepted` gives "Draft accepted" and "AI accepted the draft for your request in {application}. It goes live when someone publishes it."
   - **Request stopped** on a move to `failed`. The kind is `warning`. The text key `notices.authoringFailed` gives "Request stopped" and "Your request in {application} stopped before it was done. Open it to see why."
 
-  The values are `application`, the application's name, and `request`. The states are in [authoring requests](authoring-requests.md#states).
+  The values are `application`, the application's name, and `request`. The name is the one the request keeps, see [authoring request storage](authoring-request-storage.md#authoring-requests), and a request whose application name is unknown stores no notice, except that the publisher then names the application by the accept's own folder. A commit whose revision is out of date stores none. The states are in [authoring requests](authoring-requests.md#states).
 - **Preferences and email** _(planned for M43)_. AI request notices follow the person's `authoringRequest` preference. With `application` off they are not in the bell or its counts. With `email` on, the commit that stores the notice also stages one email in `axis.email_outbox` to the person's profile address. The email has the notice's subject and body in platform texts of the profile locale, as Texts above says, and a link to the request in Studio on the tenant's platform host. It is sent as [email](#email) says, now or in the digest. A person with no profile email gets none.
 - **Read and done**. A notice is read when its person opens it from the bell or marks it read. An `action` notice is done when its request leaves the state it waits on, whether it is read or not. Plan ready waits on `awaitingApproval`, and draft ready waits on `ready`. It is also done once a newer notice of the same request goes to the same person, because a request can come back to that state. A done notice is not under `needsAction=true`, and `clear-all` clears it.
 - **Open**. An AI request notice opens its request in Studio, with `{ "page": "studio", "parameters": { "app", "view", "request" } }`. The bell opens `/studio?app=<name>&view=requests&request=<id>`, see [AI authoring in Studio](ai-authoring-in-studio.md#the-request-panel).
@@ -215,23 +215,22 @@ A bell in the header shows the signed-in user's unread count and opens their not
 - **Application sites.** On an application site the bell shows the unread count for that application,
   and no count when nothing is unread. `GET /api/sites/{path}` gives the address of the notification
   routes as `notificationsPath`.
-- **Platform site.** The platform site shows the bell when `GET /api/me` answers `users: true`, and it
-  reads the [tenant notices](#tenant-notices) from `/api/notifications`. Anyone else, and a visitor
-  who is not signed in, gets no bell.
-- **Everyone on the platform site** _(planned for M35)_. Every signed-in person on the platform site has the bell. Each person sees the notifications addressed to them, and an administrator also sees the tenant notices.
+- **Platform site.** Every signed-in person on the platform site has the bell. Each person sees the
+  notifications addressed to them, such as their AI request's "Plan ready to approve", and an
+  administrator also sees the [tenant notices](#tenant-notices). The bell reads `/api/notifications`.
+  A visitor who is not signed in gets no bell, and neither does the [cell console](cell-console.md#views).
 - **Name.** The bell is a button with the accessible name "Notifications, 2 unread", or "Notifications"
   with no count. A polite live region announces a change of the count.
-- **Icon button** _(planned for M35)_. The bell is an icon button, and its unread count is drawn by `CountBadge`, the [shared widget](shared-widgets.md#which-widget) for a count. Its accessible name is the one given in Name above.
-- **Panel.** The bell opens a panel that lists the notifications newest first, 10 to a page, each with
-  its subject, body and time. The time is drawn by `EventTime`, so it shows how long ago the notification
-  arrived, see [shown values](frontend.md#shown-values). Unread rows are marked, and a Mark all read button
-  sits at the top.
-- **Popover** _(planned for M35)_. The bell opens a popover list of the notifications, newest first. Its filters are All, Unread and Needs action, and Needs action lists the `action` notifications not yet done. Two buttons sit on it: Mark all read and Clear all.
+- **Icon button.** The bell is an icon button, and its unread count is drawn by `CountBadge`, the [shared widget](shared-widgets.md#which-widget) for a count. Its accessible name is the one given in Name above.
+- **List.** The popover lists the notifications newest first, 10 to a page, with the pagination at its foot. Each
+  row's time is drawn by `EventTime`, so it shows how long ago the notification arrived, see
+  [shown values](frontend.md#shown-values). Unread rows are marked.
+- **Popover.** The bell opens a popover list of the notifications, newest first. Its filters are All, Unread and Needs action, a segmented control with All chosen when the popover opens, and Needs action lists the `action` notifications not yet done. Each filter that is empty says so in its own sentence. Two buttons sit on it: Mark all read and Clear all. The popover is a dialog named "Notifications". The focus moves into it when it opens, and back to the bell when Escape closes it.
 - **Rows.** A row opens its page, if it has one, with its parameters and marks the notification read.
   A row without a page, such as a quota notice, only marks it read.
-- **Row details** _(planned for M35)_. Each row shows its subject, its body and how long ago it arrived, such as "5 minutes ago", in the person's locale. An unread row is marked, and each row has a Clear button. A screen reader names the row by its subject. Its description reads "Unread" and "Needs action" when they apply, then the body and the full date and time.
-- **Reloads.** The count reloads when the site loads, on every page navigation, when the panel opens
-  and after any mark read. There is no timer. A failure to read the list hides the bell and never
+- **Row details.** Each row shows its subject, its body and how long ago it arrived, such as "5 minutes ago", in the person's locale. An unread row is marked, and a row that needs action shows a Needs action tag. Each row has a Clear button, which clears that notification only, and Clear all clears the rest as [`clear-all`](#notification-routes) does, so an action notification not yet done stays. A screen reader names the row by its subject. Its description reads "Unread" and "Needs action" when they apply, then the body and the full date and time.
+- **Reloads.** The count reloads when the site loads, on every page navigation, when the popover opens
+  and after any mark read and any clear. There is no timer. A failure to read the list hides the bell and never
   shows the sign-in prompt.
 
 - **Live reloads.** _(planned for M43)_ The bell also reloads when a `notifications` event arrives, see [live pages](frontend.md#live-pages).

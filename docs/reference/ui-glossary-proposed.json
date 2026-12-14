@@ -81,13 +81,6 @@
       "note": "The operator's own billing page, outside Axis, see D168."
     },
     {
-      "concept": "Model key",
-      "en": "model key",
-      "vi": "khóa mô hình AI",
-      "status": "proposed",
-      "note": "A tenant's own key for the AI model provider, set on the users page."
-    },
-    {
       "concept": "MCP client",
       "en": "MCP client",
       "vi": "ứng dụng khách MCP",
@@ -495,11 +488,11 @@
       "note": "The state of an AI request that AI could not finish."
     },
     {
-      "concept": "AI request state: Split",
-      "en": "Split",
-      "vi": "Đã tách",
+      "concept": "AI request state: Blocked",
+      "en": "Blocked",
+      "vi": "Chờ phần trước",
       "status": "proposed",
-      "note": "The state of an AI request whose plan was split into parts, which waits for them."
+      "note": "The state of a part of a split AI request that waits for the earlier parts it needs."
     },
     {
       "concept": "AI request state: No change needed",

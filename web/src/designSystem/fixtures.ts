@@ -1975,8 +1975,6 @@ export const usersPageFixtures: Record<string, FixtureRoute> = {
   '/api/tenant/usage': () => tenantUsage,
   // No host has been asked for yet.
   '/api/tenant/hosts': () => ({ items: [] }),
-  // A model key is set and ends in x7Qa.
-  '/api/tenant/model-key': () => ({ set: true, ending: 'x7Qa' }),
   // AI authoring is on, and a save answers 204.
   '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on: true }),
   '/api/tenant/application-packages': () => ({ on: true }),
@@ -2088,7 +2086,6 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/outside-clients': () => new Response(null, { status: 404 }),
   '/api/tenant/usage': () => new Response(null, { status: 404 }),
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
-  '/api/tenant/model-key': () => new Response(null, { status: 404 }),
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
   '/api/tenant/ai-authoring': () => new Response(null, { status: 404 }),
   '/api/tenant/package-runners': () => new Response(null, { status: 404 }),

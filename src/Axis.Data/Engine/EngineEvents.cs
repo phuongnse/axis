@@ -7,7 +7,7 @@ namespace Axis.Data.Engine;
 /// Builds the protocol 1.1 events that Studio's routes and the agent host's turns send to NexKit's engine, in one envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. A turn's events take their id from what they say, so an event that is sent twice is the same
 /// event: <c>tick</c> from its wait, <c>actionStarted</c>, <c>actionFinished</c> and <c>actionLost</c> from the action, see
-/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome, <c>changeApproved</c> from the request, and <c>held</c>, <c>released</c> and
+/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome, <c>changeApproved</c> from the request, <c>partEnded</c> and <c>blockerClosed</c> from the part that ended, and <c>held</c>, <c>released</c> and
 /// <c>requested</c> from what the turn sends them for, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
 /// </summary>
 public static class EngineEvents
@@ -55,7 +55,9 @@ public static class EngineEvents
     /// <param name="item">The request, which the engine calls the item.</param>
     /// <param name="text">The request's text.</param>
     /// <param name="at">When the request was sent.</param>
-    public static JsonObject Created(Guid item, string text, DateTimeOffset at)
+    /// <param name="depth">How many levels below the request first split the item is: 0 for a request that is no part, and 1 for a part of it. The event names it only for a part.</param>
+    /// <param name="blockers">The ids of the parts that a part needs, which the engine opens one wait for each of, see <c>docs/reference/authoring-request-engine.md#states</c>. The event names them only when there are some.</param>
+    public static JsonObject Created(Guid item, string text, DateTimeOffset at, int depth = 0, IReadOnlyList<Guid>? blockers = null)
     {
         var created = Envelope("created", "created-" + item.ToString("D"), item, at);
         created["actors"] = new JsonObject { ["plan"] = "engine", ["change"] = "engine", ["review"] = "engine" };
@@ -64,6 +66,16 @@ public static class EngineEvents
         created["plan"] = null;
         created["text"] = new JsonObject { ["name"] = "body", ["ref"] = item.ToString("D") };
         created["title"] = Title(text);
+        if (depth > 0)
+        {
+            created["depth"] = depth;
+        }
+
+        if (blockers is { Count: > 0 })
+        {
+            created["blockers"] = new JsonArray([.. blockers.Select(blocker => (JsonNode)blocker.ToString("D"))]);
+        }
+
         return created;
     }
 
@@ -79,6 +91,37 @@ public static class EngineEvents
         start["note"] = "";
         start["plan"] = null;
         return start;
+    }
+
+    /// <summary>
+    /// A <c>partEnded</c> that tells the split request <paramref name="split"/> that its part <paramref name="part"/> ended as <paramref name="outcome"/>, one of <c>accepted</c>,
+    /// <c>noChange</c> and <c>dropped</c>, see <c>docs/reference/authoring-request-engine.md#events</c>. Its id comes from the part, so a part's end that is sent twice is one event. The
+    /// event never names <c>stated</c>, which <see cref="EngineClient"/> refuses.
+    /// </summary>
+    public static JsonObject PartEnded(Guid split, Guid part, string outcome, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(outcome);
+
+        var ended = Envelope("partEnded", PartEndedId(part), split, at);
+        ended["part"] = part.ToString("D");
+        ended["state"] = outcome;
+        return ended;
+    }
+
+    /// <summary>The id of the <c>partEnded</c> event of a part, which the split request's document records once the engine took it.</summary>
+    public static string PartEndedId(Guid part) => "partEnded-" + part.ToString("D");
+
+    /// <summary>
+    /// A <c>blockerClosed</c> that tells <paramref name="item"/>, a part, that the part <paramref name="blocker"/> it waits for ended, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. <paramref name="completed"/> is false for a part that was dropped. Its id comes from the blocker, so the same end
+    /// sent twice is one event.
+    /// </summary>
+    public static JsonObject BlockerClosed(Guid item, Guid blocker, bool completed, DateTimeOffset at)
+    {
+        var closed = Envelope("blockerClosed", "blockerClosed-" + blocker.ToString("D"), item, at);
+        closed["blocker"] = blocker.ToString("D");
+        closed["completed"] = completed;
+        return closed;
     }
 
     /// <summary>A <c>tick</c> that ends the wait with the id <paramref name="wait"/>, which holds a time that has come.</summary>
@@ -121,18 +164,22 @@ public static class EngineEvents
 
     /// <summary>
     /// An <c>actionLost</c> for the action with the id <paramref name="actionId"/>, whose lease lapsed after the agent host started it, see
-    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine requires <c>changeVersion</c>, <c>tokens</c> and <c>seconds</c>, and they are null here, because a
-    /// lapsed lease leaves no record of what the lost session spent or which version of the draft it reached. Under the <c>lostWaits</c> policy the engine asks for the action again with a new action id, see <see cref="EnginePolicies.Step"/>.
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine requires <c>changeVersion</c>, <c>tokens</c> and <c>seconds</c>. <c>tokens</c> and <c>seconds</c> are null, because a
+    /// lapsed lease leaves no record of what the lost session spent. <c>changeVersion</c> is the lost action's own, <paramref name="changeVersion"/>, which the engine requires of an action
+    /// that acts on a version of the draft, such as a fix, and it is null for an action that has none, such as the first work. Under the <c>lostWaits</c> policy the engine asks for the action again with a new action id, see <see cref="EnginePolicies.Step"/>.
+    /// The event also sets <c>startAgain</c>, so a run of a round that the author started, such as the work after the approval, starts again under <c>lostWaits</c> as the engine's own lost work does
+    /// and does not wait for a person, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>.
     /// </summary>
-    public static JsonObject ActionLost(Guid item, string actionId, DateTimeOffset at)
+    public static JsonObject ActionLost(Guid item, string actionId, DateTimeOffset at, string? changeVersion = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(actionId);
 
         var @event = Envelope("actionLost", "lost-" + actionId, item, at);
         @event["action"] = actionId;
-        @event["changeVersion"] = null;
+        @event["changeVersion"] = changeVersion;
         @event["tokens"] = null;
         @event["seconds"] = null;
+        @event["startAgain"] = true;
         return @event;
     }
 

@@ -63,9 +63,8 @@
 # AXIS_OIDC_CLIENT_SECRET  Passes through from the shell to `tenant restore`. It is never stored here.
 # Studio__Folders__0, Studio__AuthorRole, Studio__PublisherRole  Pass through from the shell to both servers.
 #                       Studio stays off without them. The publisher gets Studio__Folders__0 alone.
-# Ai__AllowTenantKeys   Passes through from the shell to both servers and the agent host. The servers let an
-#                       administrator set a tenant's own model key and the agent host uses it, so give all three
-#                       the same value. It stays off without it.
+# Ai__AllowTenantKeys   Passes through from the shell to both servers and the agent host. Only the agent host reads it,
+#                       and no request uses a tenant's model key. It stays off without it.
 # Ai__DefaultBinding    Passes through from the shell to both servers, which then answer studioAi to authors.
 x-host: &host
   read_only: true
@@ -113,7 +112,7 @@ x-server: &server
     Studio__Folders__0:
     Studio__AuthorRole:
     Studio__PublisherRole:
-    # No value: this passes through from the shell, and the agent host takes the same value.
+    # No value: this passes through from the shell, and the agent host alone reads it.
     Ai__AllowTenantKeys:
     # No value: this passes through from the shell, and only the servers read it.
     Ai__DefaultBinding:
@@ -298,7 +297,7 @@ services:
       KeyService__KeyFile: /run/key-service/key
       # All interfaces inside the container. The published port stays on 127.0.0.1.
       Health__Urls: http://0.0.0.0:5209
-      # No value: this passes through from the shell, and both servers take the same value.
+      # No value: this passes through from the shell. The servers pass it too, but never read it.
       Ai__AllowTenantKeys:
     ports:
       - "127.0.0.1:${AXIS_AGENT_HEALTH_PORT:-5209}:5209"
@@ -314,7 +313,7 @@ services:
   # and sits only on the internal network `engine`, which only the servers and the agent host share. It has no health check, because the image has no curl.
   # See docs/reference/installation-on-premises.md#on-premises.
   engine:
-    image: ghcr.io/phuongnse/nexkit-engine:7.3.0
+    image: ghcr.io/phuongnse/nexkit-engine:7.3.2
     restart: unless-stopped
     read_only: true
     tmpfs:

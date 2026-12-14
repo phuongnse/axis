@@ -2,6 +2,7 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   CheckCircleOutlined,
+  CloseOutlined,
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
@@ -41,6 +42,7 @@ export type ActionMeaning =
   | 'undo'
   | 'activate'
   | 'change'
+  | 'clear'
 
 /**
  * The one map from a built-in action's meaning to its outlined icon and whether it removes, see
@@ -62,6 +64,7 @@ export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?
   undo: { icon: <UndoOutlined /> },
   activate: { icon: <PlayCircleOutlined /> },
   change: { icon: <EditOutlined /> },
+  clear: { icon: <CloseOutlined /> },
 }
 
 /**

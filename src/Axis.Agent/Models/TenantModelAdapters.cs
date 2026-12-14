@@ -4,7 +4,9 @@ using Axis.Tenancy.Platform;
 namespace Axis.Agent.Models;
 
 /// <summary>
-/// Hands out the adapter of a binding for a tenant. With <c>Ai:AllowTenantKeys</c> on and a key stored for the tenant, the adapter sends the
+/// Hands out the adapter of a binding for a tenant. No request uses <see cref="ForAsync"/> any more: a request runs on its author's own key through
+/// <see cref="ForAuthor"/>, or on a binding that needs no key through <see cref="ForBinding"/>, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
+/// The rest of this text describes <see cref="ForAsync"/>, which stays until a tenant holds no model key, see <c>docs/reference/model-bindings.md#a-tenants-own-key</c>. With <c>Ai:AllowTenantKeys</c> on and a key stored for the tenant, the adapter sends the
 /// tenant's key in place of the installation's key. In every other case, such as the setting off, no key stored or
 /// <c>Tenancy:Source=configuration</c>, it sends the installation's key. The key is read and decrypted on each call and never logged, see
 /// <c>docs/reference/model-bindings.md#a-tenants-own-key</c>. A stored key that does not decrypt fails the call and never falls back to the
@@ -20,7 +22,31 @@ public sealed class TenantModelAdapters(
     DirectoryTenantModelKeys? keys = null,
     TenantUsageStore? usage = null)
 {
-    /// <summary>The adapter of the binding for the tenant.</summary>
+    /// <summary>
+    /// The adapter of the binding on the author's AI connection, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>: the connection gives the kind, the endpoint and the key,
+    /// the binding the model and the output limit. Neither the installation's key nor the tenant's stored key is read.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No binding has this name. The message names the setting and never the name or the key.</exception>
+    internal IModelAdapter ForAuthor(string tenantId, string bindingName, AuthorKey key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tenantId);
+        ArgumentException.ThrowIfNullOrEmpty(bindingName);
+        ArgumentNullException.ThrowIfNull(key);
+
+        return Recording(adapters.ForConnection(bindingName, key.Kind, key.Endpoint, key.Key), tenantId, bindingName, ownKey: false);
+    }
+
+    /// <summary>The adapter of a binding that needs no key, as configured. A tenant's stored key is never read, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.</summary>
+    /// <exception cref="InvalidOperationException">No binding has this name. The message names the setting and never the name.</exception>
+    internal IModelAdapter ForBinding(string tenantId, string bindingName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tenantId);
+        ArgumentException.ThrowIfNullOrEmpty(bindingName);
+
+        return Recording(adapters.For(bindingName), tenantId, bindingName, ownKey: false);
+    }
+
+    /// <summary>The adapter of the binding for the tenant, on the installation's key or the tenant's stored key. No request calls it.</summary>
     /// <exception cref="InvalidOperationException">
     /// No binding has this name, or the tenant's stored key does not decrypt. The message names the setting or the tenant and never a key.
     /// </exception>

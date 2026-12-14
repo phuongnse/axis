@@ -21,7 +21,7 @@ request opens its own page.
   `/studio?app=<application>&view=requests&request=<id>`. The panel stays open and empty for the next request.
 - **The request's page.** The plan shows there once AI has written it. What the page shows is in
   [a request's page](#a-requests-page).
-- **Notices** _(planned for M35)_. The notices of AI requests open the same address, see
+- **Notices**. The notices of AI requests open the same address, see
   [tenant notices](notifications.md#tenant-notices).
 - **The panel lists no requests.** The panel has no list.
 - **The bell and the sidebar** _(planned for M35)_. The [bell](notifications.md#the-bell) tells an author when a
@@ -58,7 +58,7 @@ request opens its own page.
   The sidebar marks Needs action only while the table shows exactly that filter, and All requests otherwise,
   a request's page included. The entry opens by itself while one of its views is open, and a person's choice
   to open or fold it holds until another sidebar entry is marked.
-- **Blocked in the State filter and sort** _(planned for M35, #5840)_. The State filter has Blocked and no
+- **Blocked in the State filter and sort**. The State filter has Blocked and no
   Split, and a sort on State puts Blocked first, before Planning, as a part waits before it plans.
 
 ## A request's page
@@ -72,15 +72,15 @@ A request's page shows one request: its heading, [the feed](#the-feed) and [the 
   first sentence, as [the request's answer](authoring-requests.md#routes) gives it.
 - The state sits beside the name as a [status tag](shared-widgets.md#which-widget), with its word from
   [the states](#the-states).
-- **The kind** _(planned, #6131)_. The line under the name is "AI request" ("Yêu cầu AI"), the thing's kind, as
-  [a page that shows one thing](shell.md#page-header) says. The request's words are the first part of
-  [the feed](#the-feed), not part of the heading.
+- Under the name, `spacing-xs` apart, in `textMuted`, comes the line "AI request".
+- **The words.** The request's words in full are the first part of [the feed](#the-feed), with no heading.
+- **Co-authors** _(planned for M35)_. The page names the AIs that co-authored the request, in the order they first worked. Axis's agent is named by the model its author's AI used. An outside app is named by the name it registered with. Nothing else on the page names an AI.
 - The page checks the request every second until it waits for its author or ends.
 - An unknown request shows "This request does not exist."
 - **The button to the request panel**. The unknown request's line also has an Ask AI button, for a reader who may
   use AI, which opens [the request panel](#the-request-panel).
 - A failed action shows "That did not work. Try again." in an
-  [alert](shared-widgets.md#which-widget) above the plan. A failed reply shows it inside its dialog instead, see
+  [alert](shared-widgets.md#which-widget) under the words, in the request's first part. A failed reply shows it inside its dialog instead, see
   [replies](#replies).
 
 ### The states
@@ -91,7 +91,7 @@ The page shows one word for the state of a request, the same for every reader. T
 
 | State              | Word              | Tone        |
 | ------------------ | ----------------- | ----------- |
-| `blocked` _(planned for M35, #5840)_ | Blocked | `muted` |
+| `blocked` | Blocked | `muted` |
 | `planning`         | Planning          | `neutral`   |
 | `awaitingApproval` | Awaiting approval | `attention` |
 | `working`, `fixing` | Working          | `neutral`   |
@@ -101,66 +101,72 @@ The page shows one word for the state of a request, the same for every reader. T
 | `accepted`         | Accepted          | `success`   |
 | `dropped`          | Dropped           | `muted`     |
 | `failed`           | Failed            | `danger`    |
-| `noChange` _(planned for M35)_ | No change needed | `muted` |
+| `noChange` | No change needed | `muted` |
 
 A fix round reads as Working too.
 
-- **Blocked** _(planned for M35, #5840)_ is a part that waits for the parts it is blocked by. The tag alone says
+- **Blocked** is a part that waits for the parts it is blocked by. The tag alone says
   so, with no icon beside it.
 - **A split request has no state of its own** _(planned for M35, #5840)_. It reads Working while one of its parts has
   not ended. Once all have ended it reads Accepted if one was accepted, else No change needed if one found no change is
   needed, else Dropped.
-- **One tag for every request** _(planned for M35, #5840)_. `AuthoringRequestStateTag` draws a request's state, its word
+- **One tag for every request**. `AuthoringRequestStateTag` draws a request's state, its word
   in its tone's status tag, on the page's heading, in the AI requests table and in the Parts of a split request.
 
 ### The feed
 
-_(planned, #6131)_
+The page reads as one story, from top to bottom, like an issue. The page has no tabs and no stages bar.
+Each part after the words has a heading and one line under it. A `borderSubtle` rule sets each part apart from the part before it,
+as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 
-The page is the request's story, oldest first, as an issue reads: the request, then what followed. It has no tabs
-and no stages bar. A part shows once it has something to show.
-
-- **Parts a rule apart.** Each part is a `SectionPart` in `SectionParts`, so the parts sit a `borderSubtle` rule apart,
-  as [parts a rule apart](shell.md#layout) says. A part has no mark, no icon, no box and no fold.
-- **The request** is the first part. Its words show in full, right under the heading, with no heading of their own. On
-  a part of a split request, the facts come first and the words have a heading, see [a split request](#a-split-request).
-- **Every other part has a heading and one line under it that says what it holds.** The line is the same for every
-  reader and every state:
-
-  | Part           | Line                                              |
-  | -------------- | ------------------------------------------------- |
-  | Change of plan | What the plan should do differently               |
-  | Plan           | What AI plans to change in the application        |
-  | Work           | The steps AI takes on the draft                   |
-  | Result         | The checks, the review and what the draft changes |
-
-- **Change of plan** holds the author's comment as it was written, one part for each request for another plan, oldest
-  first, before the Plan.
+- **The words.** The request's words come first, with no heading. The alert of a failed action comes under
+  them, when there is one.
+- **The words of a split request**. On a part of a split request, the facts come first
+  and the words have a heading, see [a split request](#a-split-request).
+- **Change of plan.** One part for each comment that asked for another plan, oldest first. Each part shows
+  only the comment's words.
 - **Plan** is described in [the plan](#the-plan).
-- **Work** is described in [the Work item](#the-work-item).
+- **Work** is described in [the Work part](#the-work-item).
 - **Result** shows once a ready or failed request has checks, and on an accepted request. It is described in
   [the diff](#the-diff).
-- **Dropped** is no part of its own. The state tag says it.
-- **No line says who did what and when.** A part has no "Sent on", "Approved on", "Accepted on", "Dropped on" or
-  "New plan asked for on" line, and an event with no body is no part. The platform's audit is where who did what is read.
-- **For what the engine adds** _(planned for M35)_. A request that ends in `noChange` shows no Work part.
-- **Parts of a split request** _(planned for M35, #5840)_. A split request shows a part, Parts, in place of Work, see
+- **The story is oldest first.** The page is the request's story, as an issue reads: the request, then what followed.
+- **An event with no body is no part.** A dropped request has no part of its own, as the state tag says it.
+- No part has a status mark, and nothing folds, so no part has a Show or Hide button.
+- **No part has a line of who did what and when.** The platform's audit is where that is read.
+- **A part shows once it has something to show** _(planned, #6131)_. A part with nothing to show has no heading
+  and no body, as the Result part has none before its checks.
+- **Each part after the words has one line under its heading.** The line says what the part holds, the same for
+  every reader and every state. The lines read:
+
+| Part           | Line                                              |
+| -------------- | ------------------------------------------------- |
+| Change of plan | What the plan should do differently               |
+| Plan           | What AI plans to change in the application        |
+| Work           | The steps AI takes on the draft                   |
+| Result         | The checks, the review and what the draft changes |
+| Parts          | The request is too large for one change, so it is split into these parts |
+| Request on a part | What this request asks AI to change in the application |
+
+- **For what the engine adds.** A request that ends in `noChange` shows no Work part.
+- **Parts of a split request**. A split request shows a part, Parts, in place of Work, see
   [a split request](#a-split-request).
 
 ### The Work item
 
-_(planned, #6131)_
+The Work part shows once the plan is approved. Its line is the Work line of [the feed](#the-feed). The part has no fold
+and no line of its steps' count and time.
 
-The Work part shows once the plan is approved. Its body is [the History](#the-history), the table of the request's
-steps alone, whose newest row is the step that runs. The part has no fold and no line of its steps' count and time.
-
-- When the work stopped, an alert above the table says "AI could not finish this request.", with the
-  failure as its message.
-- **For an outside app's request** _(planned for M35)_. The part's first line is the [app's line](#an-outside-apps-request).
-- **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the part reads "AI has a
-  question for you", with the question under it. While a fix round diagnoses the checks, it reads "Finding out
-  what failed". Findings that the review followed from the round before show with the round's findings, see
-  [what the review found](#what-the-review-found).
+- **The body is the History, with the lines below when they apply.** The part has no running line and no "Fix round"
+  line, while AI works or fixes. Its body is [the History](#the-history), whose newest row is the step that runs.
+- When the work stopped, an alert comes first in the body: "AI could not finish this request.", with the failure as
+  its message.
+- **For an outside app's request.** The body line is the [app's line](#an-outside-apps-request).
+- **Questions and diagnosis.** While AI waits for an answer, the body line reads "AI has a question for you", with
+  the question under it and each of its options. While a fix round diagnoses the checks, the body line reads "Finding
+  out what failed". Every reader sees both lines.
+- **Findings followed from round to round** _(planned for M35)_. Findings that the review followed from the round
+  before show with the round's findings, see [what the review found](#what-the-review-found).
+- **The History** shows in the body whenever the request has steps, see [the History](#the-history).
 
 ### The History
 
@@ -172,11 +178,12 @@ Result, Started and Duration.
   shows an em dash.
 - The words of a step come from its kind and its outcome, and never from AI. Examples are "Wrote a plan",
   "Changed the draft", "Checked the draft", "Fixed the draft", "Reviewed the draft", "Asked for another plan:
-  “<comment>”", "Asked for changes: “<comment>”" and "Asked AI to make the change again".
+  “<comment>”", "Asked for changes: “<comment>”", "Asked AI to make the change again", "AI asked you a question" and
+  "Answered AI's question".
 - The results read "Plan written", "Saved", "All scenarios pass", "Refused" or "Ran out of time". The only free text is
   the author's own comment in a step.
 - **A review's result** _(planned for M35, #5208)_ reads Passed or To fix, the words of the Result's Outcome row, see
-  [checks and review](#checks-and-review).
+  [the Result's groups](#the-results-groups).
 - **Writes that follow each other.** Writes that follow each other fold into one group row, as
   [folding group rows](tables.md#tables) says. The row reads "Wrote 3 resources", or "Changed 3
   resources" when one of them is a delete. Its Result is the outcome the writes share, or "Results differ". Its
@@ -187,8 +194,6 @@ Result, Started and Duration.
 - **An outside app's steps** _(planned for M35)_. For an outside app, the plan step reads "Proposed a plan".
 
 ### The guide
-
-_(planned, #6131)_
 
 The bar at the foot of the page guides the author. It is an
 [action bar](actions-and-controls.md#buttons) with at most one main action and the other actions before it. Actions
@@ -205,16 +210,16 @@ screen. Drop… sits in the bar, never in the heading.
 | AI writes the plan, works, checks or reviews  | none                                                     | none                                                                                                              | Drop…                                                               |
 | The plan waits, for its author                | none                                                     | Approve plan                                                                                                      | Drop…, Change the plan…                                             |
 | The plan waits with questions, for its author | "1 question to answer", or "<n> questions to answer"     | Answer…, which opens the reply as "Answers"                                                                       | Drop…                                                               |
-| The plan proposes a split _(planned for M35, #5840)_ | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
-| The parts run _(planned for M35, #5840)_      | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
-| A part is blocked _(planned for M35, #5840)_  | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
-| AI waits for an outside app _(planned for M35)_ | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
+| The plan proposes a split | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
+| The parts run                                 | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
+| A part is blocked                             | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
+| AI waits for an outside app                     | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
 | Ready, a finding must change _(planned for M35)_ | "1 blocking finding", or "<n> blocking findings"         | Ask AI to fix it, which asks for changes with "Fix what the review found must change:" and each blocking finding as the comment | Drop…, Ask for other changes…, Accept anyway…, see [the diff](#the-diff) |
 | Ready, passed _(planned for M35, #5208)_ | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
 | Ready, an accept met a conflict               | Resources changed since AI read them                     | Make the change again                                                                                             | Drop…                                                               |
 | Failed                                        | none                                                     | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
-| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Answer"                                                                        | Drop…                                                               |
-| AI waits for the usage limit _(planned for M35)_ | "Paused until <time>. AI carries on then"             | none                                                                                                              | Drop…                                                               |
+| AI asks a question                            | "AI has a question for you"                              | Answer…, which opens the reply "Answer AI's question"                                                             | Drop…                                                               |
+| AI waits for the usage limit                  | "Paused until <time>. AI carries on then"               | none                                                                                                              | Drop…                                                               |
 
 ### Replies
 
@@ -223,9 +228,10 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 
 - **Change the plan…** is a secondary action for a plan that waits with no questions. Its `medium` dialog,
   "Change the plan", asks "What should the plan do differently?", and its button is **Ask for a new plan**.
-- **Answering a question** _(planned for M35)_. **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's question",
-  asks for "Answer", and its button is **Send the answer**. It sends the answer route, see
-  [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
+- **Answering a question.** **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's
+  question", asks for one option for each question. Each question is a choice of its options, with the recommended one
+  picked at the start. An optional "Note" follows, and its button is **Send the answer**. It sends the answer route with
+  `{ answers, note }`, see [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
 - **Answer…** is the main action while the plan has questions. Its `medium` dialog, "Answer the plan's
   questions", asks for "Answers". Its help says "AI writes the plan again with your answers, and you
   approve it." Its button is **Ask for a new plan**, and it sends the answers as a change of plan.
@@ -234,13 +240,11 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
   comment, then the checks and the review run again." Its button is **Ask AI to change it**.
 - **Drop…** is a secondary action that opens a `small` dialog, "Drop this request?". It says that AI stops
   working on the request and that its draft is deleted. It has Cancel and no field, and its button is **Drop**, in the
-  destructive tone. A failed drop shows in [the page's alert](#the-heading).
+  destructive tone. A failed drop shows in the request's first part, see [the feed](#the-feed).
 - **Send again** is the main action of a failed request. It sends the request's words and its auto-accept choice as a new
   request, and opens that request's page.
 
 ### A split request
-
-_(planned for M35, #5840)_
 
 A request whose approved plan is split into parts has no state of its own, see [the states](#the-states) and
 [splits](authoring-requests.md#states). The page shows the parts, and the author opens each as any request.
@@ -269,15 +273,13 @@ A request whose approved plan is split into parts has no state of its own, see [
 
 ### An outside app's request
 
-_(planned for M35)_
-
-Axis's agent never works on a request that an outside app is working on. The app goes on with its own
-request, also after a reply on the web, see [states](authoring-requests.md#states). A reply on the web is kept
-for the app to read.
-
-While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its author reads
-"Go on in <app>, and it reads what you asked here." Anyone else reads "Its author goes on with it in <app>."
-Only the first line is the bar's words, shown to the author. Both are the first line of the Work part.
+- **Axis's agent stays out.** Axis's agent never works on a request that an outside app is
+  working on. The app goes on with its own request, also after a reply on the web, see
+  [states](authoring-requests.md#states). A reply on the web is kept for the app to read.
+- **The app's line.** While the request is in `planning`, `working` or `fixing`, the page shows no spinner. Its
+  author reads "Go on in <app>, and it reads what you asked here." Anyone else reads "Its author goes on with it in
+  <app>." The author's line is also the bar's words, without its full stop. Both are the first line of the Work part.
+  In `planning`, before the Work part shows, the line stands in the Plan part in place of its writing line.
 
 ## The plan
 
@@ -288,25 +290,20 @@ request's words and any Change of plan parts.
 The Plan part shows the plan in each of its states.
 
 - While AI writes the plan, the part reads "AI is reading the application and writing a plan. Nothing changes
-  until the plan is approved."
-- **The plan always shows in full** _(planned, #6131)_. Once AI has written it, the part shows the summary and then
-  the plan's groups as [the plan's groups](#the-plans-groups) gives them, while the plan waits and once it is
-  approved. The plan has no fold and no line that says when it was approved.
-- **A plan that finds no change.** Its reason shows under the summary, under the bold heading **Why no change is
-  needed**. The plan has no changes, so it shows no groups.
-- **The summary** _(planned for M35, #5840)_ says only what the application will change, such as "Add suppliers with
-  their contacts, a supplier on each purchase request, and a weekly report of spend by supplier." It never says how
-  the request is handled, such as that the plan splits it: the Suggested split and the bar say that.
-- **Earlier comments** _(planned, #6131)_. The author's comments that asked for another plan are Change of plan parts
-  before the Plan, oldest first, each as the author wrote it.
-- **A failure before approval.** A request that failed before its plan was approved stops
-  here, with its failure.
+  until the plan is approved." For an outside app's request, the part reads the app's line instead, see
+  [an outside app's request](#an-outside-apps-request).
+- **The plan always shows in full.** The plan shows its summary, then its groups, always, as [the plan's groups](#the-plans-groups) gives them, while the plan waits and once it is approved. It has no fold and no line that says when it was approved.
+- **A plan that finds no change.** Its reason shows under the summary, under the bold heading **Why no change is needed**. The plan has no changes, so it shows no groups.
+- **The summary.** The summary sits under the Plan heading in every state once AI has written the plan.
+- **The summary's words**. The summary says only what the application will change, such as "Add suppliers with their contacts, a supplier on each purchase request, and a weekly report of spend by supplier." It never says how the request is handled, such as that the plan splits it: the Suggested split and the bar say that.
+- **Earlier comments.** The comments that asked for another plan are the Change of plan parts, placed before Plan, oldest first. Each part shows only its comment, as the author wrote it.
+- **A failure before approval.** A request that failed before its plan was approved stops here, in the Plan part, with its failure alert.
 
 The bar offers the author these actions while the plan waits.
 
 - **Approve plan** starts the work.
-- **Approve the split** _(planned for M35, #5840)_ replaces Approve plan while the plan proposes a split. It approves the
-  plan and the split together, and the parts become requests of their own, see [a split request](#a-split-request).
+- **Approve the split** replaces Approve plan while the plan proposes a split. It approves the
+  plan and the split together, see [a split request](#a-split-request).
 - **Change the plan…** asks for another plan with the author's comment. It is also how an author declines a split, such
   as with "Do it in one request". The bar has no action of its own for that.
 - **Drop…** ends the request.
@@ -314,8 +311,6 @@ The bar offers the author these actions while the plan waits.
 Only the author of the request approves its plan.
 
 ### When a plan counts as too large
-
-_(planned for M35, #5840)_
 
 A plan may propose a split, as [splits](authoring-requests.md#states) gives its shape and its bounds.
 
@@ -340,25 +335,25 @@ A plan may propose a split, as [splits](authoring-requests.md#states) gives its 
 A plan with questions waits for its author's answers. While it has questions, the page offers **Answer…**
 and no **Approve plan**.
 
-The groups of the plan follow in this order. Each has a bold heading in the text colour, and it shows only
+The groups of the plan follow in this order and always show, with no button to fold them. Each has a bold heading in the text colour, and it shows only
 when it has something to show.
 
 1. **Questions** are what AI cannot decide alone. Each question has its options under it, with the
    recommended one marked.
 2. **What changes** is what the application will do differently, one bullet each, in words only.
-3. **Decisions to check** _(planned for M35, #5208)_. They are the choices AI made that the request did not settle. Each
+3. **Decisions to check**. They are the choices AI made that the request did not settle. Each
    is one entry that reads on one line: the choice, then why, as one paragraph that wraps.
 4. **Risks and limits** are what the change does to the data and the people already there, and where it stops.
-5. **Acceptance criteria** _(planned for M35, #5208)_. They say how the result will be checked, as a plain list.
-6. **Suggested split** _(planned for M35, #5840)_. It is a bulleted list of the parts' titles, with no number, no summary
+5. **Acceptance criteria**. They say how the result will be checked, as a plain list.
+6. **Suggested split**. It is a bulleted list of the parts' titles, with no number, no summary
    and no line of what blocks a part, right before Implementation notes. It shows only while the plan has no questions
    and the split is not approved.
-7. **Implementation notes** _(planned, #6131)_. They show in full, one bullet each.
+7. **Implementation notes**, one bullet each.
 
-- **Entries** _(planned for M35, #5208)_. Every bulleted group of a plan is drawn through
+- **Entries**. Every bulleted group of a plan is drawn through
   [`EntryList`](shared-widgets.md#which-widget), so a decision's reason goes on after it in the same line.
-- **No Checklist group** _(planned for M35, #5208)_. The plan does not show Axis's checklist, which is the same for every
-  request. Its answers, `plan.checklist`, are for the review, see [checks and review](#checks-and-review).
+- **No Checklist group**. The plan does not show Axis's checklist, which is the same for every request. Its answers,
+  `plan.checklist`, are for the review, see [the Result's groups](#the-results-groups).
 
 A question is one that AI leaves to its author. A decision is a choice that AI made, which its author may undo.
 
@@ -370,6 +365,29 @@ accept's status, or its [conflict](#accepting), when the request has one, then t
 changes. [Preview the draft](#preview-the-draft) comes last.
 
 ### Checks and review
+
+Two lines come first in the Result part, after an accept's status or conflict when there is one: Checks and Review.
+Each has its name in bold and its verdict as a
+[status tag](shared-widgets.md#which-widget). The verdicts start in one column, so the tags line up. Each
+line's summary sits under it, across the columns and flush with the name.
+
+- **Checks** reads Passed (`success`) or Failed (`danger`). Its summary reads "All scenarios pass" with no
+  count, "1 of 2 scenarios pass", "The scenario fails." for one scenario, "The scenario run failed." when the
+  run failed with no failed scenario, "Package tests fail", or a compile's problems, such as "It does not compile: 2 problems".
+- **Review** reads Changes requested (`attention`) when the review asked for changes. It reads No changes requested
+  (`success`) when the review passed, or Not reviewed (`muted`) when a ready or accepted request had no review. A review
+  that asked for changes has the summary that the review wrote as its summary. A passed review shows no summary.
+  When Not reviewed, the author reads "Connect your AI to have a second AI review changes.", and anyone else
+  reads "No second AI reviewed this change, as its author has not connected their AI."
+- The review never reads Approved. Only the author approves a change, by accepting it.
+- A failed request whose review did not run shows no Review line.
+
+The checks' detail shows under its line, inside it and indented `spacing-md`, with no button. It shows the compile's
+problems through [`StudioProblemList`](shared-widgets.md#which-widget), then the results of the scenarios,
+see [scenario results](#scenario-results). Each scenario's name links to it. The problems are grouped by file, each file a heading with its problems as bullets under it, and each problem has its severity tag after the bullet.
+`spacing-xs` parts the lines of one group, and `spacing-sm` parts the review from the checks.
+
+### The Result's groups
 
 _(planned for M35, #5208)_
 
@@ -438,7 +456,7 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
 
 - **Open at first**. A request's files open at first, since its author decides on them. The
   Accept bar stays at the foot of the window.
-- **A file's header** _(planned for M35, #5208)_ has `spacing-xs` above and below its fold, as tall as a block's title
+- **A file's header** has `spacing-xs` above and below its fold, as tall as a block's title
   row, and a `borderSubtle` rule parts it from the diff while the file is open. The files sit `spacing-sm` apart.
 - The name is no link, because the resource in the application is the version before the draft.
 - A layer file is named by the module resource it changes, with the layer applied. The elements the layer added,
@@ -461,7 +479,7 @@ Each scenario result has its outcome as a status tag in a column of its own: Pas
 or Skipped (`muted`). Then come its name, its kind and its time. The name is a link, and the kind and the time are
 muted, each `spacing-xs` from the last.
 
-- **A package test reads the same** _(planned for M35, #5208)_. A package test's result is drawn as a scenario's, through
+- **A package test reads the same**. A package test's result is drawn as a scenario's, through
   one `ResultList` of two columns: the outcome tag in a column of its own, so the tags line up, then the name in the text
   weight, its place (`FileAtLine`) and its time muted, and its message under them in the text colour. A skipped
   scenario's name is in the text weight too. This holds wherever `StudioTestResults` shows: a request's checks, a

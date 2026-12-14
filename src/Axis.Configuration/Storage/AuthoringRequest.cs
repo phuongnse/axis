@@ -10,7 +10,10 @@ public sealed class AuthoringRequest
 {
     /// <summary>Every state of a request, in the order a request goes through them, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> States =
-        ["planning", "awaitingApproval", "working", "checking", "reviewing", "fixing", "ready", "accepted", "split", "noChange", "dropped", "failed"];
+        ["blocked", "planning", "awaitingApproval", "working", "checking", "reviewing", "fixing", "ready", "accepted", "noChange", "dropped", "failed"];
+
+    /// <summary>The <see cref="Client"/> of a request made in Studio.</summary>
+    public const string StudioClient = "studio";
 
     public required Guid Id { get; init; }
 
@@ -22,10 +25,16 @@ public sealed class AuthoringRequest
 
     public required string Text { get; init; }
 
+    /// <summary>The client that made the request: <c>studio</c>, or an outside app's client id, see <c>docs/reference/authoring-request-storage.md</c>.</summary>
+    public string Client { get; init; } = StudioClient;
+
+    /// <summary>The outside app's registered name, or null for Studio.</summary>
+    public string? ClientName { get; init; }
+
     /// <summary>The model binding the request uses, or null until one is chosen.</summary>
     public string? Binding { get; init; }
 
-    /// <summary><c>planning</c>, <c>awaitingApproval</c>, <c>working</c>, <c>checking</c>, <c>reviewing</c>, <c>fixing</c>, <c>ready</c>, <c>accepted</c>, <c>split</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>
+    /// <summary><c>blocked</c>, <c>planning</c>, <c>awaitingApproval</c>, <c>working</c>, <c>checking</c>, <c>reviewing</c>, <c>fixing</c>, <c>ready</c>, <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>
     public required string State { get; init; }
 
     public Guid? DraftId { get; init; }
@@ -35,6 +44,12 @@ public sealed class AuthoringRequest
 
     /// <summary>The title AI gave the request with its plan, at most 80 characters, or null until AI has proposed a plan.</summary>
     public string? Title { get; init; }
+
+    /// <summary>
+    /// The manifest name of the request's application, set when the request is sent, or null for an older request that no accept publish request could name. A notice of
+    /// the request names the application with it, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>.
+    /// </summary>
+    public string? ApplicationName { get; init; }
 
     public int Round { get; init; }
 
@@ -60,4 +75,13 @@ public sealed class AuthoringRequest
 
     /// <summary>The revision of <see cref="EngineState"/>: 0 until a document is stored, then raised by one with each write.</summary>
     public long EngineRevision { get; init; }
+
+    /// <summary>
+    /// The split request this request is a part of, or null for a request that is no part. The approve route sets it when it creates the parts of a split plan, and the
+    /// part is deleted with its split request, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>.
+    /// </summary>
+    public Guid? PartOf { get; init; }
+
+    /// <summary>The part's 1-based place in its split request's plan, or null for a request that is no part.</summary>
+    public int? PartNumber { get; init; }
 }

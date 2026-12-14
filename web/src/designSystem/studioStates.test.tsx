@@ -31,6 +31,7 @@ describe('the design-system Studio states that draw changed files', () => {
   it.each([
     ['Package file revision', packageFiles],
     ['Authoring request', packageFiles],
+    ['Authoring request first part', packageFiles],
     ['Publish page', ['pages/request-list.json', ...packageFiles]],
   ])(
     'draws the changed files of %s, with no missing fixture',

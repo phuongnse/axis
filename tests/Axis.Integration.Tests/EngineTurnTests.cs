@@ -12,7 +12,7 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// The agent host's engine turn against NexKit's real engine, see <c>docs/reference/authoring-request-engine.md#events</c>: a request whose <c>wait</c> has not come due
-/// is not claimed and nothing is written, and the first turn after its time ends the wait, with no old step registered. The host has no MCP server to reach, so the turn that
+/// is not claimed and nothing is written, and the first turn after its time ends the wait. The host has no MCP server to reach, so the turn that
 /// follows runs the implement session to a transient answer, and the engine asks for a wait before it runs again, see <c>docs/reference/model-bindings.md#the-runner</c>.
 /// </summary>
 public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
@@ -38,7 +38,7 @@ public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixt
         Assert.Equal("wait", document["pending"]![0]!["kind"]!.GetValue<string>());
         Assert.True(clock.GetUtcNow() < until);
 
-        // The host is built and not started, so only the test's turns run. It registers no old step, which the engine turn needs none of.
+        // The host is built and not started, so only the test's turns run.
         await using var host = AgentTestHost.Build(
             aiOn: true,
             new Dictionary<string, string?>
@@ -48,11 +48,7 @@ public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixt
                 ["Ai:EngineUrl"] = address.ToString(),
             },
             new LogCollector(),
-            services =>
-            {
-                services.RemoveAll<IAuthoringStep>();
-                services.AddSingleton<TimeProvider>(clock);
-            });
+            services => services.AddSingleton<TimeProvider>(clock));
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         Assert.True(await store.WriteEngineStateAsync("a", id, 0, document.ToJsonString(), CancellationToken));

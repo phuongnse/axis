@@ -56,10 +56,12 @@ function hasValue(value: unknown): boolean {
  * panel's fields, so the component knows no JSON Schema.
  *
  * The address follows the panel, see docs/reference/studio.md#route-and-address. Opening and closing an item add a history
- * entry, so Back closes the panel, and an address that names an item opens it again on reload. An `item` of this list
- * that no row has is dropped with a replace. A new item has no address, so Add… writes none. The address names at most one
- * open item, so another list's `item` closes this list's panel. Removing the open item's row closes its panel, and
- * removing a row above it moves the panel to the item's new index.
+ * entry, so Back closes the panel, and an address that names an item opens it again on reload. A write is made when the
+ * item differs from this list's last write, even if the committed address already matches. So an address still on its way
+ * cannot reopen a closed panel. An `item` of this list that no row has is dropped with a replace. A new item has no
+ * address, so Add… writes none. The address names at most one open item, so another list's `item` closes this list's
+ * panel. Removing the open item's row closes its panel, and removing a row above it moves the panel to the item's new
+ * index.
  *
  * Done stays on. A click on it with a required field empty shows the field's message, focuses the first such field and
  * keeps the panel open, see docs/reference/actions-and-controls.md#fields. `PartBoundary` keeps a nested list's Add…
@@ -139,10 +141,15 @@ export function ObjectListTable({
 
   const write = useCallback((name: string | null, replace: boolean) => {
     const { searchParams: current, setSearchParams: set } = latest.current
+    const previous = written.current
     written.current = name
     const next = withStudioItem(current, name === null ? null : { part: 'item', name })
-    if (next.toString() !== current.toString()) {
-      set(next, { replace, preventScrollReset: true })
+    // The committed address can still lack this list's last write, so a write that changes the item is made even when
+    // `next` equals the committed address. Otherwise that pending address would reopen a panel that is closed. Such a
+    // write replaces the entry, so it adds no history entry at the same address.
+    const same = next.toString() === current.toString()
+    if (!same || (previous !== undefined && name !== previous)) {
+      set(next, { replace: replace || same, preventScrollReset: true })
     }
   }, [])
 

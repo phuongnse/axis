@@ -4,12 +4,14 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
+using Axis.Data.Engine;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
 using Axis.Hosting.Problems;
 using Axis.Server.Applications;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
+using Axis.Server.Studio;
 using Axis.Server.Tenancy;
 using Axis.Tenancy;
 using Axis.Tenancy.Realms;
@@ -28,7 +30,9 @@ namespace Axis.Server.Users;
 /// (403), for disable not oneself (409), the realm user (404, also for a service account), and for reset an account (409). A
 /// failure at the identity provider is a 502 with a fixed title, and the log names the step and the status code, never a body
 /// or a secret. The realm steps run first and the Axis sessions and the audit record follow in one transaction, so a
-/// command that stopped partway can run again.
+/// command that stopped partway can run again. Disable also stops each open authoring request of the person first, before the realm steps, see
+/// <c>docs/reference/user-administration.md#disabled-users</c>. When the engine fails, it answers 503 with a fixed title and changes
+/// nothing else: the person stays enabled, keeps their sessions and gets no audit record, so a second disable runs the whole command.
 /// <para>
 /// <c>POST /api/users/{id}/give-role</c> and <c>remove-role</c> give a person a role, or take it away. They take
 /// <c>{ "applicationId": "...", "role": "..." }</c> for an application role, or <c>{ "role": "..." }</c> for a platform role
@@ -139,6 +143,32 @@ internal static partial class UserCommandEndpoints
                 if (await RefuseUsersQuotaAsync(services, tenant.TenantId, realm, cancellationToken) is { } quota)
                 {
                     return quota;
+                }
+            }
+
+            if (command == Command.Disable)
+            {
+                // The stop comes before the realm steps, so a failed stop changes nothing: the person stays enabled, their sessions stay, and the
+                // administrator can run disable again. A request that an author sends between the stop and the realm steps fails at its first
+                // turn as tokenEnded, because the realm sessions have ended by then.
+                try
+                {
+                    await DisabledAuthorRequests.StopAsync(
+                        await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken),
+                        services.GetRequiredService<EngineClient>(),
+                        services.GetRequiredService<EngineSettings>(),
+                        services.GetRequiredService<TimeProvider>(),
+                        id,
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is EngineCallException or InvalidOperationException or ArgumentException)
+                {
+                    // The type only: the message of an engine failure may hold the engine's address.
+                    LogCommandFailed(
+                        services.GetRequiredService<ILogger<UserLog>>(), tenant.TenantId, command.ToString(), "stop the authoring requests", exception.GetType().Name);
+                    return ProblemAnswer.Of(
+                        ProblemTypes.TemporarilyUnavailable,
+                        "The person's authoring requests could not be stopped now, so the person was not disabled. Try again in a moment.");
                 }
             }
 

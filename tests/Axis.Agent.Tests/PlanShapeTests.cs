@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Data.Storage;
 
 namespace Axis.Agent.Tests;
 
@@ -229,5 +230,215 @@ public sealed class PlanShapeTests
         Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["details"] = new JsonArray(new string('a', 64 * 1024))), out _, out var plan, out error));
         Assert.Null(plan);
         Assert.Contains("64 KiB", error);
+    }
+
+    private static JsonArray Parts(int count, Func<int, int[]>? needs = null) => new([.. Enumerable.Range(1, count).Select(number => (JsonNode)new JsonObject
+    {
+        ["title"] = $"Supplier part {number}",
+        ["summary"] = $"Build part {number} of the suppliers.",
+        ["needs"] = new JsonArray([.. (needs?.Invoke(number) ?? (number == 1 ? [] : [number - 1])).Select(need => (JsonNode)need)]),
+    })]);
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void Two_to_ten_valid_parts_are_accepted_and_kept_after_the_details(int count)
+    {
+        Assert.True(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = Parts(count)), out _, out var plan, out var error), error);
+
+        Assert.Equal(["summary", "questions", "changes", "decisions", "risks", "checks", "checklist", "details", "parts"], plan!.Select(pair => pair.Key));
+        var parts = (JsonArray)plan!["parts"]!;
+        Assert.Equal(count, parts.Count);
+        Assert.Equal("Supplier part 1", (string?)parts[0]!["title"]);
+        Assert.Equal("Build part 2 of the suppliers.", (string?)parts[1]!["summary"]);
+        Assert.Empty((JsonArray)parts[0]!["needs"]!);
+        Assert.Equal([1], ((JsonArray)parts[1]!["needs"]!).Select(need => (int)need!));
+    }
+
+    [Fact]
+    public void A_part_keeps_several_needs_and_its_trimmed_texts()
+    {
+        var parts = new JsonArray(
+            new JsonObject { ["title"] = " One ", ["summary"] = " First. ", ["needs"] = new JsonArray() },
+            new JsonObject { ["title"] = "Two", ["summary"] = "Second.", ["needs"] = new JsonArray(1) },
+            new JsonObject { ["title"] = "Three", ["summary"] = "Third.", ["needs"] = new JsonArray(2, 1) });
+
+        Assert.True(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out var plan, out var error), error);
+
+        Assert.Equal("One", (string?)plan!["parts"]![0]!["title"]);
+        Assert.Equal("First.", (string?)plan["parts"]![0]!["summary"]);
+        Assert.Equal([2, 1], ((JsonArray)plan["parts"]![2]!["needs"]!).Select(need => (int)need!));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(11)]
+    public void Fewer_than_two_or_more_than_ten_parts_are_refused(int count)
+    {
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = Parts(count)), out _, out var plan, out var error));
+
+        Assert.Null(plan);
+        Assert.Contains("parts", error);
+    }
+
+    [Fact]
+    public void Parts_that_are_not_a_list_are_refused()
+    {
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = "Two parts."), out _, out _, out var error));
+        Assert.Contains("parts", error);
+    }
+
+    [Fact]
+    public void A_plan_without_parts_has_no_parts_key()
+    {
+        Assert.True(PlanShape.TryRead(Input(), out _, out var plan, out var error), error);
+
+        Assert.False(plan!.ContainsKey("parts"));
+    }
+
+    [Theory]
+    [InlineData("title", null)]
+    [InlineData("title", "")]
+    [InlineData("title", "   ")]
+    [InlineData("summary", null)]
+    [InlineData("summary", " ")]
+    public void A_part_with_a_blank_title_or_summary_is_refused(string property, string? value)
+    {
+        var parts = Parts(2);
+        parts[1]![property] = value;
+
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out _, out var error));
+
+        Assert.Contains("Part 2", error);
+    }
+
+    [Fact]
+    public void A_part_with_a_missing_or_unknown_property_is_refused()
+    {
+        var missing = Parts(2);
+        ((JsonObject)missing[1]!).Remove("needs");
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = missing), out _, out _, out var error));
+        Assert.Contains("Part 2", error);
+
+        var extra = Parts(2);
+        extra[0]!["body"] = "More.";
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = extra), out _, out _, out error));
+        Assert.Contains("Part 1", error);
+    }
+
+    [Theory]
+    [InlineData(2, new[] { 2 })]
+    [InlineData(2, new[] { 3 })]
+    [InlineData(2, new[] { 0 })]
+    [InlineData(1, new[] { 1 })]
+    [InlineData(3, new[] { 1, 1 })]
+    public void A_needs_that_is_not_before_its_part_or_is_repeated_is_refused(int part, int[] needs)
+    {
+        var parts = Parts(3, number => number == part ? needs : number == 1 ? [] : [number - 1]);
+
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out var plan, out var error));
+
+        Assert.Null(plan);
+        Assert.Contains($"part {part}", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_needs_that_is_not_a_whole_number_is_refused()
+    {
+        var parts = Parts(2);
+        parts[1]!["needs"] = new JsonArray("1");
+
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out _, out var error));
+
+        Assert.Contains("part 2", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Add a cost centre")]
+    [InlineData("ADD A COST CENTRE: forms")]
+    [InlineData("  add a cost centre ")]
+    [InlineData("Add a cost centre to forms")]
+    public void A_part_title_that_is_or_starts_with_the_request_title_is_refused_in_any_case(string title)
+    {
+        var parts = Parts(2);
+        parts[1]!["title"] = title;
+
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out var plan, out var error));
+
+        Assert.Null(plan);
+        Assert.Contains("part 2", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_part_title_that_only_contains_the_request_title_is_accepted()
+    {
+        var parts = Parts(2);
+        parts[1]!["title"] = "Forms: add a cost centre";
+
+        Assert.True(PlanShape.TryRead(Input(changePlan: plan => plan["parts"] = parts), out _, out _, out var error), error);
+    }
+
+    [Fact]
+    public void Parts_with_a_no_change_text_are_refused()
+    {
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan =>
+        {
+            plan["noChange"] = "Purchases already have a cost centre.";
+            plan["parts"] = Parts(2);
+        }), out _, out _, out var error));
+
+        Assert.Contains("noChange", error);
+    }
+
+    [Fact]
+    public void Parts_with_questions_are_refused_and_parts_with_an_empty_list_of_questions_are_accepted()
+    {
+        var question = new JsonObject { ["question"] = "Which team?", ["options"] = new JsonArray("Sales", "Finance"), ["recommended"] = 1 };
+        Assert.False(PlanShape.TryRead(Input(changePlan: plan =>
+        {
+            plan["questions"] = new JsonArray(question);
+            plan["parts"] = Parts(2);
+        }), out _, out _, out var error));
+        Assert.Contains("questions", error);
+
+        Assert.True(PlanShape.TryRead(Input(changePlan: plan =>
+        {
+            plan["questions"] = new JsonArray();
+            plan["parts"] = Parts(2);
+        }), out _, out _, out error), error);
+    }
+
+    [Fact]
+    public void The_check_the_MCP_server_calls_refuses_parts_as_an_unknown_property()
+    {
+        var input = Input(changePlan: plan => plan["parts"] = Parts(2));
+
+        Assert.False(AuthoringPlans.TryRead(input["title"], input["plan"], out _, out var plan, out var error));
+
+        Assert.Null(plan);
+        Assert.Contains("'parts'", error);
+        Assert.True(AuthoringPlans.TryRead(input["title"], input["plan"], out _, out plan, out error, allowParts: true), error);
+        Assert.True(plan!.ContainsKey("parts"));
+    }
+
+    [Fact]
+    public void The_tool_schema_describes_when_a_plan_is_too_large_and_bounds_the_parts()
+    {
+        var parts = PlanShape.Tool.InputSchema.GetProperty("properties").GetProperty("plan").GetProperty("properties").GetProperty("parts");
+
+        Assert.Equal(2, parts.GetProperty("minItems").GetInt32());
+        Assert.Equal(10, parts.GetProperty("maxItems").GetInt32());
+        Assert.Contains("too large", parts.GetProperty("description").GetString());
+        Assert.Contains("resources alone", parts.GetProperty("description").GetString());
+        Assert.False(parts.GetProperty("items").GetProperty("additionalProperties").GetBoolean());
+    }
+
+    [Fact]
+    public void The_summary_says_what_changes_and_never_how_the_request_is_handled()
+    {
+        var summary = PlanShape.Tool.InputSchema.GetProperty("properties").GetProperty("plan").GetProperty("properties").GetProperty("summary");
+
+        Assert.Contains("how the request is handled", summary.GetProperty("description").GetString());
     }
 }

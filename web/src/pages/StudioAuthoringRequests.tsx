@@ -1,10 +1,11 @@
 import { useEffect, useState, type HTMLAttributes } from 'react'
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
+import { AuthoringRequestStateTag } from '../platform/AuthoringRequestStateTag'
+import { authoringRequestStates } from '../platform/authoringRequestStates'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { EventTime } from '../platform/EventTime'
 import { PersonName } from '../platform/PersonName'
-import { StatusTag } from '../platform/StatusTag'
 import { studioRequestAddress } from '../platform/studioAddress'
 import {
   fetchAuthoringRequests,
@@ -16,7 +17,7 @@ import { useStudioConnection } from '../platform/studioConnection'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
-import { authoringRequestStates, requestFields, requestTitle } from './studioAuthoringRequest'
+import { requestFields, requestTitle } from './studioAuthoringRequest'
 
 /** The states a filter on State offers. Fixing is left out, because a filter reads a fix round as Working. */
 const filterStates = (Object.keys(authoringRequestStates) as AuthoringRequestState[]).filter(
@@ -73,11 +74,7 @@ export function StudioAuthoringRequests({ application }: { application: string }
         options: filterStates.map((state) => ({ value: state, label: t(authoringRequestStates[state].word) })),
       },
       sorter: true,
-      render: (_, row) => (
-        <StatusTag tone={authoringRequestStates[row.state].tone} data-testid="studio-ai-requests-state">
-          {t(authoringRequestStates[row.state].word)}
-        </StatusTag>
-      ),
+      render: (_, row) => <AuthoringRequestStateTag state={row.state} testId="studio-ai-requests-state" />,
     },
     {
       key: 'author',

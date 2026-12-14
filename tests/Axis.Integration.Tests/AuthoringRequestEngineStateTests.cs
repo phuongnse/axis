@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Axis.Agent;
 using Axis.Data.Storage;
+using Axis.Processes.Storage;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -213,23 +215,98 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     }
 
     [Fact]
-    public async Task The_old_loop_neither_lists_nor_claims_a_request_that_has_a_document_and_still_claims_one_without()
+    public async Task Each_move_to_awaitingApproval_ready_and_failed_stores_one_notice_for_the_author_alone()
     {
         await using var host = await BuildAsync();
-        var withDocument = await InsertRequestAsync(host.ConnectionString);
-        var without = await InsertRequestAsync(host.ConnectionString);
-        // The request with a document is the older one, so only the gate keeps it from being claimed first.
-        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET sent_at = now() - interval '1 hour' WHERE id = '{withDocument}'", CancellationToken);
-        Assert.True(await host.Store.WriteEngineStateAsync("a", withDocument, 0, """{"state":"planning"}""", CancellationToken));
+        var id = await InsertRequestAsync(host.ConnectionString, "Orders");
+        long revision = 0;
 
-        var listed = await host.Store.ListNeedingWorkAsync("a", CancellationToken);
-        var claimed = await host.Store.ClaimAsync("a", AuthoringRequestStore.StatesNeedingWork.ToArray(), "probe", TimeSpan.FromMinutes(5), CancellationToken);
-        var again = await host.Store.ClaimAsync("a", AuthoringRequestStore.StatesNeedingWork.ToArray(), "probe", TimeSpan.FromMinutes(5), CancellationToken);
+        async Task CommitAsync(string state) =>
+            Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, revision++, Document(state), [], cancellationToken: CancellationToken));
 
-        Assert.Equal([without], listed.Select(request => request.Id));
-        Assert.Equal(without, claimed?.Id);
-        Assert.Null(again);
-        Assert.Equal("True", Convert.ToString(await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"SELECT claimed_by IS NULL FROM axis.authoring_requests WHERE id = '{withDocument}'", CancellationToken)));
+        await CommitAsync("planning");
+        Assert.Equal("", await NoticesAsync(host.ConnectionString));
+        await CommitAsync("awaitingApproval");
+        await CommitAsync("awaitingApproval");
+        await CommitAsync("working");
+        await CommitAsync("checking");
+        await CommitAsync("reviewing");
+        Assert.Equal(
+            "action|notices.authoringPlanReady.subject|notices.authoringPlanReady.body|platformUser|author-1|authoringRequest|Orders",
+            await NoticesAsync(host.ConnectionString));
+
+        await CommitAsync("ready");
+        await CommitAsync("working");
+        await CommitAsync("failed");
+
+        Assert.Equal(
+            "action|notices.authoringPlanReady.subject|notices.authoringPlanReady.body|platformUser|author-1|authoringRequest|Orders;"
+            + "action|notices.authoringDraftReady.subject|notices.authoringDraftReady.body|platformUser|author-1|authoringRequest|Orders;"
+            + "warning|notices.authoringFailed.subject|notices.authoringFailed.body|platformUser|author-1|authoringRequest|Orders",
+            await NoticesAsync(host.ConnectionString));
+        Assert.Equal(
+            id.ToString("D"),
+            await ScalarTextAsync(host.ConnectionString, "SELECT string_agg(DISTINCT \"values\"->>'request', ',') FROM axis.notifications"));
+    }
+
+    [Fact]
+    public async Task The_step_from_reviewing_to_accepting_stores_no_notice_and_the_return_to_ready_after_a_refused_accept_stores_one()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, "Orders");
+        long revision = 0;
+        foreach (var state in new[] { "working", "checking", "reviewing", "accepting" })
+        {
+            Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, revision++, Document(state), [], cancellationToken: CancellationToken));
+        }
+
+        Assert.Equal("", await NoticesAsync(host.ConnectionString));
+
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, revision, Document("ready"), [], cancellationToken: CancellationToken));
+
+        Assert.Equal(
+            "action|notices.authoringDraftReady.subject|notices.authoringDraftReady.body|platformUser|author-1|authoringRequest|Orders",
+            await NoticesAsync(host.ConnectionString));
+    }
+
+    [Fact]
+    public async Task A_commit_from_an_out_of_date_revision_stores_no_notice()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, "Orders");
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], cancellationToken: CancellationToken));
+
+        Assert.False(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed"), [new EngineStepRow("check")], cancellationToken: CancellationToken));
+        Assert.False(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("awaitingApproval"), [], cancellationToken: CancellationToken));
+
+        Assert.Equal("", await NoticesAsync(host.ConnectionString));
+    }
+
+    [Fact]
+    public async Task A_move_of_a_request_with_no_application_name_stores_no_notice()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("awaitingApproval"), [], cancellationToken: CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("failed"), [], cancellationToken: CancellationToken));
+
+        Assert.Equal("", await NoticesAsync(host.ConnectionString));
+    }
+
+    [Fact]
+    public async Task A_move_of_a_request_that_the_publisher_accepted_stores_no_notice()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, "Orders");
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("ready"), [], cancellationToken: CancellationToken));
+        await PostgreSqlServer.AdminScalarAsync(
+            host.ConnectionString, $"UPDATE axis.authoring_requests SET state = 'accepted' WHERE id = '{id}'", CancellationToken);
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, "DELETE FROM axis.notifications", CancellationToken);
+
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("failed"), [], cancellationToken: CancellationToken));
+
+        Assert.Equal("", await NoticesAsync(host.ConnectionString));
     }
 
     // An engine state document with the parts that a commit reads.
@@ -257,6 +334,14 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
          FROM axis.authoring_request_steps WHERE request_id = '{id}'
          """);
 
+    // Each notice as kind|subject|body|recipient kind|recipient|source|application, oldest first.
+    private static Task<string> NoticesAsync(string connectionString) => ScalarTextAsync(
+        connectionString,
+        """
+        SELECT coalesce(string_agg(kind || '|' || subject_key || '|' || body_key || '|' || recipient_kind || '|' || recipient || '|' || source || '|' || ("values"->>'application'), ';' ORDER BY created_at, id), '')
+        FROM axis.notifications
+        """);
+
     private static async Task<string> ScalarTextAsync(string connectionString, string sql) =>
         (string)(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken))!;
 
@@ -264,6 +349,14 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     {
         var connectionString = await database.CreateDatabaseAsync("engine_state", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+
+        // The notices of a move are stored in the processes' table, which the platform migrates in every tenant database.
+        await using (var processes = new ProcessesDbContext(new DbContextOptionsBuilder<ProcessesDbContext>().UseNpgsql(connectionString).Options))
+        {
+            await processes.Database.MigrateAsync(CancellationToken);
+        }
+
+        await PostgreSqlServer.GrantRuntimeRoleAsync(connectionString, CancellationToken);
         var app = AgentTestHost.Build(
             aiOn: true,
             new Dictionary<string, string?>
@@ -271,19 +364,19 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
                 ["Tenants:a:Hosts:0"] = "a.example.test",
                 ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
             },
-            new LogCollector(),
-            // The host is not started, so no turn moves or claims the planning rows these tests insert. It runs with no step all the same.
-            services => services.RemoveAll<IAuthoringStep>());
+            new LogCollector());
+        // The host is not started, so no turn moves or claims the planning rows these tests insert.
         return new TestHost(app, connectionString);
     }
 
     // The row goes in as the superuser of the container, which names the database through the connection string.
-    private static async Task<Guid> InsertRequestAsync(string connectionString)
+    private static async Task<Guid> InsertRequestAsync(string connectionString, string? applicationName = null)
     {
         var id = Guid.NewGuid();
+        var name = applicationName is null ? "NULL" : $"'{applicationName}'";
         await PostgreSqlServer.AdminScalarAsync(
             connectionString,
-            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state) VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', 'planning')",
+            $"INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state) VALUES ('{id}', '{Guid.NewGuid()}', {name}, 'author-1', 'Add a field.', 'planning')",
             CancellationToken);
         return id;
     }

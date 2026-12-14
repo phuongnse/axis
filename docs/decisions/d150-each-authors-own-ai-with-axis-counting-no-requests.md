@@ -62,7 +62,7 @@ These parts still hold:
 
 These parts change:
 
-- **Each author's own key runs their requests.** _(planned for M35)_ An author connects their own
+- **Each author's own key runs their requests.** An author connects their own
   Anthropic API key, sealed as
   [D149](d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
   says, and that key pays for the requests the author sends. See
@@ -78,7 +78,7 @@ These parts change:
   binding uses it.
 - **A Claude subscription works only through the MCP server,** that is through an outside client such as
   Claude Code, which signs in as the person and uses the subscription itself.
-- **The review runs on the request's own binding, with its author's key.** _(planned for M35)_ There is
+- **The review runs on the request's own binding, with its author's key.** There is
   no review model of its own, so `Ai:ReviewBinding` goes.
 
 ## Consequences

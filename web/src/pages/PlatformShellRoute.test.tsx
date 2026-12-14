@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
@@ -52,6 +53,9 @@ const notices: NotificationPage = {
       open: null,
       read: false,
       createdAt: '2026-01-01T00:00:00Z',
+      source: 'tenant',
+      kind: 'warning',
+      done: false,
     },
   ],
   page: 1,
@@ -60,21 +64,43 @@ const notices: NotificationPage = {
   unreadCount: 1,
 }
 
-function json(body: unknown) {
-  return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+// A person who is not an administrator sees only the notices addressed to them, such as their AI request's plan.
+const ownNotices: NotificationPage = {
+  items: [
+    {
+      id: 'n2',
+      releaseId: null,
+      subject: text('notices.authoringPlanReady.subject'),
+      body: 'Your AI request has a plan.',
+      open: { page: 'studio', parameters: { app: 'crm', view: 'requests', request: 'r1' } },
+      read: false,
+      createdAt: '2026-01-01T00:00:00Z',
+      source: 'authoringRequest',
+      kind: 'action',
+      done: false,
+    },
+  ],
+  page: 1,
+  pageSize: 10,
+  totalCount: 1,
+  unreadCount: 1,
 }
 
-function stubApi(current: CurrentUser) {
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function stubApi(current: CurrentUser | null, list: NotificationPage = notices) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input)
     if (url === '/api/me') {
-      return Promise.resolve(json(current))
+      return Promise.resolve(current ? json(current) : json({ title: 'Sign in' }, 401))
     }
     if (url === '/api/sites') {
       return Promise.resolve(json({ sites: [] }))
     }
     if (url === '/api/notifications?page=1&pageSize=10') {
-      return Promise.resolve(json(notices))
+      return Promise.resolve(json(list))
     }
     return Promise.resolve(new Response(null, { status: 404 }))
   })
@@ -82,11 +108,11 @@ function stubApi(current: CurrentUser) {
   return fetchMock
 }
 
-function renderShell() {
+function renderShell(address = '/') {
   render(
     <ThemeModeProvider>
       <PlatformContext.Provider value={platform}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[address]}>
           <PlatformShellRoute>
             <div />
           </PlatformShellRoute>
@@ -110,12 +136,28 @@ describe('PlatformShellRoute', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows no bell and never asks for notices for another user', async () => {
-    const fetchMock = stubApi({ ...user, users: false })
+  it('shows the bell with their own notice for a person who is not an administrator', async () => {
+    const fetchMock = stubApi({ ...user, displayName: 'Ann Author', users: false }, ownNotices)
     renderShell()
+    const userEvents = userEvent.setup()
 
-    expect(await screen.findByRole('button', { name: /Ada Admin/ })).toBeInTheDocument()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/sites', expect.anything()))
+    await userEvents.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
+
+    const dialog = await screen.findByRole('dialog', { name: text('shell.notifications.label') })
+    expect(within(dialog).getByRole('button', { name: text('notices.authoringPlanReady.subject') })).toBeInTheDocument()
+    expect(within(dialog).queryByText(text('notices.emailsHeld.subject'))).toBeNull()
+    expect(
+      fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/api/notifications')),
+    ).toEqual(['/api/notifications?page=1&pageSize=10', '/api/notifications?page=1&pageSize=10'])
+  })
+
+  it('shows no bell and never asks for notices when nobody is signed in', async () => {
+    const fetchMock = stubApi(null)
+    // The home page starts sign-in at once and shows no button, so the visitor is on another page.
+    renderShell('/studio')
+
+    // The Sign in button shows once the 401 has settled the user as nobody, so the bell has had its chance to appear.
+    expect(await screen.findByRole('button', { name: text('shell.account.signIn') })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: textPattern('shell.notifications.label') })).toBeNull()
     expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/notifications'))).toEqual([])
   })

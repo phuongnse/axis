@@ -3,14 +3,14 @@
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
 It follows protocol 1.1 of the engine and uses its names word for word, as
-[the engine](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md),
-[its states](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-states.md),
-[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-events.md) and
-[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-hosts.md) give them.
-The engine of NexKit 7.3.0, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
-optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md#versions)
-say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as a
-planned rule of [Axis's policies](#axiss-policies) says.
+[the engine](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine.md),
+[its states](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-states.md),
+[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-events.md) and
+[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-hosts.md) give them.
+The engine of NexKit 7.3.2, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
+optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine.md#versions)
+say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as
+[Axis's policies](#axiss-policies) say.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
 draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
 run of the agent host that never starts is a lease that lapses, `actionLost`. `limit` in `actionLost` marks work that
@@ -47,9 +47,15 @@ with the request, and passes to each `step` call, see [authoring request storage
 - **A size.** The document is at most 48,000 bytes as sorted, compact UTF-8 JSON.
 - **Columns and steps from it.** The request's `state`, `round` and `tokens` columns and its
   [step rows](authoring-requests.md#durable-requests) are written from the document, in the same transaction that
-  stores it. The document is the source and the columns are what Studio's routes read. One exception: a request that is `accepted` stays `accepted` whatever the
+  stores it. The document is the source and the columns are what Studio's routes read. Three exceptions. A request that is `accepted` stays `accepted` whatever the
   document says, because the publisher moves it and no step moves an `accepted` request, see [accepting](authoring-requests.md#accepting). Its document still changes,
-  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay.
+  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay. A split request takes its `state` from its part rows and not from its document,
+  because Axis's rule depends on how each part ended, and under `parentEnd` `whenPartAccepted` the engine may end the document before the last part has ended. It is `working` while a part is
+  outside `accepted`, `noChange` and `dropped`, and a `failed` part is outside them, because its author can still drop it. Then it is `accepted` if a part was accepted, else `noChange` if one needed no change, else `dropped`,
+  and the commit sets its `finished_at` and erases its refresh token, as for any request that ends. No request is ever stored as `split`. The approve route commits the split request before
+  it inserts its parts, so that commit stores `working`. And `propose_plan`, called without `authoringRequest`, writes `state` as
+  `awaitingApproval` for a document that holds only `created` and so is in `new`, because the engine cannot reach `awaitingApproval` without its own plan session, see
+  [the MCP server](mcp-server.md#tools). The call stores that document at revision 1 without deriving the columns from it. Every later commit derives them as usual.
 - **Commits.** Each finished step is committed with the request's next document, as
   [resuming](authoring-requests.md#durable-requests) says, and a lease that lapses is what the engine calls a lost action.
 
@@ -60,7 +66,7 @@ a request state of the same name. A pause at the author's usage limit is a step 
 
 | Engine state       | Request state                                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `new`              | None of its own. The send stores the request in `planning`                                                      |
+| `new`              | None of its own. The send stores the request in `planning`, and `propose_plan` in `awaitingApproval`            |
 | `planning`         | `planning`                                                                                                      |
 | `awaitingApproval` | `awaitingApproval`                                                                                              |
 | `working`          | `working`                                                                                                       |
@@ -70,18 +76,20 @@ a request state of the same name. A pause at the author's usage limit is a step 
 | `ready`            | `ready`                                                                                                         |
 | `accepting`        | `ready`, while its `accept` step runs                                                                           |
 | `accepted`         | `accepted`                                                                                                      |
-| `split` _(planned for M35, #5840)_ | `working` while a part has not ended, then `accepted` if a part was accepted, else `noChange`, else `dropped`. It has no request state of its own |
+| `split`            | `working` while a part has not ended, then `accepted` if a part was accepted, else `noChange`, else `dropped`. It has no request state of its own, see [the state document](#the-state-document) |
 | `noChange`         | `noChange`, a request whose plan found that no change is needed                                                  |
 | `dropped`          | `dropped`                                                                                                       |
 | `failed`           | `failed`                                                                                                        |
 
-- **Questions** _(planned for M35)_. A question to the author is a step within a state, not a state of its own.
-- **A part's wait** _(planned for M35, #5840)_. A part's `new` reads as `blocked` while it has an open predecessor wait, as protocol 1.1 has no state named `blocked`.
+- **Questions.** A question to the author is a step within a state, not a state of its own. The engine keeps a question of the work, which has `questions.stage` `implement`
+  or `fix`, in `awaitingApproval`, and the answer route answers it. A plan's own questions have no such stage and go through the change-plan route.
+- **A part's wait.** The engine opens one wait `for` `blocker` for each part a part needs, when `created` names them in `blockers`, and it closes each on `blockerClosed`. A part's `new` reads as `blocked` while it holds such a wait, as protocol 1.1 has no state named `blocked`. The commit derives it from the document, see [the state document](#the-state-document).
 
 ## Events
 
 The send route sends `created` and then `requested` `start`, and stores the engine's answer with the request, so a sent request is in `planning` with the plan session pending. A document
-that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `created` carries the request's title, the first line of its text cut to 80 characters,
+that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `propose_plan`, called without `authoringRequest`, sends `created` alone and stores
+that document at revision 1 with the request in `awaitingApproval`, so no turn picks the request up. `created` carries the request's title, the first line of its text cut to 80 characters,
 and the engine's prompt uses the same title.
 
 Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The routes are in
@@ -89,25 +97,40 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `created`                                                | The send route |
-| `created` _(planned for M35)_ | `propose_plan` called without `authoringRequest`                                      |
-| `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
-| `planApproved`                                           | The approve route                                                                                        |
+| `created`                                                | The send route, `propose_plan` called without `authoringRequest`, and the approve route for each part of a split, with the part's `depth` and the `blockers` it needs |
+| `requested` `start`                                      | The send route, the approve route for each part of a split that needs no other part, and the agent host's turn for a part whose last blocker closed, with no person, as NexKit's sweep starts an item that waits to start |
+| `planApproved`                                           | The approve route, on a request sent in Studio                                                           |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route |
 | `changesRequested` _(planned for M35)_ | The `request_changes` tool                                                 |
-| `answered` _(planned for M35)_                                               | The answer route, see [the author's answers](#what-the-engine-adds)                                       |
+| `answered`                                               | The answer route, for a question of the work, see [the author's answers](#what-the-engine-adds)          |
 | `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |
-| `requested` `go` _(planned for M35)_                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
+| `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`. The retry route sends the first two for the author's conflicted accept |
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
-| `stopped` with `keyRefused`, `noKey` or `authorDisabled` _(planned for M35)_ | The agent host's turn that meets one of them                         |
-| `partEnded`, `blockerClosed` _(planned for M35)_                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
+| `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
+| `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key                                               |
+| `stopped` with `keyRefused`                              | The agent host's turn, when the provider refuses the author's key                                         |
+| `partEnded`, `blockerClosed`                             | The agent host's turn, before its sweep, see [parts that ended](#parts-that-ended)                         |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 | `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
 | `requested` `review`                                     | The agent host's first turn on a moved request that is `ready` and asked for auto-accept                  |
+
+### Parts that ended
+
+A part ends as `accepted`, `noChange` or `dropped` in many places: a turn, the publisher's accept or the drop route. So one step of the turn, before its sweep, covers all of them, as the
+turn does not claim a request or run a model session for it. It reads the part rows and sends, for each part that ended:
+
+- **`partEnded`** to the split request, with the part's `state`, unless the split request's document already lists that end in `parts`. The document records it, so the event is sent once
+  however many turns follow. The commit of the answer derives the split request's state from its parts, see [the state document](#the-state-document).
+- **`blockerClosed`** to each part that has not ended and whose document still holds a wait `for` `blocker` on that part, with `completed` false when the part was dropped. A dropped
+  part still unblocks the parts that need it. When the last such wait closes, the same commit sends `requested` `start`, as the approve route does for a part that needs no other part,
+  because a part waits in `new` until it is asked to start. The part then reads `planning`, and the same turn's sweep may carry out its plan session.
+
+A `failed` part has not ended, so it sends nothing. Each answer is a commit at the revision it was read at. A commit that lost to a newer revision is left to the next turn, and the engine's
+answer is the same one then, as each event's id comes from the part.
 
 Axis sends none of these, each for one reason:
 
@@ -134,9 +157,9 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does. The action answers the new draft's tip as the change version |
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
-| `createParts` _(planned for M35)_ | New requests stored in the same commit as the split request's move                                                                  |
+| `createParts`                   | The approve route, in the commit of `planApproved`: it stores each part as a request with its first document and its own token, and finishes the action with the part ids, see [routes](authoring-requests.md#routes). No turn of the agent host claims it |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
-| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
+| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers. The notice of each move is already stored by the move's commit, from the state before and after, not from these actions |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
 
@@ -180,16 +203,16 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting). The retry route sends `redo` with the three events that
   record the failed accept, so the engine asks for the new draft.
-- **Splits** _(planned for M35, #5840)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
+- **Splits**. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
   `splitParts` is 10, NexKit's default, the most parts of one split. `splitDepth` is NexKit's default.
-- **The plan's split** _(planned for M35, #5840)_. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
+- **The plan's split**. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
   to `split` as `{ title, body: summary, depends_on: needs }` when the plan has `parts`, see
   [the plan's shape](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 - **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
   starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
   spent tokens, the request ends `failed` for the author. Without it the engine would fail the request at the first loss.
-- **A lost run of the author's round starts again** _(planned for M35, #6090)_. The agent host sends `startAgain` with
+- **A lost run of the author's round starts again**. The agent host sends `startAgain` with
   each `actionLost`, so a run of a round that the author started, such as the work after the author's approval, starts
   again under `lostWaits` as the engine's own lost work does, as [resuming](authoring-requests.md#durable-requests) needs.
 
@@ -200,23 +223,25 @@ and its `words` and `workspace` are what [reaches the model](authoring-requests.
 
 ## What the engine adds
 
-_(planned for M35)_
+The engine does what Axis's own loop never did.
 
-The engine does what Axis's own loop never did. Each is shown to the author by [AI authoring in Studio](ai-authoring-in-studio.md).
-
+- **Shown to the author** _(planned for M35)_. [AI authoring in Studio](ai-authoring-in-studio.md) shows each addition of this section to the author.
 - **A plan that finds no change.** The plan says why in `noChange` and waits for the author's approval, as every plan does,
-  because `planApproval` is `person`. The author sees why on the request's page.
-- **Questions while the change is made.** The engine's `needPerson` action asks the author, and the author answers
-  through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`. The agent host
-  never answers for the author.
-- **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft.
-- **Findings followed from round to round.** A finding of one review is checked again by the next.
+  because `planApproval` is `person`.
+- **Questions while the change is made.** The engine's `needPerson` action asks the author, with `questions.stage` `implement` or `fix`
+  and the request in `awaitingApproval`. The agent host stores the questions and their options as a `question` step. The author picks
+  an option for each question, may add a note, and answers through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`
+  and stores an `answer` step. The agent host never answers for the author.
+- **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft. The read route answers `diagnosing` while the fix session has checks to diagnose.
+- **Findings followed from round to round** _(planned for M35)_. A finding of one review is checked again by the next.
 - **Criteria the review could not verify.** They are `skipped` in [the review's shape](authoring-requests.md#states).
 - **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
   for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
-  is `limited`.
-- **A stop by the host.** The agent host sends `stopped` for `keyRefused`, `noKey` and `authorDisabled`, and the
-  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states).
+  is `limited`. The read route answers the reset as `pausedUntil`.
+- **A stop by the host** _(planned for M35)_. The agent host sends `stopped` for `noKey` or `keyRefused`, and the
+  request ends `failed` with that outcome, see [key failures](authoring-requests.md#states) and
+  [refused keys](authoring-requests.md#states). The disable route sends it
+  for `authorDisabled`, see [disabled authors](authoring-requests.md#states).
 
 ## Moving open requests
 

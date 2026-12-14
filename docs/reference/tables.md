@@ -183,6 +183,9 @@ be kept right.
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
 - **Change value is the edit icon**. Its meaning is `change`, for a row action that replaces a write-only
   value, such as a secret's.
+- **Clear is the close icon**. Its meaning is `clear`, for a row action that takes an item off the person's own list,
+  such as a notification in [the bell](notifications.md#the-bell). It destroys nothing that was saved, so it is not
+  destructive.
 - **Cancel is the stop icon** _(planned, #6115)_. Its meaning is `cancel`, for Cancel branch, Cancel pass and Cancel
   task, as [commands](process-inspector-widget.md#commands) says.
 - **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
@@ -246,9 +249,10 @@ be kept right.
   its details from a fold in its first cell, drawn as a group row's fold, named "Show the details" or "Hide the details"
   while open, with no column of its own. `AxisTable`'s `details` and its group rows open a row one way, and the first
   column keeps the room for that fold only while a row has details or rows in it, as the rule above says.
-- **A row folds only when it has something to show** _(planned for M35, #5208)_. A row with no rows and no details has no fold,
+- **A row folds only when it has something to show**. A row with no rows and no details has no fold,
   and a table whose rows sit under another's can keep the room for folds with `foldRoom`, so their words start in one line.
-  `openAtFirst` opens the rows that ask for a look.
+  `openAtFirst` opens the rows that ask for a look once, when the table first has rows, and a person can still close
+  and reopen them, as a later refresh of the rows leaves them as the person set them.
 - **Reordering by dragging**. A table whose rows have an order that means something takes `reorder` in
   `AxisTable`, on `@dnd-kit/sortable`. Each row starts with a handle named Drag to reorder, and the rows between make
   room while a row is dragged. The keyboard uses the same handle: Space picks the row up, the arrow keys move it, Space

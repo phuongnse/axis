@@ -38,6 +38,41 @@ public static class AuthoringRequestNotices
     private const string StudioPage = "studio";
 
     /// <summary>
+    /// The notice that a move of a request stores for its author, or <see langword="null"/> when the move has none, see <c>docs/reference/notifications.md#tenant-notices</c>.
+    /// The move is read from the engine state before and after, so a state that stays across several commits stores one notice. A move to <c>awaitingApproval</c>
+    /// is Plan ready. A move to <c>ready</c> from another engine state is Draft ready, which includes the return from <c>accepting</c> after a refused accept. The step
+    /// from <c>reviewing</c> to <c>accepting</c> is no move to <c>ready</c>, so a request on its way to an auto-accept stores none. A move to <c>failed</c> is Request stopped.
+    /// A request that is <c>accepted</c> stores none, because the publisher moved it.
+    /// </summary>
+    /// <param name="oldState">The request's <c>state</c> column before the commit.</param>
+    /// <param name="oldEngineState">The engine state of the stored document before the commit, or <see langword="null"/> when the request had none.</param>
+    /// <param name="newEngineState">The engine state of the document that the commit stores.</param>
+    /// <param name="newState">The request state that the commit stores, as <c>EngineRequestState.RequestStateOf</c> maps the new engine state.</param>
+    public static AuthoringRequestNotice? Of(string oldState, string? oldEngineState, string newEngineState, string newState)
+    {
+        ArgumentNullException.ThrowIfNull(oldState);
+        ArgumentNullException.ThrowIfNull(newEngineState);
+        ArgumentNullException.ThrowIfNull(newState);
+
+        if (oldState == "accepted")
+        {
+            return null;
+        }
+
+        if (newEngineState == "awaitingApproval" && oldEngineState != "awaitingApproval")
+        {
+            return AuthoringRequestNotice.PlanReady;
+        }
+
+        if (newEngineState == "ready" && oldEngineState != "ready")
+        {
+            return AuthoringRequestNotice.DraftReady;
+        }
+
+        return newState == "failed" && oldState != "failed" ? AuthoringRequestNotice.Failed : null;
+    }
+
+    /// <summary>
     /// Inserts the notice <paramref name="notice"/> for <paramref name="author"/>, the author of the request <paramref name="requestId"/>
     /// in the application <paramref name="application"/>. It is created at the transaction's time, so it commits with the move of the request.
     /// </summary>

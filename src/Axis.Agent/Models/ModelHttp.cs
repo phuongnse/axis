@@ -13,7 +13,7 @@ internal static class ModelHttp
     /// <summary>Sends the request and returns the body of a successful answer, with the number of attempts it took.</summary>
     /// <remarks>
     /// Status 429 and 529 (overloaded) are tried again, up to four attempts in all, after the seconds of <c>Retry-After</c> or 1, 2 and 4 seconds.
-    /// Any other error fails at once. The message of a failure holds the binding name and the status code only. The failure after the last try of a rate limit
+    /// Any other error fails at once, and a 401 or 403 sets <see cref="ModelCallException.Refused"/>. The message of a failure holds the binding name and the status code only. The failure after the last try of a rate limit
     /// carries its reset, and one of an unreachable provider or a status of 500 or more carries <see cref="ModelCallException.Transient"/>.
     /// </remarks>
     public static async Task<(string Body, int Attempts)> SendAsync(
@@ -51,7 +51,8 @@ internal static class ModelHttp
                 throw new ModelCallException(
                     string.Create(CultureInfo.InvariantCulture, $"The model call of binding '{binding.Name}' failed with status {(int)status}."),
                     IsRateLimit(status) ? ResetOf(retryAfter, timeProvider.GetUtcNow()) : null,
-                    transient: !IsRateLimit(status) && (int)status >= 500);
+                    transient: !IsRateLimit(status) && (int)status >= 500,
+                    refused: status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
             }
 
             var delay = retryAfter?.Delta is { } asked

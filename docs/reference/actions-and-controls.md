@@ -430,7 +430,7 @@ Every screen says where things stand in a few plain words, and has at most one f
   person reads it before any control.
 - **One main action.** A screen has at most one solid Finish action, as [buttons](#buttons) says. Every
   other action beside it is a subtle button, except a region's main action, which keeps its border.
-- **A bar holds actions, and its words never repeat the state tag** _(planned, #6131)_. A bar shows only to a reader who has
+- **A bar holds actions, and its words never repeat the state tag**. A bar shows only to a reader who has
   an action in it. Its words say only what the state tag cannot: the reason for the main action, what happened, or how far
   something is. This holds for every action bar, `SaveBar` and the bar of a side panel.
 
@@ -448,7 +448,7 @@ How a list is drawn shows what it is: its items, its groups and its order.
   led by a mark of its own, such as a problem's severity tag, keeps its bullet, and the mark follows it. A list of
   rows that are not sentences, such as notices, links or an outline, draws no bullet, as indenting alone never makes
   something an item of a list.
-- **A thing shows once** _(planned for M35, #5840)_. When a later part of a page shows something, an earlier part drops it,
+- **A thing shows once**. When a later part of a page shows something, an earlier part drops it,
   as a plan's Suggested split drops once the Parts show the parts. A mark or an icon never repeats what a tag or a text beside
   it already says.
 - **Numbered lists use one style.** A list whose order is its meaning, such as steps, takes `useBulletList`'s

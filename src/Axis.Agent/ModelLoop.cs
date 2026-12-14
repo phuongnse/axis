@@ -24,9 +24,9 @@ internal enum ModelLoopEnd
 internal sealed record ModelLoopResult(ModelLoopEnd End, ModelAnswer? Last, string Messages);
 
 /// <summary>
-/// The one loop of model calls that the steps of the agent host share, see <c>docs/reference/authoring-requests.md#states</c> and
-/// <c>docs/reference/authoring-requests.md#budgets</c>. A step offers the model some tools of the MCP server, and the loop calls the model up to a bound,
-/// answers each tool call through the step and adds the tokens of every call to the request. It makes no call that the request's token budget cannot hold.
+/// The one loop of model calls that the engine's model sessions share, see <c>docs/reference/authoring-requests.md#states</c> and
+/// <c>docs/reference/authoring-requests.md#budgets</c>. A session offers the model some tools of the MCP server, and the loop calls the model up to a bound,
+/// answers each tool call through the session's policy and adds the tokens of every call to the request. It makes no call that the request's token budget cannot hold.
 /// </summary>
 internal static class ModelLoop
 {
