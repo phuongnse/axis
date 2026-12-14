@@ -1933,6 +1933,7 @@ function reviewStep(
   outcome: 'passed' | 'findings',
   findings: ReviewFinding[] = [],
   criteria: ReviewOutcomeEntry[] = [],
+  open: ReviewFinding[] = [],
 ): AuthoringRequestStep {
   return {
     kind: 'review',
@@ -1942,7 +1943,7 @@ function reviewStep(
     startedAt: sentAt,
     finishedAt: sentAt,
     checks: {
-      review: { outcome, summary: 'The draft does the request.', findings, criteria, checklist: [], open: [] },
+      review: { outcome, summary: 'The draft does the request.', findings, criteria, checklist: [], open },
     } as AuthoringRequestStep['checks'],
     resource: null,
   }
@@ -2220,6 +2221,148 @@ describe('accepting a ready request', () => {
 
     await screen.findByTestId('studio-ai-request-state')
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.requestChanges') })).toBeNull()
+  })
+
+  describe('with a blocking finding open', () => {
+    const blockingFinding: ReviewFinding = {
+      severity: 'blocking',
+      text: 'The limit is never checked.',
+      file: 'scenarios/approval.json',
+      path: null,
+    }
+    const suggestion: ReviewFinding = {
+      severity: 'suggestion',
+      text: 'Name the field in full.',
+      file: null,
+      path: null,
+    }
+    const found = [blockingFinding, suggestion]
+    const withFinding = (overrides: Partial<AuthoringRequest> = {}) =>
+      ready({
+        steps: [checkStep(passedChecks, 'passed'), reviewStep('findings', found, [], found)],
+        ...overrides,
+      })
+    const fixButton = () => screen.findByRole('button', { name: text('shell.studio.aiRequest.fix') })
+    const acceptAnyway = () => screen.findByRole('button', { name: text('shell.studio.aiRequest.acceptAnyway') })
+
+    it('reads the count and gives its author Ask AI to fix it and Accept anyway…, in place of Accept', async () => {
+      vi.stubGlobal('fetch', serverOf(withFinding()).fetch)
+      renderPage()
+
+      const guide = await screen.findByTestId('studio-ai-request-guide')
+      expect(within(guide).getByText(text('shell.studio.aiRequest.guide.blockingOne'))).toBeVisible()
+      expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.fix') })).toBeVisible()
+      expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.acceptAnyway') })).toBeVisible()
+      expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+      expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.accept') })).toBeNull()
+    })
+
+    it('reads the number of blocking findings when there are several', async () => {
+      const more: ReviewFinding[] = [blockingFinding, { ...blockingFinding, text: 'The role is missing.' }]
+      vi.stubGlobal(
+        'fetch',
+        serverOf(withFinding({ steps: [checkStep(passedChecks, 'passed'), reviewStep('findings', more, [], more)] }))
+          .fetch,
+      )
+      renderPage()
+
+      const guide = await screen.findByTestId('studio-ai-request-guide')
+      expect(within(guide).getByText('2 blocking findings')).toBeVisible()
+    })
+
+    it('asks AI to fix it with the lead line and each blocking finding, and shows the request as working', async () => {
+      const server = serverOf(withFinding())
+      vi.stubGlobal('fetch', server.fetch)
+      renderPage()
+
+      await userEvent.click(await fixButton())
+
+      await waitFor(() =>
+        expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+          text('shell.studio.aiRequest.state.working'),
+        ),
+      )
+      const comment = `${text('shell.studio.aiRequest.fix.comment')}\n- ${blockingFinding.text}`
+      expect(server.calls).toEqual([{ action: 'request-changes', body: { comment } }])
+    })
+
+    it('cuts the comment of a long finding to the 2,000 characters the route takes', async () => {
+      const long: ReviewFinding = { ...blockingFinding, text: 'a'.repeat(3000) }
+      const server = serverOf(
+        withFinding({ steps: [checkStep(passedChecks, 'passed'), reviewStep('findings', [long], [], [long])] }),
+      )
+      vi.stubGlobal('fetch', server.fetch)
+      renderPage()
+
+      await userEvent.click(await fixButton())
+
+      await waitFor(() => expect(server.calls).toHaveLength(1))
+      const sent = server.calls[0].body as { comment: string }
+      expect(sent.comment).toHaveLength(2000)
+      expect(sent.comment.startsWith(text('shell.studio.aiRequest.fix.comment'))).toBe(true)
+    })
+
+    it('lists only the blocking findings in the Accept anyway dialog, and sends the accept from it', async () => {
+      const server = serverOf(withFinding())
+      vi.stubGlobal('fetch', server.fetch)
+      renderPage({ resources: [scenarioResource] })
+
+      await userEvent.click(await acceptAnyway())
+      const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.acceptAnyway.title') })
+      expect(within(dialog).getByText(text('shell.studio.aiRequest.acceptAnyway.body'))).toBeVisible()
+      expect(within(dialog).getByText(blockingFinding.text)).toBeVisible()
+      expect(dialog.querySelectorAll('[data-kind="blocking"]')).toHaveLength(1)
+      expect(dialog.querySelector('[data-kind="suggestion"]')).toBeNull()
+      expect(within(dialog).queryByText(suggestion.text)).toBeNull()
+      expect(server.calls).toEqual([])
+
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.acceptAnyway.confirm') }),
+      )
+
+      expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(server.calls).toEqual([{ action: 'accept', body: undefined }])
+    })
+
+    it('sends nothing when the dialog is cancelled', async () => {
+      const server = serverOf(withFinding())
+      vi.stubGlobal('fetch', server.fetch)
+      renderPage()
+
+      await userEvent.click(await acceptAnyway())
+      const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.acceptAnyway.title') })
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(server.calls).toEqual([])
+    })
+
+    it('gives Accept, not Ask AI to fix it, when the open findings are only suggestions', async () => {
+      vi.stubGlobal(
+        'fetch',
+        serverOf(
+          withFinding({
+            steps: [checkStep(passedChecks, 'passed'), reviewStep('passed', [suggestion], [], [suggestion])],
+          }),
+        ).fetch,
+      )
+      renderPage()
+
+      expect(await accept()).toBeVisible()
+      expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.fix') })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.acceptAnyway') })).toBeNull()
+    })
+
+    it('shows another reader neither Ask AI to fix it nor Accept anyway…', async () => {
+      vi.stubGlobal('fetch', serverOf(withFinding({ author: 'u2' })).fetch)
+      renderPage()
+
+      await screen.findByTestId('studio-ai-request-state')
+      expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.fix') })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.acceptAnyway') })).toBeNull()
+    })
   })
 
   it('shows no bar while the accept is queued, and the request still reads Ready', async () => {

@@ -16,8 +16,8 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// <c>accept_draft</c> of the MCP server queues an <c>accept</c> publish request of the person's draft only under the four rules of
-/// docs/reference/authoring-requests.md#accepting, see docs/reference/mcp-server.md#tools. A broken rule is a tool error that stores
-/// nothing, and a person without the author role never reaches the tool. No publisher runs, so a queued accept stays queued.
+/// docs/reference/authoring-requests.md#accepting, see docs/reference/mcp-server.md#tools. A broken rule, or an open blocking finding
+/// in the newest review, is a tool error that stores nothing, and a person without the author role never reaches the tool. No publisher runs, so a queued accept stays queued.
 /// The server is tenant <c>a</c> on a real PostgreSQL database, and the folder holds the purchase-requests sample.
 /// </summary>
 public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -67,6 +67,17 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
                 return () => SetAsync($"DELETE FROM axis.authoring_request_steps WHERE request_id = '{request}' AND ordinal = 3");
             });
         }
+
+        // A newest review whose `open` list holds a blocking finding is refused with its own text, before the last-round rule. A
+        // review whose `open` list holds only a suggestion is not refused for it, so the draft that passed is accepted below.
+        await AssertRefusedAsync(draft, "The newest review of the authoring request has an open blocking finding.", async () =>
+        {
+            const string Review =
+                """{"review":{"outcome":"findings","summary":"s","findings":[],"criteria":[],"checklist":[],"open":[{"severity":"blocking","text":"t","file":null,"path":null}]}}""";
+            await SetAsync(
+                $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, checks) VALUES ('{Guid.NewGuid()}', '{request}', 3, 'review', 'findings', '{Review}'::jsonb)");
+            return () => SetAsync($"DELETE FROM axis.authoring_request_steps WHERE request_id = '{request}' AND ordinal = 3");
+        });
 
         const string NoReady = "No ready authoring request of yours has this draft.";
         await AssertRefusedAsync(draft, NoReady, async () =>

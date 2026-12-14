@@ -486,10 +486,19 @@ internal static class McpWriteTools
             false)
         """;
 
+    // The newest review step of the request holds a blocking finding in its `open` list, see docs/reference/authoring-requests.md#accepting.
+    private const string OpenBlockingFinding =
+        """
+        SELECT coalesce(
+            (SELECT jsonb_path_exists(checks, '$.review.open[*] ? (@.severity == "blocking")')
+             FROM axis.authoring_request_steps WHERE request_id = @request AND kind = 'review' ORDER BY ordinal DESC LIMIT 1),
+            false)
+        """;
+
     /// <summary>
     /// Without <paramref name="request"/>, stores an <c>accept</c> publish request of the draft with the calling client, only when the
     /// draft belongs to a <c>ready</c> authoring request of the person, the application's auto-accept is on, that request asked for it
-    /// and its last check and review passed. It answers the accept already queued or running instead of storing a second one. With
+    /// and its last check and review passed, and the newest review holds no open blocking finding. It answers the accept already queued or running instead of storing a second one. With
     /// <paramref name="request"/>, answers that request, only when it is an <c>accept</c> of this draft by this person, and the draft need not exist any more. A refusal is a
     /// fixed text that names the rule and stores nothing. See <c>docs/reference/authoring-requests.md#accepting</c>.
     /// </summary>
@@ -533,9 +542,12 @@ internal static class McpWriteTools
                 ? "The application does not allow auto-accept."
                 : !autoAccept
                     ? "The authoring request did not ask for auto-accept."
-                    : !await LastRoundPassedAsync(connection, transaction, requestId.Value, ct)
-                        ? "The last check and review of the authoring request did not both pass."
-                        : null;
+                    // The author's accept route does not refuse an open blocking finding, so the author stays the gate.
+                    : await OpenBlockingFindingAsync(connection, transaction, requestId.Value, ct)
+                        ? "The newest review of the authoring request has an open blocking finding."
+                        : !await LastRoundPassedAsync(connection, transaction, requestId.Value, ct)
+                            ? "The last check and review of the authoring request did not both pass."
+                            : null;
         if (refused is not null)
         {
             await transaction.RollbackAsync(ct);
@@ -590,6 +602,13 @@ internal static class McpWriteTools
         command.Parameters.AddWithValue("author", author);
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? (reader.GetGuid(0), reader.GetBoolean(1)) : (null, false);
+    }
+
+    private static async Task<bool> OpenBlockingFindingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(OpenBlockingFinding, connection, transaction);
+        command.Parameters.AddWithValue("request", requestId);
+        return await command.ExecuteScalarAsync(ct) is true;
     }
 
     private static async Task<bool> LastRoundPassedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, CancellationToken ct)

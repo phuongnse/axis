@@ -261,6 +261,18 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
 
         await PostgreSqlServer.AdminScalarAsync(
             connectionString, $"UPDATE axis.authoring_requests SET draft_id = '{draft}' WHERE id = '{id}'", CancellationToken);
+        // The newest review holds an open blocking finding. The author's route does not refuse it, so the author accepts anyway and
+        // stays the gate, while accept_draft refuses it, see docs/reference/authoring-requests.md#accepting.
+        const string Review =
+            """{"review":{"outcome":"findings","summary":"s","findings":[],"criteria":[],"checklist":[],"open":[{"severity":"blocking","text":"t","file":null,"path":null}]}}""";
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome) VALUES ('{Guid.NewGuid()}', '{id}', 1, 'check', 'passed')",
+            CancellationToken);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, checks) VALUES ('{Guid.NewGuid()}', '{id}', 2, 'review', 'findings', '{Review}'::jsonb)",
+            CancellationToken);
         using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
 
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);

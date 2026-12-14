@@ -569,9 +569,9 @@ only [publishing](authoring-publishing.md#publishing) does.
   A refused call is a tool error that stores nothing. A call while an accept of the draft is queued or running
   answers that accept and stores no second one.
 
-- **Open blocking findings** _(planned for M35)_. `accept_draft` refuses when the `open` findings of the newest
-  review hold a blocking finding, see [the review's shape](#states), and sends the person to the request's page as
-  the gate below says. The author's accept route does not refuse, so the author stays the gate.
+- **Open blocking findings.** `accept_draft` refuses when the `open` findings of the newest review hold a blocking
+  finding, see [the review's shape](#states), with its own error text. The author's accept route does not refuse, so
+  the author stays the gate.
 - **The gate** _(planned for M35)_. Two refusals send the person to the request's page: the auto-accept rules above
   do not hold, and the newest review has an open blocking finding. `accept_draft` then answers with the page's
   address as a URL elicitation, see [tools](mcp-server.md#tools), and the agent host's accept step records that as

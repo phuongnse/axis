@@ -15,6 +15,7 @@ import type {
 import {
   canDrop,
   hasDetails,
+  openBlockingFindings,
   opensAtFirst,
   openQuestions,
   partsDone,
@@ -510,6 +511,45 @@ describe('requestFeed', () => {
       { key: 'changeOfPlan', comment: 'Also add it to the form.' },
       { key: 'plan' },
     ])
+  })
+})
+
+describe('openBlockingFindings', () => {
+  const blocking = { severity: 'blocking' as const, text: 'The scenario is missing.', file: null, path: null }
+  const suggestion = { severity: 'suggestion' as const, text: 'Name it in full.', file: null, path: null }
+  /** A review step whose `open` list holds `open`, whatever its findings are. */
+  const reviewOpening = (open: unknown, outcome: 'passed' | 'findings' = 'findings') =>
+    step({
+      kind: 'review',
+      outcome,
+      checks: {
+        review: { outcome, summary: 's', findings: [blocking, suggestion], criteria: [], checklist: [], open },
+      } as AuthoringRequestStep['checks'],
+    })
+  const readyWith = (...steps: AuthoringRequestStep[]) => requestOf({ state: 'ready', steps })
+
+  it('gives the blocking findings in the `open` list of the newest review, and not the suggestions', () => {
+    const request = readyWith(check(checksWith()), reviewOpening([blocking, suggestion]))
+    expect(openBlockingFindings(request)).toEqual([blocking])
+  })
+
+  it("does not read the review's `findings` list, which holds findings that are not open", () => {
+    expect(openBlockingFindings(readyWith(check(checksWith()), reviewOpening([])))).toEqual([])
+  })
+
+  it('gives none for a review before the newest check', () => {
+    const request = readyWith(reviewOpening([blocking]), check(checksWith()))
+    expect(openBlockingFindings(request)).toEqual([])
+  })
+
+  it('reads the newest review only', () => {
+    const request = readyWith(check(checksWith()), reviewOpening([blocking]), reviewOpening([], 'passed'))
+    expect(openBlockingFindings(request)).toEqual([])
+  })
+
+  it('gives none for a review stored without `open`, and for a request with no steps', () => {
+    expect(openBlockingFindings(readyWith(check(checksWith()), reviewOpening(undefined)))).toEqual([])
+    expect(openBlockingFindings(requestOf({ state: 'ready', steps: undefined }))).toEqual([])
   })
 })
 

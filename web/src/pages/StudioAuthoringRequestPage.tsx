@@ -33,6 +33,7 @@ import {
   fetchStudioRequest,
   requestAuthoringRequestChanges,
   retryAuthoringRequest,
+  type ReviewFinding,
   sendAuthoringRequest,
   ServerUnreachableError,
   type StudioDiagnostic,
@@ -46,6 +47,7 @@ import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
 import { PlatformContext } from './context'
 import { changeAnchorOf, type DraftResources, DraftResourcesContext } from './draftResourcesContext'
+import { FindingList } from './FindingList'
 import { ResourceReference } from './ResourceReference'
 import {
   appHolds,
@@ -54,6 +56,7 @@ import {
   type FeedEntry,
   type HistoryRow,
   endedAuthoringRequestStates,
+  openBlockingFindings,
   openQuestions,
   partsDone,
   proposedParts,
@@ -73,11 +76,24 @@ import { useRequestDiff } from './useRequestDiff'
  */
 const acceptConflict = 'AXC0377'
 
+/** The longest comment the request-changes route takes, see docs/reference/authoring-requests.md#routes. */
+const commentLimit = 2000
+
+/**
+ * The comment of Ask AI to fix it: the `lead` line, then one line "- <text>" for each blocking finding, cut to the longest
+ * comment the route takes, see docs/reference/ai-authoring-in-studio.md#the-guide.
+ */
+function fixComment(lead: string, findings: ReviewFinding[]): string {
+  return [lead, ...findings.map((finding) => `- ${finding.text}`)].join('\n').slice(0, commentLimit)
+}
+
 /** The state the guide bar's words depend on, see `guideWords`. */
 interface GuideState {
   /** The author's plan waits with its questions, and `questions` counts them. */
   asking: boolean
   questions: number
+  /** How many open blocking findings `blocking` counts. */
+  count: number
   /** AI waits for the author's answer to a question of the work. */
   answering: boolean
   /** The plan proposes a split, which its author approves. */
@@ -90,6 +106,8 @@ interface GuideState {
   paused: boolean
   /** An accept met conflicts, for its author. */
   conflicted: boolean
+  /** The newest review left open blocking findings on a ready request, for its author, and `count` counts them. */
+  blocking: boolean
   /** An outside app holds the request, for its author. */
   app: boolean
 }
@@ -99,7 +117,7 @@ interface GuideState {
  * cannot: the questions the author's plan waits for, while `asking` is true, the question AI asks during the work, while
  * `answering` is true, the split the plan proposes, while `split` is true, how many parts are done, while `parts` is true,
  * the parts a blocked part waits for, while `blocked` is true, the pause at the usage limit, while `paused` is true, the
- * conflict of an accept, while `conflicted` is true, or the app's line, while `app` is true, see
+ * conflict of an accept, while `conflicted` is true, the open blocking findings, while `blocking` is true, or the app's line, while `app` is true, see
  * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Otherwise the bar has no words, so the result is null.
  * The pause's words take its time as `{time}`, and the parts' words take `{done}` and `{count}`.
  */
@@ -114,6 +132,8 @@ function guideWords(state: GuideState): string | null {
   if (state.blocked) return 'shell.studio.aiRequest.guide.blocked'
   if (state.paused) return 'shell.studio.aiRequest.guide.paused'
   if (state.conflicted) return 'shell.studio.aiRequest.guide.conflict'
+  if (state.blocking)
+    return state.count === 1 ? 'shell.studio.aiRequest.guide.blockingOne' : 'shell.studio.aiRequest.guide.blocking'
   if (state.app) return 'shell.studio.aiRequest.guide.app'
   return null
 }
@@ -143,6 +163,10 @@ function guideWords(state: GuideState): string | null {
  * bar reads "<n> of <m> parts are done" beside Drop…, see docs/reference/ai-authoring-in-studio.md#a-split-request. A part's
  * page starts with its facts, Parent request, Blocked by and Blocking, and its words get the heading Request. A blocked
  * part's bar reads "Starts once the parts it is blocked by are done" beside Drop….
+ * While the newest review of a ready request left a blocking finding open, its author's bar reads "<n> blocking findings"
+ * and its main action is Ask AI to fix it, which asks for changes with each blocking finding, in place of Accept. Accept
+ * anyway… beside Drop… opens a dialog that lists only the blocking findings through `FindingList` and sends the same accept
+ * route as Accept, see docs/reference/ai-authoring-in-studio.md#the-guide and #accepting.
  * While an outside app holds the request, the Plan or Work part shows the app's line to every reader, and the bar gives its
  * author the same words without the full stop, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
@@ -182,6 +206,7 @@ export function StudioAuthoringRequestPage({
   const [questionOpen, setQuestionOpen] = useState(false)
   const [requestChangesOpen, setRequestChangesOpen] = useState(false)
   const [dropOpen, setDropOpen] = useState(false)
+  const [acceptAnywayOpen, setAcceptAnywayOpen] = useState(false)
   const [acting, setActing] = useState(false)
   // The accept that the author sent in this visit, which the page follows to its end. It is never read back from the server.
   const [accept, setAccept] = useState<{ requestId: string; value: StudioRequest }>()
@@ -291,15 +316,22 @@ export function StudioAuthoringRequestPage({
         app: appName(request),
       })
     : null
+  // The blocking findings the newest review left open on a ready request, which only its author sees. The bar then asks AI to
+  // fix them and offers Accept anyway…, see docs/reference/ai-authoring-in-studio.md#the-guide.
+  const blocking =
+    isAuthor && request.state === 'ready' && !accepting && !conflicted ? openBlockingFindings(request) : []
+  const mustFix = blocking.length > 0
   const words = guideWords({
     asking,
     questions,
+    count: blocking.length,
     answering,
     split: isAuthor && split !== null,
     parts: isAuthor && progress !== null,
     blocked: isAuthor && request.state === 'blocked',
     paused,
     conflicted,
+    blocking: mustFix,
     app: isAuthor && holds,
   })
   // The Result's rows are computed once per render, from the request's steps and the files of its diff, see
@@ -426,6 +458,12 @@ export function StudioAuthoringRequestPage({
       setActing(false)
     }
   }
+  /** Sends the accept route and follows its publish request, for Accept and for Accept anyway. */
+  const sendAccept = () =>
+    void act(
+      () => acceptAuthoringRequest(application, requestId),
+      (sent) => setAccept({ requestId, value: sent }),
+    )
   const fold: AxisAction[] = []
   if (isAuthor && request.state === 'awaitingApproval' && !asking && !answering) {
     fold.push({
@@ -441,6 +479,14 @@ export function StudioAuthoringRequestPage({
       labelKey: 'shell.studio.aiRequest.requestChanges',
       disabled: acting,
       onClick: () => setRequestChangesOpen(true),
+    })
+  }
+  if (mustFix) {
+    fold.push({
+      key: 'acceptAnyway',
+      labelKey: 'shell.studio.aiRequest.acceptAnyway',
+      disabled: acting,
+      onClick: () => setAcceptAnywayOpen(true),
     })
   }
   if (isAuthor && canDrop(request, accepting)) {
@@ -481,18 +527,27 @@ export function StudioAuthoringRequestPage({
     >
       {t(split === null ? 'shell.studio.aiRequest.approve' : 'shell.studio.aiRequest.approveSplit')}
     </AxisButton>
-  ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
+  ) : mustFix ? (
     <AxisButton
       role="finish"
-      data-testid="studio-ai-request-accept"
+      data-testid="studio-ai-request-fix"
       disabled={acting}
       onClick={() =>
         void act(
-          () => acceptAuthoringRequest(application, requestId),
-          (sent) => setAccept({ requestId, value: sent }),
+          () =>
+            requestAuthoringRequestChanges(
+              application,
+              requestId,
+              fixComment(t('shell.studio.aiRequest.fix.comment'), blocking),
+            ),
+          adopt,
         )
       }
     >
+      {t('shell.studio.aiRequest.fix')}
+    </AxisButton>
+  ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
+    <AxisButton role="finish" data-testid="studio-ai-request-accept" disabled={acting} onClick={sendAccept}>
       {t('shell.studio.aiRequest.accept')}
     </AxisButton>
   ) : isAuthor && request.state === 'ready' && conflicted ? (
@@ -583,7 +638,7 @@ export function StudioAuthoringRequestPage({
                 words === null ? undefined : (
                   <span>
                     {fillText(t(words), {
-                      count: split?.length ?? progress?.count ?? questions,
+                      count: split?.length ?? progress?.count ?? (mustFix ? blocking.length : questions),
                       done: progress?.done ?? 0,
                       app: appName(request),
                       time: pausedTime,
@@ -700,6 +755,30 @@ export function StudioAuthoringRequestPage({
             onChanged={() => setActionError(false)}
           />
         )}
+        <Modal
+          open={acceptAnywayOpen && mustFix}
+          width={size.dialog.medium}
+          title={t('shell.studio.aiRequest.acceptAnyway.title')}
+          footer={
+            <DialogFooter
+              finishText={t('shell.studio.aiRequest.acceptAnyway.confirm')}
+              cancelText={t('shell.studio.cancel')}
+              onFinish={() => {
+                setAcceptAnywayOpen(false)
+                sendAccept()
+              }}
+              onCancel={() => setAcceptAnywayOpen(false)}
+            />
+          }
+          onCancel={() => setAcceptAnywayOpen(false)}
+        >
+          <Flex vertical gap={spacing.sm}>
+            <Typography.Paragraph style={{ margin: 0 }}>
+              {t('shell.studio.aiRequest.acceptAnyway.body')}
+            </Typography.Paragraph>
+            <FindingList application={application} findings={blocking} resources={resources} files={files} />
+          </Flex>
+        </Modal>
         <Modal
           open={dropOpen}
           width={size.dialog.small}
