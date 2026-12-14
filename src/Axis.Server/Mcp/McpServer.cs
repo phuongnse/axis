@@ -232,7 +232,7 @@ internal static partial class McpServer
             ProposePlanTool,
             "Proposes a plan for a change to the application. Stores a new authoring request of yours that waits for your approval, "
             + "with its title, plan, words and auto-accept choice, and answers it with its page address. A plan that does not fit the shape is refused and nothing is stored. "
-            + "Refused when AI authoring is off in the tenant or its authoring requests quota is used up.",
+            + "Refused when AI authoring is off in the tenant.",
             [_applicationInput, _titleInput, _planInput, _textInput, _autoAcceptInput]),
         new(
             ReadRequestTool,

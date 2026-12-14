@@ -21,8 +21,6 @@ public static class QuotaKeys
 
     public const string WorkerWeight = "workerWeight";
 
-    public const string AuthoringRequests = "authoringRequests";
-
     /// <summary>Every quota key, in the order of the quotas table.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -35,6 +33,5 @@ public static class QuotaKeys
         ConcurrentConnectorCalls,
         ConcurrentQueries,
         WorkerWeight,
-        AuthoringRequests,
     ];
 }

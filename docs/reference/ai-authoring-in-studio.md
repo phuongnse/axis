@@ -15,7 +15,7 @@ request opens its own page.
 - **Sending.** The author writes what they want in words, in any language, and sends it. A check box,
   "Accept when checks and review pass", asks for auto-accept, and shows only when the application
   [allows it](#auto-accept). Send has no count beside it.
-- **Axis counts no requests** _(planned for M35)_. That is why Send has no count, see
+- **Axis counts no requests**. That is why Send has no count, see
   [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md).
 - **After a send.** The main area opens the request's address,
   `/studio?app=<application>&view=requests&request=<id>`. The panel stays open and empty for the next request.

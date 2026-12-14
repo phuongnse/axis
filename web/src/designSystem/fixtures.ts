@@ -1869,7 +1869,6 @@ export const tenantUsage: TenantUsage = {
     concurrentConnectorCalls: { limit: 10, used: null },
     concurrentQueries: { limit: 8, used: null },
     workerWeight: { limit: 1, used: null },
-    authoringRequests: { limit: 200, used: null },
   },
   // The newest day has 990 MB of database and 295 MB of files, which is the storage use of 1285 MB.
   days: usageDaysBetween('2026-11-01', '2026-11-30'),

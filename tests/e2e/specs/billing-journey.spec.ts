@@ -77,7 +77,6 @@ test.beforeAll(async () => {
         ControlPlane__Plans__1__Quotas__concurrentConnectorCalls: '10',
         ControlPlane__Plans__1__Quotas__concurrentQueries: '20',
         ControlPlane__Plans__1__Quotas__workerWeight: '4',
-        ControlPlane__Plans__1__Quotas__authoringRequests: '500',
       },
     },
   )

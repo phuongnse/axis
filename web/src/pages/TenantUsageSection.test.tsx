@@ -57,10 +57,9 @@ const usage: TenantUsage = {
     applications: { limit: 10, used: 8 },
     emailsPerDay: { limit: 100, used: 0 },
     concurrentImports: { limit: 2, used: null },
-    concurrentConnectorCalls: { limit: null, used: null },
+    concurrentConnectorCalls: { limit: null, used: 12 },
     concurrentQueries: { limit: 8, used: null },
     workerWeight: { limit: null, used: null },
-    authoringRequests: { limit: null, used: 12 },
   },
   subscription: null,
   days: [
@@ -261,14 +260,14 @@ describe('TenantUsageSection', () => {
     ])
     expect(within(workerWeight).queryByRole('progressbar')).toBeNull()
 
-    const authoring = await quotaRow('authoringRequests')
-    expect(cellTexts(authoring)).toEqual([
-      text('shell.users.usage.quota.authoringRequests'),
+    const connectorCalls = await quotaRow('concurrentConnectorCalls')
+    expect(cellTexts(connectorCalls)).toEqual([
+      text('shell.users.usage.quota.concurrentConnectorCalls'),
       '12',
       text('shell.users.usage.noLimit'),
       '—',
     ])
-    expect(within(authoring).queryByRole('progressbar')).toBeNull()
+    expect(within(connectorCalls).queryByRole('progressbar')).toBeNull()
   })
 
   it('shows an em dash under Used for a use the server does not count', async () => {

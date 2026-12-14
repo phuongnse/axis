@@ -119,16 +119,13 @@ public sealed class OutsideAppApprovalTests(KeycloakFixture keycloak, PostgreSql
         await connection.OpenAsync(CancellationToken);
         var outcome = await StudioAuthoringRequestEndpoints.StoreNewAsync(
             connection,
-            null,
             new NewRequest(
                 id, applicationId, "PurchaseRequests", author, "Add a budget field", false, StudioAuthoringRequestEndpoints.AwaitingApprovalState,
                 OutsideClient, "Outside app", plan.ToJsonString(), "Add a budget field"),
             document,
             null,
-            services.GetRequiredService<ILoggerFactory>(),
-            Tenant,
             CancellationToken);
-        Assert.Equal(StoreResult.Stored, outcome.Result);
+        Assert.Equal(StoreResult.Stored, outcome);
         return id;
     }
 

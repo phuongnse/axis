@@ -89,7 +89,7 @@ internal sealed partial class SubscriptionQuotas(
 
     /// <summary>
     /// The quotas that a subscription gets: the plan's quotas, <c>users</c> from the included users and the add-on packs, and then the overrides that have not ended at
-    /// <paramref name="now"/>. The job writes this set to the cell, and the billing API's plan call compares it with the tenant's use, see
+    /// <paramref name="now"/>, except an override of a key that is no longer a quota, which is skipped. The job writes this set to the cell, and the billing API's plan call compares it with the tenant's use, see
     /// <c>docs/reference/billing-api.md#setting-the-plan-and-add-ons</c>. It reads the overrides in the <paramref name="transaction"/> when one is given.
     /// </summary>
     public static async Task<Dictionary<string, long>> ComputeAsync(
@@ -116,7 +116,12 @@ internal sealed partial class SubscriptionQuotas(
         await using var overrideReader = await overrides.ExecuteReaderAsync(cancellationToken);
         while (await overrideReader.ReadAsync(cancellationToken))
         {
-            set[overrideReader.GetString(0)] = overrideReader.GetInt64(1);
+            // A leftover override of a key the platform no longer has is skipped, or the cell would refuse the write as an unknown quota.
+            var quota = overrideReader.GetString(0);
+            if (QuotaKeys.All.Contains(quota, StringComparer.Ordinal))
+            {
+                set[quota] = overrideReader.GetInt64(1);
+            }
         }
 
         return set;

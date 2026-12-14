@@ -787,6 +787,9 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var client = CreateClient(factory, _console);
         var token = await TokenAsync(_realm, CallerClientId, ClientSecret);
 
+        // A leftover row of a quota the platform no longer has is ignored.
+        await ExecuteAsync("INSERT INTO platform.tenant_quotas (tenant_id, quota, value, updated_at) VALUES ('b', 'authoringRequests', 0, now())");
+
         using var set = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/quotas", token, new { set = new Dictionary<string, long?> { ["users"] = 100, ["storage"] = null } });
         using var afterSet = await GetAsync(client, "/api/cell/tenants/b", token);
         using var remove = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/quotas", token, new { remove = new List<string> { "users" } });
@@ -801,7 +804,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         AssertQuota(readQuotas, "users", 100, true);
         AssertQuota(readQuotas, "storage", null, true);
         AssertQuota(readQuotas, "applications", 10, false);
-        AssertQuota(readQuotas, "authoringRequests", null, false);
+        Assert.False(readQuotas.TryGetProperty("authoringRequests", out _));
 
         Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
         AssertQuota((await remove.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("quotas"), "users", 50, false);
@@ -2026,6 +2029,21 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         }
 
         Assert.Equal(0, await CountAsync("platform.jobs"));
+    }
+
+    [Fact]
+    public async Task A_quota_write_naming_authoringRequests_answers_400_because_it_is_no_quota()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var token = await TokenAsync(_realm, CallerClientId, ClientSecret);
+
+        using var set = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/quotas", token, new { set = new Dictionary<string, long?> { ["authoringRequests"] = 0 } });
+        using var remove = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/quotas", token, new { remove = new List<string> { "authoringRequests" } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, set.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, remove.StatusCode);
+        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, await ProblemTypeAsync(set));
     }
 
     [Fact]

@@ -94,13 +94,7 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.All(tokens, token => Assert.False(string.IsNullOrEmpty(token)));
         Assert.Equal(3, tokens.Distinct(StringComparer.Ordinal).Count());
 
-        // The author sent one request, so the parts are not counted, and the approval is one audit record.
-        await using (var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(_realm.SchemaConnection)))
-        {
-            await connection.OpenAsync(CancellationToken);
-            Assert.Equal(1L, await StudioAuthoringRequestEndpoints.CountMonthAsync(connection, null, CancellationToken));
-        }
-
+        // The author sent one request, so the approval is one audit record.
         Assert.Equal("4", await ScalarAsync("SELECT count(*) FROM axis.authoring_requests"));
         Assert.Equal("1", await ScalarAsync($"SELECT count(*) FROM axis.audit_records WHERE action = '{AuditActions.AuthoringRequestApproved}'"));
 

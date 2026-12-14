@@ -96,7 +96,6 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
       'concurrentConnectorCalls',
       'concurrentQueries',
       'workerWeight',
-      'authoringRequests',
     ]) {
       await expect(quotas.locator(`tr[data-row-key="${key}"]`)).toHaveCount(1)
     }

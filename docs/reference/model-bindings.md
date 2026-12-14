@@ -16,7 +16,7 @@ installation chooses either.
 - **`openai-compatible`**, for any endpoint that speaks that API, such as OpenAI, Azure OpenAI, Gemini,
   DeepSeek, Qwen, Mistral, or a model the installation serves itself through vLLM or Ollama.
 - **Who pays the provider.** Each author's own key pays for the author's requests, see [a person's own key](#a-persons-own-key).
-- **No request count** _(planned for M35)_. This holds on premises and in Axis SaaS, and Axis counts no requests.
+- **No request count**. This holds on premises and in Axis SaaS, and Axis counts no requests.
 - **No provider is built in.** The request loop, the tools and the checks talk to an adapter and do
   not know which model is behind it. A call hands the adapter the system text, the messages, the tool
   definitions and an output limit, and gets back text, tool calls and token counts. The limit is never

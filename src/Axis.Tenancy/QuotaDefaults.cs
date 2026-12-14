@@ -11,7 +11,7 @@ public sealed class QuotaDefaults
 {
     public const string SectionName = "Quotas:Defaults";
 
-    /// <summary>The defaults of the quotas table. <c>authoringRequests</c> has no default, which is no limit.</summary>
+    /// <summary>The defaults of the quotas table.</summary>
     public static IReadOnlyDictionary<string, long?> BuiltIn { get; } = new Dictionary<string, long?>(StringComparer.Ordinal)
     {
         [QuotaKeys.Storage] = 10L * 1024 * 1024 * 1024,
@@ -23,7 +23,6 @@ public sealed class QuotaDefaults
         [QuotaKeys.ConcurrentConnectorCalls] = 10,
         [QuotaKeys.ConcurrentQueries] = 10,
         [QuotaKeys.WorkerWeight] = 1,
-        [QuotaKeys.AuthoringRequests] = null,
     };
 
     private readonly IReadOnlyDictionary<string, long?> _values;

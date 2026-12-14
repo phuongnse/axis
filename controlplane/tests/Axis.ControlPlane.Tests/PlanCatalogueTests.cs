@@ -7,7 +7,7 @@ namespace Axis.ControlPlane.Tests;
 /// <summary>The check of <c>ControlPlane:Plans</c> at start, see <c>docs/reference/plans.md#the-catalogue</c>.</summary>
 public sealed class PlanCatalogueTests
 {
-    // The nine quota keys are listed on purpose: a new quota key makes the valid catalogue fail until this fixture carries it too.
+    // The eight quota keys are listed on purpose: a new quota key makes the valid catalogue fail until this fixture carries it too.
     private const string Quotas = """
         "quotas": {
           "storage": 21474836480,
@@ -17,8 +17,7 @@ public sealed class PlanCatalogueTests
           "concurrentImports": 2,
           "concurrentConnectorCalls": 10,
           "concurrentQueries": 10,
-          "workerWeight": 2,
-          "authoringRequests": 200
+          "workerWeight": 2
         }
         """;
 
@@ -42,11 +41,11 @@ public sealed class PlanCatalogueTests
     [Fact]
     public void A_missing_quota_key_is_refused_naming_the_plan_and_the_setting()
     {
-        var plans = Bind($"[{Plan(1)}, {Plan(2, quotas: Quotas.Replace("\"workerWeight\": 2,", "", StringComparison.Ordinal))}]");
+        var plans = Bind($"[{Plan(1)}, {Plan(2, quotas: Quotas.Replace("\"emailsPerDay\": 2000,", "", StringComparison.Ordinal))}]");
 
         var problem = Assert.Single(PlanCatalogue.Problems(plans));
 
-        Assert.Contains("ControlPlane:Plans:1:Quotas:workerWeight", problem, StringComparison.Ordinal);
+        Assert.Contains("ControlPlane:Plans:1:Quotas:emailsPerDay", problem, StringComparison.Ordinal);
         Assert.Contains("team version 2", problem, StringComparison.Ordinal);
     }
 
@@ -167,11 +166,22 @@ public sealed class PlanCatalogueTests
     [Fact]
     public void A_catalogue_with_a_problem_stops_the_start_and_the_message_names_it()
     {
-        var plans = Bind($"[{Plan(2, quotas: Quotas.Replace("\"workerWeight\": 2,", "", StringComparison.Ordinal))}]");
+        var plans = Bind($"[{Plan(2, quotas: Quotas.Replace("\"emailsPerDay\": 2000,", "", StringComparison.Ordinal))}]");
 
         var exception = Assert.Throws<InvalidOperationException>(() => PlanCatalogue.Create(plans));
 
-        Assert.Contains("ControlPlane:Plans:0:Quotas:workerWeight", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("ControlPlane:Plans:0:Quotas:emailsPerDay", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_authoringRequests_quota_is_refused_because_the_platform_has_no_such_quota()
+    {
+        var plans = Bind($"[{Plan(2, quotas: Quotas.Replace("\"storage\"", "\"authoringRequests\": 200, \"storage\"", StringComparison.Ordinal))}]");
+
+        var exception = Assert.Throws<InvalidOperationException>(() => PlanCatalogue.Create(plans));
+
+        Assert.Contains("ControlPlane:Plans:0:Quotas:authoringRequests", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("is not a quota that a plan sets", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -25,13 +25,13 @@ Each quota has a key, a cell-wide default and a kind, which says how it is count
 | `concurrentConnectorCalls` | Connector and package calls in flight at once                                                         | 10      | Lease   |
 | `concurrentQueries`        | Data source queries and record list reads that run at once                                            | 10      | Lease   |
 | `workerWeight`             | The tenant's share of the worker, see [worker scheduling](worker-scheduling.md)                       | 1       | Weight  |
-| `authoringRequests`        | AI authoring requests sent in a calendar month in UTC, see [budgets](authoring-requests.md#budgets)   | None    | Exact   |
 
 - **Where they live.** `platform.tenant_quotas` holds one row for each quota that a tenant overrides:
   `tenant_id`, `quota`, `value` and `updated_at`. A quota with no row takes the cell's default,
   `Quotas:Defaults:<quota>`, see [cell settings](host-settings.md#cell-settings). A `value` of `null`
   means no limit. The server and the worker read the rows with the directory, at each
-  `Tenancy:RefreshInterval`, and answer a tenant's effective quota from them.
+  `Tenancy:RefreshInterval`, and answer a tenant's effective quota from them. A leftover row of a key
+  that is no longer a quota, such as `authoringRequests`, is ignored.
 - **Who sets them.** The operator sets a tenant's quotas through the
   [provisioning API](tenant-lifecycle.md#provisioning-api), and each change writes a platform audit
   record that names the keys of the request. The [create route](tenant-lifecycle.md#creating-a-tenant)
@@ -40,10 +40,7 @@ Each quota has a key, a cell-wide default and a kind, which says how it is count
   or the machine caller in its `actor` column.
 - **From a plan.** The [control plane](control-plane.md) writes a SaaS tenant's
   rows from its [plan](plans.md#from-a-plan-to-the-quotas), with no schema change.
-- **Authoring requests.** `authoringRequests` counts the requests sent since 00:00 UTC on the first
-  day of the month, once each, when the author sends it. A dropped or failed request still counts,
-  and a change of plan does not count again. A part of a split request does not count, because the author sent one request. Its default is no limit.
-- **No request quota** _(planned for M35)_. There is no `authoringRequests` quota. Each author's own key pays
+- **No request quota.** There is no `authoringRequests` quota. Each author's own key pays
   for the author's requests, so Axis counts no request, see [a person's own key](model-bindings.md#a-persons-own-key).
 - **Lowering a quota below use.** It refuses new use and removes nothing. A tenant over its storage
   quota keeps its data and can still delete.
@@ -130,11 +127,6 @@ nothing:
   refresh. A failed call is logged and never fails the command or the sign-in.
 - **`applications`.** Creating an application in Studio is refused when the count would pass the
   quota. Existing applications keep working.
-- **`authoringRequests`.** Sending an [authoring request](authoring-requests.md#routes) is refused
-  once the month's count is at the quota. The check comes after the author role and before the
-  application and the body, and the server counts again under a lock just before it stores the
-  request, so sends at the same time cannot pass it. Requests already sent go on, and the author can
-  still change their plans and drop them.
 - **`packageCpuSecondsPerDay`.** While the quota is 0, a `PUT /api/tenant/application-packages` that turns the
   tenant's [switch](user-administration.md#application-packages) on is refused, and `used` is the day's
   `packageCpuSeconds` counter. A `PUT` that turns it off is never refused. The check comes after the body check, not
@@ -338,7 +330,7 @@ user name.
   Studio's application count, the emails sent today and the package CPU seconds counted today.
   `storage.used` is `null` until the worker has taken the tenant's first sample, and
   `emailsPerDay.used` and `packageCpuSecondsPerDay.used` are 0 when nothing was counted today. A
-  concurrency quota, `workerWeight` and `authoringRequests` answer `used: null`, and so does `users`
+  concurrency quota and `workerWeight` answer `used: null`, and so does `users`
   when the identity provider cannot count the users, with a warning in the server's log. `days` holds
   the tenant's own rows of today and the 29 days before it, newest first, with the columns of
   `platform.tenant_usage` and nothing else. The route checks in the order of the

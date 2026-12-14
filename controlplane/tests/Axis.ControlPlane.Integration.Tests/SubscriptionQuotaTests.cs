@@ -45,8 +45,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
           "concurrentImports": 2,
           "concurrentConnectorCalls": 10,
           "concurrentQueries": 10,
-          "workerWeight": 2,
-          "authoringRequests": 200
+          "workerWeight": 2
         }
         """;
 
@@ -131,7 +130,6 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         Assert.Equal(5, put.Set[QuotaKeys.Applications]);
         Assert.Equal(2000, put.Set[QuotaKeys.EmailsPerDay]);
         Assert.Equal(3600, put.Set[QuotaKeys.PackageCpuSecondsPerDay]);
-        Assert.Equal(200, put.Set[QuotaKeys.AuthoringRequests]);
 
         await Execute($"UPDATE control_plane.subscriptions SET plan_version = 2 WHERE id = '{id}'");
         await Write(id);
@@ -339,6 +337,20 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         Assert.Contains(id.ToString(), warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("quota-3849201756", warning.Message, StringComparison.Ordinal);
         Assert.Empty(_cell.Puts);
+    }
+
+    [Fact]
+    public async Task A_leftover_override_of_a_key_that_is_no_longer_a_quota_is_left_out_of_the_PUT()
+    {
+        var id = await SeedAsync(Tenant, "trialing", pinned: true);
+        await Execute(
+            $"INSERT INTO control_plane.quota_overrides (subscription_id, quota, value, reason, until, operator) VALUES ('{id}', 'authoringRequests', 0, '{Reason}', now() + interval '1 day', '{Operator}')");
+
+        await Write(id);
+
+        var put = Assert.Single(_cell.Puts);
+        Assert.Equal(QuotaKeys.All.Order(StringComparer.Ordinal), put.Set.Keys.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("authoringRequests", put.Set.Keys);
     }
 
     [Fact]

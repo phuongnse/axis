@@ -67,7 +67,7 @@ These parts change:
   [D149](d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
   says, and that key pays for the requests the author sends. See
   [a person's own key](../reference/model-bindings.md#a-persons-own-key).
-- **Axis counts no requests.** _(planned for M35)_ There is no `authoringRequests` quota, and a plan
+- **Axis counts no requests.** There is no `authoringRequests` quota, and a plan
   includes no requests.
 - **No installation key runs requests, and no tenant holds a model key.** _(planned for M35)_ The
   installation's key encrypts the installation's own secrets only, and `Ai:AllowTenantKeys` goes. See

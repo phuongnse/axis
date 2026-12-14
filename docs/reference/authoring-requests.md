@@ -124,8 +124,7 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
 - **Order of checks.** A send checks the session (`401`), the author role (`403`), the tenant's
-  [AI authoring](user-administration.md#ai-authoring) setting (`403` when it is off), in a cell the
-  tenant's [`authoringRequests` quota](tenant-quotas.md#refusals) (`403`), the application (`404`),
+  [AI authoring](user-administration.md#ai-authoring) setting (`403` when it is off), the application (`404`),
   its manifest `id` (`409`), the content type (`415`) and the body (`400`). It then checks that the author is
   connected, by the rule of [AI status](#routes) (`409` "You have no usable AI connection."), and stores nothing when
   they are not. Then it gets the agent host's [token](#acting-for-the-author): `409` for a `fapi2` tenant or a tenant that has no agent
@@ -134,8 +133,7 @@ an accept, which [accepting](#accepting) describes.
   writes a row or an audit record, and a bad body never calls the realm. Last, before the insert, the send steps
   [the engine](authoring-request-engine.md#events) with `created` and then `requested` `start`, and it answers `503`
   (`temporarily-unavailable`) and stores nothing when the engine cannot be reached, refuses an event or answers a document that
-  cannot be stored. Just before the insert it counts the quota again under a lock, so sends at the same time cannot pass it
-  together. The insert stores the request in `planning` with the engine's document at revision 1, and the request, the document, its refresh token
+  cannot be stored. A send checks and counts no quota, see [no request quota](tenant-quotas.md#quotas). The insert stores the request in `planning` with the engine's document at revision 1, and the request, the document, its refresh token
   and its audit record commit together. The other
   routes check the session, the author role and the application, then answer `404` for an `id` that is
   not a UUID of this application. Approve, change plan, request changes, answer, retry, drop and accept then answer `403` to anyone but
@@ -158,11 +156,6 @@ an accept, which [accepting](#accepting) describes.
   Approve also sets `approved_at`. It answers `409` when
   another write moved the request's document while the engine answered, and `503` (`temporarily-unavailable`) when the
   engine cannot be reached or refuses the event. Neither writes anything. These routes have no other path.
-- **Order of checks with an own key** _(planned for M35)_. A send checks the session (`401`), the author role
-  (`403`), the tenant's AI authoring setting (`403` when it is off), the application (`404`), its manifest `id`
-  (`409`), the content type (`415`) and the body (`400`). It then checks that the author is connected, by the rule of [AI status](#routes) (`409`),
-  when the request's binding needs a key. Only then does it get the agent host's
-  [token](#acting-for-the-author). No quota is checked.
 - **Who.** Any author lists and reads the requests of an application. Only the author of a request
   approves its plan, changes it, asks for other changes to its draft, answers the engine's questions of the work, retries a conflict, drops it or accepts its draft.
 - **Body.** A send takes `{ text, autoAccept? }` with a `text` of 1 to 4,000 characters. A change of
@@ -259,8 +252,7 @@ an accept, which [accepting](#accepting) describes.
   request's next document, with its `approved_at` and its refresh token erased, and each part as a request of its own: the part's
   `summary` as its text, its `title`, `part_of` and `part_number`, the same author, application and auto-accept as the split request, the
   engine's first document for it and its own refresh token. A part that needs no other part starts planning, and a part that needs earlier parts
-  is `blocked`, see [splits](#states). Parts add no audit record of their own, because the approval's covers them, and they do not count toward
-  the [monthly limit](tenant-quotas.md#quotas) of sent requests. A plan without parts takes the engine path.
+  is `blocked`, see [splits](#states). Parts add no audit record of their own, because the approval's covers them,. A plan without parts takes the engine path.
 - **Dropping a split request.** The drop route of a request that has parts drops each part that has not ended, which is any part
   that is not `accepted`, `noChange` or `dropped`, so a `failed` part is dropped too. It sends nothing to the split request's own document,
   and writes a Dropped audit record for each part it drops. It answers `409` when no part is left to drop.
@@ -552,7 +544,7 @@ Each request has limits on its rounds, tokens and time, so the cost of one reque
   that is left when it asks for it, and the agent host cancels a session still running at that time. That session's step
   ends `timedOut` and the engine fails the request. A session that the engine asked for before the limit passed still
   runs when the agent host takes it up later.
-- **Quota** _(planned for M35)_. A request counts toward no quota, because the author's own key pays for it,
+- **Quota.** A request counts toward no quota, because the author's own key pays for it,
   see [a person's own key](model-bindings.md#a-persons-own-key).
 
 ## Accepting

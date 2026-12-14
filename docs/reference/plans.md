@@ -25,8 +25,7 @@ change of quotas needs no decision and no release.
     "concurrentImports": 2,
     "concurrentConnectorCalls": 10,
     "concurrentQueries": 10,
-    "workerWeight": 2,
-    "authoringRequests": 200
+    "workerWeight": 2
   },
   "addOns": [
     { "code": "users-10", "users": 10 }
@@ -53,7 +52,7 @@ The numbers above show the shape only.
   migrations the start reads every pinned version, and it stops when `ControlPlane:Plans` no longer
   lists one, naming each missing plan code and version.
 - **The trial's plan.** A plan marked `"trial": true` has no add-ons.
-- **No AI requests** _(planned for M35)_. A plan sets no `authoringRequests`, because each author's own key
+- **No AI requests**. A plan sets no `authoringRequests`, because each author's own key
   pays for the author's requests, see [a person's own key](model-bindings.md#a-persons-own-key).
 - **Package run time**. Each plan sets `packageCpuSecondsPerDay`, see
   [package run time a day](tenant-quotas.md#package-run-time-a-day). The start check refuses a trial
@@ -87,7 +86,7 @@ The control plane turns a subscription's plan and add-ons into the tenant's quot
   `control_plane.quota_overrides` are `subscription_id`, `quota`, `value`, `reason`, `until`,
   `operator` and `created_at`, one row for each subscription and quota, so a new override replaces the
   old one. The job writes the override instead of the plan's value until its end date, and an override
-  that has ended drops out of the next write. A subscription that pins no plan takes no override.
+  that has ended drops out of the next write. An override of a key that is no longer a quota is skipped. A subscription that pins no plan takes no override.
 - **One source.** The plan is the only source of a SaaS tenant's quotas, and the override is the only
   other. A quota set on the cell directly is put back at the next sync.
 - **Sync.** Each night the recurring `syncQuotas` job queues one `writeQuotas` job for every
