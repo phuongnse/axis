@@ -19,8 +19,8 @@ namespace Axis.Integration.Tests;
 /// <c>check_expression</c>, <c>validate_draft</c> and <c>diff_draft</c>, which write nothing, see docs/reference/mcp-server.md#tools. The server is tenant <c>a</c> on a real PostgreSQL database,
 /// because a draft holds the folder's write lock, which lives in the platform database, and each write call writes an audit
 /// record to the tenant database. The folder holds the purchase-requests sample. Each test reaches its draft through an authoring request of the
-/// person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and passes <c>authoringRequest</c> to the tools that change the draft. Only
-/// <c>create_draft</c>'s own test and the tests of the <c>draft</c> input still call the tool or pass the draft to a tool that changes it.
+/// person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and passes <c>authoringRequest</c> to the tools that change the draft. A call that
+/// passes <c>draft</c> to one of them is refused as input that does not match the tool's schema, and stores nothing.
 /// </summary>
 public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
@@ -28,6 +28,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     private const string Version = "2025-11-25";
     private const string Application = "PurchaseRequests";
     private const string ManifestId = "219102bc-864f-42ed-874a-c19eaee0d1ba";
+    private const string InputMismatch = "The input does not match the tool's input schema.";
     private const string NoDraft = "The application has no draft with this id.";
     private const string NoRequest = "The application has no publish request with this id.";
     private const string NoResource = "The application has no resource with this id.";
@@ -212,29 +213,43 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task Create_draft_answers_its_id_and_start_writes_one_audit_record_and_refuses_input_that_breaks_its_schema()
+    public async Task Each_draft_tool_called_with_draft_is_refused_as_input_that_does_not_match_its_schema_and_stores_nothing()
     {
-        var created = await CallAsync("create_draft", Arguments());
-        var draft = created.Output!["id"]!.GetValue<string>();
-        Assert.Equal(40, created.Output["start"]!.GetValue<string>().Length);
-        Assert.Equal(["id", "start"], created.Output.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(1L, await AuditCountAsync(draft, "create_draft"));
-        Assert.Equal(1L, await AuditCountAsync(draft, null));
-        await AssertOneAuditRecordAsync(draft, "create_draft", null);
-
-        var secret = $"echo-{Guid.NewGuid():N}";
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        var role = StudioFolder.List(Folder).First(file => file.Kind == "role").Id.ToString("D");
+        var before = FolderState();
         var records = await PersonsAuditCountAsync();
-        foreach (var arguments in new[]
+        var requests = await CountAsync("SELECT count(*) FROM axis.publish_requests");
+        var files = (await Drafts(_user!).FilesAsync(draft, CancellationToken)).Value!.Select(file => file.File).ToList();
+
+        // Each call is valid but for the draft. The first also names the request, which does not make the draft acceptable.
+        foreach (var (tool, arguments, content) in new (string, string, (string, string)?)[]
         {
-            "{}",
-            $$"""{"application":"{{Application}}","title":"{{secret}}"}""",
+            ("write_resource", Arguments(("authoringRequest", request.ToString("D")), ("draft", draft)), Content(Entity(Guid.NewGuid().ToString("D"), "DraftInput", "text"))),
+            ("write_resource", Arguments(("draft", draft)), Content(Entity(Guid.NewGuid().ToString("D"), "DraftInput", "text"))),
+            ("delete_resource", Arguments(("draft", draft), ("id", role)), null),
+            ("write_layer", Arguments(("draft", draft), ("module", Module), ("id", ProcessId)), Content("""{ "id": "x" }""")),
+            ("write_package_file", Arguments(("draft", draft), ("package", "p"), ("path", "a.txt")), ("content", "\"text\"")),
+            ("delete_package_file", Arguments(("draft", draft), ("package", "p"), ("path", "a.txt")), null),
+            ("validate_draft", Arguments(("draft", draft)), null),
+            ("run_scenarios", Arguments(("draft", draft)), null),
+            ("run_scenarios", Arguments(("draft", draft), ("request", Guid.NewGuid().ToString("D"))), null),
+            ("accept_draft", Arguments(("draft", draft)), null),
+            ("accept_draft", Arguments(("draft", draft), ("request", Guid.NewGuid().ToString("D"))), null),
         })
         {
-            Assert.Equal("The input does not match the tool's input schema.", (await CallAsync("create_draft", arguments)).Error);
+            Assert.Equal(InputMismatch, (await CallAsync(tool, arguments, content)).Error);
         }
 
-        Assert.All(_bodies, body => Assert.DoesNotContain(secret, body, StringComparison.Ordinal));
+        Assert.Equal("The tool does not exist.", (await CallAsync("create_draft", Arguments())).Error);
+        Assert.Equal(0L, await CountAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{request}'"));
+        Assert.Equal(draft, (await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{request}'"))!.ToString());
+        Assert.Equal(0L, await AuditCountAsync(draft, null));
         Assert.Equal(records, await PersonsAuditCountAsync());
+        Assert.Equal(requests, await CountAsync("SELECT count(*) FROM axis.publish_requests"));
+        Assert.Equal(files, (await Drafts(_user!).FilesAsync(draft, CancellationToken)).Value!.Select(file => file.File).ToList());
+        Assert.Empty((await Drafts(_user!).DiffAsync(draft, null, CancellationToken)).Value!.Resources);
+        Assert.Equal(before, FolderState());
     }
 
     // The one mcp.toolCalled record of a call of the tool on the draft: it holds the ids of the client, the draft, the resource and the tool only.
@@ -462,17 +477,6 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     {
         var theirs = (await Drafts("someone-else").CreateAsync(Revisions("someone-else"), CancellationToken)).Value!;
         var role = StudioFolder.List(Folder).First(file => file.Kind == "role").Id.ToString("D");
-        var rule = Guid.NewGuid().ToString("D");
-        var content = new JsonObject
-        {
-            ["id"] = rule,
-            ["kind"] = "rule",
-            ["name"] = "TheirRule",
-            ["formatVersion"] = 1,
-            ["parameters"] = new JsonArray(),
-            ["resultType"] = "decimal",
-            ["expression"] = "1",
-        };
         var before = FolderState();
         var records = await PersonsAuditCountAsync();
         var requests = await CountAsync("SELECT count(*) FROM axis.publish_requests");
@@ -481,16 +485,8 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         foreach (var draft in new[] { theirs.Id, unknown, "not-a-guid" })
         {
-            Assert.Equal(NoDraft, (await CallAsync("write_resource", Arguments(("draft", draft)), Content(content.ToJsonString()))).Error);
-            Assert.Equal(NoDraft, (await CallAsync("delete_resource", Arguments(("draft", draft), ("id", role)))).Error);
-            Assert.Equal(
-                NoDraft,
-                (await CallAsync("write_layer", Arguments(("draft", draft), ("module", Module), ("id", ProcessId)), Content("""{ "id": "x" }"""))).Error);
             Assert.Equal(NoDraft, (await CallAsync("check_expression", Arguments(("draft", draft), ("id", role), ("path", "/expression"), ("expression", "1")))).Error);
-            Assert.Equal(NoDraft, (await CallAsync("validate_draft", Arguments(("draft", draft)))).Error);
             Assert.Equal(NoDraft, (await CallAsync("diff_draft", Arguments(("draft", draft)))).Error);
-            Assert.Equal(NoDraft, (await CallAsync("run_scenarios", Arguments(("draft", draft)))).Error);
-            Assert.Equal(NoDraft, (await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", Guid.NewGuid().ToString("D"))))).Error);
         }
 
         Assert.Equal(0L, await CountAsync($"SELECT count(*) FROM axis.publish_requests WHERE draft_id = '{theirs.Id}'"));

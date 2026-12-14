@@ -212,7 +212,7 @@ public sealed class McpReadToolTests(KeycloakFixture keycloak, PostgreSqlFixture
             (await CallAsync("read_resource", Arguments(("id", process.Id.ToString("D")), ("cursor", "garbage")))).Error);
         Assert.Equal(McpForeignCursor, (await CallAsync("read_reference", """{"topic":"policy","cursor":"garbage"}""")).Error);
         Assert.Equal(McpForeignCursor, (await CallAsync("list_resources", Arguments(("cursor", "garbage")))).Error);
-        Assert.Equal(InputMismatch, (await CallAsync("create_draft", Arguments(("cursor", "garbage")))).Error);
+        Assert.Equal(InputMismatch, (await CallAsync("read_request", Arguments(("authoringRequest", Guid.NewGuid().ToString("D")), ("cursor", "garbage")))).Error);
         Assert.Equal(InputMismatch, (await CallAsync("list_applications", """{"application":"PurchaseRequests"}""")).Error);
     }
 

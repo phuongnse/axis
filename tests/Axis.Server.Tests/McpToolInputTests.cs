@@ -88,7 +88,6 @@ public sealed class McpToolInputTests
     }
 
     [Theory]
-    [InlineData("create_draft")]
     [InlineData("write_resource")]
     [InlineData("delete_resource")]
     [InlineData("write_layer")]
@@ -102,6 +101,32 @@ public sealed class McpToolInputTests
         var tool = Assert.Single(ListedTools(), entry => entry["name"]!.GetValue<string>() == name);
 
         Assert.Null(tool["inputSchema"]!["properties"]!["cursor"]);
+    }
+
+    [Theory]
+    [InlineData("write_resource")]
+    [InlineData("delete_resource")]
+    [InlineData("write_layer")]
+    [InlineData("write_package_file")]
+    [InlineData("delete_package_file")]
+    [InlineData("validate_draft")]
+    [InlineData("run_scenarios")]
+    [InlineData("accept_draft")]
+    public void A_draft_tool_requires_the_authoring_request_and_has_no_draft_input(string name)
+    {
+        var tool = Assert.Single(ListedTools(), entry => entry["name"]!.GetValue<string>() == name);
+
+        var schema = tool["inputSchema"]!;
+        Assert.Contains(schema["required"]!.AsArray(), required => required!.GetValue<string>() == "authoringRequest");
+        Assert.NotNull(schema["properties"]!["authoringRequest"]);
+        Assert.Null(schema["properties"]!["draft"]);
+    }
+
+    [Fact]
+    public void The_server_serves_no_create_draft()
+    {
+        Assert.DoesNotContain("create_draft", McpServer.Tools);
+        Assert.DoesNotContain(ListedTools(), entry => entry["name"]!.GetValue<string>() == "create_draft");
     }
 
     [Fact]

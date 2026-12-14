@@ -256,8 +256,6 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
 
         foreach (var draft in new[] { theirs.Id, Guid.NewGuid().ToString("D"), "not-a-guid" })
         {
-            Assert.Equal(NoDraft, (await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('mine')\n"))).Error);
-            Assert.Equal(NoDraft, (await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"))).Error);
             Assert.Equal(NoDraft, (await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).Error);
             Assert.Equal(NoDraft, (await CallAsync("list_package_files", Arguments(draft))).Error);
         }

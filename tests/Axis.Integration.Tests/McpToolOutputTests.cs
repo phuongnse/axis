@@ -92,7 +92,20 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
         Assert.Null((await drafts.WritePackageFileAsync(draft, "packages/guard/notes.txt", "guard notes"u8.ToArray(), null, false, CancellationToken)).Refusal);
         Assert.Null((await drafts.WritePackageFileAsync(draft, "packages/guard/old.txt", "guard old"u8.ToArray(), null, false, CancellationToken)).Refusal);
 
-        // The draft's authoring request is ready and asked for auto-accept, the application allows it, and its last check and review passed,
+        // The draft's authoring request is working, so the tools that write and check a draft name it. A request holds one draft, so the ready
+        // request below holds a second one.
+        var workingRequest = Guid.NewGuid();
+        await fixture.ExecuteAsync(
+            TaskApiFixture.TenantA,
+            "INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id) VALUES (@id, @application, @author, 'Add a field.', 'working', @draft)",
+            ("id", workingRequest),
+            ("application", Guid.Parse(StepAppManifestId())),
+            ("author", subject),
+            ("draft", Guid.Parse(draft)));
+        var acceptDraft = (await drafts.CreateAsync(
+            StudioRevisions.For(_revisions, stepApp, subject, subject, NullLogger<StudioRevisions>.Instance)!, CancellationToken)).Value!.Id;
+
+        // The second request is ready and asked for auto-accept, the application allows it, and its last check and review passed,
         // so accept_draft queues an accept instead of refusing.
         var authoringRequest = Guid.NewGuid();
         await fixture.ExecuteAsync(
@@ -105,7 +118,7 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
             ("id", authoringRequest),
             ("application", Guid.Parse(StepAppManifestId())),
             ("author", subject),
-            ("draft", Guid.Parse(draft)));
+            ("draft", Guid.Parse(acceptDraft)));
         await fixture.ExecuteAsync(
             TaskApiFixture.TenantA,
             "INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome) VALUES (@check, @id, 1, 'check', 'passed'), (@review, @id, 2, 'review', 'passed')",
@@ -128,6 +141,14 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
         var purchaseDrafts = StudioDrafts.For(_revisions, purchaseApp, subject, subject, factory.Services.GetRequiredService<IStudioWriteLock>())!;
         var purchaseDraft = (await purchaseDrafts.CreateAsync(
             StudioRevisions.For(_revisions, purchaseApp, subject, subject, NullLogger<StudioRevisions>.Instance)!, CancellationToken)).Value!.Id;
+        var purchaseRequest = Guid.NewGuid();
+        await fixture.ExecuteAsync(
+            TaskApiFixture.TenantA,
+            "INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id) VALUES (@id, @application, @author, 'Add a field.', 'working', @draft)",
+            ("id", purchaseRequest),
+            ("application", StudioFolder.ReadManifest(purchaseApp)!.Id!.Value),
+            ("author", subject),
+            ("draft", Guid.Parse(purchaseDraft)));
         var moduleResource = await SendAsync(McpTestCalls.ToolCall(
             "read_module_resource",
             $$"""{"application":"PurchaseRequests","module":"department-budgets","id":"{{BudgetApprovalId}}"}"""));
@@ -147,26 +168,25 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
                 ["read_resource"] = $$"""{"application":"StepApp","id":"{{StepAppManifestId()}}"}""",
                 ["read_module_resource"] = $$"""{"application":"PurchaseRequests","module":"department-budgets","id":"{{BudgetApprovalId}}"}""",
                 ["read_names"] = """{"application":"StepApp"}""",
-                ["create_draft"] = """{"application":"StepApp"}""",
-                ["write_resource"] = new JsonObject { ["application"] = "StepApp", ["draft"] = draft, ["content"] = written }.ToJsonString(),
-                ["delete_resource"] = $$"""{"application":"StepApp","draft":"{{draft}}","id":"{{FixtureId("roles", "auditor.json")}}"}""",
+                ["write_resource"] = new JsonObject { ["application"] = "StepApp", ["authoringRequest"] = workingRequest.ToString("D"), ["content"] = written }.ToJsonString(),
+                ["delete_resource"] = $$"""{"application":"StepApp","authoringRequest":"{{workingRequest}}","id":"{{FixtureId("roles", "auditor.json")}}"}""",
                 ["write_layer"] = new JsonObject
                 {
                     ["application"] = "PurchaseRequests",
-                    ["draft"] = purchaseDraft,
+                    ["authoringRequest"] = purchaseRequest.ToString("D"),
                     ["module"] = "department-budgets",
                     ["id"] = BudgetApprovalId,
                     ["content"] = moduleContent,
                 }.ToJsonString(),
                 ["check_expression"] = $$"""{"application":"StepApp","draft":"{{draft}}","id":"{{FixtureId("rules", "needs-review.json")}}","path":"/expression","expression":"total >= 500"}""",
-                ["validate_draft"] = $$"""{"application":"StepApp","draft":"{{draft}}"}""",
+                ["validate_draft"] = $$"""{"application":"StepApp","authoringRequest":"{{workingRequest}}"}""",
                 ["diff_draft"] = $$"""{"application":"StepApp","draft":"{{draft}}"}""",
-                ["run_scenarios"] = $$"""{"application":"StepApp","draft":"{{draft}}"}""",
-                ["accept_draft"] = $$"""{"application":"StepApp","draft":"{{draft}}"}""",
+                ["run_scenarios"] = $$"""{"application":"StepApp","authoringRequest":"{{workingRequest}}"}""",
+                ["accept_draft"] = $$"""{"application":"StepApp","authoringRequest":"{{authoringRequest}}"}""",
                 ["list_package_files"] = $$"""{"application":"StepApp","draft":"{{draft}}"}""",
                 ["read_package_file"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard","path":"notes.txt"}""",
-                ["write_package_file"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard","path":"notes.txt","content":"guard notes, written"}""",
-                ["delete_package_file"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard","path":"old.txt"}""",
+                ["write_package_file"] = $$"""{"application":"StepApp","authoringRequest":"{{workingRequest}}","package":"guard","path":"notes.txt","content":"guard notes, written"}""",
+                ["delete_package_file"] = $$"""{"application":"StepApp","authoringRequest":"{{workingRequest}}","package":"guard","path":"old.txt"}""",
                 ["test_package"] = $$"""{"application":"StepApp","draft":"{{draft}}","package":"guard"}""",
                 ["propose_plan"] = new JsonObject
                 {
