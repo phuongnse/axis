@@ -2795,6 +2795,7 @@
   "shell.studio.aiRequest.notFound": "Không tìm thấy yêu cầu này.",
   "shell.studio.aiRequest.askAi": "Hỏi AI",
   "shell.studio.aiRequest.kind": "Yêu cầu AI",
+  "shell.studio.aiRequest.kind.coAuthored": "Yêu cầu AI, cùng soạn với {names}",
   "shell.studio.aiRequest.part.changeOfPlan": "Đổi kế hoạch",
   "shell.studio.aiRequest.part.plan": "Kế hoạch",
   "shell.studio.aiRequest.part.work": "Thực hiện",

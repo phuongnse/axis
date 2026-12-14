@@ -420,6 +420,28 @@ describe('StudioAuthoringRequestPage', () => {
     expect(screen.queryByText(/^Sent by/)).toBeNull()
   })
 
+  it('names the co-authors in the line under the name, in the order they first worked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(request({ coAuthors: ['A', 'B'] }))),
+    )
+    renderPage()
+
+    expect(await screen.findByText('AI request, co-authored with A and B')).toBeVisible()
+    expect(screen.queryByText(text('shell.studio.aiRequest.kind'))).toBeNull()
+  })
+
+  it('shows the line AI request alone, with no co-authored text, for a request with no co-authors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => answer(request({ coAuthors: [] }))),
+    )
+    renderPage()
+
+    expect(await screen.findByText(text('shell.studio.aiRequest.kind'))).toBeVisible()
+    expect(screen.queryByText(/co-authored/)).toBeNull()
+  })
+
   it("shows AI's title as the heading once AI has set one, in place of the first sentence of the words", async () => {
     vi.stubGlobal(
       'fetch',

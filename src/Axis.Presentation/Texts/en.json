@@ -2795,6 +2795,7 @@
   "shell.studio.aiRequest.notFound": "This request does not exist.",
   "shell.studio.aiRequest.askAi": "Ask AI",
   "shell.studio.aiRequest.kind": "AI request",
+  "shell.studio.aiRequest.kind.coAuthored": "AI request, co-authored with {names}",
   "shell.studio.aiRequest.part.changeOfPlan": "Change of plan",
   "shell.studio.aiRequest.part.plan": "Plan",
   "shell.studio.aiRequest.part.work": "Work",
