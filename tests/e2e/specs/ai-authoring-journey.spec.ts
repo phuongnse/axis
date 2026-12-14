@@ -162,20 +162,14 @@ test("an author asks AI for a director's approval above a threshold, and the req
     // The scenario: a 1500 request goes to the line manager and then to the director, and a 500 request to the manager alone.
     const scenario = largeRequestScenario(scenarioName, 'director', 1000, { large: 1500, small: 500 })
 
-    // The plan, then the work reads the employee role, writes the layer and the two texts and the scenario, then its end,
-    // then the review. The conflict test changes the role after AI reads it, and the accept then meets that change.
+    // The plan, then the work writes the layer, which makes its draft, reads the employee role through that draft, writes the
+    // two texts and the scenario, then its end, then the review. The conflict test changes the role after AI reads it, and the
+    // accept then meets that change. A read before the first write goes to the folder, and no draft records it.
     const answersFile = path.join(folder, 'answers-director.json')
     await writeFile(
       answersFile,
       JSON.stringify([
         planAnswer(application, plan, usage),
-        {
-          content: [
-            { type: 'tool_use', id: 'read-1', name: 'read_resource', input: { application, id: employeeRole } },
-          ],
-          stop_reason: 'tool_use',
-          usage,
-        },
         {
           content: [
             {
@@ -184,6 +178,13 @@ test("an author asks AI for a director's approval above a threshold, and the req
               name: 'write_layer',
               input: { application, module: 'approvals', id: approvalStep.id, content: layer },
             },
+          ],
+          stop_reason: 'tool_use',
+          usage,
+        },
+        {
+          content: [
+            { type: 'tool_use', id: 'read-1', name: 'read_resource', input: { application, id: employeeRole } },
           ],
           stop_reason: 'tool_use',
           usage,

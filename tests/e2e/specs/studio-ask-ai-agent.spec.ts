@@ -392,20 +392,6 @@ test("a request whose work adds a field to a module entity's layer reaches Ready
     layerAnswers,
     JSON.stringify([
       planAnswer(approvalsApplication, layerPlan, usage),
-      // The work reads the employee role before it writes the layer, so the draft records the role's version. The conflict
-      // test changes the role after AI reads it, and the accept then meets that change, see there.
-      {
-        content: [
-          {
-            type: 'tool_use',
-            id: 'read-1',
-            name: 'read_resource',
-            input: { application: approvalsApplication, id: employeeRole },
-          },
-        ],
-        stop_reason: 'tool_use',
-        usage,
-      },
       {
         content: [
           {
@@ -421,6 +407,21 @@ test("a request whose work adds a field to a module entity's layer reaches Ready
                 fields: [...department.fields, { name: 'costCentre', type: 'text' }],
               },
             },
+          },
+        ],
+        stop_reason: 'tool_use',
+        usage,
+      },
+      // The work writes the layer first, which makes its draft, and then reads the employee role through that draft, so the
+      // draft records the role's version. The conflict test changes the role after AI reads it, and the accept then meets that
+      // change, see there. A read before the first write goes to the folder, and no draft records it.
+      {
+        content: [
+          {
+            type: 'tool_use',
+            id: 'read-1',
+            name: 'read_resource',
+            input: { application: approvalsApplication, id: employeeRole },
           },
         ],
         stop_reason: 'tool_use',
