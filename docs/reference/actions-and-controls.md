@@ -397,8 +397,8 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   names the thing as people read it: its title in the reader's language, with its kind muted after it, such
   as "Purchase requests" then "Entity". It never names a file or a path. It opens the thing at its path. A
   pointer to nothing a person can open is its file, in muted text. See [opening things](#opening-things).
-- **A status is a `StatusTag` with five tones, and any other enum value is text** _(planned for M35)_. A
-  status shows as a tag in one of five tones. Any other value of an enum shows as plain text.
+- **A status is a `StatusTag`, and any other enum value is text** _(planned for M35)_. A
+  status shows as a tag in one of the tones below. Any other value of an enum shows as plain text.
 - **Every tag is a `StatusTag`**. Any tag on any screen is a `StatusTag`: a status, a mark or a value's
   name. Nothing else draws a tag, neither Ant Design's `Tag` outside `StatusTag` nor a span drawn as one. Its tone says
   what it asks of the reader:
@@ -406,9 +406,18 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
     name", a text marked Missing, and a problem's warning.
   - `danger` for a problem's error.
   - `muted` for a mark that needs nothing: a role that is Read-only, and the module a resource comes from in a kind's list.
-  - `neutral` for a value's name or a mark that only informs: a policy's actions and fields, a grant's module and Shared,
-    a layer's mark and Customized, a condition's mark on the form canvas, a field's properties, an expression's kind,
-    a choice's mark, and a lifecycle state's Initial and Deletable.
+  - `neutral` for a steady state, in which a thing works as usual, such as active, live, on and trialing, and for a state
+    this build does not know, which shows as the API sends it. It is also the tone for a value's name or a mark that only
+    informs: a policy's actions and fields, a grant's module and Shared, a layer's mark and Customized, a condition's mark
+    on the form canvas, a field's properties, an expression's kind, a choice's mark, and a lifecycle state's Initial and
+    Deletable.
+- **A tone is named by what it asks of the reader** _(planned, #6199)_. `StatusTag` has six tones: `neutral`,
+  `progress`, `attention`, `success`, `muted` and `danger`. A tone is never named by a colour, such as blue, by `info`,
+  which is an alert's kind, or by a state's name, such as running or active.
+- **A state in progress is `progress`** _(planned, #6199)_. `progress` marks a state in which work goes on by itself, or
+  waits on the engine or a queue to go on, so the reader only waits. Examples are an AI request that is Working, a running
+  process instance, a queued job and a pending delivery. `neutral` also marks names and marks, so recolouring it would turn
+  those blue too. Blocked stays `muted`.
 - **A tag is never a link**. A references field on a record's page shows its links as one line with ", " between
   them, drawn by `LinkList`, with no tag round each.
 - **Several links that read as one value** sit in one line with ", " between them, through one shared `LinkList`, such

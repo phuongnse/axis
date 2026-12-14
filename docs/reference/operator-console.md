@@ -243,8 +243,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
 - **Webhook deliveries.** Recent deliveries of each webhook, with their status code and attempts.
   The view lists them newest first until it is sorted, and is paged on the server. Each shows the
   application, the webhook, the event, the state, the attempts, the last status code and the
-  delivery time. The State column is a `StatusTag`: `delivered` is `success`, `pending` is
-  `neutral`, `deadLettered` is `danger` and `discarded` is `muted`. Its table has the toolbar of
+  delivery time. Its table has the toolbar of
   [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on State, Attempts, Status code and Delivered, and a
   pager with a page size. The Application and Webhook columns filter by name, and the view has no
   pickers above the table. The Webhook filter offers the webhooks of the active releases, so a
@@ -253,6 +252,8 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   `webhookDeliveries.search`, `webhookDeliveries.filter`, `webhookDeliveries.sort`,
   `webhookDeliveries.page`, `webhookDeliveries.pageSize` and `webhookDeliveries.columns`, because
   Schedules keeps the plain names and Failed work, Dead letters and Publishing their own prefixes.
+  - **The State column** _(planned, #6199)_ is a `StatusTag`: `delivered` is `success`, `pending` is `progress`,
+    `deadLettered` is `danger` and `discarded` is `muted`.
 - **Schedules.** Each schedule trigger of each active release, with its process, its schedule and
   time zone, and its last and next occurrence, see [schedules](process-events.md#schedules). The
   view is ordered by application and trigger name until it is sorted and is paged on the server.
@@ -276,13 +277,13 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   filter by their values and do not sort. Requested by filters, searches and sorts on the name
   stored with the request, so it can differ from the name the cell shows after a person is renamed. Who asked is
   drawn by `PersonName`, a link to the user's page for an administrator.
-  The Status column is a `StatusTag`: `queued` and `running` are `neutral`, `succeeded` is `success`
-  and `failed` is `danger`.
   The address keeps the requests view as `publishRequests.search`, `publishRequests.filter`,
   `publishRequests.sort`, `publishRequests.page`, `publishRequests.pageSize` and
   `publishRequests.columns`. Picking another application starts again at page 1 and keeps the rest
   of the view. A failed load shows the error in each table in place of its rows, and the requests
   table keeps its toolbar. It offers no publish or activate button.
+  - **The Status column** _(planned, #6199)_ is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running`
+    are `progress`, `succeeded` is `success` and `failed` is `danger`.
 - **The releases table.** The releases table is a small table, with no view controls, no header
   sort and no paging, so it shows every release.
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when
