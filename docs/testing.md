@@ -410,8 +410,9 @@ its browser and its server when the test ends. Its sign-in, Ask AI and publisher
 server on the port offset 10. It proves the director flow, from the request to the publish. It has the same agent host,
 certificate and proxy as the Ask AI agent spec. Its author has
 the author role and the publisher role, which `Studio:PublisherRole` reads, so the author may publish. The spec makes an
-application from the built-in `approvals` template and gives the first test's scripted answers, in order: a plan, a read of the
-employee role, a `write_layer` that adds the approver kind `director` to the module's `ApprovalStep` with its label, two
+application from the built-in `approvals` template and gives the first test's scripted answers, in order: a plan, a
+`write_layer` that adds the approver kind `director` to the module's `ApprovalStep` with its label, which makes the request's
+draft, a read of the employee role through that draft, two
 `write_resource` calls that add the same label to the application's `en` and `vi` texts, a scenario, the end of the work
 and a review that passes, in the review's shape. The label's text key is `approvalStep.approver.director`, which is not under the module's
 `approvals.` prefix, because an application text may not start with the prefix of a module it uses. The scenario,
