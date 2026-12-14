@@ -11,6 +11,7 @@ import type {
 } from '../platform/studio'
 import {
   canDrop,
+  openQuestions,
   planChanges,
   proposedParts,
   requestFeed,
@@ -342,6 +343,7 @@ describe('requestFeed', () => {
     ['a request dropped before approval', { state: 'dropped' }, [{ key: 'plan' }]],
     ['a request dropped after approval', { state: 'dropped', approvedAt }, [{ key: 'plan' }, { key: 'work' }]],
     ['a request dropped while AI wrote the plan', { state: 'dropped', plan: null }, []],
+    ['a request that ends in no change after its approval', { state: 'noChange', approvedAt }, [{ key: 'plan' }]],
   ] as const)('lists the parts of %s, with no mark and no part for the drop', (_, overrides, expected) => {
     expect(requestFeed(requestOf(overrides as Partial<AuthoringRequest>))).toEqual(expected)
   })
@@ -358,6 +360,70 @@ describe('requestFeed', () => {
       { key: 'changeOfPlan', comment: 'Also add it to the form.' },
       { key: 'plan' },
     ])
+  })
+})
+
+describe('openQuestions', () => {
+  const approvedAt = '2026-11-18T09:05:00Z'
+  const questions = [{ question: 'Which list?', options: ['A', 'B'], recommended: 2 }]
+  const questionStep = (summary: string) => step({ kind: 'question', outcome: null, summary })
+  const answerStep = () => step({ kind: 'answer', outcome: null, summary: '{"answers":[{"question":1,"option":1}]}' })
+  const waiting = (steps: AuthoringRequestStep[]) => requestOf({ state: 'awaitingApproval', approvedAt, steps })
+
+  it('gives the questions of the newest question step while no answer follows it', () => {
+    expect(openQuestions(waiting([questionStep(JSON.stringify(questions))]))).toEqual(questions)
+  })
+
+  it('gives the questions of a newer question after an answer that closed an older one', () => {
+    const newer = [{ question: 'Which year?', options: ['2025', '2026'], recommended: 1 }]
+    const steps = [questionStep(JSON.stringify(questions)), answerStep(), questionStep(JSON.stringify(newer))]
+
+    expect(openQuestions(waiting(steps))).toEqual(newer)
+  })
+
+  it('gives no questions once an answer step follows the question', () => {
+    const steps = [questionStep(JSON.stringify(questions)), answerStep()]
+
+    expect(openQuestions(waiting(steps))).toBeNull()
+  })
+
+  it('gives no questions for a request that is not awaiting approval after its approval', () => {
+    const steps = [questionStep(JSON.stringify(questions))]
+
+    expect(openQuestions(requestOf({ state: 'working', approvedAt, steps }))).toBeNull()
+    expect(openQuestions(requestOf({ state: 'awaitingApproval', approvedAt: null, steps }))).toBeNull()
+  })
+
+  it.each([
+    ['a summary that is not JSON', 'Which list?'],
+    ['a summary that is an object and not a list', JSON.stringify({ question: 'Which list?' })],
+    ['an empty list', '[]'],
+    ['a question with no options list', JSON.stringify([{ question: 'Which list?', recommended: 1 }])],
+  ])('gives no questions for %s', (_, summary) => {
+    expect(openQuestions(waiting([questionStep(summary)]))).toBeNull()
+  })
+
+  it('gives no questions for a request with no steps', () => {
+    expect(openQuestions(waiting([]))).toBeNull()
+  })
+})
+
+describe('the History of a question and an answer', () => {
+  it('words a question as AI asking the author, and an answer as the author answering, with no result', () => {
+    const rows = requestHistory(
+      requestOf({
+        steps: [
+          step({ kind: 'question', outcome: null, summary: '[]' }),
+          step({ kind: 'answer', outcome: null, summary: '{}' }),
+        ],
+      }),
+    )
+
+    expect(rows.map((row) => row.step?.key)).toEqual([
+      'shell.studio.aiRequest.history.step.answer',
+      'shell.studio.aiRequest.history.step.question',
+    ])
+    expect(rows.map((row) => row.result)).toEqual([null, null])
   })
 })
 

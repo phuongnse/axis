@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Agent;
 using Axis.Agent.Engine;
@@ -22,9 +23,10 @@ namespace Axis.Integration.Tests;
 /// real plan session on the real engine with a scripted model, whose <c>propose_plan</c> has three parts: the second needs the first and the third needs both. The approval carries
 /// out the engine's <c>createParts</c>, see <c>docs/reference/authoring-request-engine.md#actions</c>: each part is a request row with its own token, the first starts planning and the
 /// other two are <c>blocked</c>, the split request is <c>working</c> with no token, and all of it is written by one transaction. A refused token exchange answers 401 and a person who
-/// is not the author answers 403, and neither writes a part. The drop of the split request drops each part that has not ended. The agent host's turn then tells the engine which parts
-/// ended, whichever way they ended: a part that waited for them leaves <c>blocked</c> and plans, and the split request records each end once and reads <c>accepted</c>, <c>noChange</c> or
-/// <c>dropped</c> once every part ended, see <c>docs/reference/authoring-request-engine.md#events</c>.
+/// is not the author answers 403, and neither writes a part. The drop of the split request drops each part that has not ended. The read route answers a split request's
+/// <c>parts</c> in plan order and a part's <c>partOf</c>, <c>blockedBy</c> and <c>blocking</c>, which the split plan fixes, and a caller without the author role gets 403. The agent host's
+/// turn then tells the engine which parts ended, whichever way they ended: a part that waited for them leaves <c>blocked</c> and plans, and the split request records each end once and
+/// reads <c>accepted</c>, <c>noChange</c> or <c>dropped</c> once every part ended, see <c>docs/reference/authoring-request-engine.md#events</c>.
 /// </summary>
 public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -339,6 +341,74 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.DoesNotContain(id, listed);
     }
 
+    [Fact]
+    public async Task Reading_a_split_request_answers_its_parts_in_plan_order_and_a_part_its_split_request_blockers_and_blocked_parts()
+    {
+        using var client = await _realm.SignInAsync();
+        var id = await PlanSplitAsync(client);
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var partIds = (await ScalarAsync($"SELECT string_agg(id::text, ',' ORDER BY part_number) FROM axis.authoring_requests WHERE part_of = '{id}'")).Split(',');
+        var splitTitle = await ScalarAsync($"SELECT title FROM axis.authoring_requests WHERE id = '{id}'");
+
+        // The split request lists its parts in plan order with their current states, and answers no link.
+        using (var split = await StudioPublishTests.GetJsonAsync(client, $"{Url}/{id}", Host))
+        {
+            var root = split.RootElement;
+            Assert.Equal(partIds, LinksOf(root, "parts").Select(link => link.Id));
+            Assert.Equal(["Cost centres", "Purchase form", "Spend report"], LinksOf(root, "parts").Select(link => link.Title));
+            Assert.Equal(["planning", "blocked", "blocked"], LinksOf(root, "parts").Select(link => link.State));
+            Assert.False(root.TryGetProperty("partOf", out _));
+            Assert.False(root.TryGetProperty("blockedBy", out _));
+            Assert.False(root.TryGetProperty("blocking", out _));
+        }
+
+        // The first part blocks the other two, and needs none.
+        using (var first = await StudioPublishTests.GetJsonAsync(client, $"{Url}/{partIds[0]}", Host))
+        {
+            Assert.Empty(LinksOf(first.RootElement, "blockedBy"));
+            Assert.Equal([partIds[1], partIds[2]], LinksOf(first.RootElement, "blocking").Select(link => link.Id));
+        }
+
+        // The middle part names its split request, the part it needs and the part that needs it, and has no parts of its own.
+        using (var middle = await StudioPublishTests.GetJsonAsync(client, $"{Url}/{partIds[1]}", Host))
+        {
+            AssertMiddlePart(middle.RootElement, id, splitTitle, partIds, "planning");
+            Assert.False(middle.RootElement.TryGetProperty("parts", out _));
+        }
+
+        // The first part is accepted, as a later part of the work stores it. The links stay, and only the state of the part changes.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'accepted', finished_at = now(), refresh_token = NULL WHERE id = '{partIds[0]}'");
+        using (var middle = await StudioPublishTests.GetJsonAsync(client, $"{Url}/{partIds[1]}", Host))
+        {
+            AssertMiddlePart(middle.RootElement, id, splitTitle, partIds, "accepted");
+        }
+
+        using (var split = await StudioPublishTests.GetJsonAsync(client, $"{Url}/{id}", Host))
+        {
+            Assert.Equal(["accepted", "blocked", "blocked"], LinksOf(split.RootElement, "parts").Select(link => link.State));
+        }
+    }
+
+    [Fact]
+    public async Task Reading_a_part_without_the_author_role_answers_403()
+    {
+        using var client = await _realm.SignInAsync();
+        var id = await PlanSplitAsync(client);
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var part = await ScalarAsync($"SELECT id::text FROM axis.authoring_requests WHERE part_of = '{id}' AND part_number = 2");
+        await _realm.RemoveAuthorRoleAsync();
+        using var other = await _realm.SignInAsync(author: false);
+
+        using var refused = await StudioPublishTests.SendAsync(other, HttpMethod.Get, $"{Url}/{part}", Host);
+
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
+        // The author's session from before reads it, which is the allowed case.
+        using var allowed = await StudioPublishTests.SendAsync(client, HttpMethod.Get, $"{Url}/{part}", Host);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
     public async ValueTask InitializeAsync()
     {
         _engineAddress = await engine.BaseAddressAsync();
@@ -407,6 +477,20 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.Equal($"{state}|true|true", await ScalarAsync($"SELECT state || '|' || (finished_at IS NOT NULL) || '|' || (refresh_token IS NULL) FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("0", await ScalarAsync("SELECT count(*) FROM axis.authoring_requests WHERE state = 'split'"));
     }
+
+    private static void AssertMiddlePart(JsonElement root, Guid split, string splitTitle, string[] partIds, string firstState)
+    {
+        var partOf = root.GetProperty("partOf");
+        Assert.Equal(split.ToString("D"), partOf.GetProperty("id").GetString());
+        Assert.Equal(splitTitle, partOf.GetProperty("title").GetString());
+        Assert.Equal("working", partOf.GetProperty("state").GetString());
+        var blockedBy = LinksOf(root, "blockedBy");
+        Assert.Equal([(partIds[0], "Cost centres", firstState)], blockedBy.Select(link => (link.Id, link.Title, link.State)));
+        Assert.Equal([(partIds[2], "Spend report", "blocked")], LinksOf(root, "blocking").Select(link => (link.Id, link.Title, link.State)));
+    }
+
+    private static List<(string Id, string? Title, string State)> LinksOf(JsonElement root, string name) =>
+        [.. root.GetProperty(name).EnumerateArray().Select(link => (link.GetProperty("id").GetString()!, link.GetProperty("title").GetString(), link.GetProperty("state").GetString()!))];
 
     // The ids that a part's document waits for, as the engine's waits for a blocker name them.
     private async Task<string[]> BlockersAsync(string partId) =>

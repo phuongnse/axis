@@ -254,6 +254,12 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         Assert.Equal("author", read.RootElement.GetProperty("author").GetString());
         Assert.Equal("awaitingApproval", read.RootElement.GetProperty("state").GetString());
 
+        // A request that is neither a split request nor a part answers none of the split fields.
+        foreach (var field in new[] { "parts", "partOf", "blockedBy", "blocking" })
+        {
+            Assert.False(read.RootElement.TryGetProperty(field, out _), field);
+        }
+
         foreach (var client in new[] { requester, nobody })
         {
             var expected = ReferenceEquals(client, nobody) ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;

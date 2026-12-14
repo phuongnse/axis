@@ -101,7 +101,7 @@ The page shows one word for the state of a request, the same for every reader. T
 | `accepted`         | Accepted          | `success`   |
 | `dropped`          | Dropped           | `muted`     |
 | `failed`           | Failed            | `danger`    |
-| `noChange` _(planned for M35)_ | No change needed | `muted` |
+| `noChange` | No change needed | `muted` |
 
 A fix round reads as Working too.
 
@@ -145,7 +145,7 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 | Work           | The steps AI takes on the draft                   |
 | Result         | The checks, the review and what the draft changes |
 
-- **For what the engine adds** _(planned for M35)_. A request that ends in `noChange` shows no Work part.
+- **For what the engine adds.** A request that ends in `noChange` shows no Work part.
 - **Parts of a split request** _(planned for M35, #5840)_. A split request shows a part, Parts, in place of Work, see
   [a split request](#a-split-request).
 
@@ -154,15 +154,16 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 The Work part shows once the plan is approved. Its line is the Work line of [the feed](#the-feed). The part has no fold
 and no line of its steps' count and time.
 
-- **The body is the History alone.** The part has no running line and no "Fix round" line, while AI works or fixes.
-  Its body is [the History](#the-history), whose newest row is the step that runs.
+- **The body is the History, with the lines below when they apply.** The part has no running line and no "Fix round"
+  line, while AI works or fixes. Its body is [the History](#the-history), whose newest row is the step that runs.
 - When the work stopped, an alert comes first in the body: "AI could not finish this request.", with the failure as
   its message.
 - **For an outside app's request.** The body line is the [app's line](#an-outside-apps-request).
-- **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the body line reads
-  "AI has a question for you", with the question under it. While a fix round diagnoses the checks, the body line
-  reads "Finding out what failed". Findings that the review followed from the round before show with the round's
-  findings, see [what the review found](#what-the-review-found).
+- **Questions and diagnosis.** While AI waits for an answer, the body line reads "AI has a question for you", with
+  the question under it and each of its options. While a fix round diagnoses the checks, the body line reads "Finding
+  out what failed". Every reader sees both lines.
+- **Findings followed from round to round** _(planned for M35)_. Findings that the review followed from the round
+  before show with the round's findings, see [what the review found](#what-the-review-found).
 - **The History** shows in the body whenever the request has steps, see [the History](#the-history).
 
 ### The History
@@ -175,7 +176,8 @@ Result, Started and Duration.
   shows an em dash.
 - The words of a step come from its kind and its outcome, and never from AI. Examples are "Wrote a plan",
   "Changed the draft", "Checked the draft", "Fixed the draft", "Reviewed the draft", "Asked for another plan:
-  “<comment>”", "Asked for changes: “<comment>”" and "Asked AI to make the change again".
+  “<comment>”", "Asked for changes: “<comment>”", "Asked AI to make the change again", "AI asked you a question" and
+  "Answered AI's question".
 - The results read "Plan written", "Saved", "All scenarios pass", "Refused" or "Ran out of time". The only free text is
   the author's own comment in a step.
 - **A review's result** _(planned for M35, #5208)_ reads Passed or To fix, the words of the Result's Outcome row, see
@@ -214,8 +216,8 @@ screen. Drop… sits in the bar, never in the heading.
 | Ready, passed _(planned for M35, #5208)_ | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
 | Ready, an accept met a conflict               | Resources changed since AI read them                     | Make the change again                                                                                             | Drop…                                                               |
 | Failed                                        | none                                                     | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
-| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Answer"                                                                        | Drop…                                                               |
-| AI waits for the usage limit _(planned for M35)_ | "Paused until <time>. AI carries on then"             | none                                                                                                              | Drop…                                                               |
+| AI asks a question                            | "AI has a question for you"                              | Answer…, which opens the reply "Answer AI's question"                                                             | Drop…                                                               |
+| AI waits for the usage limit                  | "Paused until <time>. AI carries on then"               | none                                                                                                              | Drop…                                                               |
 
 ### Replies
 
@@ -224,9 +226,10 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 
 - **Change the plan…** is a secondary action for a plan that waits with no questions. Its `medium` dialog,
   "Change the plan", asks "What should the plan do differently?", and its button is **Ask for a new plan**.
-- **Answering a question** _(planned for M35)_. **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's question",
-  asks for "Answer", and its button is **Send the answer**. It sends the answer route, see
-  [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
+- **Answering a question.** **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's
+  question", asks for one option for each question. Each question is a choice of its options, with the recommended one
+  picked at the start. An optional "Note" follows, and its button is **Send the answer**. It sends the answer route with
+  `{ answers, note }`, see [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
 - **Answer…** is the main action while the plan has questions. Its `medium` dialog, "Answer the plan's
   questions", asks for "Answers". Its help says "AI writes the plan again with your answers, and you
   approve it." Its button is **Ask for a new plan**, and it sends the answers as a change of plan.
