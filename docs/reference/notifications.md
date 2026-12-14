@@ -215,23 +215,22 @@ A bell in the header shows the signed-in user's unread count and opens their not
 - **Application sites.** On an application site the bell shows the unread count for that application,
   and no count when nothing is unread. `GET /api/sites/{path}` gives the address of the notification
   routes as `notificationsPath`.
-- **Platform site.** The platform site shows the bell when `GET /api/me` answers `users: true`, and it
-  reads the [tenant notices](#tenant-notices) from `/api/notifications`. Anyone else, and a visitor
-  who is not signed in, gets no bell.
-- **Everyone on the platform site** _(planned for M35)_. Every signed-in person on the platform site has the bell. Each person sees the notifications addressed to them, and an administrator also sees the tenant notices.
+- **Platform site.** Every signed-in person on the platform site has the bell. Each person sees the
+  notifications addressed to them, such as their AI request's "Plan ready to approve", and an
+  administrator also sees the [tenant notices](#tenant-notices). The bell reads `/api/notifications`.
+  A visitor who is not signed in gets no bell, and neither does the [cell console](cell-console.md#views).
 - **Name.** The bell is a button with the accessible name "Notifications, 2 unread", or "Notifications"
   with no count. A polite live region announces a change of the count.
-- **Icon button** _(planned for M35)_. The bell is an icon button, and its unread count is drawn by `CountBadge`, the [shared widget](shared-widgets.md#which-widget) for a count. Its accessible name is the one given in Name above.
-- **Panel.** The bell opens a panel that lists the notifications newest first, 10 to a page, each with
-  its subject, body and time. The time is drawn by `EventTime`, so it shows how long ago the notification
-  arrived, see [shown values](frontend.md#shown-values). Unread rows are marked, and a Mark all read button
-  sits at the top.
-- **Popover** _(planned for M35)_. The bell opens a popover list of the notifications, newest first. Its filters are All, Unread and Needs action, and Needs action lists the `action` notifications not yet done. Two buttons sit on it: Mark all read and Clear all.
+- **Icon button.** The bell is an icon button, and its unread count is drawn by `CountBadge`, the [shared widget](shared-widgets.md#which-widget) for a count. Its accessible name is the one given in Name above.
+- **List.** The popover lists the notifications newest first, 10 to a page, with the pagination at its foot. Each
+  row's time is drawn by `EventTime`, so it shows how long ago the notification arrived, see
+  [shown values](frontend.md#shown-values). Unread rows are marked.
+- **Popover.** The bell opens a popover list of the notifications, newest first. Its filters are All, Unread and Needs action, a segmented control with All chosen when the popover opens, and Needs action lists the `action` notifications not yet done. Each filter that is empty says so in its own sentence. Two buttons sit on it: Mark all read and Clear all. The popover is a dialog named "Notifications". The focus moves into it when it opens, and back to the bell when Escape closes it.
 - **Rows.** A row opens its page, if it has one, with its parameters and marks the notification read.
   A row without a page, such as a quota notice, only marks it read.
-- **Row details** _(planned for M35)_. Each row shows its subject, its body and how long ago it arrived, such as "5 minutes ago", in the person's locale. An unread row is marked, and each row has a Clear button. A screen reader names the row by its subject. Its description reads "Unread" and "Needs action" when they apply, then the body and the full date and time.
-- **Reloads.** The count reloads when the site loads, on every page navigation, when the panel opens
-  and after any mark read. There is no timer. A failure to read the list hides the bell and never
+- **Row details.** Each row shows its subject, its body and how long ago it arrived, such as "5 minutes ago", in the person's locale. An unread row is marked, and a row that needs action shows a Needs action tag. Each row has a Clear button, which clears that notification only, and Clear all clears the rest as [`clear-all`](#notification-routes) does, so an action notification not yet done stays. A screen reader names the row by its subject. Its description reads "Unread" and "Needs action" when they apply, then the body and the full date and time.
+- **Reloads.** The count reloads when the site loads, on every page navigation, when the popover opens
+  and after any mark read and any clear. There is no timer. A failure to read the list hides the bell and never
   shows the sign-in prompt.
 
 - **Live reloads.** _(planned for M43)_ The bell also reloads when a `notifications` event arrives, see [live pages](frontend.md#live-pages).

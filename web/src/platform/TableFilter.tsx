@@ -1,9 +1,10 @@
 import { FilterOutlined } from '@ant-design/icons'
-import { Badge, DatePicker, Flex, Input, InputNumber, Modal, Select, Tag, theme as antTheme } from 'antd'
+import { DatePicker, Flex, Input, InputNumber, Modal, Select, Tag, theme as antTheme } from 'antd'
 import dayjs from 'dayjs'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { datePickerChevrons } from './datePickerChevrons'
 import { AxisButton } from './AxisButton'
+import { CountBadge } from './CountBadge'
 import { DialogFooter } from './DialogFooter'
 import { fillText } from './fillText'
 import { meaningLooks } from './menuActions'
@@ -71,7 +72,7 @@ export function TableFilterButton({
   const count = countConditions(filter)
   return (
     <>
-      <Badge count={count} size="small">
+      <CountBadge count={count}>
         <AxisButton
           data-testid="axis-table-filter"
           role="subtle"
@@ -83,7 +84,7 @@ export function TableFilterButton({
             setOpen(true)
           }}
         />
-      </Badge>
+      </CountBadge>
       <Modal
         open={open}
         width={size.dialog.large}
