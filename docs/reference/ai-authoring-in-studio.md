@@ -53,13 +53,18 @@ request opens its own page.
   in the address:
   - **All requests** shows every request.
   - **Needs action** shows the requests that wait for the reader: Sent by is you and State is Awaiting
-    approval or Ready. The table shows this filter as chips, which the reader may change.
+    approval or Ready. The table shows this filter as chips, which the reader may change. A part that waits for its
+    author shows here as any request does. A split request does not, as it reads Working while its parts run, see [the states](#the-states).
 
   The sidebar marks Needs action only while the table shows exactly that filter, and All requests otherwise,
   a request's page included. The entry opens by itself while one of its views is open, and a person's choice
   to open or fold it holds until another sidebar entry is marked.
 - **Blocked in the State filter and sort**. The State filter has Blocked and no
   Split, and a sort on State puts Blocked first, before Planning, as a part waits before it plans.
+- **A split request and its parts are ordinary rows**. Each shows in the table as any request does, with its Request
+  link, State tag, Sent by and Sent. A row has no link to the request it is part of, no count of parts done and no rows
+  folded under it. Opening a row opens that request's page. A split request's page shows its [Parts](#a-split-request),
+  and a part's page shows its Parent request, Blocked by and Blocking.
 
 ## A request's page
 
