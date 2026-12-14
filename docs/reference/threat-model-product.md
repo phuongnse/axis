@@ -619,7 +619,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph host [Agent host]
-        Agent[Agent that reads the key file or the tenant's key]
+        Agent[Agent that reads the key file or the author's key]
     end
     subgraph adapter [Model adapter]
         Adapter[anthropic or openai-compatible adapter]
