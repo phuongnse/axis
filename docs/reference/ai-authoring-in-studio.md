@@ -131,7 +131,8 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
   [the diff](#the-diff).
 - **The story is oldest first.** The page is the request's story, as an issue reads: the request, then what followed.
 - **An event with no body is no part.** A dropped request has no part of its own, as the state tag says it.
-- No part has a status mark, and nothing folds, so no part has a Show or Hide button.
+- No part has a status mark, and no part folds as a whole, so no part has a Show or Hide button. Only the rows of
+  the Result fold, see [the Result's groups](#the-results-groups).
 - **No part has a line of who did what and when.** The platform's audit is where that is read.
 - **A part shows once it has something to show** _(planned, #6131)_. A part with nothing to show has no heading
   and no body, as the Result part has none before its checks.
@@ -359,8 +360,8 @@ A question is one that AI leaves to its author. A decision is a choice that AI m
 
 ## The diff
 
-The Result part shows after the Work part, on a ready, failed or accepted request, so its author can
-decide. It shows how its checks and review went, and what the request changes. Its parts come in this order: the
+The Result part shows after the Work part, once a ready or failed request has checks, and on an accepted request, so
+its author can decide. It shows how its checks and review went, and what the request changes. Its parts come in this order: the
 accept's status, or its [conflict](#accepting), when the request has one, then the Checks and Review groups, see
 [the Result's groups](#the-results-groups), then what changes. [Preview the draft](#preview-the-draft) comes last.
 
