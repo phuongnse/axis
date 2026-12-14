@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type {
+  AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestReviewChecks,
@@ -11,6 +12,7 @@ import type {
 import {
   canDrop,
   planChanges,
+  proposedParts,
   requestFeed,
   requestHistory,
   requestResult,
@@ -571,5 +573,44 @@ describe('canDrop', () => {
 
   it('refuses Drop for a ready request while its accept runs', () => {
     expect(canDrop({ state: 'ready' }, true)).toBe(false)
+  })
+})
+
+describe('proposedParts', () => {
+  const plan: AuthoringPlan = {
+    summary: 'Add suppliers.',
+    questions: [],
+    changes: ['Add a Supplier entity.'],
+    decisions: [],
+    risks: [],
+    checks: [],
+    checklist: [],
+    details: [],
+  }
+  const parts = [
+    { title: 'Suppliers with their contacts', summary: 'The entity.', needs: [] },
+    { title: 'A supplier on each purchase request', summary: 'The field.', needs: [1] },
+    { title: 'A weekly report of spend by supplier', summary: 'The report.', needs: [1] },
+  ]
+
+  it('gives the parts of a plan with parts and no questions, in order', () => {
+    expect(proposedParts({ ...plan, parts })).toEqual(parts)
+  })
+
+  it('gives null for a plan with no parts', () => {
+    expect(proposedParts(plan)).toBeNull()
+  })
+
+  it('gives null for a plan with an empty list of parts', () => {
+    expect(proposedParts({ ...plan, parts: [] })).toBeNull()
+  })
+
+  it('gives null for a plan with parts and questions, which its author answers first', () => {
+    const questions = [{ question: 'Which type?', options: ['Text', 'Number'], recommended: 1 }]
+    expect(proposedParts({ ...plan, questions, parts })).toBeNull()
+  })
+
+  it('gives null for no plan', () => {
+    expect(proposedParts(null)).toBeNull()
   })
 })

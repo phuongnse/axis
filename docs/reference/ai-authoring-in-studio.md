@@ -206,7 +206,7 @@ screen. Drop… sits in the bar, never in the heading.
 | AI writes the plan, works, checks or reviews  | none                                                     | none                                                                                                              | Drop…                                                               |
 | The plan waits, for its author                | none                                                     | Approve plan                                                                                                      | Drop…, Change the plan…                                             |
 | The plan waits with questions, for its author | "1 question to answer", or "<n> questions to answer"     | Answer…, which opens the reply as "Answers"                                                                       | Drop…                                                               |
-| The plan proposes a split _(planned for M35, #5840)_ | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
+| The plan proposes a split | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
 | The parts run _(planned for M35, #5840)_      | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
 | A part is blocked _(planned for M35, #5840)_  | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
 | AI waits for an outside app                     | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
@@ -292,15 +292,15 @@ The Plan part shows the plan in each of its states.
 - **The plan always shows in full.** The plan shows its summary, then its groups, always, as [the plan's groups](#the-plans-groups) gives them, while the plan waits and once it is approved. It has no fold and no line that says when it was approved.
 - **A plan that finds no change.** Its reason shows under the summary, under the bold heading **Why no change is needed**. The plan has no changes, so it shows no groups.
 - **The summary.** The summary sits under the Plan heading in every state once AI has written the plan.
-- **The summary's words** _(planned for M35, #5840)_. The summary says only what the application will change, such as "Add suppliers with their contacts, a supplier on each purchase request, and a weekly report of spend by supplier." It never says how the request is handled, such as that the plan splits it: the Suggested split and the bar say that.
+- **The summary's words**. The summary says only what the application will change, such as "Add suppliers with their contacts, a supplier on each purchase request, and a weekly report of spend by supplier." It never says how the request is handled, such as that the plan splits it: the Suggested split and the bar say that.
 - **Earlier comments.** The comments that asked for another plan are the Change of plan parts, placed before Plan, oldest first. Each part shows only its comment, as the author wrote it.
 - **A failure before approval.** A request that failed before its plan was approved stops here, in the Plan part, with its failure alert.
 
 The bar offers the author these actions while the plan waits.
 
 - **Approve plan** starts the work.
-- **Approve the split** _(planned for M35, #5840)_ replaces Approve plan while the plan proposes a split. It approves the
-  plan and the split together, and the parts become requests of their own, see [a split request](#a-split-request).
+- **Approve the split** replaces Approve plan while the plan proposes a split. It approves the
+  plan and the split together, see [a split request](#a-split-request).
 - **Change the plan…** asks for another plan with the author's comment. It is also how an author declines a split, such
   as with "Do it in one request". The bar has no action of its own for that.
 - **Drop…** ends the request.
@@ -308,8 +308,6 @@ The bar offers the author these actions while the plan waits.
 Only the author of the request approves its plan.
 
 ### When a plan counts as too large
-
-_(planned for M35, #5840)_
 
 A plan may propose a split, as [splits](authoring-requests.md#states) gives its shape and its bounds.
 
@@ -344,7 +342,7 @@ when it has something to show.
    is one entry that reads on one line: the choice, then why, as one paragraph that wraps.
 4. **Risks and limits** are what the change does to the data and the people already there, and where it stops.
 5. **Acceptance criteria**. They say how the result will be checked, as a plain list.
-6. **Suggested split** _(planned for M35, #5840)_. It is a bulleted list of the parts' titles, with no number, no summary
+6. **Suggested split**. It is a bulleted list of the parts' titles, with no number, no summary
    and no line of what blocks a part, right before Implementation notes. It shows only while the plan has no questions
    and the split is not approved.
 7. **Implementation notes**, one bullet each.

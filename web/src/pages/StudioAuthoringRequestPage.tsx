@@ -48,6 +48,7 @@ import {
   type FeedEntry,
   type HistoryRow,
   endedAuthoringRequestStates,
+  proposedParts,
   requestFeed,
   requestHistory,
   requestResult,
@@ -66,13 +67,21 @@ const acceptConflict = 'AXC0377'
 
 /**
  * The words of the guide bar, see docs/reference/ai-authoring-in-studio.md#the-guide. They say only what the state tag
- * cannot: the questions the author's plan waits for, while `asking` is true, the conflict of an accept, while `conflicted`
- * is true, or the app's line, while `app` is true, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
- * Otherwise the bar has no words, so the result is null. `questions` counts the plan's questions.
+ * cannot: the questions the author's plan waits for, while `asking` is true, the split the plan proposes, while `split`
+ * is true, the conflict of an accept, while `conflicted` is true, or the app's line, while `app` is true, see
+ * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Otherwise the bar has no words, so the result is null.
+ * `questions` counts the plan's questions.
  */
-function guideWords(asking: boolean, questions: number, conflicted: boolean, app: boolean): string | null {
+function guideWords(
+  asking: boolean,
+  questions: number,
+  conflicted: boolean,
+  app: boolean,
+  split: boolean,
+): string | null {
   if (asking)
     return questions === 1 ? 'shell.studio.aiRequest.guide.questionsOne' : 'shell.studio.aiRequest.guide.questions'
+  if (split) return 'shell.studio.aiRequest.guide.split'
   if (conflicted) return 'shell.studio.aiRequest.guide.conflict'
   if (app) return 'shell.studio.aiRequest.guide.app'
   return null
@@ -86,7 +95,8 @@ function guideWords(asking: boolean, questions: number, conflicted: boolean, app
  * failure in the part where it stopped, and an action's alert sits under the words. The Work part's body is its History,
  * a table of its steps, always shown. The guide bar at the foot of the window gives the request's author Approve plan, Change the plan… and Drop…, or, while the plan
  * has questions, Answer… and Drop…, where Answer… opens a dialog for the author's answers that sends them as a change of
- * plan, and Accept,
+ * plan. While the plan proposes a split, the bar offers Approve the split, Change the plan… and Drop…, with Suggested split
+ * in the Plan part. On a ready request the bar offers Accept,
  * Ask for other changes… and Drop… on a ready request, where Ask for other changes… opens a dialog for a comment that
  * sends the request back to work. Accept sends the accept route and follows its publish request with
  * `fetchStudioRequest`, kept in memory for this visit, and reads the request again when the accept ends. An accept that
@@ -219,6 +229,9 @@ export function StudioAuthoringRequestPage({
   // docs/reference/ai-authoring-in-studio.md#the-plans-groups.
   const questions = request.plan?.questions.length ?? 0
   const asking = isAuthor && request.state === 'awaitingApproval' && questions > 0
+  // The parts a waiting plan proposes, which its author approves as a split in place of the plan, see
+  // docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large. A plan with questions proposes none.
+  const split = request.state === 'awaitingApproval' ? proposedParts(request.plan) : null
   // An outside app holds the request while it is planned, worked or fixed, so its line says so, see
   // docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. The bar's words say it to the author only.
   const holds = appHolds(request)
@@ -227,7 +240,7 @@ export function StudioAuthoringRequestPage({
         app: appName(request),
       })
     : null
-  const words = guideWords(asking, questions, conflicted, isAuthor && holds)
+  const words = guideWords(asking, questions, conflicted, isAuthor && holds, isAuthor && split !== null)
   const result = requestResult(request, isAuthor)
   const feed = requestFeed(request)
   const stopped = stoppedAt(request)
@@ -375,11 +388,11 @@ export function StudioAuthoringRequestPage({
   ) : isAuthor && request.state === 'awaitingApproval' ? (
     <AxisButton
       role="finish"
-      data-testid="studio-ai-request-approve"
+      data-testid={split === null ? 'studio-ai-request-approve' : 'studio-ai-request-approve-split'}
       disabled={acting}
       onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
     >
-      {t('shell.studio.aiRequest.approve')}
+      {t(split === null ? 'shell.studio.aiRequest.approve' : 'shell.studio.aiRequest.approveSplit')}
     </AxisButton>
   ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
     <AxisButton
@@ -462,7 +475,7 @@ export function StudioAuthoringRequestPage({
               data-testid="studio-ai-request-guide"
               start={
                 words === null ? undefined : (
-                  <span>{fillText(t(words), { count: questions, app: appName(request) })}</span>
+                  <span>{fillText(t(words), { count: split?.length ?? questions, app: appName(request) })}</span>
                 )
               }
               fold={fold}
@@ -649,7 +662,9 @@ function WorkBody({
  * the reason of a plan that finds no change, under the heading Why no change is needed. Its groups follow, in the order of
  * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something to show. They always show,
  * with no button, and the implementation notes come last, one bullet each. Every bulleted group draws through `EntryList`,
- * so a decision's reason reads on in the same line.
+ * so a decision's reason reads on in the same line. A waiting plan that proposes a split shows Suggested split, the titles
+ * of its parts, right before the notes, until the split is approved, see
+ * docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large.
  */
 function PlanBody({
   request,
@@ -664,6 +679,8 @@ function PlanBody({
   const { spacing } = useDesignTokens()
   const plan = request.plan
   const changes = plan?.changes ?? []
+  // The parts of a split the plan proposes, which show only until the split is approved.
+  const split = request.approvedAt === null ? proposedParts(plan) : null
   const group = (key: string, heading: string, content: ReactNode) => (
     <Flex vertical gap={spacing.xs} key={key} data-testid="studio-ai-request-plan-group">
       <Typography.Text strong>{t(heading)}</Typography.Text>
@@ -727,6 +744,8 @@ function PlanBody({
                   )}
                 {plan.risks.length > 0 && group('risks', 'shell.studio.aiRequest.plan.risks', plain(plan.risks))}
                 {plan.checks.length > 0 && group('checks', 'shell.studio.aiRequest.plan.checks', plain(plan.checks))}
+                {split !== null &&
+                  group('split', 'shell.studio.aiRequest.plan.split', plain(split.map((part) => part.title)))}
                 {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', plain(plan.details))}
               </Flex>
             )}

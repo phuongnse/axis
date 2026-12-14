@@ -703,6 +703,88 @@ describe('the plan and the guide', () => {
   })
 })
 
+describe('the split a plan proposes', () => {
+  const parts = [
+    { title: 'Suppliers with their contacts', summary: 'Add the Supplier entity with its contacts.', needs: [] },
+    { title: 'A supplier on each purchase request', summary: 'Add the supplier field to the request.', needs: [1] },
+    { title: 'A weekly report of spend by supplier', summary: 'Add the spend report.', needs: [1] },
+  ]
+  const splitPlan: AuthoringPlan = {
+    ...planOf('Add suppliers with their contacts, a supplier on each request and a weekly report.', [
+      'Add a Supplier entity.',
+    ]),
+    parts,
+  }
+  const waitingSplit = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({ author: 'u1', state: 'awaitingApproval', plan: splitPlan, ...overrides })
+  const button = (name: string) => screen.queryByRole('button', { name })
+  const splitGroup = async () => {
+    const groups = await screen.findAllByTestId('studio-ai-request-plan-group')
+    return groups.find((group) => group.firstElementChild?.textContent === text('shell.studio.aiRequest.plan.split'))
+  }
+
+  it('shows its author Suggested split with the part titles, the bar and Approve the split, with Change the plan… and Drop…', async () => {
+    const server = serverOf(waitingSplit())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    const group = await splitGroup()
+    expect(group).toBeDefined()
+    expect(
+      within(group!)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(parts.map((part) => part.title))
+    expect(screen.queryByText(parts[0].summary)).toBeNull()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.split', { count: 3 }))).toBeVisible()
+    expect(within(guide).getByTestId('studio-ai-request-approve-split')).toHaveTextContent(
+      text('shell.studio.aiRequest.approveSplit'),
+    )
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+  })
+
+  it('approves the split through the approve route and shows the request as Working', async () => {
+    const server = serverOf(waitingSplit())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.approveSplit') }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
+    expect(server.calls).toEqual([{ action: 'approve', body: undefined }])
+  })
+
+  it('shows no split for a plan with questions: no Suggested split, no split words and no Approve the split', async () => {
+    const questions = [{ question: 'Which type is the supplier?', options: ['Text', 'Number'], recommended: 1 }]
+    vi.stubGlobal('fetch', serverOf(waitingSplit({ plan: { ...splitPlan, questions } })).fetch)
+    renderPage()
+
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.questionsOne'))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeVisible()
+    expect(screen.queryByText(text('shell.studio.aiRequest.plan.split'))).toBeNull()
+    expect(screen.queryByText(textPattern('shell.studio.aiRequest.guide.split', { count: 3 }))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approveSplit'))).toBeNull()
+  })
+
+  it('shows another reader Suggested split with no bar, and so no Approve the split', async () => {
+    vi.stubGlobal('fetch', serverOf(waitingSplit()).fetch)
+    renderPage({ userId: 'u2' })
+
+    expect(await splitGroup()).toBeDefined()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approveSplit'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
+  })
+})
+
 describe("the plan's groups", () => {
   const fullPlan: AuthoringPlan = {
     summary: 'Add a supplier field.',

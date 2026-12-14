@@ -117,7 +117,7 @@ public static class PlanShape
                     ["required"] = new JsonArray("summary", "checklist"),
                     ["properties"] = new JsonObject
                     {
-                        ["summary"] = Text("What the plan does, in a sentence or two."),
+                        ["summary"] = Text("What the application will change, in a sentence or two. Never say how the request is handled, such as that the plan splits it."),
                         ["noChange"] = Text("Why no change is needed. Give it only when the request needs no change, and then leave changes empty."),
                         ["questions"] = new JsonObject
                         {
