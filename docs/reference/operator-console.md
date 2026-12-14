@@ -277,13 +277,13 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   filter by their values and do not sort. Requested by filters, searches and sorts on the name
   stored with the request, so it can differ from the name the cell shows after a person is renamed. Who asked is
   drawn by `PersonName`, a link to the user's page for an administrator.
-  **The Status column** _(planned, #6199)_ is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running` are
-  `progress`, `succeeded` is `success` and `failed` is `danger`.
   The address keeps the requests view as `publishRequests.search`, `publishRequests.filter`,
   `publishRequests.sort`, `publishRequests.page`, `publishRequests.pageSize` and
   `publishRequests.columns`. Picking another application starts again at page 1 and keeps the rest
   of the view. A failed load shows the error in each table in place of its rows, and the requests
   table keeps its toolbar. It offers no publish or activate button.
+  - **The Status column** _(planned, #6199)_ is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running`
+    are `progress`, `succeeded` is `success` and `failed` is `danger`.
 - **The releases table.** The releases table is a small table, with no view controls, no header
   sort and no paging, so it shows every release.
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when
