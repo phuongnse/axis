@@ -105,7 +105,7 @@ internal static class PlanningStep
         You end by calling the tool propose_plan, once, with a title and the plan. You answer with that call and nothing else. Name the application '{application}' in it.
 
         The title says in at most 80 characters what the request does, in words the person knows. The plan is written in plain words for the person, who may not know how Axis works inside. It has these parts:
-        - summary: what the plan does, in a sentence or two.
+        - summary: what the application will change, in a sentence or two. Never say how the request is handled, such as that the plan splits it.
         - questions: what you cannot decide alone, each with the options the person may choose from and recommended, the number of the option you recommend counting from 1, or 0 for none. Leave it out when there is none.
         - changes: what the application will do differently, one text for each change, in words alone. At least one.
         - decisions: each choice you made that the request did not say, with the decision and the reason.

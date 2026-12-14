@@ -271,7 +271,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its twenty-three states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its twenty-four states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -293,6 +293,7 @@ describe('design-system previews', () => {
       'Release page',
       'Package file revision',
       'Authoring request',
+      'Authoring request with a split plan',
       'Ask AI without a connection',
       'Ask AI',
       'Publish page',
@@ -318,6 +319,7 @@ describe('design-system previews', () => {
       'release-page',
       'package-file-revision',
       'authoring-request',
+      'authoring-request-with-a-split-plan',
       'ask-ai-without-a-connection',
       'ask-ai',
       'publish-page',
