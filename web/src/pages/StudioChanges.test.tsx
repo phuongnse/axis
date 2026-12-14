@@ -252,6 +252,48 @@ describe('StudioChanges', () => {
 
     expect(screen.queryByTestId('studio-changes-by')).toBeNull()
   })
+
+  it('gives an open header spacing-xs above and below, and a borderSubtle rule under it', () => {
+    const { spacing } = designTokensFor('light')
+    renderChanges([packageFiles[0]])
+
+    const header = within(fileSection('packages/approval-rules/adapter.py')).getByTestId('studio-changes-header')
+    expect(header).toHaveStyle({
+      paddingTop: `${spacing.xs}px`,
+      paddingBottom: `${spacing.xs}px`,
+      borderBottom: `1px solid ${colour.borderSubtle}`,
+    })
+  })
+
+  it('takes the rule away from a header while its file is folded', async () => {
+    renderChanges([packageFiles[0]])
+    const section = fileSection('packages/approval-rules/adapter.py')
+
+    await userEvent.click(
+      within(section).getByRole('button', { name: 'Hide changes to packages/approval-rules/adapter.py' }),
+    )
+
+    const header = within(section).getByTestId('studio-changes-header')
+    expect(header.style.borderBottom).toBe('')
+    expect(header).toHaveStyle({ paddingTop: `${designTokensFor('light').spacing.xs}px` })
+  })
+
+  it('draws no rule under the header of a file that starts folded', () => {
+    renderChanges([packageFiles[0]], { folded: true })
+
+    const header = within(fileSection('packages/approval-rules/adapter.py')).getByTestId('studio-changes-header')
+    expect(header.style.borderBottom).toBe('')
+  })
+
+  it('sits the files spacing-sm apart', () => {
+    const { spacing } = designTokensFor('light')
+    renderChanges(files)
+
+    const [first, second, third] = screen.getAllByTestId('studio-changes-file')
+    expect(second.parentElement).toBe(first.parentElement)
+    expect(third.parentElement).toBe(first.parentElement)
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.sm}px` })
+  })
 })
 
 describe('StudioChanges with Changed by', () => {

@@ -340,20 +340,19 @@ when it has something to show.
 1. **Questions** are what AI cannot decide alone. Each question has its options under it, with the
    recommended one marked.
 2. **What changes** is what the application will do differently, one bullet each, in words only.
-3. **Decisions to check** _(planned for M35, #5208)_. They are the choices AI made that the request did not settle. Each
+3. **Decisions to check**. They are the choices AI made that the request did not settle. Each
    is one entry that reads on one line: the choice, then why, as one paragraph that wraps.
 4. **Risks and limits** are what the change does to the data and the people already there, and where it stops.
-5. **Acceptance criteria** _(planned for M35, #5208)_. They say how the result will be checked, as a plain list.
-6. **Checklist** gives each item of Axis's checklist, then how the plan meets it.
-7. **Suggested split** _(planned for M35, #5840)_. It is a bulleted list of the parts' titles, with no number, no summary
+5. **Acceptance criteria**. They say how the result will be checked, as a plain list.
+6. **Suggested split** _(planned for M35, #5840)_. It is a bulleted list of the parts' titles, with no number, no summary
    and no line of what blocks a part, right before Implementation notes. It shows only while the plan has no questions
    and the split is not approved.
-8. **Implementation notes**, one bullet each.
+7. **Implementation notes**, one bullet each.
 
-- **Entries** _(planned for M35, #5208)_. Every bulleted group of a plan is drawn through
+- **Entries**. Every bulleted group of a plan is drawn through
   [`EntryList`](shared-widgets.md#which-widget), so a decision's reason goes on after it in the same line.
-- **No Checklist group** _(planned for M35, #5208)_. The plan will not show Axis's checklist, which is the same for
-  every request, so item 6 goes. Its answers, `plan.checklist`, are for the review, see [the Result's groups](#the-results-groups).
+- **No Checklist group**. The plan does not show Axis's checklist, which is the same for every request. Its answers,
+  `plan.checklist`, are for the review, see [the Result's groups](#the-results-groups).
 
 A question is one that AI leaves to its author. A decision is a choice that AI made, which its author may undo.
 
@@ -456,7 +455,7 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
 
 - **Open at first**. A request's files open at first, since its author decides on them. The
   Accept bar stays at the foot of the window.
-- **A file's header** _(planned for M35, #5208)_ has `spacing-xs` above and below its fold, as tall as a block's title
+- **A file's header** has `spacing-xs` above and below its fold, as tall as a block's title
   row, and a `borderSubtle` rule parts it from the diff while the file is open. The files sit `spacing-sm` apart.
 - The name is no link, because the resource in the application is the version before the draft.
 - A layer file is named by the module resource it changes, with the layer applied. The elements the layer added,
@@ -479,7 +478,7 @@ Each scenario result has its outcome as a status tag in a column of its own: Pas
 or Skipped (`muted`). Then come its name, its kind and its time. The name is a link, and the kind and the time are
 muted, each `spacing-xs` from the last.
 
-- **A package test reads the same** _(planned for M35, #5208)_. A package test's result is drawn as a scenario's, through
+- **A package test reads the same**. A package test's result is drawn as a scenario's, through
   one `ResultList` of two columns: the outcome tag in a column of its own, so the tags line up, then the name in the text
   weight, its place (`FileAtLine`) and its time muted, and its message under them in the text colour. A skipped
   scenario's name is in the text weight too. This holds wherever `StudioTestResults` shows: a request's checks, a

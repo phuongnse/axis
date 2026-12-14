@@ -2094,12 +2094,24 @@ export type AuthoringRequestState =
   | 'failed'
 
 /**
+ * One package the draft changed, as a `check` step stores it: the run of its tests, see
+ * docs/reference/authoring-request-storage.md. `request` is the run's id, or null when it has none.
+ */
+export interface AuthoringPackageCheck {
+  package: string
+  request: string | null
+  status: StudioRequestStatus
+  diagnostics: StudioDiagnostic[]
+  tests: StudioPackageTestResult[]
+}
+
+/**
  * The checks of a `check` step, `{ compile, packages, scenarios }`. The compile's diagnostics are those of `validate_draft`,
  * and the scenario items are those of `run_scenarios`. A `notRun` outcome means the step did not reach that check.
  */
 export interface AuthoringRequestChecks {
   compile: { outcome: 'passed' | 'failed'; diagnostics: StudioDiagnostic[] }
-  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: unknown[] }
+  packages: { outcome: 'passed' | 'failed' | 'notRun'; items: AuthoringPackageCheck[] }
   scenarios: {
     outcome: 'passed' | 'failed' | 'notRun'
     request: string | null

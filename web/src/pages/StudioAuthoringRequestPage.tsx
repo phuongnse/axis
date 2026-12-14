@@ -8,6 +8,7 @@ import { AxisButton } from '../platform/AxisButton'
 import type { AxisAction } from '../platform/menuActions'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
+import { EntryList } from '../platform/EntryList'
 import { FilledText } from '../platform/FilledText'
 import { fillText } from '../platform/fillText'
 import { formatDuration, formatValue } from '../platform/formatValue'
@@ -647,7 +648,8 @@ function WorkBody({
  * line stands in place of that, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Under the summary comes
  * the reason of a plan that finds no change, under the heading Why no change is needed. Its groups follow, in the order of
  * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something to show. They always show,
- * with no button, and the implementation notes come last, one bullet each.
+ * with no button, and the implementation notes come last, one bullet each. Every bulleted group draws through `EntryList`,
+ * so a decision's reason reads on in the same line.
  */
 function PlanBody({
   request,
@@ -660,7 +662,6 @@ function PlanBody({
 }) {
   const t = useText()
   const { spacing } = useDesignTokens()
-  const bullets = useBulletList()
   const plan = request.plan
   const changes = plan?.changes ?? []
   const group = (key: string, heading: string, content: ReactNode) => (
@@ -669,22 +670,7 @@ function PlanBody({
       {content}
     </Flex>
   )
-  const list = (items: ReactNode[]) => (
-    <ul style={bullets.list}>
-      {items.map((item, index) => (
-        <li key={index} style={bullets.item}>
-          {item}
-        </li>
-      ))}
-    </ul>
-  )
-  const lines = (first: string, second: string) => (
-    <>
-      {first}
-      <br />
-      {second}
-    </>
-  )
+  const plain = (items: string[]) => <EntryList entries={items.map((text) => ({ text }))} />
   return (
     <Flex vertical gap={spacing.md} data-testid="studio-ai-request-plan">
       {failure}
@@ -710,39 +696,38 @@ function PlanBody({
                   group(
                     'questions',
                     'shell.studio.aiRequest.plan.questions',
-                    <ul style={bullets.list}>
-                      {plan.questions.map((question, index) => (
-                        <li key={index} style={bullets.item}>
-                          {question.question}
-                          <ul style={bullets.list}>
-                            {question.options.map((option, position) => (
-                              <li key={position} style={bullets.item}>
-                                {question.recommended === position + 1
-                                  ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
-                                  : option}
-                              </li>
-                            ))}
-                          </ul>
-                        </li>
-                      ))}
-                    </ul>,
+                    <EntryList
+                      entries={plan.questions.map((question, index) => ({
+                        key: String(index),
+                        text: (
+                          <>
+                            {question.question}
+                            <EntryList
+                              entries={question.options.map((option, position) => ({
+                                key: String(position),
+                                text:
+                                  question.recommended === position + 1
+                                    ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
+                                    : option,
+                              }))}
+                            />
+                          </>
+                        ),
+                      }))}
+                    />,
                   )}
-                {group('changes', 'shell.studio.aiRequest.plan.changes', list(changes))}
+                {group('changes', 'shell.studio.aiRequest.plan.changes', plain(changes))}
                 {plan.decisions.length > 0 &&
                   group(
                     'decisions',
                     'shell.studio.aiRequest.plan.decisions',
-                    list(plan.decisions.map((entry) => lines(entry.decision, entry.reason))),
+                    <EntryList
+                      entries={plan.decisions.map((entry) => ({ text: entry.decision, reason: entry.reason }))}
+                    />,
                   )}
-                {plan.risks.length > 0 && group('risks', 'shell.studio.aiRequest.plan.risks', list(plan.risks))}
-                {plan.checks.length > 0 && group('checks', 'shell.studio.aiRequest.plan.checks', list(plan.checks))}
-                {plan.checklist.length > 0 &&
-                  group(
-                    'checklist',
-                    'shell.studio.aiRequest.plan.checklist',
-                    list(plan.checklist.map((entry) => lines(entry.item, entry.how))),
-                  )}
-                {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', list(plan.details))}
+                {plan.risks.length > 0 && group('risks', 'shell.studio.aiRequest.plan.risks', plain(plan.risks))}
+                {plan.checks.length > 0 && group('checks', 'shell.studio.aiRequest.plan.checks', plain(plan.checks))}
+                {plan.details.length > 0 && group('notes', 'shell.studio.aiRequest.plan.notes', plain(plan.details))}
               </Flex>
             )}
           </>
