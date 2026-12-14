@@ -2108,7 +2108,8 @@ describe("the Result's groups", () => {
     renderPage({ userId: 'u1' })
 
     const checks = await screen.findByTestId('studio-ai-request-checks')
-    expect(gateRow(checks, 'packages')).toHaveAttribute('data-verdict', 'notRun')
+    // The diff loads after the Result draws, and Package tests appears only once it names the package's file.
+    await waitFor(() => expect(gateRow(checks, 'packages')).toHaveAttribute('data-verdict', 'notRun'))
   })
 
   it('computes the Result once for each render of the page', async () => {
