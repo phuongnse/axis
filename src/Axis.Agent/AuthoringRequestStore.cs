@@ -62,6 +62,18 @@ public sealed record AuthoringRequestOnEngine(Guid Id, string Document, long Rev
 public sealed record AuthoringRequestToSettle(Guid Id, string Author);
 
 /// <summary>
+/// A part of a split request that ended (<c>accepted</c>, <c>noChange</c> or <c>dropped</c>) and that its split request's document has not recorded, with the split request's
+/// document and the revision it was read at, and the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestEndedPart(Guid Id, string Outcome, Guid SplitId, string SplitDocument, long SplitRevision, bool ApplicationAllowsAutoAccept, bool SplitAsksAutoAccept);
+
+/// <summary>
+/// A part that has not ended and whose document still holds a wait for a part that ended, with its document and the revision it was read at, the two auto-accept settings that the
+/// engine's policies need, and the part that ended with how it ended, see <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestWaitingPart(Guid Id, string Document, long Revision, bool ApplicationAllowsAutoAccept, bool RequestAsksAutoAccept, Guid Blocker, string BlockerOutcome);
+
+/// <summary>
 /// A request that has an engine state document, claimed by the engine turn: the request as the actions read it, its document and the revision it was read at, and
 /// the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-requests.md#accepting</c>.
 /// </summary>
@@ -81,6 +93,9 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
     // The states of a request that has ended, see docs/reference/authoring-requests.md#states.
     private static readonly string[] _closedStates = ["accepted", "dropped", "failed"];
+
+    // The states in which a part has ended for its split request, see docs/reference/authoring-requests.md#states. A failed part has not: its author can still drop it.
+    private static readonly string[] _partEndedStates = ["accepted", "noChange", "dropped"];
 
     // The states in which an outside app holds its request and the agent host leaves it alone, see docs/reference/authoring-requests.md#states (Outside apps, Claims).
     private static readonly string[] _appHeldStates = ["planning", "working", "fixing"];
@@ -144,7 +159,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// <summary>
     /// Lists the tenant's <c>accepted</c> requests whose engine state document has not ended and that have no claim or a lapsed one, oldest accept first, see
     /// <c>docs/reference/authoring-request-engine.md#events</c>. The publisher moves the row alone, so the document of such a request is still <c>ready</c> or <c>accepting</c>,
-    /// and the engine turn settles it, see <see cref="ListOnEngineAsync"/>, which never lists an ended request.
+    /// and the engine turn settles it, see <see cref="ListOnEngineAsync"/>, which never lists an ended request. A split request is left out: it has no draft and no accept, and
+    /// its state comes from its parts, see <see cref="ListEndedPartsAsync"/>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
     public async Task<IReadOnlyList<AuthoringRequestToSettle>> ListAcceptedOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
@@ -156,6 +172,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             FROM axis.authoring_requests a
             WHERE a.state = 'accepted' AND a.engine_state IS NOT NULL AND a.engine_state->>'state' <> ALL(@ended)
               AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+              AND NOT EXISTS (SELECT 1 FROM axis.authoring_requests p WHERE p.part_of = a.id)
             ORDER BY a.finished_at, a.id
             """,
             connection);
@@ -168,6 +185,69 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         }
 
         return requests;
+    }
+
+    /// <summary>
+    /// Lists the parts of a split request that ended as <c>accepted</c>, <c>noChange</c> or <c>dropped</c>, whichever way they ended, and that the split request's document has not
+    /// recorded as ended, oldest end first, see <c>docs/reference/authoring-request-engine.md#events</c>. A <c>failed</c> part is not listed, because its author can still drop it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestEndedPart>> ListEndedPartsAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT p.id, p.state, s.id, s.engine_state::text, s.engine_revision, s.auto_accept,
+                   coalesce((SELECT t.auto_accept FROM axis.application_settings t WHERE t.application_id = s.application_id), false)
+            FROM axis.authoring_requests p
+            JOIN axis.authoring_requests s ON s.id = p.part_of
+            WHERE p.state = ANY(@ended) AND s.engine_state IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(s.engine_state->'parts', '[]'::jsonb)) e
+                              WHERE e->>'item' = p.id::text AND e->>'state' IS NOT NULL)
+            ORDER BY p.finished_at, p.id
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", _partEndedStates);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var parts = new List<AuthoringRequestEndedPart>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            parts.Add(new AuthoringRequestEndedPart(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3), reader.GetInt64(4), reader.GetBoolean(6), reader.GetBoolean(5)));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Lists the parts that have not ended and whose document still holds a wait <c>for</c> a <c>blocker</c> on a part of the same split request that ended as <c>accepted</c>,
+    /// <c>noChange</c> or <c>dropped</c>, one row for each such pair, see <c>docs/reference/authoring-request-engine.md#states</c>. The engine closes the wait on <c>blockerClosed</c>, so
+    /// a part that no longer holds it is not listed again.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestWaitingPart>> ListPartsWaitingOnEndedAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT w.id, w.engine_state::text, w.engine_revision, w.auto_accept,
+                   coalesce((SELECT t.auto_accept FROM axis.application_settings t WHERE t.application_id = w.application_id), false),
+                   e.id, e.state
+            FROM axis.authoring_requests e
+            JOIN axis.authoring_requests w ON w.part_of = e.part_of AND w.id <> e.id
+            WHERE e.state = ANY(@ended) AND w.state <> ALL(@ended) AND w.engine_state IS NOT NULL
+              AND w.engine_state->'waits' @> jsonb_build_array(jsonb_build_object('for', 'blocker', 'on', e.id::text))
+            ORDER BY e.finished_at, e.id, w.part_number
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", _partEndedStates);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var parts = new List<AuthoringRequestWaitingPart>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            parts.Add(new AuthoringRequestWaitingPart(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2), reader.GetBoolean(4), reader.GetBoolean(3), reader.GetGuid(5), reader.GetString(6)));
+        }
+
+        return parts;
     }
 
     /// <summary>

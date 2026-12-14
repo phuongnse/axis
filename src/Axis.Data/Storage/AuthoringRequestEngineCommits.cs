@@ -41,7 +41,8 @@ public static class AuthoringRequestEngineCommits
     /// <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision fences the commit, not <c>claimed_by</c>, so the claim
     /// stays as it is. A request that is <c>accepted</c> stays so, whatever the document says: the publisher moved it, and no step moves an <c>accepted</c> request, see
     /// <c>docs/reference/authoring-requests.md#accepting</c>. Its document still changes, which is how the turn settles it, and its <c>finished_at</c> and erased refresh token
-    /// stay. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
+    /// stay. The commit of a split request, one that has part rows, derives its <c>state</c> from them and not from the document, see <see cref="EngineRequestState.SplitStateOf"/>:
+    /// <c>working</c> while a part has not ended, then <c>accepted</c>, <c>noChange</c> or <c>dropped</c>, with <c>finished_at</c> and the erased token that an end brings. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
     /// any other commit leaves the stored ones as they are. It answers <c>false</c> and writes no step row, plan or title when the revision moved on or there is no such
     /// request. The commit that moves the request also stores the author's notice of the move, see
     /// <c>docs/reference/notifications.md#tenant-notices</c>: <see cref="AuthoringRequestNotices.Of"/> chooses it from the engine state before and after, and it
@@ -73,6 +74,15 @@ public static class AuthoringRequestEngineCommits
 
         // The row is locked from here to the end of the transaction, so the move that the notice names is the one that this commit writes.
         var before = await ReadBeforeAsync(connection, transaction, requestId, expectedRevision, cancellationToken);
+
+        // A split request takes its state from its parts, whatever its document says, see SplitStateOf. The approve route commits the split request before it inserts the
+        // parts, so that commit finds none and stores the state of the document.
+        if (before is not null && await ReadPartStatesAsync(connection, transaction, requestId, cancellationToken) is { Count: > 0 } parts)
+        {
+            var split = EngineRequestState.SplitStateOf(parts);
+            derived = derived with { State = split, Ends = EngineRequestState.Ends(split) };
+        }
+
         if (before is null
             || !await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
         {
@@ -216,6 +226,21 @@ public static class AuthoringRequestEngineCommits
             await reader.IsDBNullAsync(1, cancellationToken) ? null : reader.GetString(1),
             reader.GetString(2),
             await reader.IsDBNullAsync(3, cancellationToken) ? null : reader.GetString(3));
+    }
+
+    // The states of the parts of a request, or none when it has no part.
+    private static async Task<List<string>> ReadPartStatesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT state FROM axis.authoring_requests WHERE part_of = @id", connection, transaction);
+        command.Parameters.AddWithValue("id", requestId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var states = new List<string>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            states.Add(reader.GetString(0));
+        }
+
+        return states;
     }
 
     private static JsonElement Property(JsonElement document, params string[] path)

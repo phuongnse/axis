@@ -369,7 +369,7 @@ the checks, an independent review and fix rounds.
   and every comment of the request, oldest first. Its plan replaces the earlier one.
 - **Plans need approval**. No request leaves `awaitingApproval` without the author, also when the
   application allows auto-accept.
-- **Splits** _(planned for M35, #5840)_. A plan may find a request too large for one change and propose its
+- **Splits**. A plan may find a request too large for one change and propose its
   parts, each with the parts before it that it needs. The author approves the split as any plan. Each
   part is then a request of its own, which waits in `blocked` for the parts it needs, and the request ends when its
   parts end.
