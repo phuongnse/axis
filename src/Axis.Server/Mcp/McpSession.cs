@@ -33,8 +33,13 @@ internal sealed class McpSession(IDataProtectionProvider protection)
     private IDataProtector Protector(string tenantId) => protection.CreateProtector(Purpose, tenantId);
 }
 
-/// <summary>What a session id holds: the subject, the client id and the protocol version the session was opened with.</summary>
+/// <summary>
+/// What a session id holds: the subject, the client id, the protocol version the session was opened with and whether the client declared
+/// <c>elicitation.url</c> at <c>initialize</c>, see <c>docs/reference/mcp-server.md#route-and-transport</c>. An id issued before the flag existed
+/// reads as not declared.
+/// </summary>
 internal sealed record McpSessionData(
     [property: JsonPropertyName("sub")] string Subject,
     [property: JsonPropertyName("azp")] string? ClientId,
-    [property: JsonPropertyName("v")] string Version);
+    [property: JsonPropertyName("v")] string Version,
+    [property: JsonPropertyName("eu")] bool UrlElicitation = false);

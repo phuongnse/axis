@@ -566,16 +566,17 @@ only [publishing](authoring-publishing.md#publishing) does.
   - the caller holds the author role, which the MCP route checks and answers `403` without it, and is the
     author of the `ready` request that owns the draft.
 
-  A refused call is a tool error that stores nothing. A call while an accept of the draft is queued or running
+  A refused call stores nothing, and [the gate](#accepting) says how it answers. A call while an accept of the draft is queued or running
   answers that accept and stores no second one.
 
 - **Open blocking findings.** `accept_draft` refuses when the `open` findings of the newest review hold a blocking
   finding, see [the review's shape](#states), with its own error text. The author's accept route does not refuse, so
   the author stays the gate.
-- **The gate** _(planned for M35)_. Two refusals send the person to the request's page: the auto-accept rules above
-  do not hold, and the newest review has an open blocking finding. `accept_draft` then answers with the page's
-  address as a URL elicitation, see [tools](mcp-server.md#tools), and the agent host's accept step records that as
-  `refused`. Every other refusal stays a tool error that stores nothing, such as a caller who is not the author of
+- **The gate**. Two refusals send the person to the request's page: the auto-accept rules above
+  do not hold, and the newest review has an open blocking finding. `accept_draft` then answers a client that declared
+  `elicitation.url` with the page's address as a URL elicitation, see [tools](mcp-server.md#tools). A client that did
+  not, such as the agent host's, gets a tool error that names the address, and the agent host's accept step records that
+  as `refused`. Every other refusal is a plain tool error, such as a caller who is not the author of
   the request, or a request that is not `ready`.
 - **Outside apps** _(planned for M35)_. `accept_draft` from an outside app works under the rules of a Studio request:
   the application allows auto-accept, the request asked for it when its plan was proposed, and the newest check and

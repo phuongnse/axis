@@ -141,7 +141,11 @@ internal static class McpAuthoringRequestTools
         }
 
         var answer = JsonSerializer.SerializeToNode(response, JsonSerializerOptions.Web)!.AsObject();
-        answer["address"] = $"{context.Origin}/studio?app={Uri.EscapeDataString(application)}&view=requests&request={requestId:D}";
+        answer["address"] = Address(context, application, requestId);
         return (answer, null);
     }
+
+    /// <summary>The address of a request's page on the host's own origin, see <c>docs/reference/mcp-server.md#tools</c> (the page's address).</summary>
+    internal static string Address(McpToolContext context, string application, Guid requestId) =>
+        $"{context.Origin}/studio?app={Uri.EscapeDataString(application)}&view=requests&request={requestId:D}";
 }

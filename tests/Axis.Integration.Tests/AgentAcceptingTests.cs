@@ -19,8 +19,9 @@ namespace Axis.Integration.Tests;
 /// The agent's accept of a request runs on NexKit's engine turn, as production runs it, with the send route, the approve route and the real <c>nexkit-engine serve</c>. The
 /// engine asks for the agent's accept after a passing review when the application and the request allow auto-accept, and the turn carries it out with no model call, see
 /// <c>docs/reference/authoring-requests.md#states</c> (Accepting by the agent, Plans need approval) and <c>docs/reference/authoring-request-engine.md#actions</c>. These tests
-/// cover the denied cases: an accept that <c>accept_draft</c> refuses because the application's auto-accept is off, which leaves the request <c>ready</c> with its token and no
-/// second ask, an accept that does not end in time, which stops the request <c>failed</c> with the outcome <c>notAccepted</c> and keeps its draft, and a request that asked for
+/// cover the denied cases: an accept that <c>accept_draft</c> refuses at its gate, because the application's auto-accept is off or the newest review has an open blocking
+/// finding, which the agent host's client gets as a tool error and records as <c>refused</c>, see <c>docs/reference/authoring-requests.md#accepting</c> (the gate), and which
+/// leaves the request <c>ready</c> with its token and no second ask, an accept that does not end in time, which stops the request <c>failed</c> with the outcome <c>notAccepted</c> and keeps its draft, and a request that asked for
 /// auto-accept, which waits in <c>awaitingApproval</c> until its author approves it. The conflict, success and claim rules are covered by the engine tests, see <c>docs/reference/authoring-requests.md#durable-requests</c>: <c>EngineActionTests.An_accept_that_meets_a_conflict_…</c>, <c>EngineTurnRunAgentTests.An_agent_accept_of_a_draft_whose_version_is_its_tip_…</c> and
 /// <c>EngineTurnRunAgentTests.A_full_request_runs_from_send_to_accepted_…</c>.
 /// </summary>
@@ -35,8 +36,10 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task An_agent_accept_refused_because_the_applications_auto_accept_was_turned_off_leaves_the_request_ready_with_one_refused_step_its_token_and_no_further_claim()
+    [Theory]
+    [InlineData("auto-accept off")]
+    [InlineData("open blocking finding")]
+    public async Task An_agent_accept_refused_at_the_gate_leaves_the_request_ready_with_one_refused_step_its_token_and_no_further_claim(string refusal)
     {
         using var client = await _realm.SignInAsync();
         var conn = _realm.SchemaConnection;
@@ -49,8 +52,20 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         // The review passed with auto-accept on, so the agent's accept is pending.
         Assert.Equal("ready|accepting", await RowAndDocumentAsync(conn, id));
 
-        // The application's auto-accept goes off before the turn that carries out the accept, so accept_draft refuses it.
-        await SetAutoAcceptAsync(conn, id, false);
+        // A gate rule breaks before the turn that carries out the accept, so accept_draft refuses it.
+        if (refusal == "auto-accept off")
+        {
+            await SetAutoAcceptAsync(conn, id, false);
+        }
+        else
+        {
+            const string Review =
+                """{"review":{"outcome":"passed","summary":"s","findings":[],"criteria":[],"checklist":[],"open":[{"severity":"blocking","text":"t","file":null,"path":null}]}}""";
+            await ScalarAsync(
+                conn,
+                $"UPDATE axis.authoring_request_steps SET checks = '{Review}'::jsonb WHERE request_id = '{id}' AND kind = 'review' AND ordinal = (SELECT max(ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review')");
+        }
+
         await RunTurnsAsync(turn);
 
         Assert.Equal("1:refused", await ScalarAsync(conn, $"SELECT count(*) || ':' || coalesce(string_agg(outcome, ','), '') FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept'"));

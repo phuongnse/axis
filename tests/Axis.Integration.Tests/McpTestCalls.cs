@@ -31,15 +31,22 @@ internal static class McpTestCalls
         return tokens.RootElement.GetProperty("access_token").GetString()!;
     }
 
-    /// <summary>The <c>initialize</c> request for protocol <paramref name="version"/>.</summary>
-    public static string Initialize(string version) =>
-        JsonSerializer.Serialize(new
+    /// <summary>The <c>initialize</c> request for protocol <paramref name="version"/>, which declares <c>elicitation.url</c> when <paramref name="urlElicitation"/> is set.</summary>
+    public static string Initialize(string version, bool urlElicitation = false) =>
+        new JsonObject
         {
-            jsonrpc = "2.0",
-            id = 1,
-            method = "initialize",
-            @params = new { protocolVersion = version, capabilities = new { }, clientInfo = new { name = "test", version = "1" } },
-        });
+            ["jsonrpc"] = "2.0",
+            ["id"] = 1,
+            ["method"] = "initialize",
+            ["params"] = new JsonObject
+            {
+                ["protocolVersion"] = version,
+                ["capabilities"] = urlElicitation
+                    ? new JsonObject { ["elicitation"] = new JsonObject { ["url"] = new JsonObject() } }
+                    : new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "test", ["version"] = "1" },
+            },
+        }.ToJsonString();
 
     /// <summary>The <c>tools/call</c> request of <paramref name="tool"/> with <paramref name="arguments"/> as JSON, or none.</summary>
     public static string ToolCall(string tool, string? arguments = null)
