@@ -1746,7 +1746,7 @@ const splitRoutes: Record<string, FixtureRoute> = {
 }
 /** Strips read-only fields to match the authoring request list route's response shape. */
 function listRequestRow(request: AuthoringRequest, overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
-  const { steps: _steps, parts: _parts, blockedBy: _blockedBy, blocking: _blocking, ...rest } = request
+  const { steps: _steps, parts: _parts, partOf: _partOf, blockedBy: _blockedBy, blocking: _blocking, ...rest } = request
   return { ...rest, ...overrides }
 }
 /**
@@ -1757,7 +1757,7 @@ const authoringRequestListRows: AuthoringRequest[] = [
   listRequestRow(blockedPartRequest, { sentAt: '2026-11-23T09:01:30Z' }),
   listRequestRow(partRequest, { sentAt: '2026-11-23T09:01:30Z' }),
   listRequestRow(firstPartRequest, { sentAt: '2026-11-23T09:01:30Z' }),
-  listRequestRow(splitRequest, { partsProgress: { done: 1, total: 3 } }),
+  listRequestRow(splitRequest),
   listRequestRow(readyRequest, { sentAt: '2026-11-22T15:30:00Z' }),
   listRequestRow(failedChecksRequest, {
     title: 'Validate purchase limit rules',

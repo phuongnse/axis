@@ -2792,7 +2792,6 @@
   "shell.studio.aiRequests.loadFailed": "Không tải được các yêu cầu AI.",
   "shell.studio.aiRequests.all": "Tất cả yêu cầu",
   "shell.studio.aiRequests.needsAction": "Cần xử lý",
-  "shell.studio.aiRequests.partOf": "Thuộc {title}",
   "shell.studio.aiRequest.notFound": "Không tìm thấy yêu cầu này.",
   "shell.studio.aiRequest.askAi": "Hỏi AI",
   "shell.studio.aiRequest.kind": "Yêu cầu AI",
