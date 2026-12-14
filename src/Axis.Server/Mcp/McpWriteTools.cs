@@ -21,8 +21,9 @@ namespace Axis.Server.Mcp;
 /// <c>test</c> records none, see <c>docs/reference/authoring-publishing.md#test</c>. <c>accept_draft</c> changes no draft either. It stores an
 /// <c>accept</c> publish request of the draft, only under the rules of <c>docs/reference/authoring-requests.md#accepting</c>, and
 /// appends one <c>mcp.toolCalled</c> audit record only when it queues an accept. Each <c>write_resource</c>, <c>delete_resource</c> and
-/// <c>write_layer</c> call also stores a finished <c>write</c> step on the person's authoring request that holds the draft, see
-/// <c>docs/reference/authoring-requests.md#states</c>.
+/// <c>write_layer</c> call also stores a finished <c>write</c> step on the person's authoring request that holds the draft, or that the call names, see
+/// <c>docs/reference/authoring-requests.md#states</c>. A call that names its authoring request instead of a draft works on the request's draft, which
+/// its first write makes, see <see cref="ResolveRequestAsync"/>.
 /// </summary>
 internal static class McpWriteTools
 {
@@ -55,6 +56,20 @@ internal static class McpWriteTools
             return (null, McpReadTools.Title(refusal));
         }
 
+        var (created, error) = await MakeDraftAsync(context, folder, null, ct);
+        if (created is null)
+        {
+            return (null, error);
+        }
+
+        await AuditAsync(context, folder, "create_draft", created.Id, null);
+        return (new CreatedDraft(created.Id, created.Start), null);
+    }
+
+    // Makes the person's draft at the tip of the application's history, for the authoring request when one is given.
+    private static async Task<(StudioDraft? Draft, string? Error)> MakeDraftAsync(
+        McpToolContext context, string folder, Guid? request, CancellationToken ct)
+    {
         var caller = context.Caller;
         var drafts = StudioDrafts.For(context.Options.RevisionsPath, folder, caller.Id, caller.DisplayName, context.WriteLock);
         var revisions = StudioRevisions.For(
@@ -64,17 +79,142 @@ internal static class McpWriteTools
             return (null, NoHistory);
         }
 
-        var outcome = await drafts.CreateAsync(revisions, ct);
-        switch (outcome.Refusal)
+        var outcome = await drafts.CreateAsync(revisions, ct, request);
+        return outcome.Refusal switch
         {
-            case StudioWriteRefusal.Unavailable:
-                return (null, StudioEndpoints.WriteLockUnavailable);
-            case not null:
-                return (null, NoHistory);
+            null => (outcome.Value, null),
+            StudioWriteRefusal.Unavailable => (null, StudioEndpoints.WriteLockUnavailable),
+            _ => (null, NoHistory),
+        };
+    }
+
+    /// <summary>What a call that names an authoring request does with it, which decides the states it may find the request in.</summary>
+    internal enum RequestUse
+    {
+        /// <summary>A call that changes the draft. It needs <c>working</c> or <c>fixing</c> and makes the draft on the first write.</summary>
+        Write,
+
+        /// <summary>A call that reads the draft and changes nothing. It needs <c>working</c> or <c>fixing</c> and a draft.</summary>
+        Read,
+
+        /// <summary>A call that reads back a run or an accept it started. It needs the request's draft, in any state.</summary>
+        ReadBack,
+
+        /// <summary>A call that asks for the accept. It needs <c>ready</c> and a draft.</summary>
+        Accept,
+    }
+
+    private const string NoSuchRequest = "No authoring request of yours has this id.";
+
+    /// <summary>
+    /// Finds the draft of the person's authoring request <paramref name="authoringRequest"/> of the application for a call of the given
+    /// <paramref name="use"/>, see <c>docs/reference/mcp-server.md#tools</c>. An unknown id, and a request of another author or another
+    /// application, answer one fixed text and change nothing. A request that awaits its author's approval answers an <see cref="McpGate"/>
+    /// to its page, except for a read back. Any other state the use does not allow, and a use that needs a draft the request lacks, answer a
+    /// fixed text. The first write on a request makes the draft with the request's id in its record and stores it in <c>draft_id</c>, in
+    /// the same transaction as the row lock, so two first writes make one draft. The transaction ends before this method returns.
+    /// </summary>
+    internal static async Task<(string? Draft, Guid? Request, McpGate? Gate, string? Error)> ResolveRequestAsync(
+        McpToolContext context, string application, string authoringRequest, RequestUse use, CancellationToken ct)
+    {
+        var (folder, refusal) = StudioEndpoints.FindFolder(context.Options, application);
+        if (folder is null)
+        {
+            return (null, null, null, McpReadTools.Title(refusal));
         }
 
-        await AuditAsync(context, folder, "create_draft", outcome.Value!.Id, null);
-        return (new CreatedDraft(outcome.Value.Id, outcome.Value.Start), null);
+        if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
+        {
+            return (null, null, null, StudioPublishEndpoints.NoManifestId);
+        }
+
+        if (!Guid.TryParseExact(authoringRequest, "D", out var id))
+        {
+            return (null, null, null, NoSuchRequest);
+        }
+
+        var connection = await context.Database.GetConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        string? state = null;
+        Guid? draftId = null;
+        await using (var find = new NpgsqlCommand(
+            """
+            SELECT state, draft_id FROM axis.authoring_requests
+            WHERE id = @id AND application_id = @application AND author = @author FOR UPDATE
+            """,
+            connection,
+            transaction))
+        {
+            find.Parameters.AddWithValue("id", id);
+            find.Parameters.AddWithValue("application", applicationId);
+            find.Parameters.AddWithValue("author", context.Caller.Id);
+            await using var reader = await find.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                state = reader.GetString(0);
+                draftId = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+            }
+        }
+
+        string? refused = null;
+        if (state is null)
+        {
+            refused = NoSuchRequest;
+        }
+        else if (use != RequestUse.ReadBack)
+        {
+            if (state == "awaitingApproval")
+            {
+                await transaction.RollbackAsync(ct);
+                return (
+                    null,
+                    null,
+                    new McpGate(
+                        "The plan of the authoring request awaits its author's approval.",
+                        McpAuthoringRequestTools.Address(context, application, id),
+                        "Approve it on the request's page"),
+                    null);
+            }
+
+            refused = use == RequestUse.Accept
+                ? state == "ready" ? null : "The authoring request is not ready."
+                : state is "working" or "fixing" ? null : "The authoring request is not in its change.";
+        }
+
+        if (refused is null && draftId is null && use != RequestUse.Write)
+        {
+            refused = "The authoring request has no draft yet.";
+        }
+
+        if (refused is not null)
+        {
+            await transaction.RollbackAsync(ct);
+            return (null, null, null, refused);
+        }
+
+        if (draftId is { } stored)
+        {
+            await transaction.RollbackAsync(ct);
+            return (stored.ToString("D"), id, null, null);
+        }
+
+        // The first write: make the request's draft and store it on the request before the lock is released.
+        var (made, error) = await MakeDraftAsync(context, folder, id, ct);
+        if (made is null)
+        {
+            await transaction.RollbackAsync(ct);
+            return (null, null, null, error);
+        }
+
+        await using (var update = new NpgsqlCommand("UPDATE axis.authoring_requests SET draft_id = @draft WHERE id = @id", connection, transaction))
+        {
+            update.Parameters.AddWithValue("draft", Guid.ParseExact(made.Id, "D"));
+            update.Parameters.AddWithValue("id", id);
+            await update.ExecuteNonQueryAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return (made.Id, id, null, null);
     }
 
     /// <summary>
@@ -82,12 +222,12 @@ internal static class McpWriteTools
     /// diagnostics is still saved, and the answer lists the draft's diagnostics.
     /// </summary>
     public static async Task<(object? Output, string? Error)> WriteResourceAsync(
-        McpToolContext context, string application, string draft, string contentJson, CancellationToken ct)
+        McpToolContext context, string application, string draft, string contentJson, Guid? request, CancellationToken ct)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var touched = new Touched();
         var (output, error) = await WriteResourceCoreAsync(context, application, draft, contentJson, touched, ct);
-        await StepAsync(context, "write_resource", draft, startedAt, error is null, touched.Resource);
+        await StepAsync(context, "write_resource", draft, request, startedAt, error is null, touched.Resource);
         return (output, error);
     }
 
@@ -163,12 +303,12 @@ internal static class McpWriteTools
 
     /// <summary>Removes one resource from the draft, as the delete route does, and answers the draft's diagnostics.</summary>
     public static async Task<(object? Output, string? Error)> DeleteResourceAsync(
-        McpToolContext context, string application, string draft, string id, CancellationToken ct)
+        McpToolContext context, string application, string draft, string id, Guid? request, CancellationToken ct)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var touched = new Touched { Id = id };
         var (output, error) = await DeleteResourceCoreAsync(context, application, draft, id, touched, ct);
-        await StepAsync(context, "delete_resource", draft, startedAt, error is null, touched.Resource);
+        await StepAsync(context, "delete_resource", draft, request, startedAt, error is null, touched.Resource);
         return (output, error);
     }
 
@@ -230,12 +370,12 @@ internal static class McpWriteTools
     /// An edit with no difference removes the draft's layer and answers no file and no version.
     /// </summary>
     public static async Task<(object? Output, string? Error)> WriteLayerAsync(
-        McpToolContext context, string application, string draft, string module, string id, string contentJson, CancellationToken ct)
+        McpToolContext context, string application, string draft, string module, string id, string contentJson, Guid? request, CancellationToken ct)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var touched = new Touched { Id = id };
         var (output, error) = await WriteLayerCoreAsync(context, application, draft, module, id, contentJson, touched, ct);
-        await StepAsync(context, "write_layer", draft, startedAt, error is null, touched.Resource);
+        await StepAsync(context, "write_layer", draft, request, startedAt, error is null, touched.Resource);
         return (output, error);
     }
 
@@ -555,7 +695,7 @@ internal static class McpWriteTools
             // Only a missing request is a plain refusal. The other refusals are the gate, which sends the author to the request's page.
             return requestId is null
                 ? (null, refused)
-                : (new McpGate(refused, McpAuthoringRequestTools.Address(context, application, requestId.Value)), null);
+                : (new McpGate(refused, McpAuthoringRequestTools.Address(context, application, requestId.Value), "Accept it on the request's page"), null);
         }
 
         if (await StudioAuthoringRequestEndpoints.FindPendingAcceptAsync(connection, transaction, draftId, ct) is { } pending)
@@ -653,11 +793,13 @@ internal static class McpWriteTools
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    // Stores the finished write step of a write call on the person's authoring request that holds the draft, only while that request
-    // is working or fixing, in its own transaction like the audit record. The row lock keeps the ordinals of overlapping calls apart.
-    internal static async Task StepAsync(McpToolContext context, string tool, string draft, DateTimeOffset startedAt, bool saved, StepResource resource)
+    // Stores the finished write step of a write call on the person's authoring request, only while that request is working or fixing, in
+    // its own transaction like the audit record. A call through a request names it. A call through a draft finds the request that holds the
+    // draft. The row lock keeps the ordinals of overlapping calls apart.
+    internal static async Task StepAsync(
+        McpToolContext context, string tool, string draft, Guid? request, DateTimeOffset startedAt, bool saved, StepResource resource)
     {
-        if (!Guid.TryParseExact(draft, "D", out var draftId))
+        if (request is null && !Guid.TryParseExact(draft, "D", out _))
         {
             return;
         }
@@ -667,15 +809,21 @@ internal static class McpWriteTools
         await using var transaction = await connection.BeginTransactionAsync(ct);
         Guid? requestId;
         await using (var find = new NpgsqlCommand(
-            """
-            SELECT id FROM axis.authoring_requests
-            WHERE draft_id = @draft AND author = @author AND state IN ('working', 'fixing')
-            ORDER BY sent_at DESC, id DESC LIMIT 1 FOR UPDATE
-            """,
+            request is null
+                ? """
+                  SELECT id FROM axis.authoring_requests
+                  WHERE draft_id = @draft AND author = @author AND state IN ('working', 'fixing')
+                  ORDER BY sent_at DESC, id DESC LIMIT 1 FOR UPDATE
+                  """
+                : """
+                  SELECT id FROM axis.authoring_requests
+                  WHERE id = @request AND author = @author AND state IN ('working', 'fixing')
+                  FOR UPDATE
+                  """,
             connection,
             transaction))
         {
-            find.Parameters.AddWithValue("draft", draftId);
+            find.Parameters.AddWithValue(request is null ? "draft" : "request", request is null ? Guid.ParseExact(draft, "D") : request.Value);
             find.Parameters.AddWithValue("author", context.Caller.Id);
             requestId = await find.ExecuteScalarAsync(ct) as Guid?;
         }

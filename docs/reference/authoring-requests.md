@@ -296,7 +296,8 @@ the checks, an independent review and fix rounds.
 - **Writes.** Each call of `write_resource`, `delete_resource` or `write_layer` on the draft of a request in
   `working` or `fixing` stores a finished `write` step, whoever makes the call: the agent host or an outside app.
   The MCP server stores it in its own transaction after the call, so a call on any other draft, on a request in
-  another state or on one of another author stores none. Its outcome is `saved` or `refused`, its `input_summary`
+  another state or on one of another author stores none. An outside app names the request by its draft or by
+  `authoringRequest`, see [the MCP server](mcp-server.md#tools), and the step goes to the request it names. Its outcome is `saved` or `refused`, its `input_summary`
   is the name of the tool, and its `resource` is `{ kind, id, name }`, where a part the call did not name is null.
   A call that the agent host refuses never reaches the MCP server and stores no step. A package file has no
   resource, so `write_package_file` and `delete_package_file` store none.

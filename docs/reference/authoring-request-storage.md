@@ -49,7 +49,8 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   A planning step that wrote no plan has the `outcome` `noPlan`, see
   [planning calls](authoring-requests.md#budgets). A working step that did not finish the change has the
   `outcome` `unfinished`, see [working calls](authoring-requests.md#budgets), and the working step sets
-  `draft_id` once it makes the request's draft. A `fix` step works on that draft, see
+  `draft_id` once it makes the request's draft. An outside app's first write through `authoringRequest` sets it too, see
+  [the MCP server](mcp-server.md#tools). A `fix` step works on that draft, see
   [fixing](authoring-requests.md#states). It has no `outcome` when it moves the request to `checking`, and
   the `outcome` `unfinished` otherwise, and it stores no `checks`. A step stopped by the token budget has the `outcome`
   `overBudget`, and one still running at the time limit has `timedOut`, see [budgets](authoring-requests.md#budgets). `messages` holds the step's model messages as a JSON
