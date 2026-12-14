@@ -898,7 +898,7 @@ function workspaceRoutes(folder: Folder, answers: StateAnswers = typicalAnswers)
     [`${folderPath}/settings`]: () => settings,
     // A table of the open application asks for the person's kept choices, and no state keeps any.
     ...Object.fromEntries(
-      ['entity', 'history', 'releases', 'usedBy', 'texts', 'moduleTexts'].map((table) => [
+      ['entity', 'history', 'releases', 'requests', 'usedBy', 'texts', 'moduleTexts'].map((table) => [
         `/api/me/tables/studio.${application}.${table}`,
         () => noTableChoices,
       ]),
@@ -1744,6 +1744,47 @@ const splitRoutes: Record<string, FixtureRoute> = {
   [`${folderPath}/authoring-requests/${blockedPartId}`]: () => blockedPartRequest,
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
+/** Strips read-only fields to match the authoring request list route's response shape. */
+function listRequestRow(request: AuthoringRequest, overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
+  const { steps: _steps, parts: _parts, blockedBy: _blockedBy, blocking: _blocking, ...rest } = request
+  return { ...rest, ...overrides }
+}
+/**
+ * The AI requests table's rows in the AI requests state: a split request's three parts, the split request itself, a
+ * ready standalone request and an earlier failed request.
+ */
+const authoringRequestListRows: AuthoringRequest[] = [
+  listRequestRow(blockedPartRequest, { sentAt: '2026-11-23T09:01:30Z' }),
+  listRequestRow(partRequest, { sentAt: '2026-11-23T09:01:30Z' }),
+  listRequestRow(firstPartRequest, { sentAt: '2026-11-23T09:01:30Z' }),
+  listRequestRow(splitRequest, { partsProgress: { done: 1, total: 3 } }),
+  listRequestRow(readyRequest, { sentAt: '2026-11-22T15:30:00Z' }),
+  listRequestRow(failedChecksRequest, {
+    title: 'Validate purchase limit rules',
+    text: 'Validate purchase limit rules before submitting a request.',
+    sentAt: '2026-11-21T11:15:00Z',
+  }),
+]
+/** The routes of the AI requests state: Typical's, with the list route and each row's request page. */
+const aiRequestsRoutes: Record<string, FixtureRoute> = {
+  ...splitRoutes,
+  [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
+  [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
+  [`${folderPath}/authoring-requests/${failedChecksRequestId}`]: () => failedChecksRequest,
+  [`${folderPath}/authoring-requests/${failedChecksRequestId}/diff`]: () => ({
+    start: packageRevisionId,
+    tip: failedChecksDraftId,
+    resources: [],
+    cursor: null,
+  }),
+  [`${folderPath}/authoring-requests`]: (_init, url) => {
+    const filter = url?.searchParams.get('filter')
+    const items = filter?.includes('awaitingApproval')
+      ? authoringRequestListRows.filter((item) => item.state === 'awaitingApproval' || item.state === 'ready')
+      : authoringRequestListRows
+    return { items, page: 1, pageSize: 20, totalCount: items.length }
+  },
+}
 /** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
 const previewMcp = 'https://contoso.example.com/mcp'
 
@@ -1771,6 +1812,7 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 /** The applications Studio lists in each state, with the routes of the open application where the state opens one. */
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
+  aiRequests: aiRequestsRoutes,
   authoringRequest: authoringRequestRoutes,
   authoringRequestFailed: failedRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,

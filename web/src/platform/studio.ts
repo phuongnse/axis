@@ -2233,7 +2233,15 @@ export interface AuthoringRequest {
   steps?: AuthoringRequestStep[]
   /** A split request's parts in plan order. The read route answers it, and only for a split request. */
   parts?: AuthoringRequestLink[]
-  /** The split request a part belongs to. The read route answers it, and only for a part. */
+  /**
+   * Proposed: the list route also sets `partsProgress` for a split request (`done` parts that are `accepted` or
+   * `noChange`, and `total` parts), so the AI requests table shows its progress without loading every part's links (#6118).
+   */
+  partsProgress?: { done: number; total: number } | null
+  /**
+   * The split request a part belongs to. The read route answers it, and only for a part.
+   * Proposed: the list route also sets `partOf` for a part request (#6118).
+   */
   partOf?: AuthoringRequestLink
   /** The parts a part needs, fixed by the split plan, so they stay once those parts are done. The read route answers it for a part, a list that may be empty. */
   blockedBy?: AuthoringRequestLink[]

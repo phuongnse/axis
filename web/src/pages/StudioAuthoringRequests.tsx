@@ -1,3 +1,4 @@
+import { Flex, Typography } from 'antd'
 import { useEffect, useState, type HTMLAttributes } from 'react'
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -16,6 +17,7 @@ import {
 import { useStudioConnection } from '../platform/studioConnection'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
 import { requestFields, requestTitle } from './studioAuthoringRequest'
 
@@ -32,6 +34,7 @@ const filterStates = (Object.keys(authoringRequestStates) as AuthoringRequestSta
  */
 export function StudioAuthoringRequests({ application }: { application: string }) {
   const t = useText()
+  const { colour } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
   const { view, setView, saved } = useTableView(requestFields, { tableKey: `studio.${application}.requests` })
   const query = recordQuery(view)
@@ -59,11 +62,29 @@ export function StudioAuthoringRequests({ application }: { application: string }
       key: 'title',
       kind: 'freeText',
       title: t('shell.studio.aiRequests.request'),
-      render: (_, row) => (
-        <Link data-testid="studio-ai-requests-link" to={studioRequestAddress(application, row.id)}>
-          {requestTitle(row)}
-        </Link>
-      ),
+      render: (_, row) => {
+        // Proposed: a split request shows its parts progress and a part shows which request it belongs to (#6118).
+        const relation =
+          row.partsProgress != null
+            ? t('shell.studio.aiRequest.guide.parts')
+                .replace('{done}', String(row.partsProgress.done))
+                .replace('{count}', String(row.partsProgress.total))
+            : row.partOf != null
+              ? t('shell.studio.aiRequests.partOf').replace('{title}', row.partOf.title ?? row.partOf.id)
+              : null
+        return (
+          <Flex vertical>
+            <Link data-testid="studio-ai-requests-link" to={studioRequestAddress(application, row.id)}>
+              {requestTitle(row)}
+            </Link>
+            {relation !== null && (
+              <Typography.Text data-testid="studio-ai-requests-relation" style={{ color: colour.textMuted }}>
+                {relation}
+              </Typography.Text>
+            )}
+          </Flex>
+        )
+      },
     },
     {
       key: 'state',
