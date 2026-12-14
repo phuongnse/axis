@@ -1,9 +1,10 @@
 import { ConfigProvider, Typography } from 'antd'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ReasonDialog } from './ReasonDialog'
+import { AxisChoiceField } from './AxisChoiceField'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { designTokensFor } from './designTokens'
@@ -88,5 +89,43 @@ describe('ReasonDialog', () => {
     expect(await screen.findByText('Enter a name')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveFocus()
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('sends an optional text as an empty text, with the values of its other fields', async () => {
+    const onSend = vi.fn().mockResolvedValue({ ok: true })
+    render(
+      <ThemeModeProvider initialMode="light">
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <TextProvider catalogs={catalogs} development={false}>
+            <ReasonDialog
+              title="Answer"
+              optional
+              label="Note"
+              finishText="Relabel"
+              cancelText="Dismiss"
+              onSend={onSend}
+              onClose={vi.fn()}
+              onChanged={vi.fn()}
+            >
+              <AxisChoiceField
+                name={['answers', 0]}
+                label="Which list?"
+                help=""
+                options={[
+                  { value: '1', label: 'Short', help: '' },
+                  { value: '2', label: 'Long', help: '' },
+                ]}
+                initialValue="2"
+                requiredMessage="Pick one"
+              />
+            </ReasonDialog>
+          </TextProvider>
+        </ConfigProvider>
+      </ThemeModeProvider>,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Relabel' }))
+
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('', { answers: ['2'] }))
   })
 })

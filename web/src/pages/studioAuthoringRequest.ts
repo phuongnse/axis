@@ -243,6 +243,43 @@ export function requestResult(request: AuthoringRequest, isAuthor: boolean): Req
   }
 }
 
+/** Whether a value is one question of the work, as its `question` step's summary gives it. */
+function isQuestion(value: unknown): value is AuthoringPlan['questions'][number] {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const question = value as Record<string, unknown>
+  return (
+    typeof question.question === 'string' &&
+    Array.isArray(question.options) &&
+    question.options.every((option) => typeof option === 'string') &&
+    typeof question.recommended === 'number'
+  )
+}
+
+/**
+ * The questions AI asks the author during the work that no answer has closed yet, or null. The newest `question` step holds
+ * them as the JSON text of its summary. An `answer` step after it closes them. A request not awaiting approval after its
+ * approval, or a summary that is not such a list, shows none. See docs/reference/ai-authoring-in-studio.md#the-work-item.
+ */
+export function openQuestions(request: AuthoringRequest): AuthoringPlan['questions'] | null {
+  if (request.state !== 'awaitingApproval' || request.approvedAt === null) {
+    return null
+  }
+  const steps = request.steps ?? []
+  const newest = steps.findLast((step) => step.kind === 'question' || step.kind === 'answer')
+  if (newest === undefined || newest.kind !== 'question') {
+    return null
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(newest.summary ?? '')
+  } catch {
+    return null
+  }
+  return Array.isArray(parsed) && parsed.length > 0 && parsed.every(isQuestion) ? parsed : null
+}
+
 /**
  * A part of a request's story after its words, see docs/reference/ai-authoring-in-studio.md#the-feed. `changeOfPlan` is
  * one comment that asked for another plan, and the other keys are the plan, the work and the result.
@@ -252,7 +289,8 @@ export type FeedEntry = { key: 'changeOfPlan'; comment: string } | { key: 'plan'
 /**
  * The parts of a request's story after its words, in order, see docs/reference/ai-authoring-in-studio.md#the-feed. One
  * Change of plan part comes for each comment that asked for another plan, oldest first. Plan shows while AI writes it,
- * once it exists and when the request failed before it was approved. Work shows once the plan is approved. Result shows
+ * once it exists and when the request failed before it was approved. Work shows once the plan is approved, but not on a request
+ * that ends in no change. Result shows
  * on an accepted request and on a ready or failed one that has checks.
  */
 export function requestFeed(request: AuthoringRequest): FeedEntry[] {
@@ -261,7 +299,8 @@ export function requestFeed(request: AuthoringRequest): FeedEntry[] {
   if (request.state === 'planning' || request.plan !== null || (request.state === 'failed' && !approved)) {
     feed.push({ key: 'plan' })
   }
-  if (approved) {
+  // A request that ends in no change has no work to show, so its Work part is left out, see docs/reference/ai-authoring-in-studio.md#the-feed.
+  if (approved && request.state !== 'noChange') {
     feed.push({ key: 'work' })
   }
   const hasChecks =
@@ -321,6 +360,8 @@ const historyStepKeys: Record<string, string> = {
   retry: 'shell.studio.aiRequest.history.step.retry',
   accept: 'shell.studio.aiRequest.history.step.accept',
   write: 'shell.studio.aiRequest.history.step.write',
+  question: 'shell.studio.aiRequest.history.step.question',
+  answer: 'shell.studio.aiRequest.history.step.answer',
 }
 
 /** The words of a `write` step made by the tool `delete_resource`, which remove a resource and do not write it. */
