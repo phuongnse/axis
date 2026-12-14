@@ -309,9 +309,13 @@ test('a request whose compile check fails in every fix round ends Failed, with w
     await expect(alert).toContainText(text('shell.studio.aiRequest.failure.checks'))
 
     const checks = page.getByTestId('studio-ai-request-checks')
-    await expect(checks).toContainText(text('shell.studio.aiRequest.checks.failed'))
-    await expect(checks).toContainText('It does not compile')
-    await expect(page.getByTestId('studio-ai-request-review')).toHaveCount(0)
+    // The failed Compile row opens at first, with its problems, and the review did not run, so its Outcome reads Not run.
+    const compile = checks.locator('[data-gate="compile"]')
+    await expect(compile).toHaveAttribute('data-verdict', 'failed')
+    // The problems are the row's details, the table's next row, so they are looked for in the table.
+    await expect(checks.getByTestId('studio-problem').first()).toBeVisible()
+    const review = page.getByTestId('studio-ai-request-review')
+    await expect(review.locator('[data-gate="outcome"]')).toContainText(text('shell.studio.aiRequest.gate.notRun'))
 
     // The draft's diff lists the entity the work wrote, open at first. The block is found by its fold button, as the
     // JSON of another file may name the entity too.

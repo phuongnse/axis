@@ -10,6 +10,8 @@ import type {
   AuthoringRequestLink,
   AuthoringRequestState,
   AuthoringRequestStep,
+  ReviewFinding,
+  ReviewOutcomeEntry,
   StudioDiagnostic,
   StudioRequest,
   StudioRequestStatus,
@@ -21,7 +23,13 @@ import { ThemeModeProvider } from '../platform/theme'
 import { alertDescription, busyMark } from '../test/antd'
 import { platformCatalog, text, textPattern } from '../test/texts'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
-import { requestName } from './studioAuthoringRequest'
+import { requestName, requestResult } from './studioAuthoringRequest'
+
+// `requestResult` is wrapped, so a test can count its calls. The wrapper answers as the model does.
+vi.mock('./studioAuthoringRequest', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./studioAuthoringRequest')>()
+  return { ...actual, requestResult: vi.fn(actual.requestResult) }
+})
 
 const application = 'PurchaseRequests'
 const sentAt = '2026-11-18T09:30:00Z'
@@ -295,10 +303,16 @@ function Location() {
   return <output data-testid="location">{location.pathname + location.search}</output>
 }
 
-function renderPage(
-  props: { onAskAi?: () => void; userId?: string; resources?: StudioResourceItem[]; previewHost?: string | null } = {},
-) {
-  render(
+type PageProps = {
+  onAskAi?: () => void
+  userId?: string
+  resources?: StudioResourceItem[]
+  previewHost?: string | null
+}
+
+/** The page with its props, so a test can rerender it as it was. */
+function pageOf(props: PageProps = {}) {
+  return (
     <ThemeModeProvider>
       <TextProvider catalogs={[platformCatalog]} development={false}>
         <MemoryRouter initialEntries={[`/studio?app=${application}&view=requests&request=r1`]}>
@@ -313,8 +327,12 @@ function renderPage(
           <Location />
         </MemoryRouter>
       </TextProvider>
-    </ThemeModeProvider>,
+    </ThemeModeProvider>
   )
+}
+
+function renderPage(props: PageProps = {}) {
+  return render(pageOf(props))
 }
 
 afterEach(() => {
@@ -980,7 +998,7 @@ describe("the plan's groups", () => {
       text('shell.studio.aiRequest.plan.checks'),
       text('shell.studio.aiRequest.plan.notes'),
     ])
-    expect(screen.queryByText('Checklist')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.gate.checklist'))).toBeNull()
     expect(screen.queryByText('The draft does what the plan says.')).toBeNull()
     expect(screen.queryByText('It adds only the field.')).toBeNull()
   })
@@ -1196,8 +1214,14 @@ describe('the story of a request', () => {
 
     expect(await screen.findByTestId('studio-ai-request-history')).toBeVisible()
     expect(screen.getByText('Keep the field optional.')).toBeVisible()
-    expect(screen.getByTestId('studio-ai-request-checks-detail')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /^(Show|Hide) the / })).toBeNull()
+    expect(screen.getByTestId('studio-ai-request-checks')).toBeVisible()
+    // The page's only folds are the Result's rows, which fold on their own, see docs/reference/ai-authoring-in-studio.md#the-results-groups.
+    const folds = screen.queryAllByRole('button', { name: /^(Show|Hide) the / })
+    const outside = folds.filter(
+      (button) =>
+        button.closest('[data-testid="studio-ai-request-checks"], [data-testid="studio-ai-request-review"]') === null,
+    )
+    expect(outside).toEqual([])
   })
 
   it('shows the failure of a request that failed after its plan was approved in the Work part, as one alert', async () => {
@@ -1406,6 +1430,7 @@ describe('the History', () => {
       step('check', 3, { outcome: 'passed', checks: passedChecks as AuthoringRequestStep['checks'] }),
       step('review', 4, { outcome: 'passed' }),
       step('check', 5, { outcome: 'failed', checks: failedCompile as AuthoringRequestStep['checks'] }),
+      step('review', 6, { outcome: 'findings' }),
     ]
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps })).fetch)
     renderPage()
@@ -1423,8 +1448,9 @@ describe('the History', () => {
       text('shell.studio.aiRequest.history.duration'),
     ])
     expect(words(table)).toEqual([
+      [text('shell.studio.aiRequest.history.step.review'), text('shell.studio.aiRequest.gate.toFix')],
       [text('shell.studio.aiRequest.history.step.check'), text('shell.studio.aiRequest.checks.compile', { count: 2 })],
-      [text('shell.studio.aiRequest.history.step.review'), text('shell.studio.aiRequest.review.passed')],
+      [text('shell.studio.aiRequest.history.step.review'), text('shell.studio.aiRequest.checks.passed')],
       [text('shell.studio.aiRequest.history.step.check'), text('shell.studio.aiRequest.checks.allPass')],
       [text('shell.studio.aiRequest.history.step.work'), text('shell.studio.aiRequest.history.result.saved')],
       [text('shell.studio.aiRequest.history.step.planChange', { comment: 'Fewer fields' }), '—'],
@@ -1695,11 +1721,15 @@ describe('StudioAuthoringRequestPage Result item', () => {
     renderPage({ userId: 'u1' })
 
     const checks = await screen.findByTestId('studio-ai-request-checks')
-    expect(within(checks).getByText(text('shell.studio.aiRequest.checks'))).toBeVisible()
-    expect(within(checks).getAllByText(text('shell.studio.aiRequest.checks.passed'))[0]).toBeVisible()
-    expect(within(checks).getByText(text('shell.studio.aiRequest.checks.allPass'))).toBeVisible()
+    expect(gateRow(checks, 'compile')).toHaveAttribute('data-verdict', 'passed')
+    expect(gateRow(checks, 'scenarios')).toHaveAttribute('data-verdict', 'passed')
+    // A passed Scenarios row folds closed, and a passed Compile row has nothing to fold.
+    expect(
+      within(gateRow(checks, 'scenarios')).getByRole('button', { name: text('shell.table.showDetails') }),
+    ).toBeVisible()
+    expect(within(gateRow(checks, 'compile')).queryByRole('button')).toBeNull()
     const review = screen.getByTestId('studio-ai-request-review')
-    expect(within(review).getByText(text('shell.studio.aiRequest.review.notReviewed'))).toBeVisible()
+    expect(gateRow(review, 'outcome')).toHaveAttribute('data-verdict', 'notReviewed')
     expect(within(review).getByText(text('shell.studio.aiRequest.review.notReviewedAuthor'))).toBeVisible()
   })
 
@@ -1709,7 +1739,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
     renderPage({ userId: 'u9' })
 
     const review = await screen.findByTestId('studio-ai-request-review')
-    expect(within(review).getByText(text('shell.studio.aiRequest.review.notReviewed'))).toBeVisible()
+    expect(gateRow(review, 'outcome')).toHaveAttribute('data-verdict', 'notReviewed')
     expect(within(review).getByText(text('shell.studio.aiRequest.review.notReviewedOther'))).toBeVisible()
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.drop') })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.approve') })).not.toBeInTheDocument()
@@ -1790,15 +1820,16 @@ describe('StudioAuthoringRequestPage Result item', () => {
       outcome: 'skipped',
       point: 'Budget/effects/decisionRecorded',
     }
-    const checks = { ...passedChecks, scenarios: { ...passedChecks.scenarios, items: [scenario, skipped] } }
-    const server = serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(checks, 'passed')] }))
+    const withSkipped = { ...passedChecks, scenarios: { ...passedChecks.scenarios, items: [scenario, skipped] } }
+    const server = serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(withSkipped, 'passed')] }))
     vi.stubGlobal('fetch', server.fetch)
     renderPage({ userId: 'u1' })
 
-    await screen.findByTestId('studio-ai-request-checks')
-    const [passed, muted] = within(screen.getByTestId('studio-ai-request-checks-detail')).getAllByTestId(
-      'studio-test-result',
+    const checks = await screen.findByTestId('studio-ai-request-checks')
+    await userEvent.click(
+      within(gateRow(checks, 'scenarios')).getByRole('button', { name: text('shell.table.showDetails') }),
     )
+    const [passed, muted] = within(checks).getAllByTestId('studio-test-result')
     expect(within(passed).getByRole('link', { name: 'ApprovalBelowThreshold' })).toHaveAttribute(
       'href',
       studioResourceAddress(application, 'r1'),
@@ -1829,10 +1860,11 @@ describe('StudioAuthoringRequestPage Result item', () => {
         }),
       ).toBeVisible()
 
-      await screen.findByTestId('studio-ai-request-checks')
-      const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
-        name: 'ApprovalBelowThreshold',
-      })
+      const checks = await screen.findByTestId('studio-ai-request-checks')
+      await userEvent.click(
+        within(gateRow(checks, 'scenarios')).getByRole('button', { name: text('shell.table.showDetails') }),
+      )
+      const pointer = within(checks).getByRole('link', { name: 'ApprovalBelowThreshold' })
       expect(pointer).toHaveAttribute('href', `/studio?app=${application}&view=requests&request=r1#${block.id}`)
       expect(block.id).toBe('change-scenarios-approval-json')
 
@@ -1861,10 +1893,11 @@ describe('StudioAuthoringRequestPage Result item', () => {
 
     const block = await screen.findByTestId('studio-changes-file')
     expect(block).not.toHaveAttribute('id')
-    await screen.findByTestId('studio-ai-request-checks')
-    const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
-      name: 'ApprovalBelowThreshold',
-    })
+    const checks = await screen.findByTestId('studio-ai-request-checks')
+    await userEvent.click(
+      within(gateRow(checks, 'scenarios')).getByRole('button', { name: text('shell.table.showDetails') }),
+    )
+    const pointer = within(checks).getByRole('link', { name: 'ApprovalBelowThreshold' })
     expect(pointer).toHaveAttribute('href', studioResourceAddress(application, 'r1'))
   })
 
@@ -1882,13 +1915,214 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(alertDescription(alert)).toBeNull()
 
     const checks = screen.getByTestId('studio-ai-request-checks')
-    expect(within(checks).getByText(text('shell.studio.aiRequest.checks.failed'))).toBeVisible()
-    expect(within(checks).getByText(text('shell.studio.aiRequest.checks.compile', { count: 2 }))).toBeVisible()
-    expect(screen.queryByTestId('studio-ai-request-review')).not.toBeInTheDocument()
+    const compile = gateRow(checks, 'compile')
+    expect(within(compile).getByText(text('shell.studio.aiRequest.checks.failed'))).toBeVisible()
+    // A failed Compile row opens at first, and its problems show under it, in the row's details.
+    expect(within(checks).getByText('AXIS-E101')).toBeVisible()
+    expect(within(checks).getByText('AXIS-E102')).toBeVisible()
+    // Scenarios did not run, so its row has nothing to fold.
+    expect(within(gateRow(checks, 'scenarios')).queryByRole('button')).toBeNull()
 
-    const detail = screen.getByTestId('studio-ai-request-checks-detail')
-    expect(within(detail).getByText('AXIS-E101')).toBeVisible()
-    expect(within(detail).getByText('AXIS-E102')).toBeVisible()
+    const review = screen.getByTestId('studio-ai-request-review')
+    expect(within(gateRow(review, 'outcome')).getByText(text('shell.studio.aiRequest.gate.notRun'))).toBeVisible()
+  })
+})
+
+/** A `review` step in the review's shape, with the findings, criteria and checklist given. */
+function reviewStep(
+  outcome: 'passed' | 'findings',
+  findings: ReviewFinding[] = [],
+  criteria: ReviewOutcomeEntry[] = [],
+): AuthoringRequestStep {
+  return {
+    kind: 'review',
+    summary: null,
+    outcome,
+    tokens: 0,
+    startedAt: sentAt,
+    finishedAt: sentAt,
+    checks: {
+      review: { outcome, summary: 'The draft does the request.', findings, criteria, checklist: [], open: [] },
+    } as AuthoringRequestStep['checks'],
+    resource: null,
+  }
+}
+
+/** The row of a Result group with this key, found by its data attribute. */
+function gateRow(group: HTMLElement, key: string): HTMLElement {
+  const row = group.querySelector<HTMLElement>(`[data-gate="${key}"]`)
+  if (row === null) {
+    throw new Error(`The group has no row '${key}'`)
+  }
+  return row
+}
+
+/** The first cell of a Result group's first row, whose start padding lines the names of two groups up. */
+function firstCellOf(table: HTMLElement): HTMLElement {
+  // The first row of a group is a row with a gate, not Ant Design's hidden row that measures the columns.
+  const cell = table.querySelector<HTMLElement>('tr[data-gate] td')
+  if (cell === null) {
+    throw new Error('The table has no cell')
+  }
+  return cell
+}
+
+/** The scenario of the application that a finding names, which opens at its own Studio address. */
+const scenarioResource: StudioResourceItem = {
+  id: 'r1',
+  kind: 'scenario',
+  name: 'ApprovalBelowThreshold',
+  file: 'scenarios/approval.json',
+  version: 'a',
+  usedBy: 0,
+}
+
+describe("the Result's groups", () => {
+  it('keeps the names of Review in the same column as those of Checks, though Review has no fold', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ state: 'failed', author: 'u1', round: 1, steps: [checkStep(failedCompile, 'failed')] })).fetch,
+    )
+    renderPage({ userId: 'u1' })
+
+    const checks = await screen.findByTestId('studio-ai-request-checks')
+    const review = screen.getByTestId('studio-ai-request-review')
+    const startOf = (cell: HTMLElement) => /padding-inline-start:\s*([^;]+)/.exec(cell.getAttribute('style') ?? '')?.[1]
+    expect(startOf(firstCellOf(checks))).toBeDefined()
+    expect(startOf(firstCellOf(review))).toBe(startOf(firstCellOf(checks)))
+  })
+
+  it('lists the findings of Outcome blocking first, each led by its mark and linked to its resource', async () => {
+    const findings: ReviewFinding[] = [
+      { severity: 'suggestion', text: 'Name the step better.', file: 'scenarios/approval.json', path: '/steps/0' },
+      {
+        severity: 'blocking',
+        text: 'The scenario does not cover the limit.',
+        file: 'scenarios/approval.json',
+        path: '/steps/1',
+      },
+    ]
+    const steps = [checkStep(passedChecks, 'passed'), reviewStep('findings', findings)]
+    vi.stubGlobal('fetch', serverOf(request({ state: 'ready', author: 'u1', steps })).fetch)
+    renderPage({ userId: 'u1', resources: [scenarioResource] })
+
+    const review = await screen.findByTestId('studio-ai-request-review')
+    // A row's details are the table's next row, so the items are read from the table.
+    const items = within(review).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent(
+      `${text('shell.studio.aiRequest.finding.blocking')}: The scenario does not cover the limit.`,
+    )
+    expect(items[0].querySelector('[data-kind="blocking"]')).not.toBeNull()
+    expect(items[1].querySelector('[data-kind="suggestion"]')).not.toBeNull()
+    expect(within(items[0]).getByRole('link', { name: 'ApprovalBelowThreshold' })).toHaveAttribute(
+      'href',
+      studioResourceAddress(application, 'r1', '/steps/1'),
+    )
+  })
+
+  it('shows a finding once, in Outcome, and never under its file in the changes', async () => {
+    const findings: ReviewFinding[] = [
+      {
+        severity: 'blocking',
+        text: 'The scenario does not cover the limit.',
+        file: 'scenarios/approval.json',
+        path: null,
+      },
+    ]
+    const steps = [checkStep(passedChecks, 'passed'), reviewStep('findings', findings)]
+    vi.stubGlobal('fetch', serverOf(request({ state: 'ready', author: 'u1', steps }), [], scenarioAdded).fetch)
+    renderPage({ userId: 'u1' })
+
+    const block = await screen.findByTestId('studio-changes-file')
+    expect(within(block).queryByText(/The scenario does not cover the limit/)).toBeNull()
+    const review = screen.getByTestId('studio-ai-request-review')
+    expect(within(review).getAllByText(/The scenario does not cover the limit/)).toHaveLength(1)
+  })
+
+  it('shows the criteria with only the entries not met or skipped, and each reason on its item', async () => {
+    const plan = {
+      ...planOf('Add a supplier field.'),
+      checks: ['The supplier is saved.', 'The totals match.', 'The limit holds.'],
+    }
+    const criteria: ReviewOutcomeEntry[] = [
+      { check: 'The supplier is saved.', outcome: 'met', note: null },
+      { check: 'The totals match.', outcome: 'notMet', note: 'The total is off by one.' },
+      { check: 'The limit holds.', outcome: 'skipped', note: 'Not checked by the review.' },
+    ]
+    const steps = [checkStep(passedChecks, 'passed'), reviewStep('passed', [], criteria)]
+    vi.stubGlobal('fetch', serverOf(request({ state: 'ready', author: 'u1', plan, steps })).fetch)
+    renderPage({ userId: 'u1' })
+
+    const review = await screen.findByTestId('studio-ai-request-review')
+    const criteriaRow = gateRow(review, 'criteria')
+    expect(criteriaRow).toHaveAttribute('data-verdict', 'notMet')
+    expect(within(review).getAllByRole('listitem')).toHaveLength(2)
+    const notMet = within(review).getByText(/The totals match\./)
+    expect(notMet.tagName).toBe('LI')
+    expect(notMet).toHaveTextContent('The total is off by one.')
+    expect(
+      within(review)
+        .getByText(/The limit holds\./)
+        .closest('li'),
+    ).toHaveTextContent('Not checked by the review.')
+    expect(within(review).queryByText(/The supplier is saved\./)).toBeNull()
+  })
+
+  it('shows no Package tests and no Acceptance criteria when no package ran and the plan has none', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed'), reviewStep('passed')] }),
+      ).fetch,
+    )
+    renderPage({ userId: 'u1' })
+
+    const checks = await screen.findByTestId('studio-ai-request-checks')
+    expect(checks.querySelector('[data-gate="packages"]')).toBeNull()
+    expect(screen.getByTestId('studio-ai-request-review').querySelector('[data-gate="criteria"]')).toBeNull()
+  })
+
+  it('shows Package tests for a diff that changes a package, though no package was tested', async () => {
+    const packageDiff: AuthoringRequestDiff = {
+      ...diff,
+      resources: [
+        ...diff.resources,
+        {
+          file: 'packages/finance/index.json',
+          change: 'changed',
+          id: null,
+          kind: null,
+          name: null,
+          before: null,
+          after: null,
+          target: null,
+        },
+      ],
+    }
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed')] }), [], packageDiff)
+        .fetch,
+    )
+    renderPage({ userId: 'u1' })
+
+    const checks = await screen.findByTestId('studio-ai-request-checks')
+    expect(gateRow(checks, 'packages')).toHaveAttribute('data-verdict', 'notRun')
+  })
+
+  it('computes the Result once for each render of the page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed')] })).fetch,
+    )
+    const view = renderPage({ userId: 'u1' })
+    await screen.findByTestId('studio-ai-request-result')
+
+    const before = vi.mocked(requestResult).mock.calls.length
+    view.rerender(pageOf({ userId: 'u1' }))
+
+    expect(vi.mocked(requestResult).mock.calls.length - before).toBe(1)
   })
 })
 
