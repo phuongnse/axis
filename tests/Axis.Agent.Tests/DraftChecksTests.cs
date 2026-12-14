@@ -12,6 +12,7 @@ namespace Axis.Agent.Tests;
 public sealed class DraftChecksTests
 {
     private static readonly Guid _applicationId = Guid.Parse("0f0c3b6e-3d1f-4d5e-9a57-6c1f4b0f2a11");
+    private static readonly Guid _requestId = Guid.Parse("3c6f1e0a-5d2b-4f7e-9a41-2b8d7c9e4f10");
     private static readonly Guid _draftId = Guid.Parse("7d1a5c52-0c1e-4b57-8c07-9f0d9d1e5b33");
     private const string RunId = "0192c5a0-0000-7000-8000-000000000001";
     private const string PackageRunId = "0192c5a0-0000-7000-8000-000000000002";
@@ -67,10 +68,10 @@ public sealed class DraftChecksTests
             },
         }.ToJsonString();
 
-    private static AuthoringStepContext NewContext(RecordingHandler handler, Guid? draft = null)
+    private static AuthoringStepContext NewContext(RecordingHandler handler, Guid? draft = null, Guid? requestId = null)
     {
         var client = new AuthorMcpClient(new HttpClient(handler), "a.example.test", _ => Task.FromResult("token"));
-        var request = new AuthoringRequestToWork(Guid.NewGuid(), "checking", DateTimeOffset.UtcNow, _applicationId, "Add a review", "A plan", null, [], draft ?? _draftId, null, 0, null);
+        var request = new AuthoringRequestToWork(requestId ?? Guid.NewGuid(), "checking", DateTimeOffset.UtcNow, _applicationId, "Add a review", "A plan", null, [], draft ?? _draftId, null, 0, null);
         return new AuthoringStepContext(
             "tenant",
             request,
@@ -249,7 +250,7 @@ public sealed class DraftChecksTests
             ScenarioRun("succeeded"));
         var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 5), TimeProvider.System);
 
-        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler, requestId: _requestId), CancellationToken);
 
         Assert.True(DraftChecks.Passed(result!));
         var packages = result!["packages"]!;
@@ -266,6 +267,16 @@ public sealed class DraftChecksTests
         Assert.Equal("tools", tests[0]["params"]!["arguments"]!["package"]!.GetValue<string>());
         Assert.Equal(_draftId.ToString("D"), tests[0]["params"]!["arguments"]!["draft"]!.GetValue<string>());
         Assert.Null(tests[0]["params"]!["arguments"]!["request"]);
+        Assert.Null(tests[0]["params"]!["arguments"]!["authoringRequest"]);
+        Assert.Equal(_draftId.ToString("D"), Calls(handler, "diff_draft")[0]["params"]!["arguments"]!["draft"]!.GetValue<string>());
+        Assert.Equal(_draftId.ToString("D"), Calls(handler, "list_package_files")[0]["params"]!["arguments"]!["draft"]!.GetValue<string>());
+        Assert.All(
+            Calls(handler, "validate_draft").Concat(Calls(handler, "run_scenarios")),
+            call =>
+            {
+                Assert.Equal(_requestId.ToString("D"), call["params"]!["arguments"]!["authoringRequest"]!.GetValue<string>());
+                Assert.Null(call["params"]!["arguments"]!["draft"]);
+            });
         Assert.Equal(PackageRunId, tests[1]["params"]!["arguments"]!["request"]!.GetValue<string>());
     }
 
@@ -377,7 +388,7 @@ public sealed class DraftChecksTests
         var handler = Paged(Opened(new RecordingHandler()), 3, Output, Output.IndexOf("{\"code\":\"AX1\"", StringComparison.Ordinal));
         var draftChecks = new DraftChecks(new CheckingOptions(TimeSpan.Zero, 2), TimeProvider.System);
 
-        var result = await draftChecks.RunAsync(NewContext(handler), CancellationToken);
+        var result = await draftChecks.RunAsync(NewContext(handler, requestId: _requestId), CancellationToken);
 
         Assert.False(DraftChecks.Passed(result!));
         var compile = result!["compile"]!;
@@ -388,7 +399,8 @@ public sealed class DraftChecksTests
         Assert.Null(calls[0]["params"]!["arguments"]!["cursor"]);
         Assert.Equal("c1", calls[1]["params"]!["arguments"]!["cursor"]!.GetValue<string>());
         Assert.Equal("PurchaseRequests", calls[1]["params"]!["arguments"]!["application"]!.GetValue<string>());
-        Assert.Equal(_draftId.ToString("D"), calls[1]["params"]!["arguments"]!["draft"]!.GetValue<string>());
+        Assert.All(calls, call => Assert.Null(call["params"]!["arguments"]!["draft"]));
+        Assert.All(calls, call => Assert.Equal(_requestId.ToString("D"), call["params"]!["arguments"]!["authoringRequest"]!.GetValue<string>()));
     }
 
     [Fact]

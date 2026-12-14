@@ -447,11 +447,12 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     {
         using var client = await _realm.SignInAsync();
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         var script = ReadyScript();
         await using var host = BuildAgent(
             _realm,
             script,
-            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            server,
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
@@ -470,6 +471,18 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         await RunTurnsAsync(turn);
 
         Assert.Equal("accepted|accepted", await RowAndDocumentAsync(_realm.SchemaConnection, id));
+
+        // The accept names the request and no draft, in its first call and in each poll. The publisher accepts on its own loop, so the start answers queued and a poll follows.
+        var accepts = server.Calls.Where(call => call.Name == "accept_draft").ToList();
+        Assert.True(accepts.Count >= 2, "The start and at least one poll.");
+        Assert.Contains(accepts, call => call.Arguments!["request"] is not null);
+        Assert.All(
+            accepts,
+            call =>
+            {
+                Assert.Equal(id.ToString("D"), (string?)call.Arguments!["authoringRequest"]);
+                Assert.Null(call.Arguments["draft"]);
+            });
         Assert.Equal("accept:accepted:0", (await StepsAsync(_realm.SchemaConnection, id)).Split(',')[^1]);
         Assert.Equal("1", await ScalarAsync("SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept'"));
         await AssertColumnsMatchDocumentAsync(store, id);

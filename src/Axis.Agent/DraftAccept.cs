@@ -20,7 +20,7 @@ internal enum DraftAcceptOutcome
 }
 
 /// <summary>
-/// The accept of a request's draft, see <c>docs/reference/authoring-requests.md#accepting</c>. It makes no model call. It asks for the accept with <c>accept_draft</c>,
+/// The accept of a request's draft, see <c>docs/reference/authoring-requests.md#accepting</c>. It makes no model call. It asks for the accept with <c>accept_draft</c>, naming the request as <c>authoringRequest</c>,
 /// which alone checks the rules of accepting, and polls the accept until it ends. A refusal of the tool is <see cref="DraftAcceptOutcome.Refused"/>. A success is
 /// <see cref="DraftAcceptOutcome.Accepted"/>. A failure with the <see cref="DiagnosticCodes.AcceptConflict"/> diagnostic is <see cref="DraftAcceptOutcome.Conflict"/>.
 /// Any other failure, a tool error while polling, an accept that has not ended within <see cref="CheckingOptions.MaxPolls"/> polls, a request without a draft and an
@@ -31,12 +31,12 @@ internal sealed class DraftAccept(CheckingOptions options, TimeProvider time)
     public async Task<DraftAcceptOutcome> RunAsync(AuthoringStepContext context, CancellationToken cancellationToken)
     {
         var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
-        if (application is null || context.Request.DraftId is not { } draft)
+        if (application is null || context.Request.DraftId is null)
         {
             return DraftAcceptOutcome.NotAccepted;
         }
 
-        var arguments = new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") };
+        var arguments = new JsonObject { ["application"] = application, ["authoringRequest"] = context.Request.Id.ToString("D") };
         var started = await context.Mcp.CallToolAsync("accept_draft", arguments, cancellationToken);
         if (started.IsError)
         {

@@ -239,7 +239,8 @@ A tool with an optional draft reads the working folder without it and the person
 - **One of two inputs.** For now, the eight tools that write, validate, run or accept a draft take `draft` or
   `authoringRequest`, and a call that names both or neither is a tool error. With `authoringRequest`, the first write makes the
   request's draft and every later call uses it. `validate_draft` and `run_scenarios` on a request with no draft are a tool error and make none. A
-  `run_scenarios` or `accept_draft` with `request` reads back a run or an accept of the request's draft in any state of the request, because an accept
+  write acts on a request in `working` or `fixing`. `validate_draft` and `run_scenarios` also act on one in `checking`, where the agent host runs its
+  checks, and `accept_draft` acts on one in `ready`. A `run_scenarios` or `accept_draft` with `request` reads back a run or an accept of the request's draft in any state of the request, because an accept
   moves the request out of `ready`. A `write_package_file` or `delete_package_file` stores no `write` step, because a package file has no
   resource.
 

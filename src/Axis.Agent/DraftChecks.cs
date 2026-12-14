@@ -8,7 +8,7 @@ namespace Axis.Agent;
 /// then runs every scenario of the application and its modules on it with <c>run_scenarios</c>. It polls each run until it ends and answers
 /// <c>{ compile, packages, scenarios }</c>. A run that has not ended within <see cref="CheckingOptions.MaxPolls"/> polls, a tool error, a request
 /// without a draft and an application the author can no longer list leave the checks unfinished, see <c>docs/reference/authoring-requests.md#budgets</c>.
-/// It reads every page of <c>validate_draft</c> and <c>list_package_files</c> and joins them, see <see cref="AuthorMcpClient.ReadToolAsync"/>. The engine's <c>runChecks</c> action runs it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
+/// It names the request in <c>validate_draft</c> and <c>run_scenarios</c>, which act in <c>checking</c>, and the draft in the tools that still take only <c>draft</c>. It reads every page of <c>validate_draft</c> and <c>list_package_files</c> and joins them, see <see cref="AuthorMcpClient.ReadToolAsync"/>. The engine's <c>runChecks</c> action runs it, see <c>docs/reference/authoring-request-engine.md#actions</c>.
 /// </summary>
 internal sealed class DraftChecks(CheckingOptions options, TimeProvider time)
 {
@@ -24,7 +24,8 @@ internal sealed class DraftChecks(CheckingOptions options, TimeProvider time)
         }
 
         var arguments = new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") };
-        var validated = await context.Mcp.ReadToolAsync("validate_draft", arguments, cancellationToken);
+        var requestArguments = new JsonObject { ["application"] = application, ["authoringRequest"] = context.Request.Id.ToString("D") };
+        var validated = await context.Mcp.ReadToolAsync("validate_draft", requestArguments, cancellationToken);
         if (validated.IsError || validated.StructuredContent?["diagnostics"] is not JsonArray diagnostics)
         {
             return null;
@@ -52,7 +53,7 @@ internal sealed class DraftChecks(CheckingOptions options, TimeProvider time)
 
             packages = tested;
 
-            var run = await PollRunAsync(context, "run_scenarios", arguments, cancellationToken);
+            var run = await PollRunAsync(context, "run_scenarios", requestArguments, cancellationToken);
             if (run is null)
             {
                 return null;
