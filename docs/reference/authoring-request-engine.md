@@ -3,12 +3,12 @@
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
 It follows protocol 1.1 of the engine and uses its names word for word, as
-[the engine](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md),
-[its states](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-states.md),
-[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-events.md) and
-[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine-hosts.md) give them.
-The engine of NexKit 7.3.0, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
-optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.0/docs/engine.md#versions)
+[the engine](https://github.com/phuongnse/nexkit/blob/v7.3.1/docs/engine.md),
+[its states](https://github.com/phuongnse/nexkit/blob/v7.3.1/docs/engine-states.md),
+[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.3.1/docs/engine-events.md) and
+[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.1/docs/engine-hosts.md) give them.
+The engine of NexKit 7.3.1, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
+optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.1/docs/engine.md#versions)
 say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as
 [Axis's policies](#axiss-policies) say.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
