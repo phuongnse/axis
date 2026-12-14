@@ -199,4 +199,39 @@ public sealed class EngineEventsTests
         Assert.Throws<ArgumentException>(() => EngineEvents.ChangeApproved(_item, "author-1", new JsonObject { ["change"] = null }, _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.ChangeApproved(_item, "author-1", new JsonObject { ["change"] = new JsonObject { ["id"] = "308" } }, _at));
     }
+
+    [Fact]
+    public void A_partEnded_names_the_part_and_how_it_ended_takes_its_id_from_the_part_and_never_states_parts()
+    {
+        var part = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+        var @event = EngineEvents.PartEnded(_item, part, "noChange", _at);
+
+        Assert.Equal("partEnded", (string?)@event["kind"]);
+        Assert.Equal("partEnded-" + part.ToString("D"), (string?)@event["id"]);
+        Assert.Equal(EngineEvents.PartEndedId(part), (string?)@event["id"]);
+        Assert.Equal(_item.ToString("D"), (string?)@event["item"]);
+        Assert.Equal(part.ToString("D"), (string?)@event["part"]);
+        Assert.Equal("noChange", (string?)@event["state"]);
+        Assert.False(@event.ContainsKey("stated"));
+        Assert.Equal("2026-12-06T08:30:15Z", (string?)@event["at"]);
+        Assert.Equal(EngineClient.ProtocolMajor, (int?)@event["protocol"]);
+    }
+
+    [Fact]
+    public void A_blockerClosed_names_the_blocker_and_whether_it_completed_and_takes_its_id_from_the_blocker()
+    {
+        var blocker = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+        var done = EngineEvents.BlockerClosed(_item, blocker, true, _at);
+        var dropped = EngineEvents.BlockerClosed(_item, blocker, false, _at);
+
+        Assert.Equal("blockerClosed", (string?)done["kind"]);
+        Assert.Equal("blockerClosed-" + blocker.ToString("D"), (string?)done["id"]);
+        Assert.Equal(_item.ToString("D"), (string?)done["item"]);
+        Assert.Equal(blocker.ToString("D"), (string?)done["blocker"]);
+        Assert.True((bool?)done["completed"]);
+        Assert.False((bool?)dropped["completed"]);
+        Assert.Equal("2026-12-06T08:30:15Z", (string?)done["at"]);
+    }
 }

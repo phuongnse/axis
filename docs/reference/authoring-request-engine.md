@@ -47,9 +47,13 @@ with the request, and passes to each `step` call, see [authoring request storage
 - **A size.** The document is at most 48,000 bytes as sorted, compact UTF-8 JSON.
 - **Columns and steps from it.** The request's `state`, `round` and `tokens` columns and its
   [step rows](authoring-requests.md#durable-requests) are written from the document, in the same transaction that
-  stores it. The document is the source and the columns are what Studio's routes read. Two exceptions. A request that is `accepted` stays `accepted` whatever the
+  stores it. The document is the source and the columns are what Studio's routes read. Three exceptions. A request that is `accepted` stays `accepted` whatever the
   document says, because the publisher moves it and no step moves an `accepted` request, see [accepting](authoring-requests.md#accepting). Its document still changes,
-  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay. And `propose_plan`, called without `authoringRequest`, writes `state` as
+  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay. A split request takes its `state` from its part rows and not from its document,
+  because Axis's rule depends on how each part ended, and under `parentEnd` `whenPartAccepted` the engine may end the document before the last part has ended. It is `working` while a part is
+  outside `accepted`, `noChange` and `dropped`, and a `failed` part is outside them, because its author can still drop it. Then it is `accepted` if a part was accepted, else `noChange` if one needed no change, else `dropped`,
+  and the commit sets its `finished_at` and erases its refresh token, as for any request that ends. No request is ever stored as `split`. The approve route commits the split request before
+  it inserts its parts, so that commit stores `working`. And `propose_plan`, called without `authoringRequest`, writes `state` as
   `awaitingApproval` for a document that holds only `created` and so is in `new`, because the engine cannot reach `awaitingApproval` without its own plan session, see
   [the MCP server](mcp-server.md#tools). The call stores that document at revision 1 without deriving the columns from it. Every later commit derives them as usual.
 - **Commits.** Each finished step is committed with the request's next document, as
@@ -72,7 +76,7 @@ a request state of the same name. A pause at the author's usage limit is a step 
 | `ready`            | `ready`                                                                                                         |
 | `accepting`        | `ready`, while its `accept` step runs                                                                           |
 | `accepted`         | `accepted`                                                                                                      |
-| `split` _(planned for M35, #5840)_ | `working` while a part has not ended, then `accepted` if a part was accepted, else `noChange`, else `dropped`. It has no request state of its own |
+| `split`            | `working` while a part has not ended, then `accepted` if a part was accepted, else `noChange`, else `dropped`. It has no request state of its own, see [the state document](#the-state-document) |
 | `noChange`         | `noChange`, a request whose plan found that no change is needed                                                  |
 | `dropped`          | `dropped`                                                                                                       |
 | `failed`           | `failed`                                                                                                        |
@@ -94,7 +98,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `created`                                                | The send route, `propose_plan` called without `authoringRequest`, and the approve route for each part of a split, with the part's `depth` and the `blockers` it needs |
-| `requested` `start`                                      | The send route, and the approve route for each part of a split that needs no other part, with no person, as NexKit's sweep starts an item that waits to start |
+| `requested` `start`                                      | The send route, the approve route for each part of a split that needs no other part, and the agent host's turn for a part whose last blocker closed, with no person, as NexKit's sweep starts an item that waits to start |
 | `planApproved`                                           | The approve route, on a request sent in Studio                                                           |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route |
@@ -109,10 +113,24 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
 | `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key                                               |
 | `stopped` with `keyRefused`                              | The agent host's turn, when the provider refuses the author's key                                         |
-| `partEnded`, `blockerClosed` _(planned for M35)_                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
+| `partEnded`, `blockerClosed`                             | The agent host's turn, before its sweep, see [parts that ended](#parts-that-ended)                         |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 | `held` and `released`                                    | The agent host's first turn on a [moved request](#moving-open-requests) that is not `ready`, in one commit |
 | `requested` `review`                                     | The agent host's first turn on a moved request that is `ready` and asked for auto-accept                  |
+
+### Parts that ended
+
+A part ends as `accepted`, `noChange` or `dropped` in many places: a turn, the publisher's accept or the drop route. So one step of the turn, before its sweep, covers all of them, as the
+turn does not claim a request or run a model session for it. It reads the part rows and sends, for each part that ended:
+
+- **`partEnded`** to the split request, with the part's `state`, unless the split request's document already lists that end in `parts`. The document records it, so the event is sent once
+  however many turns follow. The commit of the answer derives the split request's state from its parts, see [the state document](#the-state-document).
+- **`blockerClosed`** to each part that has not ended and whose document still holds a wait `for` `blocker` on that part, with `completed` false when the part was dropped. A dropped
+  part still unblocks the parts that need it. When the last such wait closes, the same commit sends `requested` `start`, as the approve route does for a part that needs no other part,
+  because a part waits in `new` until it is asked to start. The part then reads `planning`, and the same turn's sweep may carry out its plan session.
+
+A `failed` part has not ended, so it sends nothing. Each answer is a commit at the revision it was read at. A commit that lost to a newer revision is left to the next turn, and the engine's
+answer is the same one then, as each event's id comes from the part.
 
 Axis sends none of these, each for one reason:
 
@@ -185,7 +203,7 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting). The retry route sends `redo` with the three events that
   record the failed accept, so the engine asks for the new draft.
-- **Splits** _(planned for M35, #5840)_. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
+- **Splits**. `splits` is on, and `parentEnd` is `whenPartAccepted`, see [splits](authoring-requests.md#states).
   `splitParts` is 10, NexKit's default, the most parts of one split. `splitDepth` is NexKit's default.
 - **The plan's split**. `EngineResultShapes.Plan` sets `too_large` to `true` and maps `parts`
   to `split` as `{ title, body: summary, depends_on: needs }` when the plan has `parts`, see

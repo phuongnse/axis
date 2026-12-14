@@ -7,7 +7,7 @@ namespace Axis.Data.Engine;
 /// Builds the protocol 1.1 events that Studio's routes and the agent host's turns send to NexKit's engine, in one envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. A turn's events take their id from what they say, so an event that is sent twice is the same
 /// event: <c>tick</c> from its wait, <c>actionStarted</c>, <c>actionFinished</c> and <c>actionLost</c> from the action, see
-/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome, <c>changeApproved</c> from the request, and <c>held</c>, <c>released</c> and
+/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome, <c>changeApproved</c> from the request, <c>partEnded</c> and <c>blockerClosed</c> from the part that ended, and <c>held</c>, <c>released</c> and
 /// <c>requested</c> from what the turn sends them for, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
 /// </summary>
 public static class EngineEvents
@@ -91,6 +91,37 @@ public static class EngineEvents
         start["note"] = "";
         start["plan"] = null;
         return start;
+    }
+
+    /// <summary>
+    /// A <c>partEnded</c> that tells the split request <paramref name="split"/> that its part <paramref name="part"/> ended as <paramref name="outcome"/>, one of <c>accepted</c>,
+    /// <c>noChange</c> and <c>dropped</c>, see <c>docs/reference/authoring-request-engine.md#events</c>. Its id comes from the part, so a part's end that is sent twice is one event. The
+    /// event never names <c>stated</c>, which <see cref="EngineClient"/> refuses.
+    /// </summary>
+    public static JsonObject PartEnded(Guid split, Guid part, string outcome, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(outcome);
+
+        var ended = Envelope("partEnded", PartEndedId(part), split, at);
+        ended["part"] = part.ToString("D");
+        ended["state"] = outcome;
+        return ended;
+    }
+
+    /// <summary>The id of the <c>partEnded</c> event of a part, which the split request's document records once the engine took it.</summary>
+    public static string PartEndedId(Guid part) => "partEnded-" + part.ToString("D");
+
+    /// <summary>
+    /// A <c>blockerClosed</c> that tells <paramref name="item"/>, a part, that the part <paramref name="blocker"/> it waits for ended, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. <paramref name="completed"/> is false for a part that was dropped. Its id comes from the blocker, so the same end
+    /// sent twice is one event.
+    /// </summary>
+    public static JsonObject BlockerClosed(Guid item, Guid blocker, bool completed, DateTimeOffset at)
+    {
+        var closed = Envelope("blockerClosed", "blockerClosed-" + blocker.ToString("D"), item, at);
+        closed["blocker"] = blocker.ToString("D");
+        closed["completed"] = completed;
+        return closed;
     }
 
     /// <summary>A <c>tick</c> that ends the wait with the id <paramref name="wait"/>, which holds a time that has come.</summary>

@@ -10,6 +10,7 @@ using Axis.Data.Storage;
 using Axis.Hosting.Problems;
 using Axis.Hosting.Tests;
 using Axis.Server.Studio;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using static Axis.Integration.Tests.AgentPlanningTests;
@@ -23,7 +24,9 @@ namespace Axis.Integration.Tests;
 /// out the engine's <c>createParts</c>, see <c>docs/reference/authoring-request-engine.md#actions</c>: each part is a request row with its own token, the first starts planning and the
 /// other two are <c>blocked</c>, the split request is <c>working</c> with no token, and all of it is written by one transaction. A refused token exchange answers 401 and a person who
 /// is not the author answers 403, and neither writes a part. The drop of the split request drops each part that has not ended. The read route answers a split request's
-/// <c>parts</c> in plan order and a part's <c>partOf</c>, <c>blockedBy</c> and <c>blocking</c>, which the split plan fixes, and a caller without the author role gets 403.
+/// <c>parts</c> in plan order and a part's <c>partOf</c>, <c>blockedBy</c> and <c>blocking</c>, which the split plan fixes, and a caller without the author role gets 403. The agent host's
+/// turn then tells the engine which parts ended, whichever way they ended: a part that waited for them leaves <c>blocked</c> and plans, and the split request records each end once and
+/// reads <c>accepted</c>, <c>noChange</c> or <c>dropped</c> once every part ended, see <c>docs/reference/authoring-request-engine.md#events</c>.
 /// </summary>
 public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -150,7 +153,7 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         var partIds = (await ScalarAsync($"SELECT string_agg(id::text, ',' ORDER BY part_number) FROM axis.authoring_requests WHERE part_of = '{id}'")).Split(',');
-        // The first part was accepted and the second failed, as a later part of the work stores them. A failed part has not ended for its split request.
+        // The first part was accepted and the second failed, as the publisher and a stopped turn store them. A failed part has not ended for its split request.
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'accepted', finished_at = now(), refresh_token = NULL WHERE id = '{partIds[0]}'");
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'failed' WHERE id = '{partIds[1]}'");
         var accepted = await HeldAsync(Guid.Parse(partIds[0]));
@@ -172,6 +175,170 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         using var problem = await ProblemAssert.HasTypeAsync(again, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal("2", await ScalarAsync($"SELECT count(*) FROM axis.audit_records WHERE action = '{AuditActions.AuthoringRequestDropped}'"));
+    }
+
+    [Fact]
+    public async Task A_turn_after_the_first_part_was_accepted_moves_the_part_that_needs_only_it_to_planning_and_leaves_the_third_blocked_and_the_split_request_working()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await EndPartAsync(parts[0], "accepted");
+        // The second part's claim is held, so the turn's sweep leaves its plan session pending and the test sees the state that the catch-up wrote.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = 'someone', claimed_until = now() + interval '1 hour' WHERE id = '{parts[1]}'");
+        var script = new ScriptedModelAdapter([Plan("Ask for a cost centre on the purchase form.", title: "Purchase form")]);
+        await using var host = BuildSplitAgent(script);
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("accepted,planning,blocked", await StatesAsync(id));
+        Assert.Equal("planning|runAgent:plan|", await ScalarAsync($"SELECT (engine_state->>'state') || '|' || (engine_state->'pending'->0->>'kind') || ':' || (engine_state->'pending'->0->>'stage') || '|' || coalesce(engine_state->'pending'->0->>'started', '') FROM axis.authoring_requests WHERE id = '{parts[1]}'"));
+        Assert.Empty(await BlockersAsync(parts[1]));
+        Assert.Equal([parts[1]], await BlockersAsync(parts[2]));
+        Assert.Empty(script.Calls);
+        Assert.Equal("working|split|", await ScalarAsync($"SELECT state || '|' || (engine_state->>'state') || '|' || coalesce(finished_at::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("accepted", await ScalarAsync($"SELECT p->>'state' FROM axis.authoring_requests, jsonb_array_elements(engine_state->'parts') p WHERE id = '{id}' AND p->>'item' = '{parts[0]}'"));
+
+        // Once its claim is free, the next turn carries out the part's plan session, which is the engine's own next action for it.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = NULL, claimed_until = NULL WHERE id = '{parts[1]}'");
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("accepted,awaitingApproval,blocked", await StatesAsync(id));
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{parts[1]}' AND kind = 'plan'"));
+        Assert.Equal([parts[1]], await BlockersAsync(parts[2]));
+    }
+
+    [Fact]
+    public async Task A_turn_gives_a_part_that_needs_two_ended_parts_both_blockerClosed_and_the_start_in_one_commit_and_a_dropped_part_unblocks_too()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await EndPartAsync(parts[0], "accepted");
+        await EndPartAsync(parts[1], "dropped");
+        await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = 'someone', claimed_until = now() + interval '1 hour' WHERE id = '{parts[2]}'");
+        var before = await RevisionAsync(parts[2]);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("accepted,dropped,planning", await StatesAsync(id));
+        Assert.Empty(await BlockersAsync(parts[2]));
+        Assert.Equal("planning|runAgent:plan", await ScalarAsync($"SELECT (engine_state->>'state') || '|' || (engine_state->'pending'->0->>'kind') || ':' || (engine_state->'pending'->0->>'stage') FROM axis.authoring_requests WHERE id = '{parts[2]}'"));
+        Assert.Equal(before + 1, await RevisionAsync(parts[2]));
+        Assert.Equal("working", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+    }
+
+    [Fact]
+    public async Task A_split_request_whose_parts_all_ended_is_accepted_when_one_was_accepted_with_its_end_time_and_a_later_turn_sends_nothing()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await EndPartAsync(parts[0], "accepted");
+        await DropAsync(client, id);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("accepted,dropped,dropped", await StatesAsync(id));
+        await AssertEndedAsync(id, "accepted");
+        Assert.Equal("3", await ScalarAsync($"SELECT count(*) FROM axis.authoring_requests s, jsonb_array_elements(s.engine_state->'parts') p WHERE s.id = '{id}' AND p->>'state' IS NOT NULL"));
+        var settled = await HeldAsync(id);
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal(settled, await HeldAsync(id));
+    }
+
+    [Fact]
+    public async Task A_split_request_whose_parts_all_ended_is_no_change_when_none_was_accepted_and_one_needed_no_change()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await EndPartAsync(parts[0], "noChange");
+        await DropAsync(client, id);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("noChange,dropped,dropped", await StatesAsync(id));
+        await AssertEndedAsync(id, "noChange");
+    }
+
+    [Fact]
+    public async Task A_split_request_whose_parts_all_ended_is_dropped_when_none_was_accepted_and_none_needed_no_change()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, _) = await ApproveSplitAsync(client);
+        await DropAsync(client, id);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("dropped,dropped,dropped", await StatesAsync(id));
+        await AssertEndedAsync(id, "dropped");
+    }
+
+    [Fact]
+    public async Task A_split_request_stays_working_while_a_part_has_failed_because_its_author_can_still_drop_it()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await EndPartAsync(parts[0], "accepted");
+        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'failed' WHERE id = '{parts[1]}'");
+        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'dropped', finished_at = now() WHERE id = '{parts[2]}'");
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("working|", await ScalarAsync($"SELECT state || '|' || coalesce(finished_at::text, '') FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*) FROM axis.authoring_requests s, jsonb_array_elements(s.engine_state->'parts') p WHERE s.id = '{id}' AND p->>'state' IS NOT NULL"));
+
+        // The author drops the failed part, and the next turn ends the split request.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'dropped', finished_at = now() WHERE id = '{parts[1]}'");
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        await AssertEndedAsync(id, "accepted");
+    }
+
+    [Fact]
+    public async Task A_turn_sends_the_end_of_a_part_once_and_raises_the_split_requests_revision_by_exactly_one()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+        // The approval leaves the split request's document with a pending cancel of its plan's notice, which the first turn carries out. A turn settles it before the part ends,
+        // with the first part's claim held, so that its plan session does not run.
+        await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = 'someone', claimed_until = now() + interval '1 hour' WHERE id = '{parts[0]}'");
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+        await EndPartAsync(parts[0], "accepted");
+        await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = 'someone', claimed_until = now() + interval '1 hour' WHERE id = '{parts[1]}'");
+        var before = await RevisionAsync(id);
+        var partBefore = await RevisionAsync(parts[1]);
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal(before + 1, await RevisionAsync(id));
+        Assert.Equal(partBefore + 1, await RevisionAsync(parts[1]));
+        var recorded = JsonNode.Parse(await ScalarAsync($"SELECT engine_state->>'recentEvents' FROM axis.authoring_requests WHERE id = '{id}'"))!.AsArray();
+        Assert.Single(recorded, entry => entry!.GetValue<string>() == $"partEnded-{parts[0]}");
+        Assert.Equal("accepted", await ScalarAsync($"SELECT p->>'state' FROM axis.authoring_requests, jsonb_array_elements(engine_state->'parts') p WHERE id = '{id}' AND p->>'item' = '{parts[0]}'"));
+    }
+
+    [Fact]
+    public async Task The_settle_of_accepted_requests_leaves_out_a_split_request_that_has_parts()
+    {
+        using var client = await _realm.SignInAsync();
+        var (id, parts) = await ApproveSplitAsync(client);
+        await using var host = BuildSplitAgent(new ScriptedModelAdapter([]));
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'accepted' WHERE id = '{id}'");
+        await EndPartAsync(parts[0], "accepted");
+
+        var listed = (await store.ListAcceptedOnEngineAsync(Tenant, CancellationToken)).Select(request => request.Id).ToList();
+
+        // The accepted part is settled, the split request that is accepted while its document is still split is not.
+        Assert.Contains(Guid.Parse(parts[0]), listed);
+        Assert.DoesNotContain(id, listed);
     }
 
     [Fact]
@@ -271,6 +438,44 @@ public sealed class SplitRequestTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
         Assert.Equal("true", await ScalarAsync($"SELECT (engine_state->'plan'->>'tooLarge') FROM axis.authoring_requests WHERE id = '{id}'"));
         return id;
+    }
+
+    private WebApplication BuildSplitAgent(ScriptedModelAdapter script) =>
+        BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+
+    // Approves the split plan of a new request and answers the split request's id and the ids of its three parts in plan order.
+    private async Task<(Guid Id, string[] Parts)> ApproveSplitAsync(HttpClient client)
+    {
+        var id = await PlanSplitAsync(client);
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        return (id, (await ScalarAsync($"SELECT string_agg(id::text, ',' ORDER BY part_number) FROM axis.authoring_requests WHERE part_of = '{id}'")).Split(','));
+    }
+
+    // Ends a part as the publisher's accept does, with its state, end time and no token, and leaves its document as it is.
+    private Task<string> EndPartAsync(string part, string state) =>
+        ScalarAsync($"UPDATE axis.authoring_requests SET state = '{state}', finished_at = now(), refresh_token = NULL WHERE id = '{part}'");
+
+    private static async Task DropAsync(HttpClient client, Guid id)
+    {
+        using var dropped = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/drop", Host);
+        Assert.Equal(HttpStatusCode.OK, dropped.StatusCode);
+    }
+
+    private Task<string> StatesAsync(Guid id) =>
+        ScalarAsync($"SELECT string_agg(state, ',' ORDER BY part_number) FROM axis.authoring_requests WHERE part_of = '{id}'");
+
+    private async Task<long> RevisionAsync(object id) => long.Parse(await ScalarAsync($"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'"), CultureInfo.InvariantCulture);
+
+    // The split request ended in the state, with its end time, and no request is stored as split.
+    private async Task AssertEndedAsync(Guid id, string state)
+    {
+        Assert.Equal($"{state}|true|true", await ScalarAsync($"SELECT state || '|' || (finished_at IS NOT NULL) || '|' || (refresh_token IS NULL) FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("0", await ScalarAsync("SELECT count(*) FROM axis.authoring_requests WHERE state = 'split'"));
     }
 
     private static void AssertMiddlePart(JsonElement root, Guid split, string splitTitle, string[] partIds, string firstState)

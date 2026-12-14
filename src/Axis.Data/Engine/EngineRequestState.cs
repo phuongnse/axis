@@ -13,7 +13,7 @@ namespace Axis.Data.Engine;
 public static class EngineRequestState
 {
     // The request states in which a request has ended, see docs/reference/authoring-request-engine.md#the-state-document. A blocked request is not among them,
-    // because it still waits for earlier parts, and a split request reads working until a later part of #5840 derives how it ends.
+    // because it still waits for earlier parts. A split request ends through SplitStateOf, from how its parts ended.
     private static readonly string[] _ending = ["accepted", "noChange", "dropped", "failed"];
 
     /// <summary>The request state that the engine state is stored as.</summary>
@@ -59,6 +59,28 @@ public static class EngineRequestState
                 && kind.GetString() == "blocker")
             ? "blocked"
             : RequestStateOf(engineState);
+    }
+
+    /// <summary>
+    /// The request state of a split request, from the request states of its parts, see <c>docs/reference/authoring-requests.md#states</c>: <c>working</c> while a part has not ended, which
+    /// a <c>failed</c> part has not, because its author can still drop it, and then <c>accepted</c> if a part was accepted, else <c>noChange</c> if a part needed no change, else
+    /// <c>dropped</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">There is no part.</exception>
+    public static string SplitStateOf(IReadOnlyCollection<string> partStates)
+    {
+        ArgumentNullException.ThrowIfNull(partStates);
+        if (partStates.Count == 0)
+        {
+            throw new ArgumentException("A split request has at least one part.", nameof(partStates));
+        }
+
+        if (partStates.Any(state => state is not ("accepted" or "noChange" or "dropped")))
+        {
+            return "working";
+        }
+
+        return partStates.Contains("accepted") ? "accepted" : partStates.Contains("noChange") ? "noChange" : "dropped";
     }
 
     /// <summary>Whether a commit that leaves the request in this request state ends it: <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>

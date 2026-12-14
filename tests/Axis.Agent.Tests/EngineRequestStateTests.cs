@@ -182,4 +182,37 @@ public sealed class EngineRequestStateTests
         Assert.False(EngineRequestState.Diagnosing(Run("implement", """[{ "check": "build" }]""")));
         Assert.False(EngineRequestState.Diagnosing(JsonNode.Parse("""{ "state": "working", "pending": [] }""")!.AsObject()));
     }
+
+    // Each row: the states of a split request's parts and the state the request reads.
+    public static TheoryData<string, string> SplitStates => new()
+    {
+        { "accepted", "accepted" },
+        { "noChange", "noChange" },
+        { "dropped", "dropped" },
+        { "accepted,dropped,dropped", "accepted" },
+        { "noChange,dropped,noChange", "noChange" },
+        { "accepted,noChange,dropped", "accepted" },
+        { "dropped,dropped", "dropped" },
+        { "accepted,blocked,dropped", "working" },
+        { "accepted,planning", "working" },
+        { "accepted,failed,dropped", "working" },
+        { "failed", "working" },
+        { "dropped,dropped,failed", "working" },
+        { "noChange,ready,accepted", "working" },
+    };
+
+    [Theory]
+    [MemberData(nameof(SplitStates))]
+    public void A_split_request_is_working_while_a_part_has_not_ended_and_then_accepted_before_no_change_before_dropped(string parts, string expected)
+    {
+        Assert.Equal(expected, EngineRequestState.SplitStateOf(parts.Split(',')));
+        Assert.Equal(expected != "working", EngineRequestState.Ends(expected));
+    }
+
+    [Fact]
+    public void A_split_request_with_no_part_has_no_state_and_no_request_state_is_split()
+    {
+        Assert.Throws<ArgumentException>(() => EngineRequestState.SplitStateOf([]));
+        Assert.DoesNotContain("split", AuthoringRequest.States);
+    }
 }
