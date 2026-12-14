@@ -15,10 +15,12 @@ using Npgsql;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The tools of the MCP server that change a draft, <c>create_draft</c>, <c>write_resource</c>, <c>delete_resource</c> and <c>write_layer</c>, and
+/// The tools of the MCP server that change a draft, <c>write_resource</c>, <c>delete_resource</c> and <c>write_layer</c>, and
 /// <c>check_expression</c>, <c>validate_draft</c> and <c>diff_draft</c>, which write nothing, see docs/reference/mcp-server.md#tools. The server is tenant <c>a</c> on a real PostgreSQL database,
 /// because a draft holds the folder's write lock, which lives in the platform database, and each write call writes an audit
-/// record to the tenant database. The folder holds the purchase-requests sample.
+/// record to the tenant database. The folder holds the purchase-requests sample. Each test reaches its draft through an authoring request of the
+/// person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and passes <c>authoringRequest</c> to the tools that change the draft. Only
+/// <c>create_draft</c>'s own test and the tests of the <c>draft</c> input still call the tool or pass the draft to a tool that changes it.
 /// </summary>
 public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
@@ -52,13 +54,10 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_invalid_resource_is_saved_in_the_draft_with_its_diagnostics_and_the_working_folder_does_not_change()
     {
         var before = FolderState();
-        var created = await CallAsync("create_draft", Arguments());
-        var draft = created.Output!["id"]!.GetValue<string>();
-        Assert.Equal(40, created.Output["start"]!.GetValue<string>().Length);
-        Assert.Equal(["id", "start"], created.Output.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal));
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
 
         var id = Guid.NewGuid().ToString("D");
-        var written = await CallAsync("write_resource", Arguments(("draft", draft)), Content(Entity(id, "BrokenThing", "nonsense")));
+        var written = await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Entity(id, "BrokenThing", "nonsense")));
 
         Assert.False(written.IsError, written.Error);
         Assert.Equal(id, written.Output!["id"]!.GetValue<string>());
@@ -78,7 +77,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.False(File.Exists(Path.Combine(Folder, "entities", "broken-thing.json")));
 
         // A second write to the same id replaces the file.
-        var replaced = await CallAsync("write_resource", Arguments(("draft", draft)), Content(Entity(id, "BrokenThing", "text")));
+        var replaced = await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Entity(id, "BrokenThing", "text")));
         Assert.Equal("entities/broken-thing.json", replaced.Output!["file"]!.GetValue<string>());
         Assert.DoesNotContain(
             replaced.Output["diagnostics"]!.AsArray(),
@@ -89,25 +88,25 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     [Fact]
     public async Task A_write_that_the_authoring_api_refuses_answers_its_title_and_changes_nothing()
     {
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var role = Guid.NewGuid().ToString("D");
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(Role(role, "reviewer")))).IsError);
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Role(role, "reviewer")))).IsError);
 
         var kindChange = new JsonObject { ["id"] = role, ["kind"] = "rule", ["name"] = "reviewer", ["formatVersion"] = 1 };
-        Assert.Equal(KindChange, (await CallAsync("write_resource", Arguments(("draft", draft)), Content(kindChange.ToJsonString()))).Error);
+        Assert.Equal(KindChange, (await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(kindChange.ToJsonString()))).Error);
         Assert.Equal("role", (await CallAsync("read_resource", Arguments(("id", role), ("draft", draft)))).Output!["content"]!["kind"]!.GetValue<string>());
 
         Assert.Equal(
             "The name must be letters and digits, start with a letter and have at most 60 characters.",
-            (await CallAsync("write_resource", Arguments(("draft", draft)), Content(Entity(Guid.NewGuid().ToString("D"), "bad name!", "text")))).Error);
+            (await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Entity(Guid.NewGuid().ToString("D"), "bad name!", "text")))).Error);
         Assert.Equal(
             "The resource needs an id in the 8-4-4-4-12 hex form.",
-            (await CallAsync("write_resource", Arguments(("draft", draft)), Content("""{ "kind": "entity", "name": "Thing" }"""))).Error);
+            (await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content("""{ "kind": "entity", "name": "Thing" }"""))).Error);
         Assert.Equal(
             "The manifest cannot be created or deleted.",
-            (await CallAsync("delete_resource", Arguments(("draft", draft), ("id", ManifestId)))).Error);
-        Assert.Equal(NoResource, (await CallAsync("delete_resource", Arguments(("draft", draft), ("id", Guid.NewGuid().ToString("D"))))).Error);
-        Assert.Equal(NoResource, (await CallAsync("delete_resource", Arguments(("draft", draft), ("id", "not-a-guid")))).Error);
+            (await CallAsync("delete_resource", Arguments(("authoringRequest", request.ToString("D")), ("id", ManifestId)))).Error);
+        Assert.Equal(NoResource, (await CallAsync("delete_resource", Arguments(("authoringRequest", request.ToString("D")), ("id", Guid.NewGuid().ToString("D"))))).Error);
+        Assert.Equal(NoResource, (await CallAsync("delete_resource", Arguments(("authoringRequest", request.ToString("D")), ("id", "not-a-guid")))).Error);
         Assert.Equal(
             "The body is not a valid expression check.",
             (await CallAsync("check_expression", Arguments(("draft", draft), ("id", "not-a-guid"), ("path", "/expression"), ("expression", "1")))).Error);
@@ -134,10 +133,10 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_resource_is_removed_from_the_draft_and_the_working_folder_keeps_it()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var role = StudioFolder.List(Folder).First(file => file.Kind == "role" && file.Name == "operator").Id.ToString("D");
 
-        var deleted = await CallAsync("delete_resource", Arguments(("draft", draft), ("id", role)));
+        var deleted = await CallAsync("delete_resource", Arguments(("authoringRequest", request.ToString("D")), ("id", role)));
 
         Assert.False(deleted.IsError, deleted.Error);
         Assert.NotNull(deleted.Output!["diagnostics"]);
@@ -150,7 +149,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task An_expression_is_checked_in_a_resource_that_only_the_draft_holds_and_a_broken_one_has_a_diagnostic()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var rule = Guid.NewGuid().ToString("D");
         var content = new JsonObject
         {
@@ -162,7 +161,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
             ["resultType"] = "decimal",
             ["expression"] = "1",
         };
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(content.ToJsonString()))).IsError);
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(content.ToJsonString()))).IsError);
         var audits = await AuditCountAsync(draft, null);
 
         var typed = await CallAsync("check_expression", Arguments(("draft", draft), ("id", rule), ("path", "/expression"), ("expression", "1.5 * 2")));
@@ -196,44 +195,72 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     [Fact]
     public async Task Each_write_call_writes_one_audit_record_that_holds_ids_only()
     {
-        var created = await CallAsync("create_draft", Arguments());
-        var draft = created.Output!["id"]!.GetValue<string>();
-        Assert.Equal(1L, await AuditCountAsync(draft, "create_draft"));
-        Assert.Equal(1L, await AuditCountAsync(draft, null));
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        Assert.Equal(0L, await AuditCountAsync(draft, null));
 
         var id = Guid.NewGuid().ToString("D");
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(Entity(id, "AuditedThing", "text")))).IsError);
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(Entity(id, "AuditedThing", "text")))).IsError);
         Assert.Equal(1L, await AuditCountAsync(draft, "write_resource"));
+        Assert.Equal(1L, await AuditCountAsync(draft, null));
+
+        Assert.False((await CallAsync("delete_resource", Arguments(("authoringRequest", request.ToString("D")), ("id", id)))).IsError);
+        Assert.Equal(1L, await AuditCountAsync(draft, "delete_resource"));
         Assert.Equal(2L, await AuditCountAsync(draft, null));
 
-        Assert.False((await CallAsync("delete_resource", Arguments(("draft", draft), ("id", id)))).IsError);
-        Assert.Equal(1L, await AuditCountAsync(draft, "delete_resource"));
-        Assert.Equal(3L, await AuditCountAsync(draft, null));
+        await AssertOneAuditRecordAsync(draft, "write_resource", id);
+        await AssertOneAuditRecordAsync(draft, "delete_resource", id);
+    }
 
-        foreach (var (tool, resource) in new[] { ("create_draft", null), ("write_resource", id), ("delete_resource", id) })
+    [Fact]
+    public async Task Create_draft_answers_its_id_and_start_writes_one_audit_record_and_refuses_input_that_breaks_its_schema()
+    {
+        var created = await CallAsync("create_draft", Arguments());
+        var draft = created.Output!["id"]!.GetValue<string>();
+        Assert.Equal(40, created.Output["start"]!.GetValue<string>().Length);
+        Assert.Equal(["id", "start"], created.Output.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(1L, await AuditCountAsync(draft, "create_draft"));
+        Assert.Equal(1L, await AuditCountAsync(draft, null));
+        await AssertOneAuditRecordAsync(draft, "create_draft", null);
+
+        var secret = $"echo-{Guid.NewGuid():N}";
+        var records = await PersonsAuditCountAsync();
+        foreach (var arguments in new[]
         {
-            var where = $"action = 'mcp.toolCalled' AND details->>'draftId' = '{draft}' AND details->>'tool' = '{tool}'";
-            Assert.Equal(
-                "clientId,draftId,resourceId,tool",
-                await ScalarAsync($"SELECT string_agg(key, ',' ORDER BY key) FROM axis.audit_records, jsonb_object_keys(details) AS key WHERE {where}"));
-            Assert.Equal(
-                1L,
-                await CountAsync(
-                    $"SELECT count(*) FROM axis.audit_records WHERE {where} AND actor = '{_user}' AND application_id = '{ManifestId}'"
-                    + $" AND details->>'clientId' = '{KeycloakFixture.McpClientId}'"
-                    + (resource is null ? " AND details->'resourceId' = 'null'::jsonb" : $" AND details->>'resourceId' = '{resource}'")
-                    + " AND entity_id IS NULL AND record_id IS NULL AND process_instance_id IS NULL"));
-            Assert.Equal(
-                0L,
-                await CountAsync($"SELECT count(*) FROM axis.audit_records WHERE {where} AND details::text LIKE '%AuditedThing%'"));
+            "{}",
+            $$"""{"application":"{{Application}}","title":"{{secret}}"}""",
+        })
+        {
+            Assert.Equal("The input does not match the tool's input schema.", (await CallAsync("create_draft", arguments)).Error);
         }
+
+        Assert.All(_bodies, body => Assert.DoesNotContain(secret, body, StringComparison.Ordinal));
+        Assert.Equal(records, await PersonsAuditCountAsync());
+    }
+
+    // The one mcp.toolCalled record of a call of the tool on the draft: it holds the ids of the client, the draft, the resource and the tool only.
+    private async Task AssertOneAuditRecordAsync(string draft, string tool, string? resource)
+    {
+        var where = $"action = 'mcp.toolCalled' AND details->>'draftId' = '{draft}' AND details->>'tool' = '{tool}'";
+        Assert.Equal(
+            "clientId,draftId,resourceId,tool",
+            await ScalarAsync($"SELECT string_agg(key, ',' ORDER BY key) FROM axis.audit_records, jsonb_object_keys(details) AS key WHERE {where}"));
+        Assert.Equal(
+            1L,
+            await CountAsync(
+                $"SELECT count(*) FROM axis.audit_records WHERE {where} AND actor = '{_user}' AND application_id = '{ManifestId}'"
+                + $" AND details->>'clientId' = '{KeycloakFixture.McpClientId}'"
+                + (resource is null ? " AND details->'resourceId' = 'null'::jsonb" : $" AND details->>'resourceId' = '{resource}'")
+                + " AND entity_id IS NULL AND record_id IS NULL AND process_instance_id IS NULL"));
+        Assert.Equal(
+            0L,
+            await CountAsync($"SELECT count(*) FROM axis.audit_records WHERE {where} AND details::text LIKE '%AuditedThing%'"));
     }
 
     [Fact]
     public async Task Adding_a_step_to_a_module_process_writes_a_layer_in_the_draft_that_holds_only_that_step()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var edited = (await CallAsync("read_module_resource", Arguments(("module", Module), ("id", ProcessId)))).Output!["content"]!.DeepClone();
         var step = JsonNode.Parse("""
             {
@@ -249,7 +276,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
             """)!;
         ((JsonArray)edited["steps"]!).Add(step.DeepClone());
 
-        var written = await CallAsync("write_layer", Arguments(("draft", draft), ("module", Module), ("id", ProcessId)), Content(edited.ToJsonString()));
+        var written = await CallAsync("write_layer", Arguments(("authoringRequest", request.ToString("D")), ("module", Module), ("id", ProcessId)), Content(edited.ToJsonString()));
 
         Assert.False(written.IsError, written.Error);
         Assert.Equal(LayerFile, written.Output!["file"]!.GetValue<string>());
@@ -275,9 +302,9 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     [Fact]
     public async Task Module_content_that_changes_nothing_writes_no_layer_and_removes_the_draft_layer_it_had()
     {
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var unchanged = (await CallAsync("read_module_resource", Arguments(("module", Module), ("id", ProcessId)))).Output!["content"]!.ToJsonString();
-        var arguments = Arguments(("draft", draft), ("module", Module), ("id", ProcessId));
+        var arguments = Arguments(("authoringRequest", request.ToString("D")), ("module", Module), ("id", ProcessId));
 
         var nothing = await CallAsync("write_layer", arguments, Content(unchanged));
 
@@ -304,19 +331,19 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_layer_write_that_the_save_route_refuses_answers_its_title_and_changes_nothing()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var edited = (await CallAsync("read_module_resource", Arguments(("module", Module), ("id", ProcessId)))).Output!["content"]!.DeepClone();
         edited["name"] = "Renamed";
 
         Assert.Equal(
             "The edit cannot be saved as a layer.",
-            (await CallAsync("write_layer", Arguments(("draft", draft), ("module", Module), ("id", ProcessId)), Content(edited.ToJsonString()))).Error);
+            (await CallAsync("write_layer", Arguments(("authoringRequest", request.ToString("D")), ("module", Module), ("id", ProcessId)), Content(edited.ToJsonString()))).Error);
         Assert.Equal(
             "The application uses no module with this id.",
-            (await CallAsync("write_layer", Arguments(("draft", draft), ("module", "no-module"), ("id", ProcessId)), Content(edited.ToJsonString()))).Error);
+            (await CallAsync("write_layer", Arguments(("authoringRequest", request.ToString("D")), ("module", "no-module"), ("id", ProcessId)), Content(edited.ToJsonString()))).Error);
         Assert.Equal(
             "The module has no resource with this id.",
-            (await CallAsync("write_layer", Arguments(("draft", draft), ("module", Module), ("id", Guid.NewGuid().ToString("D"))), Content(edited.ToJsonString()))).Error);
+            (await CallAsync("write_layer", Arguments(("authoringRequest", request.ToString("D")), ("module", Module), ("id", Guid.NewGuid().ToString("D"))), Content(edited.ToJsonString()))).Error);
         Assert.Empty((await Drafts(_user!).DiffAsync(draft, null, CancellationToken)).Value!.Resources);
         Assert.Equal(0L, await AuditCountAsync(draft, "write_layer"));
         Assert.Equal(before, FolderState());
@@ -326,8 +353,8 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     public async Task A_grant_past_a_modules_ceiling_is_a_diagnostic_of_validate_draft_that_writes_nothing()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
-        var clean = await CallAsync("validate_draft", Arguments(("draft", draft)));
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        var clean = await CallAsync("validate_draft", Arguments(("authoringRequest", request.ToString("D"))));
         Assert.False(clean.IsError, clean.Error);
         Assert.DoesNotContain(clean.Output!["diagnostics"]!.AsArray(), diagnostic => diagnostic!["code"]!.GetValue<string>() == "AXC0334");
 
@@ -347,10 +374,10 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
                 ["actions"] = new JsonArray("delete"),
             }),
         };
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), Content(content.ToJsonString()))).IsError);
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), Content(content.ToJsonString()))).IsError);
         var records = await AuditCountAsync(draft, null);
 
-        var validated = await CallAsync("validate_draft", Arguments(("draft", draft)));
+        var validated = await CallAsync("validate_draft", Arguments(("authoringRequest", request.ToString("D"))));
 
         Assert.False(validated.IsError, validated.Error);
         Assert.Contains(
@@ -364,7 +391,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     [Fact]
     public async Task A_validate_draft_over_one_mebibyte_is_read_page_by_page()
     {
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
 
         // A policy names roles that do not exist, and each one is a diagnostic of the policy, so the output passes 1 MiB.
         var policy = Guid.NewGuid().ToString("D");
@@ -380,21 +407,21 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         };
         Assert.Null((await Drafts(_user!).WriteAsync(draft, content, CancellationToken)).Refusal);
 
-        var validated = await ReadPagesAsync("validate_draft", Arguments(("draft", draft)));
+        var validated = await ReadPagesAsync("validate_draft", Arguments(("authoringRequest", request.ToString("D"))));
 
         var diagnostics = validated["diagnostics"]!.AsArray()
             .Where(diagnostic => diagnostic!["resourceId"]?.GetValue<string>() == policy)
             .ToList();
         Assert.Equal(7_000, diagnostics.Count);
         Assert.All(diagnostics, diagnostic => Assert.Equal("AXC0090", diagnostic!["code"]!.GetValue<string>()));
-        await AssertForeignCursorAsync("validate_draft", Arguments(("draft", draft)));
+        await AssertForeignCursorAsync("validate_draft", Arguments(("authoringRequest", request.ToString("D"))));
     }
 
     [Fact]
     public async Task A_diff_over_one_mebibyte_comes_in_pages_that_the_cursor_reads_and_writes_nothing()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var expected = new List<string>();
         for (var number = 1; number <= 6; number++)
         {
@@ -426,7 +453,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.All(pages.SelectMany(page => page["resources"]!.AsArray()), entry => Assert.Null(entry!["titles"]));
         Assert.Equal("The cursor is not one this draft gave.", (await CallAsync("diff_draft", Arguments(("draft", draft), ("cursor", "garbage")))).Error);
         Assert.Equal(0L, await AuditCountAsync(draft, "diff_draft"));
-        Assert.Equal(1L, await AuditCountAsync(draft, null));
+        Assert.Equal(0L, await AuditCountAsync(draft, null));
         Assert.Equal(before, FolderState());
     }
 
@@ -480,13 +507,13 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
     [Fact]
     public async Task A_run_is_answered_only_to_the_person_and_the_draft_it_was_stored_for()
     {
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
-        var other = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
-        var stored = await CallAsync("run_scenarios", Arguments(("draft", draft)));
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        var (_, otherRequest) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        var stored = await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D"))));
         Assert.False(stored.IsError, stored.Error);
         var own = stored.Output!["request"]!.GetValue<string>();
         Assert.Equal("queued", stored.Output["status"]!.GetValue<string>());
-        Assert.Equal("queued", (await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", own)))).Output!["status"]!.GetValue<string>());
+        Assert.Equal("queued", (await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D")), ("request", own)))).Output!["status"]!.GetValue<string>());
 
         var theirs = Guid.CreateVersion7().ToString("D");
         var withoutDraft = Guid.CreateVersion7().ToString("D");
@@ -506,32 +533,31 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         }
 
         // The draft is the person's, but the request is not a test of it by them, or is a test of another draft of theirs.
-        foreach (var request in new[] { theirs, withoutDraft, publish, Guid.NewGuid().ToString("D"), "not-a-guid" })
+        foreach (var candidate in new[] { theirs, withoutDraft, publish, Guid.NewGuid().ToString("D"), "not-a-guid" })
         {
-            Assert.Equal(NoRequest, (await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)))).Error);
+            Assert.Equal(NoRequest, (await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D")), ("request", candidate)))).Error);
         }
 
-        Assert.Equal(NoRequest, (await CallAsync("run_scenarios", Arguments(("draft", other), ("request", own)))).Error);
+        Assert.Equal(NoRequest, (await CallAsync("run_scenarios", Arguments(("authoringRequest", otherRequest.ToString("D")), ("request", own)))).Error);
     }
 
     [Fact]
     public async Task Input_that_breaks_the_input_schema_answers_a_tool_error_that_does_not_echo_the_input()
     {
+        // The schema check runs before the request is looked up, so a random id stands for the request.
         var secret = $"echo-{Guid.NewGuid():N}";
         var draft = Guid.NewGuid().ToString("D");
         var records = await PersonsAuditCountAsync();
         foreach (var (tool, arguments) in new[]
         {
-            ("create_draft", "{}"),
-            ("create_draft", $$"""{"application":"{{Application}}","title":"{{secret}}"}"""),
-            ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}"}"""),
-            ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}","content":"{{secret}}"}"""),
-            ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}","content":["{{secret}}"]}"""),
-            ("delete_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}"}"""),
+            ("write_resource", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}"}"""),
+            ("write_resource", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}","content":"{{secret}}"}"""),
+            ("write_resource", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}","content":["{{secret}}"]}"""),
+            ("delete_resource", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}"}"""),
             ("check_expression", $$"""{"application":"{{Application}}","draft":"{{draft}}","id":"{{draft}}","path":1,"expression":"{{secret}}"}"""),
-            ("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","names":"{{secret}}"}"""),
-            ("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","names":[1]}"""),
-            ("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","names":["{{secret}}",{"a":"{{secret}}"}]}"""),
+            ("run_scenarios", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}","names":"{{secret}}"}"""),
+            ("run_scenarios", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}","names":[1]}"""),
+            ("run_scenarios", $$"""{"application":"{{Application}}","authoringRequest":"{{draft}}","names":["{{secret}}",{"a":"{{secret}}"}]}"""),
         })
         {
             Assert.Equal("The input does not match the tool's input schema.", (await CallAsync(tool, arguments)).Error);

@@ -28,12 +28,13 @@ import { platformSecretKey, required } from '../server-settings'
 import { chooseTheme } from '../shell'
 import { setRealmPassword } from '../tenant-realm'
 import { text } from '../texts'
-import { liveTotp } from '../totp'
+import { liveTotp, nextTotp } from '../totp'
 import { agentHostSettings, keycloakAdmin, mapPlatformRoles, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring refusals: an author asks AI for a request that the approvals contract refuses, and the request ends Failed
-// with no Accept and writes nothing. An outside MCP client's draft passes its checks, but its accept is refused, because no
-// ready request of the author's owns the draft. See the AI authoring refusals spec in docs/testing.md.
+// with no Accept and writes nothing. An outside MCP client proposes a plan, the developer approves it on the request's page, and
+// the client's change passes its checks, but its accept is refused, because the request is not ready. See the AI authoring
+// refusals spec in docs/testing.md.
 //
 // The tenant is served on the port offset 16, because offsets 0 to 6 and 8 to 15 are taken, and offset 7 is the port of the
 // control plane. Its certificate, proxy and browser come from startAuthoringTenant, as the AI authoring journey spec's do.
@@ -56,6 +57,7 @@ const clientName = 'Journey helper'
 const clientRedirect = 'https://ai-refusals.test/callback'
 const generalDirectorKey = 'approvalStep.approver.generalDirector'
 const clientScenarioName = 'GeneralDirectorApprovesLargeRequests'
+const clientPlan = 'Make the general director an approver of the approval step, with its texts and a scenario for large requests.'
 const usage = { input_tokens: 1, output_tokens: 1 }
 
 interface Process {
@@ -369,7 +371,8 @@ test("an outside MCP client registers once the administrator allows all clients,
     const personPage = await (await newContext()).newPage()
     await personPage.goto(`${realmUrl}/protocol/openid-connect/auth?${query}`)
     await submitPassword(personPage, developer.username, developer.password)
-    await submitCode(personPage, await liveTotp(developer.secret))
+    const pkceCode = await liveTotp(developer.secret)
+    await submitCode(personPage, pkceCode)
     // Nothing serves the redirect address, so the page fails to load and the test reads the request.
     const redirected = personPage.waitForRequest((candidate) => candidate.url().startsWith(clientRedirect))
     await personPage.getByRole('button', { name: 'Allow', exact: true }).click()
@@ -464,9 +467,29 @@ test("an outside MCP client registers once the administrator allows all clients,
     session = initialized.session!
     expect((await call('notifications/initialized', {}, true)).status).toBe(202)
 
-    // The client makes a draft and adds the approver kind generalDirector to the module's ApprovalStep, the whole resource as
-    // read. The two texts and a scenario follow.
-    const { id: draft } = await run('create_draft', { application })
+    // The client proposes a plan. The developer approves it on the request's page, in a browser of their own that signs in to Axis
+    // with a code that differs from the one the PKCE step used, because a code cannot be used twice in its period.
+    const proposed = (await run('propose_plan', planAnswer(application, clientPlan, usage).content[0].input)) as {
+      id: string
+      address: string
+    }
+    const authoringRequest = proposed.id
+    const developerPage = await (await newContext()).newPage()
+    await developerPage.goto(`https://${host}/api/auth/sign-in?returnUrl=/`)
+    await submitPassword(developerPage, developer.username, developer.password)
+    await submitCode(developerPage, await nextTotp(developer.secret, pkceCode))
+    await developerPage.waitForURL(`https://${host}/`)
+    await developerPage.goto(proposed.address)
+    await developerPage.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
+    await expect
+      .poll(
+        async () => ((await run('read_request', { application, authoringRequest })) as { state: string }).state,
+        { timeout: 120_000, intervals: [2_000] },
+      )
+      .toBe('working')
+
+    // The client adds the approver kind generalDirector to the module's ApprovalStep, the whole resource as read. The first
+    // write makes the request's draft. The two texts and a scenario follow, all through the request.
     const approvalStepId = (
       JSON.parse(
         await readFile(
@@ -492,7 +515,8 @@ test("an outside MCP client registers once the administrator allows all clients,
           : field,
       ),
     }
-    await run('write_layer', { application, draft, module: 'approvals', id: approvalStepId, content: layer })
+    await run('write_layer', { application, authoringRequest, module: 'approvals', id: approvalStepId, content: layer })
+    const { draft } = (await run('read_request', { application, authoringRequest })) as { draft: string }
 
     // The ids of the application's texts, read through the resources route.
     const page = await authorContext.newPage()
@@ -507,29 +531,29 @@ test("an outside MCP client registers once the administrator allows all clients,
     }
     for (const [label, id] of Object.entries(textsIds)) {
       const { content } = (await run('read_resource', { application, id, draft })) as { content: Record<string, unknown> }
-      await run('write_resource', { application, draft, content: withText(content, generalDirectorKey, label) })
+      await run('write_resource', { application, authoringRequest, content: withText(content, generalDirectorKey, label) })
     }
     // A request from 5000 on needs the general director after the line manager.
     await run('write_resource', {
       application,
-      draft,
+      authoringRequest,
       content: largeRequestScenario(clientScenarioName, 'generalDirector', 5000, { large: 6000, small: 500 }),
     })
 
-    const validated = (await run('validate_draft', { application, draft })) as { diagnostics: { severity: string }[] }
+    const validated = (await run('validate_draft', { application, authoringRequest })) as { diagnostics: { severity: string }[] }
     expect(validated.diagnostics.filter((diagnostic) => diagnostic.severity === 'error')).toEqual([])
 
     // run_scenarios stores a test request that the publisher runs, so the publisher runs until the request ends.
     publisher = await startSpecPublisher(applications)
     try {
-      const started = (await run('run_scenarios', { application, draft })) as { request: string }
+      const started = (await run('run_scenarios', { application, authoringRequest })) as { request: string }
       type Run = { status: string; scenarios: { name: string; outcome: string }[] }
       let finished: Run | undefined
       try {
         await expect
           .poll(
             async () => {
-              const read = (await run('run_scenarios', { application, draft, request: started.request })) as Run
+              const read = (await run('run_scenarios', { application, authoringRequest, request: started.request })) as Run
               finished = read
               return read.status
             },
@@ -548,10 +572,10 @@ test("an outside MCP client registers once the administrator allows all clients,
       publisher = undefined
     }
 
-    // No ready authoring request owns this draft, so the accept is refused and nothing is written.
-    const accepted = await tool('accept_draft', { application, draft })
+    // The request is working, not ready, so the accept is refused and nothing is written.
+    const accepted = await tool('accept_draft', { application, authoringRequest })
     expect(accepted.isError).toBe(true)
-    expect(accepted.text).toBe('No ready authoring request of yours has this draft.')
+    expect(accepted.text).toBe('The authoring request is not ready.')
     expect(await newestRevision()).toBe(before)
   } finally {
     for (const context of contexts) {

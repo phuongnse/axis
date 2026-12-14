@@ -5,12 +5,36 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Server.Tests;
 using Axis.Studio;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axis.Integration.Tests;
 
 /// <summary>The requests that the tests of the MCP server at <c>/mcp</c> send, against the development realm's Keycloak.</summary>
 internal static class McpTestCalls
 {
+    /// <summary>
+    /// Makes a draft of <paramref name="author"/> with an authoring request of the author in <paramref name="state"/> that holds it. The draft is
+    /// made with the request's id in its record, as the request's first write makes it, see docs/reference/revisions-and-drafts.md#drafts. The
+    /// request is written straight into the tenant database, so a test can seed any state, including those where writes are refused. Answers the
+    /// draft's id and the request's id.
+    /// </summary>
+    public static async Task<(string Draft, Guid Request)> SeedRequestAsync(
+        IServiceProvider services, string connectionString, string revisions, string folder, string author, string state, CancellationToken ct)
+    {
+        var request = Guid.NewGuid();
+        var drafts = StudioDrafts.For(revisions, folder, author, author, services.GetRequiredService<IStudioWriteLock>())!;
+        var revisionsOf = StudioRevisions.For(revisions, folder, author, author, NullLogger<StudioRevisions>.Instance)!;
+        var made = await drafts.CreateAsync(revisionsOf, ct, request);
+        Assert.Null(made.Refusal);
+        var draft = made.Value!.Id;
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id) VALUES ('{request}', '{StudioFolder.ReadManifest(folder)!.Id}', '{author}', 'Add a field.', '{state}', '{draft}')",
+            ct);
+        return (draft, request);
+    }
+
     /// <summary>The access token of <paramref name="user"/> that <paramref name="clientId"/> gets from the realm at <paramref name="authority"/>.</summary>
     public static async Task<string> RequestTokenAsync(Uri authority, string user, string clientId, string clientSecret, CancellationToken cancellationToken)
     {
