@@ -277,6 +277,7 @@ function serverOf(current: AuthoringRequest, refuse: string[] = [], changed: Aut
         approve: 'working',
         'change-plan': 'planning',
         'request-changes': 'working',
+        answer: 'working',
         retry: 'working',
         drop: 'dropped',
       }[action] as AuthoringRequestState
@@ -1950,5 +1951,184 @@ describe("an outside app's request", () => {
     await screen.findByTestId('studio-ai-request-work-part')
     expect(screen.queryByTestId('studio-ai-request-app-line')).toBeNull()
     expect(screen.queryByText(/Go on in|goes on with it/)).toBeNull()
+  })
+})
+
+describe('a request in its work', () => {
+  const approvedAt = '2026-11-18T09:05:00Z'
+  const plan = planOf('Add a supplier field.')
+  const pausedUntil = '2026-12-14T08:00:00Z'
+  const timeOf = (value: string) =>
+    formatValue({ name: 'pausedUntil', type: 'date-time' }, value, {}, { locale: 'en', text: (key) => key })
+  const drop = text('shell.studio.aiRequest.drop')
+
+  /** A step of the work that holds no outcome, such as a question or an answer. */
+  const stepOf = (kind: string, summary: string | null): AuthoringRequestStep => ({
+    kind,
+    summary,
+    outcome: null,
+    tokens: 0,
+    startedAt: sentAt,
+    finishedAt: sentAt,
+    checks: null,
+    resource: null,
+  })
+  const questions = [{ question: 'Which list?', options: ['A', 'B'], recommended: 2 }]
+  const asking = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({
+      author: 'u1',
+      state: 'awaitingApproval',
+      plan,
+      approvedAt,
+      steps: [stepOf('question', JSON.stringify(questions))],
+      ...overrides,
+    })
+
+  it('shows a request that ends in no change its reason in the Plan part, with no Work part and no bar', async () => {
+    const noChange = { ...plan, noChange: 'The supplier field exists already.' }
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'noChange', plan: noChange, approvedAt })).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-plan-part')
+    expect(within(part).getByText('The supplier field exists already.')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.noChange'),
+    )
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+  })
+
+  it('reads "Finding out what failed" in the Work part while a fix round diagnoses', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ author: 'u2', state: 'fixing', round: 1, plan, approvedAt, diagnosing: true })).fetch,
+    )
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-diagnosing')).toHaveTextContent(
+      text('shell.studio.aiRequest.work.diagnosing'),
+    )
+  })
+
+  it('shows no diagnosis line in a fix round that is not diagnosing', async () => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'fixing', round: 1, plan, approvedAt })).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-diagnosing')).toBeNull()
+  })
+
+  it('says when a paused request carries on, and offers Drop… as its only action', async () => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'working', plan, approvedAt, pausedUntil })).fetch)
+    renderPage()
+
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(guide).toHaveTextContent(text('shell.studio.aiRequest.guide.paused', { time: timeOf(pausedUntil) }))
+    expect(
+      within(guide)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([drop])
+  })
+
+  it('shows the question and its options in the Work part, and Answer… in the bar', async () => {
+    vi.stubGlobal('fetch', serverOf(asking()).fetch)
+    renderPage()
+
+    const part = await screen.findByTestId('studio-ai-request-work-part')
+    expect(within(part).getByTestId('studio-ai-request-question')).toHaveTextContent(
+      text('shell.studio.aiRequest.work.question'),
+    )
+    expect(within(part).getByText('Which list?')).toBeVisible()
+    expect(within(part).getByText('A')).toBeVisible()
+    expect(within(part).getByText(text('shell.studio.aiRequest.plan.recommended', { option: 'B' }))).toBeVisible()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(guide).toHaveTextContent(text('shell.studio.aiRequest.guide.question'))
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeVisible()
+    expect(within(guide).getByRole('button', { name: drop })).toBeVisible()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.approve') })).toBeNull()
+    expect(within(guide).queryByRole('button', { name: text('shell.studio.aiRequest.changePlan') })).toBeNull()
+  })
+
+  it('opens "Answer AI\'s question" with the recommended option picked, and posts the chosen option and note', async () => {
+    const server = serverOf(asking())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    expect(
+      within(dialog).getByRole('radio', { name: text('shell.studio.aiRequest.plan.recommended', { option: 'B' }) }),
+    ).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'A' }))
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: text('shell.studio.aiRequest.question.note') }),
+      'Use the short list',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent(
+        text('shell.studio.aiRequest.state.working'),
+      ),
+    )
+    expect(server.calls).toEqual([
+      { action: 'answer', body: { answers: [{ question: 1, option: 1 }], note: 'Use the short list' } },
+    ])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('posts the answers with no note when the note is left empty', async () => {
+    const server = serverOf(asking())
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    await waitFor(() => expect(server.calls).toHaveLength(1))
+    expect(server.calls).toEqual([{ action: 'answer', body: { answers: [{ question: 1, option: 2 }] } }])
+  })
+
+  it('asks for a pick before it sends an answer when a question has no recommended option', async () => {
+    const server = serverOf(
+      asking({ steps: [stepOf('question', JSON.stringify([{ ...questions[0], recommended: 0 }]))] }),
+    )
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.aiRequest.answer') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.studio.aiRequest.question.title') })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.aiRequest.question.send') }))
+
+    expect(await within(dialog).findByText(text('shell.studio.aiRequest.question.pick'))).toBeVisible()
+    expect(server.calls).toEqual([])
+  })
+
+  it('shows another reader the question with no bar, and so no Answer…', async () => {
+    vi.stubGlobal('fetch', serverOf(asking({ author: 'u2' })).fetch)
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-question')).toBeVisible()
+    expect(screen.getByText('Which list?')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeNull()
+  })
+
+  it('shows no question and offers no Answer… once an answer step follows it', async () => {
+    const answered = asking({
+      steps: [
+        stepOf('question', JSON.stringify(questions)),
+        stepOf('answer', '{"answers":[{"question":1,"option":1}]}'),
+      ],
+    })
+    vi.stubGlobal('fetch', serverOf(answered).fetch)
+    renderPage()
+
+    await screen.findByTestId('studio-ai-request-work-part')
+    expect(screen.queryByTestId('studio-ai-request-question')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeNull()
   })
 })
