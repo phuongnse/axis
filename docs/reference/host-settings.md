@@ -507,8 +507,8 @@ The server reads them, and a bad value stops the start.
 ## AI settings
 
 The agent host reads the `Ai` settings: the model bindings, the default binding, the
-[budgets of a request](authoring-requests.md#budgets), the file of scripted answers of the tests and the file of its own key. Their table is in [model bindings](model-bindings.md#bindings). The server and the agent host read
-`Ai:AllowTenantKeys`, see [a tenant's own key](model-bindings.md#a-tenants-own-key). The server also reads
+[budgets of a request](authoring-requests.md#budgets), the file of scripted answers of the tests and the file of its own key. Their table is in [model bindings](model-bindings.md#bindings). Only the agent host reads
+`Ai:AllowTenantKeys`, see [a tenant's own key](model-bindings.md#a-tenants-own-key). The server reads
 `Ai:DefaultBinding`, only to know whether it has a value, for `studioAi`, see
 [roles and the current user](security.md#roles-and-the-current-user), and whether `Ai:Bindings:<default>:KeyFile` has a value, for
 [AI status](authoring-requests.md#routes). It never reads that file. It never checks the name against a binding.

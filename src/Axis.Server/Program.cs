@@ -280,7 +280,6 @@ builder.Services.AddSingleton(StudioOptions.Load(builder.Configuration, builder.
 StudioRevisions.Start();
 builder.Services.AddSingleton(ConsoleSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(UsersSettings.Load(builder.Configuration));
-builder.Services.AddSingleton(TenantModelKeySettings.Load(builder.Configuration));
 
 // The server reaches NexKit's engine at Ai:EngineUrl with the client it shares with the agent host, see docs/reference/authoring-request-engine.md#the-calls.
 // Studio's authoring request routes call it for a request that has a state document, and so does the users disable route for each open request of the disabled person.
@@ -422,7 +421,6 @@ sessions.MapStudioEndpoints();
 sessions.MapCellEndpoints();
 sessions.MapTenantExportEndpoints();
 sessions.MapTenantUsageEndpoints();
-sessions.MapTenantModelKeyEndpoints();
 sessions.MapTenantOutsideClientsEndpoints();
 sessions.MapTenantApplicationPackagesEndpoints();
 sessions.MapTenantAiAuthoringEndpoints();

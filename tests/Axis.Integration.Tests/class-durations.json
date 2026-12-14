@@ -429,7 +429,7 @@
   "Axis.Integration.Tests.TenantIsolationTests": 2,
   "Axis.Integration.Tests.TenantKeysTests": 5,
   "Axis.Integration.Tests.TenantLeasesTests": 3,
-  "Axis.Integration.Tests.TenantModelKeyTests": 5,
+  "Axis.Integration.Tests.TenantModelKeyTests": 2,
   "Axis.Integration.Tests.TenantOutsideClientsTests": 71,
   "Axis.Integration.Tests.TenantPackageRunnersTests": 28,
   "Axis.Integration.Tests.TenantRealmAccountRulesTests": 54,

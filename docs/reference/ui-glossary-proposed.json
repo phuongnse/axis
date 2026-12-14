@@ -81,13 +81,6 @@
       "note": "The operator's own billing page, outside Axis, see D168."
     },
     {
-      "concept": "Model key",
-      "en": "model key",
-      "vi": "khóa mô hình AI",
-      "status": "proposed",
-      "note": "A tenant's own key for the AI model provider, set on the users page."
-    },
-    {
       "concept": "MCP client",
       "en": "MCP client",
       "vi": "ứng dụng khách MCP",
