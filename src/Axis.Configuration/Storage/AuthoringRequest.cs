@@ -75,4 +75,13 @@ public sealed class AuthoringRequest
 
     /// <summary>The revision of <see cref="EngineState"/>: 0 until a document is stored, then raised by one with each write.</summary>
     public long EngineRevision { get; init; }
+
+    /// <summary>
+    /// The split request this request is a part of, or null for a request that is no part. The approve route sets it when it creates the parts of a split plan, and the
+    /// part is deleted with its split request, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>.
+    /// </summary>
+    public Guid? PartOf { get; init; }
+
+    /// <summary>The part's 1-based place in its split request's plan, or null for a request that is no part.</summary>
+    public int? PartNumber { get; init; }
 }

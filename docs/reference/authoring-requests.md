@@ -154,7 +154,8 @@ an accept, which [accepting](#accepting) describes.
 - **The engine path.** After the same checks, approve, change plan, request changes, answer, retry and
   drop send their [events](authoring-request-engine.md#events) to the engine, and accept still does not. The route
   stores the engine's next document, the `state`, `round` and `tokens` columns, its step row and its audit record in one
-  transaction, and carries out none of the engine's actions. Approve also sets `approved_at`. It answers `409` when
+  transaction, and carries out none of the engine's actions, but the `createParts` of an approved split, see [approving a split](#routes).
+  Approve also sets `approved_at`. It answers `409` when
   another write moved the request's document while the engine answered, and `503` (`temporarily-unavailable`) when the
   engine cannot be reached or refuses the event. Neither writes anything. These routes have no other path.
 - **Order of checks with an own key** _(planned for M35)_. A send checks the session (`401`), the author role
@@ -250,6 +251,17 @@ an accept, which [accepting](#accepting) describes.
   [events](authoring-request-engine.md#events), and stores the refresh token in the commit that moves the request to
   `working`, so the agent host can run the checks and the review for the author. The agent host runs no plan or change
   step of such a request, see [outside apps](#states).
+- **Approving a split.** When the engine's answer to `planApproved` asks for `createParts`, because the plan is too large, the
+  approve route carries it out, see [actions](authoring-request-engine.md#actions). It gets one token for each part, as a send does and
+  with the same refusals, after the checks and before it writes, so a refusal writes nothing. In one commit it then stores the split
+  request's next document, with its `approved_at` and its refresh token erased, and each part as a request of its own: the part's
+  `summary` as its text, its `title`, `part_of` and `part_number`, the same author, application and auto-accept as the split request, the
+  engine's first document for it and its own refresh token. A part that needs no other part starts planning, and a part that needs earlier parts
+  is `blocked`, see [splits](#states). Parts add no audit record of their own, because the approval's covers them, and they do not count toward
+  the [monthly limit](tenant-quotas.md#quotas) of sent requests. A plan without parts takes the engine path.
+- **Dropping a split request.** The drop route of a request that has parts drops each part that has not ended, which is any part
+  that is not `accepted`, `noChange` or `dropped`, so a `failed` part is dropped too. It sends nothing to the split request's own document,
+  and writes a Dropped audit record for each part it drops. It answers `409` when no part is left to drop.
 
 ## States
 

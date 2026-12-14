@@ -33,6 +33,24 @@ public sealed class EngineEventsTests
     }
 
     [Fact]
+    public void A_created_of_a_part_names_its_depth_and_the_parts_it_needs_and_a_created_of_a_request_names_neither()
+    {
+        var first = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var second = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+        var part = EngineEvents.Created(_item, "Report spend by cost centre.", _at, depth: 1, blockers: [first, second]);
+        var free = EngineEvents.Created(_item, "Add a cost centre.", _at, depth: 1, blockers: []);
+        var request = EngineEvents.Created(_item, "Add a cost centre.", _at);
+
+        Assert.Equal(1, (int?)part["depth"]);
+        Assert.Equal([first.ToString("D"), second.ToString("D")], part["blockers"]!.AsArray().Select(blocker => (string?)blocker));
+        Assert.Equal(1, (int?)free["depth"]);
+        Assert.False(free.ContainsKey("blockers"));
+        Assert.False(request.ContainsKey("depth"));
+        Assert.False(request.ContainsKey("blockers"));
+    }
+
+    [Fact]
     public void A_title_is_cut_to_80_characters_and_loses_the_space_the_cut_leaves_at_its_end()
     {
         var text = new string('a', 79) + " bbbbb";
