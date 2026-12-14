@@ -4,7 +4,6 @@ using Axis.Core.Tenancy;
 using Axis.Data.Engine;
 using Axis.Data.Storage;
 using Axis.Server.Studio;
-using Axis.Server.Tenancy;
 using Axis.Studio;
 using Axis.Tenancy;
 
@@ -21,8 +20,8 @@ internal static class McpAuthoringRequestTools
     private const string InvalidText = "The text must be 1 to 4000 characters and not blank.";
 
     /// <summary>
-    /// Stores the plan an outside app proposes. The checks run in this order: the tenant's AI authoring switch, the <c>authoringRequests</c> quota, the application, its manifest
-    /// id, the plan's shape and the words, and then the engine's <c>created</c> and the store, which counts the quota again under its lock. It does not require the person's own AI
+    /// Stores the plan an outside app proposes. The checks run in this order: the tenant's AI authoring switch, the application, its manifest
+    /// id, the plan's shape and the words, and then the engine's <c>created</c> and the store. It checks and counts no quota. It does not require the person's own AI
     /// connection, because the app runs on its own subscription. It writes the send's <c>authoringRequest.sent</c> audit record and no tool record.
     /// </summary>
     public static async Task<(object? Output, string? Error)> ProposePlanAsync(
@@ -32,18 +31,6 @@ internal static class McpAuthoringRequestTools
         if (!AiReadiness.AiAuthoringOn(services.GetRequiredService<ITenantCatalog>(), services.GetRequiredService<ITenantContextAccessor>()))
         {
             return (null, StudioAuthoringRequestEndpoints.AiAuthoringOff);
-        }
-
-        var limit = services.GetRequiredService<TenantQuotas>().Limit(context.TenantId, QuotaKeys.AuthoringRequests);
-        var connection = await context.Database.GetConnectionAsync(ct);
-        if (limit is { } early)
-        {
-            var used = await StudioAuthoringRequestEndpoints.CountMonthAsync(connection, null, ct);
-            if (used >= early)
-            {
-                QuotaRefusal.Log(context.Loggers, context.TenantId, QuotaKeys.AuthoringRequests);
-                return (null, McpReadTools.Title(QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, early, used)));
-            }
         }
 
         var (folder, refusal) = StudioEndpoints.FindFolder(context.Options, application);
@@ -81,6 +68,7 @@ internal static class McpAuthoringRequestTools
         }
 
         var id = Guid.CreateVersion7();
+        var connection = await context.Database.GetConnectionAsync(ct);
         var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, null, applicationId, ct);
         string document;
         try
@@ -102,7 +90,6 @@ internal static class McpAuthoringRequestTools
 
         var outcome = await StudioAuthoringRequestEndpoints.StoreNewAsync(
             connection,
-            limit,
             new NewRequest(
                 id,
                 applicationId,
@@ -117,15 +104,8 @@ internal static class McpAuthoringRequestTools
                 builtTitle),
             document,
             inTransaction: null,
-            context.Loggers,
-            context.TenantId,
             ct);
-        if (outcome.Result == StoreResult.QuotaExceeded)
-        {
-            return (null, McpReadTools.Title(QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, outcome.Limit, outcome.Used)));
-        }
-
-        if (outcome.Result != StoreResult.Stored)
+        if (outcome != StoreResult.Stored)
         {
             return (null, StudioAuthoringRequestEndpoints.SendUnavailableTitle);
         }

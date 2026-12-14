@@ -24,7 +24,7 @@ namespace Axis.Server.CellApi;
 /// <c>503</c> when the platform database cannot be read.
 /// <para>
 /// What a tenant uses now is the latest storage sample, the enabled users of the realm, Studio's application count, the emails
-/// sent today and the package CPU seconds counted today. A concurrency quota, <c>workerWeight</c> and <c>authoringRequests</c> have no use to count and answer <c>null</c>. When
+/// sent today and the package CPU seconds counted today. A concurrency quota, and <c>workerWeight</c> have no use to count and answer <c>null</c>. When
 /// the identity provider cannot count the users, <c>users</c> answers <c>null</c> and the server logs a warning.
 /// </para>
 /// <para>

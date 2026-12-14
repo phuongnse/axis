@@ -205,8 +205,8 @@ A tool with an optional draft reads the working folder without it and the person
 - **Proposing a plan.** `propose_plan` checks the plan against the shape of the planning step's plan, through the same check, see
   [states](authoring-requests.md#states), and refuses one that does not fit with a tool error that says what is wrong. The plan has no `parts`,
   because only the planning step proposes a split, see [states](authoring-requests.md#states). It is refused
-  with the send's tool errors when AI authoring is off in the tenant or the monthly `authoringRequests` quota is used up, see
-  [AI authoring](user-administration.md#ai-authoring) and [refusals](tenant-quotas.md#refusals), and a refusal stores nothing.
+  with the send's tool error when AI authoring is off in the tenant, see
+  [AI authoring](user-administration.md#ai-authoring), and a refusal stores nothing. It checks and counts no quota.
   It does not need the person's own AI connection, because the app runs on its own subscription. The request records the client id of the caller and
   the name the tenant's realm registered the app with, null when the realm cannot give it. The request, the engine's `created` document
   in `new` with nothing pending, the author's Plan ready notice and the send's audit record are stored together, see
@@ -270,11 +270,11 @@ kinds.
 
 ## Limits
 
-A call to the server is limited in rate and size, and the agent host's requests count toward a quota.
+A call to the server is limited in rate and size, and counts toward no quota.
 
 - **Rate limit.** Every call to `/mcp` counts in the MCP partition, by tenant and client id, see
   [rate limits](headers-and-rate-limits.md#rate-limits).
-- **No quota** _(planned for M35)_. No call counts toward a quota, because the author's own key or the client's
+- **No quota**. No call counts toward a quota, because the author's own key or the client's
   own model pays, see [a person's own key](model-bindings.md#a-persons-own-key).
 - **A subscription** _(planned for M35)_. A Claude subscription is used only through an outside client, which
   signs in as the person, see [a person's own key](model-bindings.md#a-persons-own-key).

@@ -94,10 +94,10 @@ public sealed partial class QuotaDefaultsTests
     [Fact]
     public void A_setting_overrides_the_default_of_one_quota_in_a_cell()
     {
-        var defaults = QuotaDefaults.Load(Settings(("Quotas:Defaults:users", "5"), ("Quotas:Defaults:authoringRequests", "0")), Cell());
+        var defaults = QuotaDefaults.Load(Settings(("Quotas:Defaults:users", "5"), ("Quotas:Defaults:emailsPerDay", "0")), Cell());
 
         Assert.Equal(5, defaults["users"]);
-        Assert.Equal(0, defaults["authoringRequests"]);
+        Assert.Equal(0, defaults["emailsPerDay"]);
         Assert.Equal(10, defaults["applications"]);
     }
 
@@ -108,6 +108,7 @@ public sealed partial class QuotaDefaultsTests
     [InlineData("users", "-1")]
     [InlineData("applications", "+3")]
     [InlineData("seats", "5")]
+    [InlineData("authoringRequests", "0")]
     public void A_wrong_setting_in_a_cell_is_refused_naming_the_setting_and_not_the_value(string quota, string value)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => QuotaDefaults.Load(Settings(($"Quotas:Defaults:{quota}", value)), Cell()));

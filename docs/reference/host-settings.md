@@ -602,8 +602,7 @@ because the worker shares its time the same way everywhere.
 - **Quota defaults.** In a cell the server, the worker and the publisher also read and check
   `Quotas:Defaults`. Each child must be a [quota](tenant-quotas.md#quotas) key and its value a whole
   number of zero or more. An unknown key or a wrong value stops the start, and the message names the
-  setting, never its value. A quota with no setting takes the default of the quotas table, and
-  `authoringRequests` has none, which is no limit. The publisher uses them for the limit of an export
+  setting, never its value. A quota with no setting takes the default of the quotas table. The publisher uses them for the limit of an export
   that a tenant has no row for, so give it the same settings as the server and the worker. The other
   `Axis.Admin` commands do not read `Quotas:Defaults`.
 

@@ -22,8 +22,7 @@ public sealed class SubscriptionPlanTests : IAsyncLifetime
           "concurrentImports": 2,
           "concurrentConnectorCalls": 10,
           "concurrentQueries": 10,
-          "workerWeight": 2,
-          "authoringRequests": 200
+          "workerWeight": 2
         }
         """;
 

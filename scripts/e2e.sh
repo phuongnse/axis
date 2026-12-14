@@ -377,7 +377,6 @@ if affected playwright; then
     ControlPlane__Plans__0__Quotas__emailsPerDay=500 ControlPlane__Plans__0__Quotas__packageCpuSecondsPerDay=0 \
     ControlPlane__Plans__0__Quotas__concurrentImports=2 ControlPlane__Plans__0__Quotas__concurrentConnectorCalls=5 \
     ControlPlane__Plans__0__Quotas__concurrentQueries=10 ControlPlane__Plans__0__Quotas__workerWeight=2 \
-    ControlPlane__Plans__0__Quotas__authoringRequests=100 \
     dotnet controlplane/src/Axis.ControlPlane/bin/Release/net10.0/Axis.ControlPlane.dll \
     --contentRoot "$root/controlplane/src/Axis.ControlPlane" >>"$control_plane_log" 2>&1 &
   control_plane_pid=$!

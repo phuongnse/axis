@@ -209,7 +209,7 @@ public sealed class StorageQuotaRouteTests
         "POST /api/studio/apps/{application}/test",
         "POST /api/studio/apps/{application}/validate",
 
-        // Authoring requests are counted by their own quota, authoringRequests, and are not storage writes. Their accept is a storage write and is checked.
+        // Authoring requests count toward no quota and are not storage writes. Their accept is a storage write and is checked.
         "POST /api/studio/apps/{application}/authoring-requests",
         "POST /api/studio/apps/{application}/authoring-requests/{id}/approve",
         "POST /api/studio/apps/{application}/authoring-requests/{id}/change-plan",

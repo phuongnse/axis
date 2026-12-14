@@ -22,8 +22,7 @@ using Npgsql;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The authoring request routes store a request and its steps in the database of the host's tenant, count each send toward the
-/// <c>authoringRequests</c> quota, and let only the request's author approve, change, drop or accept it. Nothing here moves a
+/// The authoring request routes store a request and its steps in the database of the host's tenant, check and count no quota on a send, and let only the request's author approve, change, drop or accept it. Nothing here moves a
 /// request out of <c>planning</c> by itself, so the tests set the state in the database, as the agent host will, and store the engine's state document for it, as
 /// <see cref="AuthoringRequestEngineRouteTests.StoreDocumentAsync"/> does, so the change routes run on the real engine of <see cref="NexKitEngineFixture"/>, which the send steps too. A send gets the agent
 /// host's token from <see cref="IAuthorTokenExchange"/>. These tests replace it with a stub that gives a fixed token, which the send
@@ -52,7 +51,7 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     public async ValueTask DisposeAsync() => await _database.DisposeAsync();
 
     [Fact]
-    public async Task A_sent_request_is_planning_and_counts_once_and_a_change_of_plan_does_not_count_again()
+    public async Task A_sent_request_is_planning_and_stored_once_and_a_change_of_plan_stores_no_second_row_and_a_second_send_is_stored_too_for_a_tenant_with_an_authoringRequests_row_of_0()
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_send", CancellationToken);
@@ -90,9 +89,11 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         Assert.Equal("Also add it to the form.", steps[0].GetProperty("summary").GetString());
         Assert.Equal(JsonValueKind.Null, steps[0].GetProperty("outcome").ValueKind);
 
-        using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
-        await AssertQuotaRefusalAsync(refused, used: 1);
-        Assert.Equal(1L, await CountRequestsAsync(connectionString));
+        // The tenant's authoringRequests row is 0, and a send checks no quota, so a second send is accepted too.
+        using var second = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+        Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
+        Assert.Equal(2L, await CountRequestsAsync(connectionString));
+        Assert.Equal(2L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
     }
 
     [Fact]
@@ -176,49 +177,6 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         Assert.Equal(resource.ToString("D"), written.GetProperty("id").GetString());
         Assert.Equal("RequestForm", written.GetProperty("name").GetString());
         Assert.Equal("write_resource", steps[1].GetProperty("summary").GetString());
-    }
-
-    [Fact]
-    public async Task A_tenant_at_its_quota_gets_the_quota_403_and_no_row_or_audit_record_is_written()
-    {
-        using var folder = StudioPublishTests.NewFolder();
-        var connectionString = await _database.CreateDatabaseAsync("authoring_requests_quota", CancellationToken);
-        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
-        using var author = factory.CreateClient().SignedInAs("author");
-        using var employee = factory.CreateClient().SignedInAs("employee");
-
-        using var first = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
-        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
-
-        // A dropped request still counts, and the quota is the tenant's, not the author's.
-        var id = (await StudioPublishTests.ReadAsync(first)).RootElement.GetProperty("id").GetString()!;
-        using var dropped = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/drop", Host);
-        Assert.Equal(HttpStatusCode.OK, dropped.StatusCode);
-        foreach (var client in new[] { author, employee })
-        {
-            using var refused = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, Text);
-            await AssertQuotaRefusalAsync(refused, used: 1);
-        }
-
-        Assert.Equal(1L, await CountRequestsAsync(connectionString));
-        Assert.Equal(1L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
-
-        // The quota is checked before the application and the body, so a refused request evaluates nothing.
-        using var unknown = await StudioPublishTests.SendAsync(author, HttpMethod.Post, "/api/studio/apps/NoSuchApplication/authoring-requests", Host, "not json");
-        await AssertQuotaRefusalAsync(unknown, used: 1);
-
-        // Sends at the same time cannot pass the quota together.
-        var lastDatabase = await _database.CreateDatabaseAsync("authoring_requests_race", CancellationToken);
-        await using var raceFactory = NewCellFactory(folder.Path, lastDatabase, await engine.BaseAddressAsync());
-        using var racer = raceFactory.CreateClient().SignedInAs("author");
-        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
-        {
-            using var response = await StudioPublishTests.SendAsync(racer, HttpMethod.Post, Url, Host, Text);
-            return response.StatusCode;
-        }));
-        Assert.Equal(1, results.Count(status => status == HttpStatusCode.Accepted));
-        Assert.Equal(5, results.Count(status => status == HttpStatusCode.Forbidden));
-        Assert.Equal(1L, await CountRequestsAsync(lastDatabase));
     }
 
     [Fact]
@@ -792,7 +750,13 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     private static WebApplicationFactory<Program> NewCellFactory(string folder, string connectionString, Uri engineUrl) =>
-        NewFactory(folder, connectionString, engineUrl).WithWebHostBuilder(builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
+        NewFactory(folder, connectionString, engineUrl).WithWebHostBuilder(builder =>
+        {
+            // The tenant has a leftover authoringRequests row of 0, which counts for nothing, as Axis counts no requests.
+            builder.InCell(1L << 40);
+            builder.ConfigureTestServices(services => ChangedTenantCatalog.Change(
+                services, entry => entry with { Quotas = new Dictionary<string, long?> { ["authoringRequests"] = 0 } }));
+        });
 
     // A server whose exchange is the stub, whose tenant has a data key so the stored token can be encrypted, and whose engine is at the given address, which a send steps.
     internal static WebApplicationFactory<Program> NewFactory(string folder, string connectionString, Uri engineUrl, string? dataKey = null) =>
@@ -809,16 +773,6 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(response);
         return body.RootElement.GetProperty("id").GetString()!;
-    }
-
-    private static async Task AssertQuotaRefusalAsync(HttpResponseMessage response, long used)
-    {
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        using var problem = await StudioPublishTests.ReadAsync(response);
-        Assert.Equal("quota-exceeded", problem.RootElement.GetProperty("reason").GetString());
-        Assert.Equal(QuotaKeys.AuthoringRequests, problem.RootElement.GetProperty("quota").GetString());
-        Assert.Equal(1L, problem.RootElement.GetProperty("limit").GetInt64());
-        Assert.Equal(used, problem.RootElement.GetProperty("used").GetInt64());
     }
 
     // Plays the agent host, which nothing else moves out of planning yet. An open request gets the engine's document, as the move of an open request writes it, so the

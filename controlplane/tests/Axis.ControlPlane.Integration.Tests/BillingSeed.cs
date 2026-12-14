@@ -25,8 +25,7 @@ internal static class BillingSeed
                     "concurrentImports": 2,
                     "concurrentConnectorCalls": 10,
                     "concurrentQueries": 10,
-                    "workerWeight": 2,
-                    "authoringRequests": 200
+                    "workerWeight": 2
                   },
                   "addOns": [{ "code": "users-10", "users": 10 }]
                 }, {
@@ -42,8 +41,7 @@ internal static class BillingSeed
                     "concurrentImports": 2,
                     "concurrentConnectorCalls": 10,
                     "concurrentQueries": 10,
-                    "workerWeight": 2,
-                    "authoringRequests": 200
+                    "workerWeight": 2
                   },
                   "addOns": [{ "code": "users-10", "users": 10 }]
                 }, {
@@ -60,8 +58,7 @@ internal static class BillingSeed
                     "concurrentImports": 1,
                     "concurrentConnectorCalls": 2,
                     "concurrentQueries": 2,
-                    "workerWeight": 1,
-                    "authoringRequests": 20
+                    "workerWeight": 1
                   },
                   "addOns": []
                 }] } }

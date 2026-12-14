@@ -71,11 +71,13 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
             QuotaKeys.ConcurrentConnectorCalls,
             QuotaKeys.ConcurrentQueries,
             QuotaKeys.WorkerWeight,
-            QuotaKeys.AuthoringRequests,
         })
         {
             Assert.Equal(JsonValueKind.Null, quotas.GetProperty(key).GetProperty("used").ValueKind);
         }
+
+        // Axis counts no authoring requests, so there is no such quota to list.
+        Assert.False(quotas.TryGetProperty("authoringRequests", out _));
 
         var days = usage.RootElement.GetProperty("days").EnumerateArray().ToList();
         Assert.Equal(2, days.Count);

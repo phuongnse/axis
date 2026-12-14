@@ -93,7 +93,7 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         var post = Assert.Single(_cells.Posts);
         Assert.Equal("vn-1.test", post.Host);
         Assert.Equal($"tenant-create:{_signUpId:D}", post.Key);
-        Assert.Equal("""{"id":"acme","administrator":"owner@example.com","application":"approvals","quotas":{"applications":11,"authoringRequests":12,"concurrentConnectorCalls":13,"concurrentImports":14,"concurrentQueries":15,"emailsPerDay":16,"packageCpuSecondsPerDay":0,"storage":17,"users":7,"workerWeight":18}}""", post.Body);
+        Assert.Equal("""{"id":"acme","administrator":"owner@example.com","application":"approvals","quotas":{"applications":11,"concurrentConnectorCalls":13,"concurrentImports":14,"concurrentQueries":15,"emailsPerDay":16,"packageCpuSecondsPerDay":0,"storage":17,"users":7,"workerWeight":18}}""", post.Body);
         Assert.Equal("vn-1", await Scalar<string>("SELECT cell_id FROM directory.tenants WHERE id = 'acme'"));
         Assert.Equal("vn-1", await Scalar<string>("SELECT cell_id FROM directory.hosts WHERE host = 'acme.vn.example.com'"));
         Assert.Equal("acme", await Scalar<string>("SELECT tenant_id FROM directory.hosts WHERE host = 'acme.vn.example.com'"));
@@ -113,7 +113,7 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         await RunAsync();
 
         Assert.Equal(
-            """{"id":"acme","administrator":"owner@example.com","quotas":{"applications":11,"authoringRequests":12,"concurrentConnectorCalls":13,"concurrentImports":14,"concurrentQueries":15,"emailsPerDay":16,"packageCpuSecondsPerDay":0,"storage":17,"users":7,"workerWeight":18}}""",
+            """{"id":"acme","administrator":"owner@example.com","quotas":{"applications":11,"concurrentConnectorCalls":13,"concurrentImports":14,"concurrentQueries":15,"emailsPerDay":16,"packageCpuSecondsPerDay":0,"storage":17,"users":7,"workerWeight":18}}""",
             Assert.Single(_cells.Posts).Body);
         Assert.Equal("ready", await Scalar<string>($"SELECT provisioning FROM control_plane.sign_ups WHERE id = '{_signUpId}'"));
         Assert.Equal(1, await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendEmail' AND payload->>'template' = 'tenantReady'"));
@@ -236,7 +236,7 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         await HandlerWith(TrialCatalogue(1, 2)).RunAsync(Job(), TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            """{"id":"acme","administrator":"owner@example.com","application":"approvals","quotas":{"applications":12,"authoringRequests":13,"concurrentConnectorCalls":14,"concurrentImports":15,"concurrentQueries":16,"emailsPerDay":17,"packageCpuSecondsPerDay":0,"storage":18,"users":7,"workerWeight":19}}""",
+            """{"id":"acme","administrator":"owner@example.com","application":"approvals","quotas":{"applications":12,"concurrentConnectorCalls":14,"concurrentImports":15,"concurrentQueries":16,"emailsPerDay":17,"packageCpuSecondsPerDay":0,"storage":18,"users":7,"workerWeight":19}}""",
             Assert.Single(_cells.Posts).Body);
     }
 
@@ -321,7 +321,6 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
               "trial": true,
               "quotas": {
                 "applications": {{10 + version}},
-                "authoringRequests": {{11 + version}},
                 "concurrentConnectorCalls": {{12 + version}},
                 "concurrentImports": {{13 + version}},
                 "concurrentQueries": {{14 + version}},

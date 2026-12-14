@@ -28,15 +28,14 @@ namespace Axis.Server.Studio;
 /// <c>POST /api/studio/apps/{application}/authoring-requests</c> stores a request, already started on the engine, in the <c>planning</c> state in the database of
 /// the tenant of the host and answers 202 with the request and a <c>Location</c> for <c>GET .../authoring-requests/{id}</c>.
 /// The checks run in this order: session (401), author role (403), the tenant's AI authoring switch (403 <c>no-grant</c>, see
-/// <c>docs/reference/user-administration.md#ai-authoring</c>), in a cell the tenant's <c>authoringRequests</c> quota
-/// (403 <c>quota-exceeded</c>), the application (404), a manifest with a UUID <c>id</c> (409), the content type (415), then the body
+/// <c>docs/reference/user-administration.md#ai-authoring</c>), the application (404), a manifest with a UUID <c>id</c> (409), the content type (415), then the body
 /// (400), which is <c>{ text, autoAccept? }</c> with a <c>text</c> of up to 4000 characters. Then the send gets the agent host's token for
-/// the author, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, before the transaction and the quota lock, so a bad
+/// the author, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, before the transaction, so a bad
 /// body never calls the realm: a <c>fapi2</c> tenant or one with no agent client answers 409, a refused grant or a session with no
 /// platform token 401, a realm that does not answer 503, and an exchanged token without the author role 403. None of them writes a
 /// row. Last of these checks, the send steps NexKit's engine with <c>created</c> and then <c>requested</c> <c>start</c>, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>, so a send the engine cannot be reached for, refuses or answers with a document that cannot be stored answers 503
-/// (<c>temporarily-unavailable</c>) and writes nothing. Just before the insert the quota is counted again under a transaction lock, so two sends at once cannot both pass it. The
+/// (<c>temporarily-unavailable</c>) and writes nothing. A send checks and counts no quota, see <c>docs/reference/tenant-quotas.md#quotas</c>. The
 /// request with the engine's document at revision 1, its encrypted refresh token and its audit record commit together. <c>GET .../authoring-requests</c> lists the newest 100 requests of the application and <c>GET .../authoring-requests/{id}</c>
 /// reads one with its steps. The session and role checks and the application come first, and then an <c>id</c> that is not a UUID of this
 /// application answers 404. <c>POST .../{id}/approve</c>, <c>.../change-plan</c>, <c>.../request-changes</c>, <c>.../answer</c>, <c>.../retry</c> and <c>.../drop</c> run those checks, then answer 403
@@ -70,9 +69,6 @@ internal static class StudioAuthoringRequestEndpoints
     private const int MaxText = 4000;
 
     private const int MaxComment = 2000;
-
-    // The pg_advisory_xact_lock key that serializes the count and the insert of the sends in one tenant database.
-    private const long SendLockKey = 0x4158_4953_4155_5448; // "AXISAUTH" in ASCII.
 
     /// <summary>The state a send stores a request in, see <c>docs/reference/authoring-request-engine.md#states</c>.</summary>
     internal const string PlanningState = "planning";
@@ -180,7 +176,6 @@ internal static class StudioAuthoringRequestEndpoints
         StudioOptions options,
         TenantDatabase database,
         NpgsqlDataSource dataSource,
-        TenantQuotas quotas,
         ITenantContextAccessor tenants,
         ITenantCatalog catalog,
         IAuthorTokenExchange exchange,
@@ -195,7 +190,7 @@ internal static class StudioAuthoringRequestEndpoints
             return refusal;
         }
 
-        // The tenant's AI authoring switch comes before the quota and the application, so a send that is off reads neither.
+        // The tenant's AI authoring switch comes before the application, so a send that is off reads nothing.
         if (!AiReadiness.AiAuthoringOn(catalog, tenants))
         {
             return StudioEndpoints.Problem(ProblemTypes.NoGrant, AiAuthoringOff);
@@ -203,18 +198,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         var cancellationToken = httpContext.RequestAborted;
 
-        // Outside a cell, or for a tenant with no limit, Limit answers null and the tenant database is never read.
         var tenantId = tenants.Current?.TenantId;
-        var limit = tenantId is null ? null : quotas.Limit(tenantId, QuotaKeys.AuthoringRequests);
-        if (limit is { } early)
-        {
-            var used = await CountMonthAsync(await database.GetConnectionAsync(cancellationToken), null, cancellationToken);
-            if (used >= early)
-            {
-                QuotaRefusal.Log(loggers, tenantId!, QuotaKeys.AuthoringRequests);
-                return QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, early, used);
-            }
-        }
 
         if (StudioFolder.Find(StudioEndpoints.ForRequest(httpContext, options), application) is not { } folder)
         {
@@ -237,7 +221,7 @@ internal static class StudioAuthoringRequestEndpoints
             return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid authoring request.");
         }
 
-        // The author must be connected by the rule of AI status, so a send with no usable AI connection stores nothing and counts nothing.
+        // The author must be connected by the rule of AI status, so a send with no usable AI connection stores nothing.
         var user = (await CurrentUsers.FindAsync(httpContext))!;
         if (!await AiReadiness.HasKeyAsync(options, dataSource, tenantId, user.Id, cancellationToken))
         {
@@ -267,20 +251,12 @@ internal static class StudioAuthoringRequestEndpoints
 
         var outcome = await StoreNewAsync(
             connection,
-            limit,
             new NewRequest(
                 id, applicationId, manifest.Name ?? application, user.Id, text, autoAccept, PlanningState, AuthoringRequest.StudioClient, null, null, null),
             document,
             transaction => AuthoringRequestTokens.StoreAsync(connection, transaction, values, tenantId!, id, token.RefreshToken!, cancellationToken),
-            loggers,
-            tenantId,
             cancellationToken);
-        if (outcome.Result == StoreResult.QuotaExceeded)
-        {
-            return QuotaRefusal.Problem(QuotaKeys.AuthoringRequests, outcome.Limit, outcome.Used);
-        }
-
-        if (outcome.Result != StoreResult.Stored)
+        if (outcome != StoreResult.Stored)
         {
             return SendUnavailable();
         }
@@ -291,40 +267,20 @@ internal static class StudioAuthoringRequestEndpoints
 
     /// <summary>
     /// Stores a new request, which the send and the MCP server's <c>propose_plan</c> share, see <c>docs/reference/authoring-request-engine.md#states</c>. In one transaction it
-    /// takes the quota lock and counts again when the tenant has a limit, inserts the row, stores the engine's <paramref name="document"/> at revision 1, runs
-    /// <paramref name="inTransaction"/> and appends the send's audit record, so two sends at once cannot both pass the quota and a request that cannot be stored changes nothing.
+    /// inserts the row, stores the engine's <paramref name="document"/> at revision 1, runs
+    /// <paramref name="inTransaction"/> and appends the send's audit record, so a request that cannot be stored changes nothing. It checks and counts no quota.
     /// A request in <c>planning</c> stores its document with <see cref="AuthoringRequestEngineCommits.CommitAsync"/>, which derives the columns. A request in
     /// <c>awaitingApproval</c>, which only <c>propose_plan</c> stores, has a document in <c>new</c>, so it keeps the <c>state</c> the insert wrote, stores its document with the
     /// write that derives nothing and stores the author's Plan ready notice.
     /// </summary>
-    internal static async Task<StoreOutcome> StoreNewAsync(
+    internal static async Task<StoreResult> StoreNewAsync(
         NpgsqlConnection connection,
-        long? limit,
         NewRequest request,
         string document,
         Func<NpgsqlTransaction, Task>? inTransaction,
-        ILoggerFactory loggers,
-        string? tenantId,
         CancellationToken cancellationToken)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        if (limit is { } limitNow)
-        {
-            // The lock lasts to the end of the transaction, so a send that waits for it counts the one that just committed.
-            await using (var locking = new NpgsqlCommand($"SELECT pg_advisory_xact_lock({SendLockKey})", connection, transaction))
-            {
-                await locking.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            var used = await CountMonthAsync(connection, transaction, cancellationToken);
-            if (used >= limitNow)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                QuotaRefusal.Log(loggers, tenantId!, QuotaKeys.AuthoringRequests);
-                return new StoreOutcome(StoreResult.QuotaExceeded, limitNow, used);
-            }
-        }
-
         await InsertRowAsync(connection, transaction, request, partOf: null, partNumber: null, cancellationToken);
 
         // The document is the first one, so its revision is 1. The write throws before it touches the row, so an answer that cannot be stored changes nothing.
@@ -345,7 +301,7 @@ internal static class StudioAuthoringRequestEndpoints
         if (!stored)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new StoreOutcome(StoreResult.Unavailable);
+            return StoreResult.Unavailable;
         }
 
         if (request.State == AwaitingApprovalState)
@@ -361,7 +317,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         await AppendAuditAsync(transaction, request.Author, AuditActions.AuthoringRequestSent, request.ApplicationId, request.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new StoreOutcome(StoreResult.Stored);
+        return StoreResult.Stored;
     }
 
     /// <summary>
@@ -1051,17 +1007,6 @@ internal static class StudioAuthoringRequestEndpoints
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    // The requests sent since 00:00 UTC on the first day of the month. Dropped and failed requests count too. A part of a split request does not, because the author sent one
-    // request, see docs/reference/tenant-quotas.md.
-    internal static async Task<long> CountMonthAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM axis.authoring_requests WHERE part_of IS NULL AND sent_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
-            connection,
-            transaction);
-        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
-    }
-
     internal static Task AppendAuditAsync(
         NpgsqlTransaction transaction, string actor, string action, Guid applicationId, Guid requestId, CancellationToken cancellationToken) =>
         AuditRecords.AppendAsync(
@@ -1338,15 +1283,9 @@ internal enum StoreResult
     /// <summary>The request, its document and its audit record were committed.</summary>
     Stored,
 
-    /// <summary>The tenant's monthly quota was used up, and nothing was written.</summary>
-    QuotaExceeded,
-
     /// <summary>The engine's document could not be stored, and nothing was written.</summary>
     Unavailable,
 }
-
-/// <summary>The <see cref="StoreResult"/> of a store, and for <see cref="StoreResult.QuotaExceeded"/> the quota's limit and what was used.</summary>
-internal readonly record struct StoreOutcome(StoreResult Result, long Limit = 0, long Used = 0);
 
 /// <summary>
 /// An authoring request as the authoring API shows it. <c>Application</c> is the application name of the route.

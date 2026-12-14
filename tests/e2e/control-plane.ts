@@ -151,7 +151,6 @@ export async function startControlPlane(
       ControlPlane__Plans__0__Quotas__concurrentConnectorCalls: '5',
       ControlPlane__Plans__0__Quotas__concurrentQueries: '10',
       ControlPlane__Plans__0__Quotas__workerWeight: '2',
-      ControlPlane__Plans__0__Quotas__authoringRequests: '100',
       ControlPlane__Cells__0__Id: 'vn-1',
       ControlPlane__Cells__0__InternalUrl: cell.internalUrl,
       ControlPlane__Cells__0__TokenUrl: cell.tokenUrl,

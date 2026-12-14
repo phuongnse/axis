@@ -144,18 +144,24 @@ public sealed class McpAuthoringRequestToolTests(KeycloakFixture keycloak, Postg
     }
 
     [Fact]
-    public async Task A_used_up_authoring_requests_quota_refuses_the_call_with_the_quota_title_and_stores_nothing_more()
+    public async Task A_tenant_with_an_authoringRequests_row_of_0_stores_every_proposed_plan_because_axis_counts_no_requests()
     {
-        await using var host = await OpenAsync("mcp_quota", builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
+        await using var host = await OpenAsync(
+            "mcp_quota",
+            builder =>
+            {
+                builder.InCell(1L << 40);
+                builder.ConfigureTestServices(services => ChangedTenantCatalog.Change(
+                    services, entry => entry with { Quotas = new Dictionary<string, long?> { ["authoringRequests"] = 0 } }));
+            });
 
         var first = await host.CallAsync("propose_plan", Arguments(("title", "Add a budget field"), ("plan", ValidPlan())));
-        Assert.False(first.IsError, first.Error);
         var second = await host.CallAsync("propose_plan", Arguments(("title", "Add another field"), ("plan", ValidPlan())));
 
-        Assert.True(second.IsError);
-        Assert.Equal("This tenant has reached its authoring requests quota.", second.Error);
-        Assert.Equal(1L, await ScalarAsync(host.Database, "SELECT count(*) FROM axis.authoring_requests"));
-        Assert.Equal(1L, await ScalarAsync(host.Database, "SELECT count(*) FROM axis.audit_records WHERE action = 'authoringRequest.sent'"));
+        Assert.False(first.IsError, first.Error);
+        Assert.False(second.IsError, second.Error);
+        Assert.Equal(2L, await ScalarAsync(host.Database, "SELECT count(*) FROM axis.authoring_requests"));
+        Assert.Equal(2L, await ScalarAsync(host.Database, "SELECT count(*) FROM axis.audit_records WHERE action = 'authoringRequest.sent'"));
     }
 
     [Fact]
