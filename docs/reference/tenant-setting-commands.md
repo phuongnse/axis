@@ -570,10 +570,6 @@ The publisher and the server also write records for the operator's work in a cel
 - **Export starts by an administrator.** `POST /api/tenant/exports` writes `tenant export start` in one
   transaction with the job it queues, with the administrator as actor and `export:<id>` in `changed`. A
   start that answers the export already running writes none.
-- **Model keys.** `PUT` and `DELETE /api/tenant/model-key` write `tenant model-key set` or
-  `tenant model-key remove` in one transaction with the change, with the administrator as actor and
-  `modelKey` in `changed`, never the key. A remove with no key writes none. See
-  [the tenant's model key](user-administration.md#the-tenants-model-key).
 - **Outside clients.** `PUT /api/tenant/outside-clients` writes `tenant outside-clients set` in one transaction with the
   change, with the administrator as actor and `outsideClients`, `allowedClients` and `clientDocumentDomains` in `changed`, never a client id or a domain. Each
   accepted `PUT` writes one, also when the values are unchanged. See

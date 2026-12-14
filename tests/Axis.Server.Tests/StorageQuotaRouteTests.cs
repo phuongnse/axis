@@ -120,10 +120,6 @@ public sealed class StorageQuotaRouteTests
         // docs/reference/tenant-quotas.md#refusals.
         "POST /api/tenant/hosts",
 
-        // The tenant's model key is a platform row and no tenant data, so the storage quota does not count it.
-        "DELETE /api/tenant/model-key",
-        "PUT /api/tenant/model-key",
-
         // The tenant's outside clients setting is a platform row and no tenant data, so the storage quota does not count it.
         "PUT /api/tenant/outside-clients",
 

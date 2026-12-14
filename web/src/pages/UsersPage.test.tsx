@@ -92,25 +92,22 @@ const applicationPackagesPath = '/api/tenant/application-packages'
 const aiAuthoringPath = '/api/tenant/ai-authoring'
 const hostsPath = '/api/tenant/hosts'
 const packageRunnersPath = '/api/tenant/package-runners'
-const modelKeyPath = '/api/tenant/model-key'
 const usagePath = '/api/tenant/usage'
 
-/** The seven routes the page reads, once each. */
+/** The six routes the page reads, once each. */
 const tenantPaths = [
   usagePath,
   hostsPath,
-  modelKeyPath,
   aiAuthoringPath,
   applicationPackagesPath,
   packageRunnersPath,
   outsideClientsPath,
 ]
 
-/** What each of the seven routes answers when it is `200`. */
+/** What each of the six routes answers when it is `200`. */
 const tenantAnswers: Record<string, () => Response> = {
   [usagePath]: () => json({ quotas: { users: { limit: 5, used: 2 } }, subscription: null, days: [] }),
   [hostsPath]: () => json({ items: [] }),
-  [modelKeyPath]: () => json({ set: false, ending: null }),
   [aiAuthoringPath]: () => json({ on: true }),
   [applicationPackagesPath]: () => json({ on: false }),
   [packageRunnersPath]: () => json({ items: [] }),
@@ -152,7 +149,6 @@ function calledPaths(fetchMock: { mock: { calls: unknown[][] } }, path: string) 
 function stubServer(answer: (input: string, init?: RequestInit) => Response, me: object = administrator) {
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) =>
     input === '/api/tenant/usage' ||
-    input === modelKeyPath ||
     input === hostsPath ||
     input === outsideClientsPath ||
     input === applicationPackagesPath ||
@@ -534,7 +530,7 @@ describe('UsersPage', () => {
     expectTitleAloneInBand(text('shell.users.hosts.title'))
   })
 
-  it('requests each of the seven tenant routes once, also after the people are loaded again and views change', async () => {
+  it('requests each of the six tenant routes once, also after the people are loaded again and views change', async () => {
     const fetchMock = stubTenantRoutes(tenantAnswers)
     renderPage()
 
@@ -645,12 +641,11 @@ describe('UsersPage', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(1)
   })
 
-  it('shows Model key, AI authoring, Application packages and Package runners as the parts of AI and packages, with a rule between each', async () => {
+  it('shows AI authoring, Application packages and Package runners as the parts of AI and packages, with a rule between each', async () => {
     stubTenantRoutes(tenantAnswers)
     renderPage('/users?section=ai-and-packages')
 
     for (const name of [
-      text('shell.users.modelKey.title'),
       text('shell.users.aiAuthoring.title'),
       text('shell.users.applicationPackages.title'),
       text('shell.users.packageRunners.title'),
@@ -659,23 +654,33 @@ describe('UsersPage', () => {
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
     expectTitleAloneInBand(text('shell.users.nav.aiAndPackages'))
-    expect(screen.getAllByRole('separator')).toHaveLength(3)
+    expect(screen.getAllByRole('separator')).toHaveLength(2)
   })
 
   it('mounts only the available parts of AI and packages', async () => {
     stubTenantRoutes({
       ...tenantAnswers,
-      [modelKeyPath]: () => new Response(null, { status: 403 }),
+      [applicationPackagesPath]: () => new Response(null, { status: 403 }),
       [packageRunnersPath]: () => new Response(null, { status: 404 }),
     })
     renderPage('/users?section=ai-and-packages')
 
-    for (const name of [text('shell.users.aiAuthoring.title'), text('shell.users.applicationPackages.title')]) {
-      await screen.findByRole('region', { name })
-    }
-    expect(screen.queryByRole('region', { name: text('shell.users.modelKey.title') })).toBeNull()
+    await screen.findByRole('region', { name: text('shell.users.aiAuthoring.title') })
+    expect(screen.queryByRole('region', { name: text('shell.users.applicationPackages.title') })).toBeNull()
     expect(screen.queryByRole('region', { name: text('shell.users.packageRunners.title') })).toBeNull()
-    expect(screen.getAllByRole('separator')).toHaveLength(1)
+    expect(screen.queryAllByRole('separator')).toHaveLength(0)
+  })
+
+  it('never requests the tenant model key route and shows no Model key region in AI and packages', async () => {
+    const fetchMock = stubTenantRoutes({
+      ...tenantAnswers,
+      '/api/tenant/model-key': () => json({ set: true, ending: '7890' }),
+    })
+    renderPage('/users?section=ai-and-packages')
+
+    await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
+    expect(calledPaths(fetchMock, '/api/tenant/model-key')).toHaveLength(0)
+    expect(screen.queryByRole('region', { name: /model key/i })).toBeNull()
   })
 
   it('keeps a change saved in Hosts when the administrator leaves the view and comes back', async () => {

@@ -15,7 +15,6 @@ import { useText } from '../platform/texts'
 import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
 import { fetchTenantApplicationPackages, type TenantApplicationPackages } from '../platform/tenantApplicationPackages'
 import { fetchTenantHosts } from '../platform/tenantHosts'
-import { fetchTenantModelKey, type TenantModelKey } from '../platform/tenantModelKey'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { fetchPackageRunners, type PackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantAnswer, TenantRead } from '../platform/tenantRead'
@@ -46,7 +45,6 @@ import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSec
 import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
 import { TenantExportSection } from './TenantExportSection'
 import { TenantHostsSection } from './TenantHostsSection'
-import { TenantModelKeySection } from './TenantModelKeySection'
 import { TenantAiAuthoringSection } from './TenantAiAuthoringSection'
 import { TenantUsageSection } from './TenantUsageSection'
 import { DialogFooter } from '../platform/DialogFooter'
@@ -63,11 +61,10 @@ const userFields = [
 /** What `GET /api/users` came to: its list, a refusal or a failure to load. */
 type Access = UserListResult['kind'] | 'failed'
 
-/** What the page read from the seven tenant routes, each stored as soon as its answer arrives. */
+/** What the page read from the six tenant routes, each stored as soon as its answer arrives. */
 interface TenantReads {
   usage?: TenantRead<TenantUsage>
   hosts?: TenantRead<CellHostRequestState[]>
-  modelKey?: TenantRead<TenantModelKey>
   aiAuthoring?: TenantRead<TenantAiAuthoring>
   applicationPackages?: TenantRead<TenantApplicationPackages>
   packageRunners?: TenantRead<PackageRunner[]>
@@ -410,15 +407,7 @@ const viewIcons: Record<View, string> = {
   export: 'document',
 }
 
-const readKeys = [
-  'usage',
-  'hosts',
-  'modelKey',
-  'aiAuthoring',
-  'applicationPackages',
-  'packageRunners',
-  'outsideClients',
-] as const
+const readKeys = ['usage', 'hosts', 'aiAuthoring', 'applicationPackages', 'packageRunners', 'outsideClients'] as const
 
 /** Whether a read has an answer for its section: its value, or a failure that the section shows. */
 const answered = (read: TenantRead<unknown> | undefined) => read?.kind === 'ok' || read?.kind === 'failed'
@@ -437,7 +426,7 @@ function UsersNavigation({ entries, activeKey }: { entries: readonly ShellNaviga
  * that names a view the tenant lacks becomes `/users` once the page knows what is available, including `GET /api/me` for
  * Export data. Each view is a `PageLayout band` with its title alone.
  *
- * The page reads each of the seven tenant routes once, after the first `GET /api/users` answers `200`, and none after a
+ * The page reads each of the six tenant routes once, after the first `GET /api/users` answers `200`, and none after a
  * `403` or `404`. It hands each answer to its section. A section reports a change it saved through `onSaved`, so the
  * view shows it again when the administrator leaves the view and comes back. The People view holds the table and its
  * loads, so no other view writes table settings into its address. Opened on another view, the page asks
@@ -498,7 +487,6 @@ export function UsersPage() {
       )
     void keep('usage', fetchTenantUsage(controller.signal))
     void keep('hosts', fetchTenantHosts(controller.signal))
-    void keep('modelKey', fetchTenantModelKey(controller.signal))
     void keep('aiAuthoring', fetchTenantAiAuthoring(controller.signal))
     void keep('applicationPackages', fetchTenantApplicationPackages(controller.signal))
     void keep('packageRunners', fetchPackageRunners(controller.signal))
@@ -515,8 +503,7 @@ export function UsersPage() {
     usage: access === 'ok' && answered(reads.usage),
     hosts: access === 'ok' && answered(reads.hosts),
     'ai-and-packages':
-      access === 'ok' &&
-      [reads.modelKey, reads.aiAuthoring, reads.applicationPackages, reads.packageRunners].some(answered),
+      access === 'ok' && [reads.aiAuthoring, reads.applicationPackages, reads.packageRunners].some(answered),
     'connected-apps': access === 'ok' && answered(reads.outsideClients),
     export: access === 'ok' && user?.tenantExports === true,
   }
@@ -554,7 +541,6 @@ export function UsersPage() {
 
   const hostsAnswer = answer(reads.hosts)
   const usageAnswer = answer(reads.usage)
-  const modelKey = answer(reads.modelKey)
   const aiAuthoring = answer(reads.aiAuthoring)
   const applicationPackages = answer(reads.applicationPackages)
   const packageRunners = answer(reads.packageRunners)
@@ -591,7 +577,6 @@ export function UsersPage() {
     content = (
       <PageLayout title={labels['ai-and-packages']} band>
         <SectionParts>
-          {modelKey && <TenantModelKeySection initial={modelKey} onSaved={saved('modelKey')} />}
           {aiAuthoring && <TenantAiAuthoringSection initial={aiAuthoring} onSaved={saved('aiAuthoring')} />}
           {applicationPackages && (
             <TenantApplicationPackagesSection initial={applicationPackages} onSaved={saved('applicationPackages')} />

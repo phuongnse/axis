@@ -259,9 +259,8 @@ studio:
   persistence: {}
   tests: false
 
-# AI authoring, on the server and the agent host. allowTenantKeys renders Ai__AllowTenantKeys on both, so they
-# agree: the server lets a tenant administrator set the tenant's own model key, and the agent host uses it in
-# place of the installation's key on that tenant's model calls. defaultBinding renders Ai__DefaultBinding on the
+# AI authoring, on the server and the agent host. allowTenantKeys renders Ai__AllowTenantKeys on both, but only the
+# agent host reads it, and no request uses a tenant's model key. defaultBinding renders Ai__DefaultBinding on the
 # server only, which turns on studioAi for authors, so Studio shows Ask AI. The chart sets no binding on the agent
 # host, so configure its Ai:Bindings yourself.
 ai:

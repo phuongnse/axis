@@ -110,7 +110,6 @@
   "specs/tenant-connected-apps.spec.ts": 33,
   "specs/tenant-consent.spec.ts": 3,
   "specs/tenant-create.spec.ts": 49,
-  "specs/tenant-model-key.spec.ts": 20,
   "specs/tenant-package-runners.spec.ts": 22,
   "specs/tenant-read-only.spec.ts": 22,
   "specs/tenant-terms.spec.ts": 16,

@@ -42,7 +42,7 @@ The agent host reads these settings:
 | `Ai:Bindings:<name>:KeyFile`         | A file that holds the API key, as other secrets are files. A binding with a value needs a key, and each request on it runs on its author's own key, see [a person's own key](#a-persons-own-key), so the installation's key in the file is never sent for a request. Empty for a self-served model with no key. The server reads only whether the default binding's `KeyFile` has a value, for [AI status](authoring-requests.md#routes), and never the file |
 | `Ai:Bindings:<name>:MaxOutputTokens` | The largest output of one call, 16,000 by default                                                      |
 | `Ai:DefaultBinding`                  | The binding requests use. With no value, AI authoring is off and Studio shows no request panel. The server reads only whether it has a value, for `studioAi`, and whether `Ai:Bindings:<default>:KeyFile` has a value, for [AI status](authoring-requests.md#routes) |
-| `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The server and the agent host read it      |
+| `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The agent host reads it                    |
 | `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets). The server reads it too, for the policies it sends the engine |
 | `Ai:RequestTokenBudget`              | Tokens per request, 2,000,000 by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
 | `Ai:RequestTimeout`                  | Time per request, 30 minutes by default, which the engine counts from the plan's approval or the newest request for changes, see [budgets](authoring-requests.md#budgets). The server reads it too, and the engine gives each session the time that is left under the policies of the event that asked for it |
@@ -54,8 +54,7 @@ The agent host reads these settings:
   `MaxOutputTokens` that is not a whole number of at least 1, a default binding that names
   no binding, an `Ai:FixRounds` that is not a whole number of at least 0, an `Ai:RequestTokenBudget` that is not a whole number of at least 1, an
   `Ai:RequestTimeout` that is not a positive time span, or an `Ai:EngineUrl` that is not an absolute http or https URL stops the agent host's start and the server's start, and names the setting, never a value. An `Ai:ScriptedAnswersFile` outside Development and Testing, or one that names a file that cannot be read or that holds no array of answers, also stops the start and names the setting, never the path. So does an `Ai:HostKeyFile` that names a file that cannot be read or that holds no EC P-256 private key, with AI authoring on. An `Ai:AllowTenantKeys`
-  that is not `true` or `false` stops the server's start in the same way, and the agent host's start
-  with AI authoring on.
+  that is not `true` or `false` stops the agent host's start with AI authoring on.
 - **Secrets.** A key is read from its file at start, kept in memory only, and never logged, sent to a
   tool or stored in a request. An author's own key is opened for the session only, in memory, and is never logged. A tenant's stored key is never sent.
 - **Axis SaaS** _(planned for M35)_. It uses an `anthropic` binding with Claude by default, because it does
@@ -156,24 +155,19 @@ tenant runs a request.
 
 ## A tenant's own key
 
-Where `Ai:AllowTenantKeys` is on, a tenant may store its own model key. No request uses it, see [a person's own key](#a-persons-own-key).
+A tenant has no model key, see [the tenant's model key](user-administration.md#the-tenants-model-key). A key that a tenant stored
+before the routes went stays in `platform.tenants` and no request uses it, see [a person's own key](#a-persons-own-key).
 
-- **No tenant key** _(planned for M35)_. A tenant has no model key. `Ai:AllowTenantKeys`,
-  the model key routes, the key controls of the Model key section and threats P141 to P143 go, because each
+- **No tenant key** _(planned for M35)_. The stored key, `Ai:AllowTenantKeys` and threat P143 go, because each
   author's own key pays, see [a person's own key](#a-persons-own-key). The AI authoring switch has
   [its own section](platform-pages.md#ai-authoring) of the users page.
-- **The key.** A tenant administrator sets, changes and removes the tenant's own key through the
-  [model key routes](user-administration.md#the-tenants-model-key). It is kept as the tenant secret
+- **The key.** No route sets, changes or removes the tenant's key any more. A stored key is the tenant secret
   `model_key`, encrypted as other tenant secrets are, see
   [storage](storage.md#secrets-in-the-platform-database).
-- **The users page** holds [its Model key section](platform-pages.md#model-key), where an administrator sets,
-  changes and removes the key.
 - **Requests.** A stored tenant key runs no request. A request on a binding that needs a key runs on its author's own key, and a
   request on a binding that needs none runs on the binding as configured, with no key swapped in, see
-  [a person's own key](#a-persons-own-key). The key stays stored, and the routes and `Ai:AllowTenantKeys` stay, until the
-  tenant key is removed.
-- **Audit.** Setting, changing and removing the key write platform audit records with no key value, see
-  [when a record is written](tenant-setting-commands.md#when-a-record-is-written).
+  [a person's own key](#a-persons-own-key). Only the agent host still reads `Ai:AllowTenantKeys`, and it stays until the
+  stored key is removed.
 
 ## The authoring eval
 

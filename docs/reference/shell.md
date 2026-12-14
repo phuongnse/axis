@@ -557,8 +557,8 @@ to the frame shows in every state. How previews work is in
   Tenant view's Quotas and daily usage tables, whose columns are all fixed.
 - **Users states**. The `shell` preview gains Users page, the platform's `/users`, and User page,
   `/users/{id}` of the first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
-  `GET /api/me/tables/users`. Users page answers the seven tenant routes its views read, `GET /api/tenant/outside-clients`,
-  `usage`, `hosts`, `model-key`, `ai-authoring`, `application-packages` and `package-runners`, and
+  `GET /api/me/tables/users`. Users page answers the six tenant routes its views read, `GET /api/tenant/outside-clients`,
+  `usage`, `hosts`, `ai-authoring`, `application-packages` and `package-runners`, and
   `GET /api/tenant/connected-apps`, with fixtures. Its `GET /api/me` has tenant exports, so all six views and the Users
   quota strip show.
 - **Usage states**. The `shell` preview gains Usage, the platform's `/users?section=usage` with its Usage section, and five more
