@@ -94,7 +94,10 @@ internal static class McpWriteTools
         /// <summary>A call that changes the draft. It needs <c>working</c> or <c>fixing</c> and makes the draft on the first write.</summary>
         Write,
 
-        /// <summary>A call that reads the draft and changes nothing. It needs <c>working</c> or <c>fixing</c> and a draft.</summary>
+        /// <summary>
+        /// A call that reads the draft and changes nothing. It needs <c>working</c>, <c>fixing</c> or <c>checking</c>, where the agent host runs its checks,
+        /// and a draft.
+        /// </summary>
         Read,
 
         /// <summary>A call that reads back a run or an accept it started. It needs the request's draft, in any state.</summary>
@@ -178,7 +181,7 @@ internal static class McpWriteTools
 
             refused = use == RequestUse.Accept
                 ? state == "ready" ? null : "The authoring request is not ready."
-                : state is "working" or "fixing" ? null : "The authoring request is not in its change.";
+                : state is "working" or "fixing" || (use == RequestUse.Read && state == "checking") ? null : "The authoring request is not in its change.";
         }
 
         if (refused is null && draftId is null && use != RequestUse.Write)

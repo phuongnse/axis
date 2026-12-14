@@ -316,13 +316,13 @@ the checks, an independent review and fix rounds.
   because the tools act for the author, see [roles](user-administration.md#roles). The agent host adds no
   check of its own: the MCP server refuses each package write and the model gets the refusal as a tool
   error. A request that writes no package needs no developer role.
-- **Checking runs every scenario.** The step makes no model call. It calls `validate_draft` on the request's
-  draft. It reads every page of `validate_draft` and of `list_package_files` and joins them before it reads
+- **Checking runs every scenario.** The step makes no model call. It calls `validate_draft` naming the request as `authoringRequest`,
+  which the tool allows in `checking`. It reads every page of `validate_draft` and of `list_package_files` and joins them before it reads
   the diagnostics and the packages. When no diagnostic is an `error`, it calls `run_scenarios` with no
-  names, so the run covers the application's scenarios and every module scenario, contract scenarios
+  names, naming the request as `authoringRequest` too, so the run covers the application's scenarios and every module scenario, contract scenarios
   included, and asks for the run's
   status until it ends. A warning is kept and does not fail the compile. Before the scenarios, the step
-  tests the packages. It reads every page of `diff_draft` for the files under `packages/<id>/`, keeps the
+  tests the packages. It names the request's draft in `diff_draft`, `list_package_files` and `test_package`, which take only `draft`. It reads every page of `diff_draft` for the files under `packages/<id>/`, keeps the
   packages that still have files in the draft, according to `list_package_files`, and calls `test_package`
   for each in turn, asking for its status until it ends. A package whose files were all deleted has nothing
   to test. The step stores `{ compile, packages, scenarios }` in `checks` on its `check` step: the compile
@@ -356,7 +356,7 @@ the checks, an independent review and fix rounds.
   its turn, the request moves to `checking`.
 - **Accepting by the agent.** After a passing review, and when the application and the request allow auto-accept,
   the engine asks for its `accept` action, once after each review, see [actions](authoring-request-engine.md#actions).
-  The agent host's turn carries it out with no model call. It calls `accept_draft` on the request's draft and polls
+  The agent host's turn carries it out with no model call. It calls `accept_draft` naming the request as `authoringRequest`, and polls it the same way,
   until the accept ends. The accept ends with one of four outcomes. `accepted` is a success, and the request is
   `accepted`. `refused` is a refusal of `accept_draft`, such as the application's auto-accept being off: the request
   stays `ready`, the agent does not ask again, and the author can still accept or drop it. `conflict` is a failure

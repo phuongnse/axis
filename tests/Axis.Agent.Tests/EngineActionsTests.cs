@@ -347,6 +347,18 @@ public sealed class EngineActionsTests
         Assert.True(result["accepted"]!.GetValue<bool>());
         Assert.Null(result["refusal"]);
         Assert.Equal(["list_applications", "accept_draft", "accept_draft"], Tools(handler));
+        var accepts = handler.Requests
+            .Select(request => JsonNode.Parse(request.Body)!)
+            .Where(message => message["params"]?["name"]?.GetValue<string>() == "accept_draft")
+            .Select(message => message["params"]!["arguments"]!)
+            .ToList();
+        Assert.All(accepts, arguments =>
+        {
+            Assert.Equal(NewRequest(_draftId).Id.ToString("D"), arguments["authoringRequest"]!.GetValue<string>());
+            Assert.Null(arguments["draft"]);
+        });
+        Assert.Null(accepts[0]["request"]);
+        Assert.Equal(RunId, accepts[1]["request"]!.GetValue<string>());
     }
 
     [Fact]

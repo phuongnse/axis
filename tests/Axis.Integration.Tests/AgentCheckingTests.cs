@@ -19,7 +19,7 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// The agent host's engine turn runs the <c>check</c> step of a request that the send route stored with its engine document and the approve route moved on: the publisher
-/// compiles the request's draft and runs every scenario of the application and its modules on it, see <c>docs/reference/authoring-requests.md#states</c>. The step stores
+/// compiles the request's draft and runs every scenario of the application and its modules on it, naming the request in <c>validate_draft</c> and <c>run_scenarios</c>, see <c>docs/reference/authoring-requests.md#states</c>. The step stores
 /// <c>{ compile, scenarios }</c> in its <c>checks</c>, and the read route of the request answers them, see
 /// <c>docs/reference/authoring-request-storage.md#authoring-requests</c>. A request that passes its checks goes on to the review, and one that fails moves to <c>fixing</c>.
 /// The model is the scripted adapter, the publisher runs beside the host as it does in production, and the test runs one turn at a time. No test writes a request's state, plan,
@@ -52,7 +52,8 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
             Answer("Done.", 30, 10),
             ReviewAnswer(),
         ]);
-        await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), HostSettings());
+        var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
+        await using var host = BuildAgent(_realm, script, server, HostSettings());
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAndPlanAsync(client, turn);
         await ApproveRouteAsync(client, id);
@@ -60,6 +61,18 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
         await RunTurnsAsync(turn);
 
         Assert.Equal("ready", await StateAsync(id));
+
+        // The check step ran while the request was in checking. It named the request in validate_draft and run_scenarios, polls included, and no draft.
+        var named = server.Calls.Where(call => call.Name is "validate_draft" or "run_scenarios").ToList();
+        Assert.Contains(named, call => call.Name == "validate_draft");
+        Assert.Contains(named, call => call.Name == "run_scenarios" && call.Arguments!["request"] is not null);
+        Assert.All(
+            named,
+            call =>
+            {
+                Assert.Equal(id.ToString("D"), (string?)call.Arguments!["authoringRequest"]);
+                Assert.Null(call.Arguments["draft"]);
+            });
         Assert.Equal(4, script.Calls.Count);
         Assert.Equal("passed", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
         Assert.Equal("passed", await ScalarAsync($"SELECT checks->'review'->>'outcome' FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));

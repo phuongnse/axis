@@ -272,6 +272,37 @@ public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixtur
     }
 
     [Fact]
+    public async Task A_request_in_checking_answers_validate_draft_and_run_scenarios_through_the_request_and_refuses_a_write_and_an_accept_that_store_nothing()
+    {
+        var request = await SeedOwnRequestAsync("working");
+        var id = request.ToString("D");
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", id)), Content(Role(Guid.NewGuid().ToString("D"), "reviewer")))).IsError);
+        await SetAsync($"UPDATE axis.authoring_requests SET state = 'checking' WHERE id = '{request}'");
+        var draft = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{request}'");
+        var steps = await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{request}'");
+
+        // The agent host runs its checks while the request is in checking.
+        var validated = await CallAsync("validate_draft", Arguments(("authoringRequest", id)));
+        Assert.False(validated.IsError, validated.Error);
+        Assert.NotNull(validated.Output!["diagnostics"]?.AsArray());
+        var run = await CallAsync("run_scenarios", Arguments(("authoringRequest", id)));
+        Assert.False(run.IsError, run.Error);
+        Assert.NotNull(run.Output!["request"]);
+
+        // A write and an accept keep their states and store nothing.
+        var write = await CallAsync("write_resource", Arguments(("authoringRequest", id)), Content(Role(Guid.NewGuid().ToString("D"), "approver")));
+        Assert.True(write.IsError);
+        Assert.Equal("The authoring request is not in its change.", write.Error);
+        var accept = await CallAsync("accept_draft", Arguments(("authoringRequest", id)));
+        Assert.True(accept.IsError);
+        Assert.Equal("The authoring request is not ready.", accept.Error);
+
+        Assert.Equal(steps, await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{request}'"));
+        Assert.Equal(draft, await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{request}'"));
+        Assert.Equal(1, DraftCount());
+    }
+
+    [Fact]
     public async Task A_read_or_an_accept_through_a_request_with_no_draft_is_a_tool_error_that_makes_no_draft_and_accept_needs_a_ready_request()
     {
         var working = await SeedOwnRequestAsync("working");
