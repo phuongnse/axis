@@ -116,8 +116,10 @@ them there.
 - **A problem on the row** _(planned for M37)_. A problem's file at its line follows its message on the row when the
   row has room.
 - **Tests.** Once every file is saved, Run tests sends `POST .../test` with the package and follows the request until
-  it ends. The Tests tab opens when it starts. It shows one row a test, with its result, name, duration and message.
-  A failed test's place is a link to its file at its line, after its message, as a problem's file is. The
+  it ends. The Tests tab opens when it starts. It shows one row a test: its result as a tag alone in a column, then its
+  name, a failed test's place as a link to its file at its line, as a problem's file is, and its duration, on one line.
+  The rows read as [scenario results](ai-authoring-in-studio.md#scenario-results) do. A failure's message goes under
+  them in the text colour. The
   Output tab's title row then reads Tests, with the test's state as a status tag: queued, testing, passed or failed.
   Under it are the lines the host wrote. A test that cannot be sent or followed shows the request alert.
 - **Run.** Run… shows two panes parted by a rule that runs the panel's height. The Input pane is
