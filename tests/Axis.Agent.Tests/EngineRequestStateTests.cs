@@ -41,6 +41,46 @@ public sealed class EngineRequestStateTests
     public void RequestStateOf_refuses_a_name_that_is_not_an_engine_state(string engineState) =>
         Assert.Throws<ArgumentException>(() => EngineRequestState.RequestStateOf(engineState));
 
+    // Each row: a document's state and waits as JSON, and the request state its commit stores, see docs/reference/authoring-request-engine.md#states.
+    public static TheoryData<string, string> Documents => new()
+    {
+        { """{"state":"new","waits":[{"for":"start","id":"w1.1","on":null,"until":null},{"for":"blocker","id":"w1.2","on":"p1","until":null}]}""", "blocked" },
+        { """{"state":"new","waits":[{"for":"blocker","id":"w1.1","on":"p1","until":null}]}""", "blocked" },
+        { """{"state":"new","waits":[{"for":"start","id":"w1.1","on":null,"until":null}]}""", "planning" },
+        { """{"state":"new","waits":[]}""", "planning" },
+        { """{"state":"new"}""", "planning" },
+        { """{"state":"planning","waits":[{"for":"blocker","id":"w1.1","on":"p1","until":null}]}""", "planning" },
+        { """{"state":"split","waits":[{"for":"parts","id":"w1.1","on":null,"until":null}]}""", "working" },
+        { """{"state":"awaitingApproval","waits":[]}""", "awaitingApproval" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Documents))]
+    public void RequestStateOf_a_document_stores_a_new_part_with_an_open_wait_for_a_blocker_as_blocked_and_any_other_by_its_state(string document, string requestState)
+    {
+        using var parsed = System.Text.Json.JsonDocument.Parse(document);
+
+        Assert.Equal(requestState, EngineRequestState.RequestStateOf(parsed.RootElement));
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"state":7}""")]
+    [InlineData("""[]""")]
+    [InlineData("""{"state":"blocked"}""")]
+    public void RequestStateOf_a_document_refuses_a_document_with_no_engine_state(string document)
+    {
+        using var parsed = System.Text.Json.JsonDocument.Parse(document);
+
+        Assert.Throws<ArgumentException>(() => EngineRequestState.RequestStateOf(parsed.RootElement));
+    }
+
+    [Fact]
+    public void A_blocked_request_has_not_ended()
+    {
+        Assert.False(EngineRequestState.Ends("blocked"));
+    }
+
     [Fact]
     public void The_request_states_know_blocked_first_and_no_split()
     {

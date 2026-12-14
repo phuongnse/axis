@@ -55,7 +55,9 @@ public static class EngineEvents
     /// <param name="item">The request, which the engine calls the item.</param>
     /// <param name="text">The request's text.</param>
     /// <param name="at">When the request was sent.</param>
-    public static JsonObject Created(Guid item, string text, DateTimeOffset at)
+    /// <param name="depth">How many levels below the request first split the item is: 0 for a request that is no part, and 1 for a part of it. The event names it only for a part.</param>
+    /// <param name="blockers">The ids of the parts that a part needs, which the engine opens one wait for each of, see <c>docs/reference/authoring-request-engine.md#states</c>. The event names them only when there are some.</param>
+    public static JsonObject Created(Guid item, string text, DateTimeOffset at, int depth = 0, IReadOnlyList<Guid>? blockers = null)
     {
         var created = Envelope("created", "created-" + item.ToString("D"), item, at);
         created["actors"] = new JsonObject { ["plan"] = "engine", ["change"] = "engine", ["review"] = "engine" };
@@ -64,6 +66,16 @@ public static class EngineEvents
         created["plan"] = null;
         created["text"] = new JsonObject { ["name"] = "body", ["ref"] = item.ToString("D") };
         created["title"] = Title(text);
+        if (depth > 0)
+        {
+            created["depth"] = depth;
+        }
+
+        if (blockers is { Count: > 0 })
+        {
+            created["blockers"] = new JsonArray([.. blockers.Select(blocker => (JsonNode)blocker.ToString("D"))]);
+        }
+
         return created;
     }
 

@@ -46,7 +46,9 @@ namespace Axis.Server.Studio;
 /// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict.
 /// A request with no engine state document then answers 409 with a fixed title and writes nothing. The <c>approve</c> of a request whose <c>client</c> is not <c>studio</c>, an outside app's plan, then gets the agent host's
 /// token for the author as the send does, after these checks and before the engine, with the send's refusals (409, 401, 403, 503) that write nothing, and sends <c>requested</c> <c>go</c> in place of <c>planApproved</c>. Its commit stores
-/// the refresh token with the move to <c>working</c>, see <c>docs/reference/authoring-requests.md#routes</c>. Otherwise the six routes (never accept) send the events of
+/// the refresh token with the move to <c>working</c>, see <c>docs/reference/authoring-requests.md#routes</c>. The <c>approve</c> of a plan that the engine reads as too large, whose answer to
+/// <c>planApproved</c> asks for <c>createParts</c>, creates the parts, see <see cref="StudioAuthoringRequestSplit"/>: it gets a token for each part first, so a refusal (401, 403, 409, 503) writes nothing, and then commits the
+/// split request's document, each part's row, document and token in one transaction. The <c>drop</c> of a request that has parts drops each part that has not ended, and answers 409 when none is left. Otherwise the six routes (never accept) send the events of
 /// <c>docs/reference/authoring-request-engine.md#events</c>, and commit the engine's next document with the derived columns, the step row
 /// and the audit record in one transaction, and answer 200 with the request. The <c>retry</c> of a <c>ready</c> document first sends <c>changeApproved</c> and the failed accept's
 /// <c>actionStarted</c> and <c>actionFinished</c> (<c>conflict</c>) instead of <c>requested</c> <c>retry</c>, so the request goes to <c>working</c> and the engine asks for a new draft. They answer 409 when the document's revision moved while the engine answered, and 503
@@ -323,27 +325,7 @@ internal static class StudioAuthoringRequestEndpoints
             }
         }
 
-        await using (var insert = new NpgsqlCommand(
-            """
-            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, auto_accept, sent_at, client, client_name, plan, title)
-            VALUES (@id, @application, @applicationName, @author, @text, @state, @autoAccept, now(), @client, @clientName, @plan, @title)
-            """,
-            connection,
-            transaction))
-        {
-            insert.Parameters.AddWithValue("id", request.Id);
-            insert.Parameters.AddWithValue("application", request.ApplicationId);
-            insert.Parameters.AddWithValue("applicationName", request.ApplicationName);
-            insert.Parameters.AddWithValue("author", request.Author);
-            insert.Parameters.AddWithValue("text", request.Text);
-            insert.Parameters.AddWithValue("state", request.State);
-            insert.Parameters.AddWithValue("autoAccept", request.AutoAccept);
-            insert.Parameters.AddWithValue("client", request.Client);
-            insert.Parameters.AddWithValue("clientName", (object?)request.ClientName ?? DBNull.Value);
-            insert.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Jsonb) { Value = (object?)request.Plan ?? DBNull.Value });
-            insert.Parameters.AddWithValue("title", (object?)request.Title ?? DBNull.Value);
-            await insert.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await InsertRowAsync(connection, transaction, request, partOf: null, partNumber: null, cancellationToken);
 
         // The document is the first one, so its revision is 1. The write throws before it touches the row, so an answer that cannot be stored changes nothing.
         bool stored;
@@ -382,11 +364,42 @@ internal static class StudioAuthoringRequestEndpoints
         return new StoreOutcome(StoreResult.Stored);
     }
 
+    /// <summary>
+    /// The one insert of a request row, which the send, <c>propose_plan</c> and the parts of a split share, see <c>docs/reference/authoring-request-storage.md#authoring-requests</c>.
+    /// It writes no document: the caller stores the engine's first one at revision 1. A part gives the split request it belongs to and its 1-based place in the plan, and any other request
+    /// gives null for both.
+    /// </summary>
+    internal static async Task InsertRowAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, NewRequest request, Guid? partOf, int? partNumber, CancellationToken cancellationToken)
+    {
+        await using var insert = new NpgsqlCommand(
+            """
+            INSERT INTO axis.authoring_requests (id, application_id, application_name, author, text, state, auto_accept, sent_at, client, client_name, plan, title, part_of, part_number)
+            VALUES (@id, @application, @applicationName, @author, @text, @state, @autoAccept, now(), @client, @clientName, @plan, @title, @partOf, @partNumber)
+            """,
+            connection,
+            transaction);
+        insert.Parameters.AddWithValue("id", request.Id);
+        insert.Parameters.AddWithValue("application", request.ApplicationId);
+        insert.Parameters.AddWithValue("applicationName", request.ApplicationName);
+        insert.Parameters.AddWithValue("author", request.Author);
+        insert.Parameters.AddWithValue("text", request.Text);
+        insert.Parameters.AddWithValue("state", request.State);
+        insert.Parameters.AddWithValue("autoAccept", request.AutoAccept);
+        insert.Parameters.AddWithValue("client", request.Client);
+        insert.Parameters.AddWithValue("clientName", (object?)request.ClientName ?? DBNull.Value);
+        insert.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Jsonb) { Value = (object?)request.Plan ?? DBNull.Value });
+        insert.Parameters.AddWithValue("title", (object?)request.Title ?? DBNull.Value);
+        insert.Parameters.Add(new NpgsqlParameter("partOf", NpgsqlDbType.Uuid) { Value = (object?)partOf ?? DBNull.Value });
+        insert.Parameters.Add(new NpgsqlParameter("partNumber", NpgsqlDbType.Integer) { Value = (object?)partNumber ?? DBNull.Value });
+        await insert.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     // The engine failed, refused the send or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
     private static IResult SendUnavailable() =>
         StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, SendUnavailableTitle);
 
-    private static IResult TokenRefusal(AuthorTokenOutcome outcome) => outcome switch
+    internal static IResult TokenRefusal(AuthorTokenOutcome outcome) => outcome switch
     {
         AuthorTokenOutcome.NotOffered => StudioEndpoints.Problem(
             ProblemTypes.StateConflict, "This tenant cannot let the agent host act for an author."),
@@ -863,6 +876,13 @@ internal static class StudioAuthoringRequestEndpoints
         ITenantContextAccessor tenants,
         CancellationToken cancellationToken)
     {
+        // The drop of a split request drops its parts, see docs/reference/authoring-requests.md#routes, and sends nothing to its own document.
+        if (action == Action.Drop && await StudioAuthoringRequestSplit.HasPartsAsync(connection, requestId, cancellationToken))
+        {
+            return await StudioAuthoringRequestSplit.DropPartsAsync(
+                application, applicationId, requestId, user, applicationAllowsAutoAccept, connection, engine, engineSettings, time, cancellationToken);
+        }
+
         // The approval of an outside app's plan, see docs/reference/authoring-requests.md#routes: the request's client is not studio.
         var outside = action == Action.Approve && client != AuthoringRequest.StudioClient;
         AuthorTokenExchangeResult? token = null;
@@ -895,6 +915,17 @@ internal static class StudioAuthoringRequestEndpoints
         catch (EngineCallException)
         {
             return EngineUnavailable();
+        }
+
+        // The engine asks for createParts after the approval of a plan that is too large, and no turn carries it out: the route does, with a token for each part, see
+        // docs/reference/authoring-request-engine.md#actions. A plan without parts takes the path below.
+        if (action == Action.Approve
+            && !outside
+            && JsonNode.Parse(next) is JsonObject approved
+            && EngineRequestState.PendingCreateParts(approved) is { } createParts)
+        {
+            return await StudioAuthoringRequestSplit.ApproveAsync(
+                application, applicationId, requestId, user, next, createParts, revision, applicationAllowsAutoAccept, httpContext, connection, engine, engineSettings, time, exchange, values, tenants, cancellationToken);
         }
 
         IReadOnlyList<EngineStepRow> steps = action switch
@@ -949,7 +980,7 @@ internal static class StudioAuthoringRequestEndpoints
     }
 
     // The engine failed, refused the event or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
-    private static IResult EngineUnavailable() =>
+    internal static IResult EngineUnavailable() =>
         StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be changed now. Try again in a moment.");
 
     // Queues the accept of the request's draft. It changes no authoring request: the publisher moves the request to accepted when the accept succeeds.
@@ -1020,17 +1051,18 @@ internal static class StudioAuthoringRequestEndpoints
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    // The requests sent since 00:00 UTC on the first day of the month. Dropped and failed requests count too.
+    // The requests sent since 00:00 UTC on the first day of the month. Dropped and failed requests count too. A part of a split request does not, because the author sent one
+    // request, see docs/reference/tenant-quotas.md.
     internal static async Task<long> CountMonthAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM axis.authoring_requests WHERE sent_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
+            "SELECT count(*) FROM axis.authoring_requests WHERE part_of IS NULL AND sent_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'",
             connection,
             transaction);
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private static Task AppendAuditAsync(
+    internal static Task AppendAuditAsync(
         NpgsqlTransaction transaction, string actor, string action, Guid applicationId, Guid requestId, CancellationToken cancellationToken) =>
         AuditRecords.AppendAsync(
             transaction,
