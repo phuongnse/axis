@@ -10,7 +10,8 @@ namespace Axis.Data.Storage;
 /// <summary>
 /// A step row that <see cref="AuthoringRequestEngineCommits.CommitAsync"/> inserts with the engine's answer, see <c>docs/reference/authoring-requests.md#steps</c>.
 /// <paramref name="Messages"/>, <paramref name="Checks"/> and <paramref name="Resource"/> are JSON text, stored as <c>jsonb</c>, or <see langword="null"/>. A step with
-/// <paramref name="Finished"/> <see langword="false"/> has no <c>finished_at</c>, like a step that is still running.
+/// <paramref name="Finished"/> <see langword="false"/> has no <c>finished_at</c>, like a step that is still running. <paramref name="Model"/> is the model of a step the
+/// agent host ran with a model, or <see langword="null"/>, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
 public sealed record EngineStepRow(
     string Kind,
@@ -20,7 +21,8 @@ public sealed record EngineStepRow(
     string? Messages = null,
     string? Checks = null,
     string? Resource = null,
-    bool Finished = true);
+    bool Finished = true,
+    string? Model = null);
 
 /// <summary>
 /// The one commit of an engine answer, which the agent host's store and the server's routes share, see
@@ -157,8 +159,8 @@ public static class AuthoringRequestEngineCommits
         var stepId = Guid.CreateVersion7();
         await using var command = new NpgsqlCommand(
             """
-            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, input_summary, outcome, tokens, messages, checks, resource, started_at, finished_at)
-            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, @input, @outcome, @tokens, @messages, @checks, @resource, now(), CASE WHEN @finished THEN now() END
+            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, input_summary, outcome, tokens, messages, checks, resource, model, started_at, finished_at)
+            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, @input, @outcome, @tokens, @messages, @checks, @resource, @model, now(), CASE WHEN @finished THEN now() END
             FROM axis.authoring_request_steps WHERE request_id = @id
             """,
             connection,
@@ -172,6 +174,7 @@ public static class AuthoringRequestEngineCommits
         command.Parameters.Add(new NpgsqlParameter("messages", NpgsqlDbType.Jsonb) { Value = (object?)row.Messages ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("checks", NpgsqlDbType.Jsonb) { Value = (object?)row.Checks ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("resource", NpgsqlDbType.Jsonb) { Value = (object?)row.Resource ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("model", NpgsqlDbType.Text) { Value = (object?)row.Model ?? DBNull.Value });
         command.Parameters.AddWithValue("finished", row.Finished);
         await command.ExecuteNonQueryAsync(cancellationToken);
         return stepId;

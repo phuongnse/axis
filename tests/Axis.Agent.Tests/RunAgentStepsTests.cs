@@ -34,6 +34,13 @@ public sealed class RunAgentStepsTests
         Assert.Null(RunAgentSteps.StepOf("plan", Answer(output: null, timedOut: true)).Messages);
     }
 
+    [Fact]
+    public void A_step_holds_the_model_of_its_answer_and_none_when_the_answer_has_none()
+    {
+        Assert.Equal("model-1", RunAgentSteps.StepOf("implement", Answer(output: new JsonObject(), model: "model-1")).Model);
+        Assert.Null(RunAgentSteps.StepOf("implement", Answer(output: new JsonObject())).Model);
+    }
+
     [Theory]
     [InlineData("runAgent", "plan", "plan")]
     [InlineData("runAgent", "implement", "work")]
@@ -191,7 +198,7 @@ public sealed class RunAgentStepsTests
 
     private static EngineRunnerAnswer Answer(
         JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null, string? messages = null,
-        bool overBudget = false) =>
+        bool overBudget = false, string? model = null) =>
         new(
             new JsonObject
             {
@@ -204,5 +211,6 @@ public sealed class RunAgentStepsTests
             title,
             review,
             messages,
-            overBudget);
+            overBudget,
+            model);
 }

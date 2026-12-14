@@ -1033,11 +1033,12 @@ internal static class StudioAuthoringRequestEndpoints
         }
 
         var items = new List<AuthoringRequestStepResponse>();
+        var models = new List<string?>();
         if (steps)
         {
             await using var command = new NpgsqlCommand(
                 """
-                SELECT kind, input_summary, outcome, tokens, started_at, finished_at, checks, resource
+                SELECT kind, input_summary, outcome, tokens, started_at, finished_at, checks, resource, model
                 FROM axis.authoring_request_steps WHERE request_id = @id ORDER BY ordinal
                 """,
                 connection);
@@ -1054,6 +1055,7 @@ internal static class StudioAuthoringRequestEndpoints
                     reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
                     reader.IsDBNull(6) ? null : JsonDocument.Parse(reader.GetString(6)).RootElement.Clone(),
                     reader.IsDBNull(7) ? null : JsonDocument.Parse(reader.GetString(7)).RootElement.Clone()));
+                models.Add(reader.IsDBNull(8) ? null : reader.GetString(8));
             }
         }
 
@@ -1066,7 +1068,8 @@ internal static class StudioAuthoringRequestEndpoints
 
         // Only the read route answers a split request's parts and a part's links, see docs/reference/authoring-requests.md#routes.
         var links = await StudioAuthoringRequestSplit.ReadLinksAsync(connection, id, applicationId, cancellationToken);
-        response = response with { Parts = links.Parts, PartOf = links.PartOf, BlockedBy = links.BlockedBy, Blocking = links.Blocking };
+        var coAuthors = CoAuthorsOf(row.Client, row.ClientName, models);
+        response = response with { Parts = links.Parts, PartOf = links.PartOf, BlockedBy = links.BlockedBy, Blocking = links.Blocking, CoAuthors = coAuthors };
 
         // Only the read route reads the state document, so a list page loads none. The pause and the diagnosis come from it, see docs/reference/authoring-requests.md#routes.
         string? document;
@@ -1084,6 +1087,22 @@ internal static class StudioAuthoringRequestEndpoints
                 Diagnosing = EngineRequestState.Diagnosing(state),
             }
             : response with { Steps = items };
+    }
+
+    // The AIs that worked on a request, in the order they first worked, see docs/reference/authoring-requests.md#routes. An outside app comes first, by its registered name or else its client id, because it
+    // proposes the plan before any step runs. The models of the steps follow in step order. A name is listed once.
+    internal static IReadOnlyList<string> CoAuthorsOf(string client, string? clientName, IEnumerable<string?> models)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+
+        var names = new List<string>();
+        if (client != AuthoringRequest.StudioClient)
+        {
+            names.Add(clientName ?? client);
+        }
+
+        names.AddRange(models.OfType<string>());
+        return [.. names.Distinct(StringComparer.Ordinal)];
     }
 
     private static Row ReadRow(NpgsqlDataReader reader) => new(
@@ -1296,6 +1315,7 @@ internal enum StoreResult
 /// <c>docs/reference/authoring-requests.md#routes</c>: null and false except on the read route. <c>Steps</c> is null except on the read route, where it holds the steps in order.
 /// <c>Parts</c> (a split request's parts in plan order), <c>PartOf</c> (a part's split request), <c>BlockedBy</c> and <c>Blocking</c> (a part's links, lists that may be empty) are
 /// null, and so left out, except on the read route, and then only for a request that is a split request or a part, see <see cref="AuthoringRequestLink"/>.
+/// <c>CoAuthors</c> (the names of the AIs that worked on the request, in the order they first worked, a list that may be empty) is null, and so left out, except on the read route.
 /// </summary>
 internal sealed record AuthoringRequestResponse(
     string Id,
@@ -1320,7 +1340,8 @@ internal sealed record AuthoringRequestResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? Parts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthoringRequestLink? PartOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? BlockedBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? Blocking = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? Blocking = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CoAuthors = null);
 
 /// <summary>
 /// The client that made a request, see <c>docs/reference/authoring-requests.md#routes</c>. <c>Client</c> is <c>studio</c> or an outside app's client id.

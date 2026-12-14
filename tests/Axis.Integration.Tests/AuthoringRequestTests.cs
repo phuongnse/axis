@@ -180,6 +180,66 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     [Fact]
+    public async Task A_read_request_answers_the_app_and_then_the_model_of_a_step_as_its_co_authors()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("requests_co_authors_app", CancellationToken);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+        using var sent = await StudioPublishTests.ReadAsync(accepted);
+        var id = sent.RootElement.GetProperty("id").GetString()!;
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString, $"UPDATE axis.authoring_requests SET client = 'claude-app', client_name = 'Claude' WHERE id = '{id}'", CancellationToken);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $$"""
+            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, model)
+            VALUES ('{{Guid.NewGuid()}}', '{{id}}', 1, 'check', 'passed', NULL),
+                   ('{{Guid.NewGuid()}}', '{{id}}', 2, 'review', 'passed', 'model-r')
+            """,
+            CancellationToken);
+
+        using var read = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+
+        Assert.Equal(["Claude", "model-r"], read.RootElement.GetProperty("coAuthors").EnumerateArray().Select(name => name.GetString()));
+        Assert.False(read.RootElement.GetProperty("steps")[1].TryGetProperty("model", out _));
+
+        // The client id stands in when the realm gave no name.
+        await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET client_name = NULL WHERE id = '{id}'", CancellationToken);
+        using var unnamed = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+        Assert.Equal(["claude-app", "model-r"], unnamed.RootElement.GetProperty("coAuthors").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    [Fact]
+    public async Task A_read_request_answers_a_studio_requests_models_in_first_worked_order_and_the_list_route_answers_no_co_authors()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("requests_co_authors_studio", CancellationToken);
+        await using var factory = NewCellFactory(folder.Path, connectionString, await engine.BaseAddressAsync());
+        using var author = factory.CreateClient().SignedInAs("author");
+        using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+        using var sent = await StudioPublishTests.ReadAsync(accepted);
+        var id = sent.RootElement.GetProperty("id").GetString()!;
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $$"""
+            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, model)
+            VALUES ('{{Guid.NewGuid()}}', '{{id}}', 1, 'plan', NULL, 'model-a'),
+                   ('{{Guid.NewGuid()}}', '{{id}}', 2, 'work', NULL, 'model-b'),
+                   ('{{Guid.NewGuid()}}', '{{id}}', 3, 'check', 'passed', NULL),
+                   ('{{Guid.NewGuid()}}', '{{id}}', 4, 'review', 'passed', 'model-a')
+            """,
+            CancellationToken);
+
+        using var read = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
+        using var listed = await StudioPublishTests.GetJsonAsync(author, Url, Host);
+
+        Assert.Equal(["model-a", "model-b"], read.RootElement.GetProperty("coAuthors").EnumerateArray().Select(name => name.GetString()));
+        Assert.False(listed.RootElement.GetProperty("items")[0].TryGetProperty("coAuthors", out _));
+    }
+
+    [Fact]
     public async Task Another_author_cannot_approve_change_or_drop_a_request_and_a_person_without_the_author_role_cannot_send()
     {
         using var folder = StudioPublishTests.NewFolder();
