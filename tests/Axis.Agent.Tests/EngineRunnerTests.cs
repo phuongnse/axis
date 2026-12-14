@@ -265,6 +265,33 @@ public sealed class EngineRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_session_with_an_answered_model_call_answers_the_bindings_model_and_one_with_no_answered_call_answers_none()
+    {
+        var (runner, _, mcp) = Rig([End("The draft holds the change.")]);
+        var answered = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+
+        var (idle, script, idleMcp) = Rig([End("never")]);
+        var action = Recorded("implement");
+        action["budget"] = new JsonObject { ["tokens"] = 10, ["seconds"] = null, ["modelCalls"] = null };
+        var unanswered = await idle.RunAsync(action, Context(idleMcp.Client(), null), CancellationToken);
+
+        Assert.Equal("model-1", answered.Model);
+        Assert.Empty(script.Calls);
+        Assert.Null(unanswered.Model);
+    }
+
+    [Fact]
+    public async Task A_session_that_stopped_before_the_model_answered_answers_no_model()
+    {
+        await using var provider = Provider(new RecordingHandler().Answer(HttpStatusCode.ServiceUnavailable, "{}"));
+
+        var answer = await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+
+        Assert.True((bool)answer.Result["transient"]!);
+        Assert.Null(answer.Model);
+    }
+
+    [Fact]
     public async Task A_session_that_would_pass_the_budgets_tokens_is_no_result_before_the_call()
     {
         var (runner, script, mcp) = Rig([End("never")]);

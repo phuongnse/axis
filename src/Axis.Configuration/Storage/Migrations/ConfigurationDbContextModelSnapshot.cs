@@ -251,6 +251,10 @@ namespace Axis.Configuration.Storage.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("messages");
 
+                    b.Property<string>("Model")
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
                     b.Property<int>("Ordinal")
                         .HasColumnType("integer")
                         .HasColumnName("ordinal");

@@ -27,6 +27,9 @@ public sealed class AuthoringRequestStep
     /// <summary>The resource of a <c>write</c> step as JSON, <c>{ kind, id, name }</c>, or null.</summary>
     public string? Resource { get; init; }
 
+    /// <summary>The model of a step the agent host ran with a model, or null.</summary>
+    public string? Model { get; init; }
+
     public DateTimeOffset StartedAt { get; init; }
 
     public DateTimeOffset? FinishedAt { get; init; }

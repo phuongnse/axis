@@ -12,6 +12,7 @@ namespace Axis.Agent.Engine;
 /// gave no output. The usage limit is checked first, because a limited session gives no output and still spent its tokens, see
 /// <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. A review's checks are its whole review under
 /// <c>review</c>. The row holds the session's model messages, as the answer gives them, see <c>docs/reference/authoring-requests.md#durable-requests</c>.
+/// The row holds the answer's model, which is null for a session that got no answer from the model, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
 internal static class RunAgentSteps
 {
@@ -33,7 +34,7 @@ internal static class RunAgentSteps
                         ? (stage == "plan" ? "noPlan" : "unfinished")
                         : kind == "review" ? (string?)answer.Review?["outcome"] : null;
         var checks = kind == "review" && answer.Review is { } review ? new JsonObject { ["review"] = review.DeepClone() }.ToJsonString() : null;
-        return new EngineStepRow(kind, outcome, Tokens: used, Messages: answer.Messages, Checks: checks);
+        return new EngineStepRow(kind, outcome, Tokens: used, Messages: answer.Messages, Checks: checks, Model: answer.Model);
     }
 
     /// <summary>The request's plan as JSON text and its title that a plan session gave, or null when the stage is not the plan's or the session gave no plan.</summary>

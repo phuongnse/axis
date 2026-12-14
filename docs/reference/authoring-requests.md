@@ -70,7 +70,7 @@ loses no work.
 - **Tables.** `axis.authoring_requests` holds one row per request: its id, application, author,
   request text, binding, state, draft, plan, round, token use, the auto-accept flag and its times.
   `axis.authoring_request_steps` holds one row per step of the loop, in order: its kind, input
-  summary, outcome, tokens, checks, resource and times. The columns are in [authoring request storage](authoring-request-storage.md#authoring-requests).
+  summary, outcome, tokens, checks, resource, model and times. The columns are in [authoring request storage](authoring-request-storage.md#authoring-requests).
 - **Model messages.** A step's full model messages, resource contents included, are kept in its row
   in `messages`.
 - **Deleting model messages.** The worker clears a step's `messages` once the step's `finished_at` is over
@@ -175,6 +175,9 @@ an accept, which [accepting](#accepting) describes.
   `checks` is the results of a `check` step or the review of a `review` step, and null on any other step.
   `resource` is `{ kind, id, name }` on a `write` step and null on any other step, and the `summary` of a `write`
   step is the name of its tool. `draft` is the id of the request's draft, or null when it has none.
+  The read route also adds `coAuthors`, the names of the AIs that worked on the request, in the order they first worked, with no name repeated. An outside app comes first, by `app.name`, or by
+  `app.client` when the name is null. Then come the models of the steps that the agent host ran with a model, in step order. The agent host stores a step's model when its session got at least
+  one answer from the model, see [authoring request storage](authoring-request-storage.md#authoring-requests). A step stored before then has none. Every other route leaves `coAuthors` out, as it leaves out `steps`, and a step in the answer does not show its model.
 - **Paging the list**. The list route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
   [paging and sorting](record-api.md#paging-and-sorting) defines them. The columns are `title` and `text`, which are text
   and which `search` looks in, `author`, which is text, and `sentAt`, which is a date. `state` is an enum column whose values

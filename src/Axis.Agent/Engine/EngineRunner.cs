@@ -45,7 +45,9 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var given = Text(action["changeVersion"]);
         var counter = new Counter();
         var outcome = await RunStageAsync(action, context, counter, given, started, cancellationToken);
-        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review, outcome.Messages, outcome.OverBudget);
+        // The model is the request's binding's, for a session that got at least one answer from the model, see docs/reference/authoring-requests.md#routes.
+        var model = counter.Calls > 0 && counter.Binding is { } bound && settings.Bindings.TryGetValue(bound, out var configured) ? configured.Model : null;
+        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review, outcome.Messages, outcome.OverBudget, model);
     }
 
     private async Task<Outcome> RunStageAsync(
@@ -123,6 +125,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         CancellationToken cancellationToken)
     {
         var request = context.Request;
+        counter.Binding = binding;
         IModelAdapter model;
         try
         {
@@ -304,6 +307,12 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         public long Cached { get; set; }
 
         public long Output { get; set; }
+
+        /// <summary>The calls that the model answered.</summary>
+        public int Calls { get; set; }
+
+        /// <summary>The binding that the session ran on, or null when it got as far as none.</summary>
+        public string? Binding { get; set; }
     }
 
     private sealed class CountingModelAdapter(IModelAdapter inner, Counter counter) : IModelAdapter
@@ -314,6 +323,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
             counter.Input += answer.Tokens.Input;
             counter.Cached += answer.Tokens.Cached;
             counter.Output += answer.Tokens.Output;
+            counter.Calls++;
             return answer;
         }
     }

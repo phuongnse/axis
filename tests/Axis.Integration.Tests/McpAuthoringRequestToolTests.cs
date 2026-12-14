@@ -196,6 +196,33 @@ public sealed class McpAuthoringRequestToolTests(KeycloakFixture keycloak, Postg
         Assert.Equal(expected.ToJsonString(), body.ToJsonString());
         Assert.Empty(body["steps"]!.AsArray());
 
+        // A fresh proposal names its app by the client id, because the realm gave no name there.
+        Assert.Single(body["coAuthors"]!.AsArray());
+
+        // A Studio request answers the models of its steps, the same list as the read route.
+        await SetAsync(host.Database, $"UPDATE axis.authoring_requests SET client = 'studio', client_name = NULL WHERE id = '{id}'");
+        await SetAsync(
+            host.Database,
+            $"""
+            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome, model)
+            VALUES ('{Guid.NewGuid()}', '{id}', 1, 'plan', NULL, 'model-a'),
+                   ('{Guid.NewGuid()}', '{id}', 2, 'check', 'passed', NULL),
+                   ('{Guid.NewGuid()}', '{id}', 3, 'review', 'passed', 'model-b'),
+                   ('{Guid.NewGuid()}', '{id}', 4, 'fix', NULL, 'model-a')
+            """);
+        var withModels = await host.CallAsync("read_request", Arguments(("authoringRequest", id)));
+        var routeWithModels = await StudioAuthoringRequestEndpoints.ReadAsync(
+            connection,
+            Guid.Parse(id),
+            StudioFolder.ReadManifest(Folder)!.Id!.Value,
+            Application,
+            steps: true,
+            read.Output["authorName"]?.GetValue<string>(),
+            CancellationToken);
+        Assert.False(withModels.IsError, withModels.Error);
+        Assert.Equal(["model-a", "model-b"], withModels.Output!["coAuthors"]!.AsArray().Select(name => name!.GetValue<string>()));
+        Assert.Equal(routeWithModels!.CoAuthors, withModels.Output["coAuthors"]!.AsArray().Select(name => name!.GetValue<string>()));
+
         // Any author reads any request of the application, so a request of another author is read too.
         await SetAsync(host.Database, $"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{id}'");
         Assert.False((await host.CallAsync("read_request", Arguments(("authoringRequest", id)))).IsError);

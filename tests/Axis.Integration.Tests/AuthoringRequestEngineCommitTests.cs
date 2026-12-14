@@ -64,6 +64,37 @@ public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database
     }
 
     [Fact]
+    public async Task A_commit_stores_the_model_of_a_step_row_and_null_for_a_row_without_one()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+
+        Assert.True(await AuthoringRequestEngineCommits.CommitAsync(
+            connection,
+            transaction,
+            id,
+            0,
+            Document("checking", rounds: 1),
+            [new EngineStepRow("review", Outcome: "passed", Model: "model-1"), new EngineStepRow("check", Outcome: "passed")],
+            cancellationToken: CancellationToken));
+        await transaction.CommitAsync(CancellationToken);
+
+        Assert.Equal(
+            "review=model-1|check=",
+            (string)(await PostgreSqlServer.AdminScalarAsync(
+                connectionString,
+                $"SELECT string_agg(kind || '=' || coalesce(model, ''), '|' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'",
+                CancellationToken))!);
+        Assert.Equal(
+            1L,
+            await PostgreSqlServer.AdminScalarAsync(
+                connectionString, $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND model IS NULL", CancellationToken));
+    }
+
+    [Fact]
     public async Task A_commit_from_a_stale_revision_in_the_callers_transaction_answers_false_and_writes_no_step_row()
     {
         var connectionString = await MigratedDatabaseAsync();

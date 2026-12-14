@@ -111,6 +111,8 @@ internal static class EngineResultShapes
 /// row keeps, see <c>docs/reference/authoring-requests.md#durable-requests</c>. It is <see langword="null"/> when the session ended by an exception, such as a usage limit or a time-out.
 /// <paramref name="OverBudget"/> is <see langword="true"/> when the session made no further call because the request's token budget could not hold it, see
 /// <c>docs/reference/authoring-requests.md#budgets</c>. The protocol's <paramref name="Result"/> is <c>noResult</c> then, see <c>docs/reference/model-bindings.md#the-runner</c>, and the flag lets
-/// Axis write its own step row as <c>overBudget</c>.
+/// Axis write its own step row as <c>overBudget</c>. <paramref name="Model"/> is the model of the request's binding when the session got at least one answer from the model, and
+/// <see langword="null"/> otherwise, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
-internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review, string? Messages = null, bool OverBudget = false);
+internal sealed record EngineRunnerAnswer(
+    JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review, string? Messages = null, bool OverBudget = false, string? Model = null);
