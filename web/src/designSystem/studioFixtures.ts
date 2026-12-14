@@ -980,6 +980,9 @@ export const authoringRequestId = id(50)
 /** The id of the draft of that request, whose changes are the three package files of revision r4. */
 const authoringDraftId = id(51)
 
+/** The id of the request whose plan proposes a split, which the Authoring request with a split plan state opens at `&request=<id>`. */
+export const splitPlanRequestId = id(52)
+
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
 
@@ -1251,6 +1254,80 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
+/**
+ * The plan of the split request: a summary that names only what changes, the changes about the whole request, and three
+ * parts, the second and third each needing the first.
+ */
+const splitPlan = {
+  summary:
+    'Add suppliers with their contacts, a supplier on each purchase request, and a weekly report of spend by supplier.',
+  questions: [],
+  changes: [
+    'Add a Supplier entity with a name and its contacts.',
+    'Add a supplier field to the purchase request form.',
+    'Add a weekly report of spend by supplier.',
+  ],
+  decisions: [{ decision: 'Keep one supplier per purchase request', reason: 'It keeps the report simple.' }],
+  risks: ['Purchase requests made before the change have no supplier until one is chosen.'],
+  checks: [],
+  checklist: [],
+  details: [],
+  parts: [
+    { title: 'Suppliers with their contacts', summary: 'Add the Supplier entity with its contacts.', needs: [] },
+    {
+      title: 'A supplier on each purchase request',
+      summary: 'Add a supplier field to the purchase request form.',
+      needs: [1],
+    },
+    {
+      title: 'A weekly report of spend by supplier',
+      summary: 'Add a weekly report of spend by supplier.',
+      needs: [1],
+    },
+  ],
+} satisfies AuthoringPlan
+/** The one finished step of the split request, its plan. */
+const splitPlanSteps = [
+  {
+    kind: 'plan',
+    summary: null,
+    outcome: null,
+    tokens: 6120,
+    startedAt: '2026-11-23T09:00:00Z',
+    finishedAt: '2026-11-23T09:01:00Z',
+    checks: null,
+    resource: null,
+  },
+] satisfies AuthoringRequestStep[]
+/** The request that waits for its author to approve its split, whose plan proposes three parts. */
+const splitPlanRequest = {
+  id: splitPlanRequestId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: 'Add suppliers to purchase requests, with their contacts, and a weekly report of spend by supplier.',
+  title: 'Add suppliers to purchase requests',
+  state: 'awaitingApproval',
+  plan: splitPlan,
+  round: 0,
+  tokens: 6120,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: null,
+  finishedAt: null,
+  draft: null,
+  app: { client: 'studio', name: null },
+  steps: splitPlanSteps,
+} satisfies AuthoringRequest
+/**
+ * The routes of the Authoring request with a split plan state: Typical's, with the request that waits for its author's
+ * approval of the split, and the author's Ask AI.
+ */
+const splitPlanRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  [`${folderPath}/authoring-requests/${splitPlanRequestId}`]: () => splitPlanRequest,
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
 /** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
 const previewMcp = 'https://contoso.example.com/mcp'
 
@@ -1279,6 +1356,7 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
+  authoringRequestSplitPlan: splitPlanRoutes,
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

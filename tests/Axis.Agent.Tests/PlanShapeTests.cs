@@ -433,4 +433,12 @@ public sealed class PlanShapeTests
         Assert.Contains("resources alone", parts.GetProperty("description").GetString());
         Assert.False(parts.GetProperty("items").GetProperty("additionalProperties").GetBoolean());
     }
+
+    [Fact]
+    public void The_summary_says_what_changes_and_never_how_the_request_is_handled()
+    {
+        var summary = PlanShape.Tool.InputSchema.GetProperty("properties").GetProperty("plan").GetProperty("properties").GetProperty("summary");
+
+        Assert.Contains("how the request is handled", summary.GetProperty("description").GetString());
+    }
 }

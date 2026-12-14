@@ -37,6 +37,17 @@ export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = n
 ])
 
 /**
+ * The parts a plan proposes for a split, in order, or null when it proposes none. A plan with questions proposes no split:
+ * its author answers the questions first, see docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large.
+ */
+export function proposedParts(plan: AuthoringPlan | null): NonNullable<AuthoringPlan['parts']> | null {
+  if (plan === null || plan.parts === undefined || plan.parts.length === 0 || plan.questions.length > 0) {
+    return null
+  }
+  return plan.parts
+}
+
+/**
  * Whether the author can drop a request: it has not reached a final state, and no accept of it is running. See
  * docs/reference/ai-authoring-in-studio.md#the-guide and #replies, where Drop… is offered.
  */

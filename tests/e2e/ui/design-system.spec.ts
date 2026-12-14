@@ -975,6 +975,7 @@ const framedPreviews: Record<
       "Release page",
       "Package file revision",
       "Authoring request",
+      "Authoring request with a split plan",
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
@@ -1415,6 +1416,17 @@ for (const [slug, expectKeyElement] of [
     async (state: FrameLocator) => {
       await expect(state.getByTestId("studio-ai-request")).toBeVisible();
       await expect(state.getByTestId("studio-changes-file")).toHaveCount(3);
+    },
+  ],
+  [
+    "authoring-request-with-a-split-plan",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-ai-request")).toBeVisible();
+      await expect(
+        state.getByText(text("shell.studio.aiRequest.plan.split"), {
+          exact: true,
+        }),
+      ).toBeVisible();
     },
   ],
   [
