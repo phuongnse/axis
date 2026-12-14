@@ -12,7 +12,7 @@ import { KpiWidget } from '../platform/KpiWidget'
 import { ProcessInspectorWidget } from '../platform/ProcessInspectorWidget'
 import { SignInPromptDialog } from '../platform/SignInPrompt'
 import type { EntityWidgetMetadata, WidgetMetadata } from '../platform/site'
-import { studioRequestAddress } from '../platform/studioAddress'
+import { studioRequestAddress, studioRequestsAddress } from '../platform/studioAddress'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
 import type { TenantUsage } from '../platform/tenantUsage'
@@ -804,6 +804,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'Authoring request blocked part',
       fixtures: studioFixtures.authoringRequestSplit,
       entry: studioRequestAddress(application, blockedPartId),
+    },
+    {
+      caption: 'AI requests',
+      fixtures: studioFixtures.aiRequests,
+      entry: studioRequestsAddress(application),
     },
     {
       caption: 'Ask AI without a connection',

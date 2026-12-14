@@ -982,6 +982,7 @@ const framedPreviews: Record<
       "Authoring request first part",
       "Authoring request part",
       "Authoring request blocked part",
+      "AI requests",
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
