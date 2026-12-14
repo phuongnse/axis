@@ -238,10 +238,12 @@ an accept, which [accepting](#accepting) describes.
   snapshot and the draft in `draft_id`, and answers `202` with it and a `Location`, as `POST .../preview` does. A refused
   preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
 - **New answer fields** _(planned for M35)_. A request answers `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
-- **Split answer fields** _(planned for M35, #5840)_. The read route answers a split request's `parts`, its parts in the
-  plan's order, and a part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the
-  parts that need it. Each is `{ id, title, state }`, with the part's state as [the states](#states) give it. The split's
-  plan fixes `blockedBy` and `blocking` from its `needs`, so they stay once those parts are done.
+- **A split's parts and links.** The read route answers a split request's `parts`, its parts in the plan's order, and a
+  part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the parts that need
+  it. Each is `{ id, title, state }`, with the part's current state as [the states](#states) give it. The split's plan fixes
+  `blockedBy` and `blocking` from its `needs`, so they stay once those parts are done, and a part with none gets an empty
+  list. A request that is neither a split request nor a part has none of these fields, and only the read route answers
+  them: the list and the actions' answers leave them out.
 - **Approving an outside app's request.** On a request whose `client` is not `studio`, the approve route also gets the
   agent host's [token](#acting-for-the-author) for the author, as a send does and with the same refusals: `409` for a
   `fapi2` tenant or one with no agent client, `401` for a refused grant or a session with no platform token, `403` for a
