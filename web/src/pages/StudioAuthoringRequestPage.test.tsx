@@ -721,7 +721,7 @@ describe("the plan's groups", () => {
     request({ author: 'u1', state: 'awaitingApproval', plan: fullPlan, ...overrides })
   const button = (name: string) => screen.queryByRole('button', { name })
 
-  it('shows the seven groups in the documented order', async () => {
+  it('shows the six groups in the documented order, with no Checklist group', async () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
@@ -732,9 +732,11 @@ describe("the plan's groups", () => {
       text('shell.studio.aiRequest.plan.decisions'),
       text('shell.studio.aiRequest.plan.risks'),
       text('shell.studio.aiRequest.plan.checks'),
-      text('shell.studio.aiRequest.plan.checklist'),
       text('shell.studio.aiRequest.plan.notes'),
     ])
+    expect(screen.queryByText('Checklist')).toBeNull()
+    expect(screen.queryByText('The draft does what the plan says.')).toBeNull()
+    expect(screen.queryByText('It adds only the field.')).toBeNull()
   })
 
   it('shows no heading for an empty group', async () => {
@@ -746,13 +748,28 @@ describe("the plan's groups", () => {
     expect(screen.getByText(text('shell.studio.aiRequest.plan.decisions'))).toBeVisible()
   })
 
-  it('shows each decision with its reason and each checklist item with how the plan meets it', async () => {
+  it('shows each decision and its reason in one list item, with no line break', async () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
-    const items = (await screen.findAllByRole('listitem')).map((item) => item.textContent)
-    expect(items).toContain('Use a referenceIt keeps one supplier name.')
-    expect(items).toContain('The draft does what the plan says.It adds only the field.')
+    const items = await screen.findAllByRole('listitem')
+    const decision = items.find((item) => item.textContent === 'Use a reference It keeps one supplier name.')
+    expect(decision).toBeInTheDocument()
+    expect(decision?.querySelector('br')).toBeNull()
+  })
+
+  it('lists the acceptance criteria as a plain list of entries', async () => {
+    vi.stubGlobal('fetch', serverOf(asking()).fetch)
+    renderPage()
+
+    const groups = await screen.findAllByTestId('studio-ai-request-plan-group')
+    const criteria = groups.find(
+      (group) => group.firstElementChild?.textContent === text('shell.studio.aiRequest.plan.checks'),
+    )
+    expect(criteria).toBeDefined()
+    const items = within(criteria as HTMLElement).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['A request saves with a supplier.'])
+    expect(items[0].querySelector('br')).toBeNull()
   })
 
   it('lists the options of each question and marks the recommended one', async () => {
