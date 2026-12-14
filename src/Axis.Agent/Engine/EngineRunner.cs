@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Agent.Models;
+using Axis.Data.Engine;
 
 namespace Axis.Agent.Engine;
 
@@ -193,7 +194,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
                 : Outcome.NoResult(),
             _ => last.Length == 0
                 ? Outcome.NoResult()
-                : await DoneAsync(context, application, draft, stage == "fix" ? EngineResultShapes.Fix(last) : EngineResultShapes.Implement(last), cancellationToken),
+                : await DoneAsync(context, application, draft, stage == "fix" ? EngineChangeResults.Fix(last) : EngineChangeResults.Implement(last), cancellationToken),
         };
         // The session's messages are kept whatever it answered, so a step that gave no output still shows what the model did, see docs/reference/authoring-requests.md#durable-requests.
         return outcome with { Messages = loop.Messages };

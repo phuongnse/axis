@@ -566,7 +566,7 @@ internal static partial class McpServer
                 context,
                 arguments,
                 McpWriteTools.RequestUse.Read,
-                (target, _) => McpWriteTools.ValidateDraftAsync(context, arguments[_applicationInput.Name], target, ct),
+                (target, authoring) => McpWriteTools.ValidateDraftAsync(context, arguments[_applicationInput.Name], target, authoring, ct),
                 ct),
             DiffDraftTool => await McpWriteTools.DiffDraftAsync(
                 context,
@@ -578,10 +578,11 @@ internal static partial class McpServer
                 context,
                 arguments,
                 arguments.ContainsKey(_requestInput.Name) ? McpWriteTools.RequestUse.ReadBack : McpWriteTools.RequestUse.Read,
-                (target, _) => McpWriteTools.RunScenariosAsync(
+                (target, authoring) => McpWriteTools.RunScenariosAsync(
                     context,
                     arguments[_applicationInput.Name],
                     target,
+                    authoring,
                     arguments.TryGetValue(_namesInput.Name, out var names) ? names : null,
                     arguments.TryGetValue(_requestInput.Name, out var request) ? request : null,
                     ct),

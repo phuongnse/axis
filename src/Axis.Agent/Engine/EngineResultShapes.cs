@@ -69,36 +69,6 @@ internal static class EngineResultShapes
         })]),
     };
 
-    /// <summary>The implement stage's result for a session that ended with a text: done, with the text as its summary.</summary>
-    public static JsonObject Implement(string summary) => new()
-    {
-        ["status"] = "done",
-        ["summary"] = summary,
-        ["blocker"] = "",
-        ["questions"] = new JsonArray(),
-        ["checks_run"] = new JsonArray(),
-        ["protected"] = new JsonArray(),
-        ["changes"] = new JsonArray(),
-        ["testing"] = "",
-        ["outside_plan"] = new JsonArray(),
-        ["reviewer_notes"] = new JsonArray(),
-        ["no_change"] = "",
-    };
-
-    /// <summary>The fix stage's result for a session that ended with a text: done, with the text as its summary.</summary>
-    public static JsonObject Fix(string summary) => new()
-    {
-        ["status"] = "done",
-        ["summary"] = summary,
-        ["blocker"] = "",
-        ["questions"] = new JsonArray(),
-        ["checks_run"] = new JsonArray(),
-        ["protected"] = new JsonArray(),
-        ["cause"] = "",
-        ["cause_outside"] = false,
-        ["open_conflicts"] = new JsonArray(),
-    };
-
     private static JsonNode? Copy(JsonNode? node) => node?.DeepClone();
 
     private static IEnumerable<JsonObject> Entries(JsonNode? node) => node is JsonArray array ? array.OfType<JsonObject>() : [];
