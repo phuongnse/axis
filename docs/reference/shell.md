@@ -627,11 +627,11 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in thirty states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in thirty-one states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
   Revision, Release page, Package file revision, Authoring request, Authoring request with failed checks, Authoring request with changes requested, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
-  Authoring request blocked part, Ask AI without a connection, Ask AI, Publish page,
+  Authoring request blocked part, AI requests, Ask AI without a connection, Ask AI, Publish page,
   Problems panel with many problems and Filter dialog. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
@@ -641,7 +641,7 @@ to the frame shows in every state. How previews work is in
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
   Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the
   `approval-rules` package. Authoring request opens a ready AI request of the signed-in author, whose
-  draft changes the same files. Authoring request with failed checks opens a failed request of the signed-in author, whose checks found a failing package test and a failing scenario, and Authoring request with changes requested opens a failed request of the same author, whose review asks for changes with a blocking finding. Authoring request with a split plan opens a request of the signed-in author in `awaitingApproval` whose plan proposes three parts. Authoring request split into parts opens a split request of the signed-in author, `working`, whose parts are accepted, working and blocked. Authoring request first part, Authoring request part and Authoring request blocked part open the split's three parts, the first accepted, the second working and the third blocked, over the same fixtures. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
+  draft changes the same files. Authoring request with failed checks opens a failed request of the signed-in author, whose checks found a failing package test and a failing scenario, and Authoring request with changes requested opens a failed request of the same author, whose review asks for changes with a blocking finding. Authoring request with a split plan opens a request of the signed-in author in `awaitingApproval` whose plan proposes three parts. Authoring request split into parts opens a split request of the signed-in author, `working`, whose parts are accepted, working and blocked. Authoring request first part, Authoring request part and Authoring request blocked part open the split's three parts, the first accepted, the second working and the third blocked, over the same fixtures. AI requests opens the AI requests table of the open application, which lists the split request, its three parts, a ready request and a failed request as ordinary rows. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
@@ -650,7 +650,7 @@ to the frame shows in every state. How previews work is in
   with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
   - **Result states.** The Authoring request state's checks ran three scenarios and the package's tests, and its review met
     every criterion and left one suggestion.
-  - **AI requests state.** _(planned, #6215)_ The AI requests state, `&state=ai-requests`, draws the AI requests table
+  - **AI requests state.** The AI requests state, `&state=ai-requests`, draws the AI requests table
     over fixtures of a split request, its three parts and two more requests, each as an ordinary row.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in

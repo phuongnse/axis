@@ -33,6 +33,8 @@ import type {
   StudioRevisionChange,
   StudioRevisionDiff,
 } from '../platform/studio'
+import { requestFields } from '../pages/studioAuthoringRequest'
+import { localDay, matchesFilter, parseFilter, type FilterReader } from '../platform/tableFilterModel'
 import {
   application,
   currentUser,
@@ -898,7 +900,7 @@ function workspaceRoutes(folder: Folder, answers: StateAnswers = typicalAnswers)
     [`${folderPath}/settings`]: () => settings,
     // A table of the open application asks for the person's kept choices, and no state keeps any.
     ...Object.fromEntries(
-      ['entity', 'history', 'releases', 'usedBy', 'texts', 'moduleTexts'].map((table) => [
+      ['entity', 'history', 'releases', 'usedBy', 'texts', 'moduleTexts', 'requests'].map((table) => [
         `/api/me/tables/studio.${application}.${table}`,
         () => noTableChoices,
       ]),
@@ -1343,14 +1345,22 @@ const liveDiff = {
 } satisfies StudioLiveDiff & { cursor: string | null }
 
 /**
+ * The routes shared by the states of an author who may use Ask AI: Typical's, with that author. The request states build on
+ * it, so each says the author may use Ask AI in one place.
+ */
+const aiWorkspaceRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
+
+/**
  * The routes of the Authoring request state: Typical's, with the ready request, its draft's changes and the author's
  * Ask AI.
  */
 const authoringRequestRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
   [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
 /** The scenario that failed in the failed checks: the third one, which found the level 2 where level 3 was due. */
@@ -1500,7 +1510,7 @@ const changesRequestedRequest = {
  * its draft's changes, and the author's Ask AI.
  */
 const failedRequestRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${failedChecksRequestId}`]: () => failedChecksRequest,
   [`${folderPath}/authoring-requests/${failedChecksRequestId}/diff`]: () => ({
     ...draftDiff,
@@ -1511,7 +1521,6 @@ const failedRequestRoutes: Record<string, FixtureRoute> = {
     ...draftDiff,
     tip: changesRequestedDraftId,
   }),
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
 /**
@@ -1584,9 +1593,8 @@ const splitPlanRequest = {
  * approval of the split, and the author's Ask AI.
  */
 const splitPlanRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${splitPlanRequestId}`]: () => splitPlanRequest,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 /** The plan of the first part, which the split request's approval made, and which the first part's author approved. */
 const firstPartPlan = {
@@ -1736,13 +1744,66 @@ const blockedPartRequest = {
  * the first part's diff, which its Result shows.
  */
 const splitRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${splitRequestId}`]: () => splitRequest,
   [`${folderPath}/authoring-requests/${firstPartId}`]: () => firstPartRequest,
   [`${folderPath}/authoring-requests/${firstPartId}/diff`]: () => draftDiff,
   [`${folderPath}/authoring-requests/${partId}`]: () => partRequest,
   [`${folderPath}/authoring-requests/${blockedPartId}`]: () => blockedPartRequest,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
+
+/**
+ * The AI requests table's rows, in the order the agreed rule names them: the split request, its blocked, working and
+ * accepted parts, the ready request and the failed request with failed checks. The list route answers each row without the
+ * steps, the parts and the links of a request's page, which the page's own read gives.
+ */
+/** The row the list route answers for a request: the request without the fields that only its own page reads. */
+function listRow(request: AuthoringRequest): AuthoringRequest {
+  const row = { ...request }
+  delete row.steps
+  delete row.parts
+  delete row.partOf
+  delete row.blockedBy
+  delete row.blocking
+  return row
+}
+
+const aiRequestRows: AuthoringRequest[] = [
+  splitRequest,
+  blockedPartRequest,
+  partRequest,
+  firstPartRequest,
+  readyRequest,
+  failedChecksRequest,
+].map(listRow)
+
+const requestFieldNames = requestFields.map((field) => field.name)
+
+/** How the AI requests table reads each column it can filter on, as the list route reads them, see {@link requestFields}. */
+const requestReaders: Record<string, FilterReader<AuthoringRequest>> = {
+  title: { kind: 'text', value: (row) => row.title },
+  state: { kind: 'enum', value: (row) => row.state },
+  author: { kind: 'text', value: (row) => row.authorName ?? row.author },
+  sentAt: { kind: 'date', value: (row) => localDay(row.sentAt) },
+}
+
+/**
+ * The routes of the AI requests state: the request routes of the other states, with the AI requests table answered from
+ * the fixtures. The list applies only the `filter`, through {@link matchesFilter}, so its rows are the ones a filter leaves.
+ * It ignores the search, the sort and the page, since six rows fit on one page.
+ */
+const aiRequestsRoutes: Record<string, FixtureRoute> = {
+  ...authoringRequestRoutes,
+  ...failedRequestRoutes,
+  ...splitRoutes,
+  [`${folderPath}/authoring-requests`]: (_, url) => {
+    const text = url?.searchParams.get('filter')
+    const filter = text ? parseFilter(text, requestFieldNames) : undefined
+    const items = filter
+      ? aiRequestRows.filter((row) => matchesFilter(row, filter, (field) => requestReaders[field], locale))
+      : aiRequestRows
+    return { items, totalCount: items.length } satisfies { items: AuthoringRequest[]; totalCount: number }
+  },
 }
 /** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
 const previewMcp = 'https://contoso.example.com/mcp'
@@ -1775,6 +1836,7 @@ export const studioFixtures = {
   authoringRequestFailed: failedRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,
   authoringRequestSplit: splitRoutes,
+  aiRequests: aiRequestsRoutes,
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

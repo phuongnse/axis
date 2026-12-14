@@ -1,9 +1,18 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { studioRequestsAddress } from '../platform/studioAddress'
 import { installFixtureFetch } from './fixtureFetch'
-import { fixtureScopes, routes } from './fixtures'
+import { application, fixtureScopes, routes } from './fixtures'
 import { Preview } from './Preview'
 import { chosenRoutes, previews, stateRoutes } from './previews'
+import {
+  authoringRequestId,
+  blockedPartId,
+  failedChecksRequestId,
+  firstPartId,
+  partId,
+  splitRequestId,
+} from './studioFixtures'
 
 const packageFiles = [
   'packages/approval-rules/adapter.py',
@@ -145,6 +154,56 @@ describe('the design-system Studio states that draw the Result', () => {
       ['criteria', 'met'],
       ['checklist', 'met'],
     ])
+    const missing = errors.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
+    expect(missing).toEqual([])
+  }, 30000)
+})
+
+describe('the design-system Studio state that draws the AI requests table', () => {
+  const originalFetch = window.fetch
+
+  beforeEach(() => {
+    installFixtureFetch({ ...routes, ...stateRoutes(previews), ...chosenRoutes(previews, routes) }, fixtureScopes)
+  })
+
+  afterEach(() => {
+    window.fetch = originalFetch
+  })
+
+  it('draws the split request, its three parts, the ready request and the failed request as six rows, in order', async () => {
+    const errors = vi.spyOn(console, 'error')
+    const state = previews.studio.find((item) => item.caption === 'AI requests')!
+
+    render(<Preview states={[state]} />)
+
+    await waitFor(() => expect(screen.getAllByTestId('studio-ai-requests-row')).toHaveLength(6), { timeout: 15000 })
+    expect(screen.getAllByTestId('studio-ai-requests-row').map((row) => row.getAttribute('data-id'))).toEqual([
+      splitRequestId,
+      blockedPartId,
+      partId,
+      firstPartId,
+      authoringRequestId,
+      failedChecksRequestId,
+    ])
+    const tags = screen.getAllByTestId('studio-ai-requests-state')
+    expect(tags).toHaveLength(6)
+    expect(tags.map((tag) => tag.textContent)).not.toContain('')
+    const missing = errors.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
+    expect(missing).toEqual([])
+  }, 30000)
+
+  it('draws only the blocked part when the address filters on State is blocked', async () => {
+    const errors = vi.spyOn(console, 'error')
+    const state = previews.studio.find((item) => item.caption === 'AI requests')!
+    const filtered = {
+      ...state,
+      entry: studioRequestsAddress(application, { all: [{ field: 'state', op: 'eq', value: 'blocked' }] }),
+    }
+
+    render(<Preview states={[filtered]} />)
+
+    await waitFor(() => expect(screen.getAllByTestId('studio-ai-requests-row')).toHaveLength(1), { timeout: 15000 })
+    expect(screen.getByTestId('studio-ai-requests-row').getAttribute('data-id')).toBe(blockedPartId)
     const missing = errors.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
     expect(missing).toEqual([])
   }, 30000)
