@@ -27,6 +27,8 @@ import { SubmittedOnMount } from './SubmittedOnMount'
 import { ClickOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
 import {
   authoringRequestId,
+  changesRequestedRequestId,
+  failedChecksRequestId,
   packageRevisionId,
   blockedPartId,
   firstPartId,
@@ -767,6 +769,16 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'Authoring request',
       fixtures: studioFixtures.authoringRequest,
       entry: studioRequestAddress(application, authoringRequestId),
+    },
+    {
+      caption: 'Authoring request with failed checks',
+      fixtures: studioFixtures.authoringRequestFailed,
+      entry: studioRequestAddress(application, failedChecksRequestId),
+    },
+    {
+      caption: 'Authoring request with changes requested',
+      fixtures: studioFixtures.authoringRequestFailed,
+      entry: studioRequestAddress(application, changesRequestedRequestId),
     },
     {
       caption: 'Authoring request with a split plan',

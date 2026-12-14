@@ -975,6 +975,8 @@ const framedPreviews: Record<
       "Release page",
       "Package file revision",
       "Authoring request",
+      "Authoring request with failed checks",
+      "Authoring request with changes requested",
       "Authoring request with a split plan",
       "Authoring request split into parts",
       "Authoring request first part",
@@ -1423,6 +1425,20 @@ for (const [slug, expectKeyElement] of [
     async (state: FrameLocator) => {
       await expect(state.getByTestId("studio-ai-request")).toBeVisible();
       await expect(state.getByTestId("studio-changes-file")).toHaveCount(3);
+    },
+  ],
+  [
+    "authoring-request-with-failed-checks",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-ai-request-checks")).toBeVisible();
+      await expect(state.getByTestId("studio-ai-request-review")).toBeVisible();
+    },
+  ],
+  [
+    "authoring-request-with-changes-requested",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-ai-request-checks")).toBeVisible();
+      await expect(state.getByTestId("studio-ai-request-review")).toBeVisible();
     },
   ],
   [
