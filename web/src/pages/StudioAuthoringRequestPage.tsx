@@ -1,6 +1,6 @@
 import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
 import { AuthoringRequestStateTag } from '../platform/AuthoringRequestStateTag'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -13,6 +13,7 @@ import { EntryList } from '../platform/EntryList'
 import { FilledText } from '../platform/FilledText'
 import { fillText } from '../platform/fillText'
 import { formatDuration, formatValue } from '../platform/formatValue'
+import { LinkList } from '../platform/LinkList'
 import { PageLayout } from '../platform/PageLayout'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
@@ -25,6 +26,7 @@ import {
   approveAuthoringRequest,
   type AuthoringPlan,
   type AuthoringRequest,
+  type AuthoringRequestLink,
   changeAuthoringRequestPlan,
   dropAuthoringRequest,
   fetchAuthoringRequest,
@@ -39,6 +41,7 @@ import {
 } from '../platform/studio'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
+import { type Term, TermList } from '../platform/TermList'
 import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
 import { PlatformContext } from './context'
@@ -52,6 +55,7 @@ import {
   type HistoryRow,
   endedAuthoringRequestStates,
   openQuestions,
+  partsDone,
   proposedParts,
   requestFeed,
   requestHistory,
@@ -78,6 +82,10 @@ interface GuideState {
   answering: boolean
   /** The plan proposes a split, which its author approves. */
   split: boolean
+  /** The author's split request, whose parts show how many are done. */
+  parts: boolean
+  /** The request waits for the parts it is blocked by, for its author. */
+  blocked: boolean
   /** The request paused at the usage limit, for its author. */
   paused: boolean
   /** An accept met conflicts, for its author. */
@@ -89,10 +97,11 @@ interface GuideState {
 /**
  * The words of the guide bar, see docs/reference/ai-authoring-in-studio.md#the-guide. They say only what the state tag
  * cannot: the questions the author's plan waits for, while `asking` is true, the question AI asks during the work, while
- * `answering` is true, the split the plan proposes, while `split` is true, the pause at the usage limit, while `paused`
- * is true, the conflict of an accept, while `conflicted` is true, or the app's line, while `app` is true, see
+ * `answering` is true, the split the plan proposes, while `split` is true, how many parts are done, while `parts` is true,
+ * the parts a blocked part waits for, while `blocked` is true, the pause at the usage limit, while `paused` is true, the
+ * conflict of an accept, while `conflicted` is true, or the app's line, while `app` is true, see
  * docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. Otherwise the bar has no words, so the result is null.
- * The pause's words take its time as `{time}`.
+ * The pause's words take its time as `{time}`, and the parts' words take `{done}` and `{count}`.
  */
 function guideWords(state: GuideState): string | null {
   if (state.asking)
@@ -101,6 +110,8 @@ function guideWords(state: GuideState): string | null {
       : 'shell.studio.aiRequest.guide.questions'
   if (state.answering) return 'shell.studio.aiRequest.guide.question'
   if (state.split) return 'shell.studio.aiRequest.guide.split'
+  if (state.parts) return 'shell.studio.aiRequest.guide.parts'
+  if (state.blocked) return 'shell.studio.aiRequest.guide.blocked'
   if (state.paused) return 'shell.studio.aiRequest.guide.paused'
   if (state.conflicted) return 'shell.studio.aiRequest.guide.conflict'
   if (state.app) return 'shell.studio.aiRequest.guide.app'
@@ -128,7 +139,10 @@ function guideWords(state: GuideState): string | null {
  * author sees it, and no accepting, accepted, dropped or no-change request shows it. While AI waits on a question of the work,
  * every reader sees the question in the Work part, and its author's bar offers Answer… and Drop…, where Answer… opens
  * "Answer AI's question" and sends the answer route. A request paused at the usage limit shows its pause in the bar, with
- * Drop… and no other action.
+ * Drop… and no other action. A split request shows Parts in place of Work, a table of its parts with their state tags, and its
+ * bar reads "<n> of <m> parts are done" beside Drop…, see docs/reference/ai-authoring-in-studio.md#a-split-request. A part's
+ * page starts with its facts, Parent request, Blocked by and Blocking, and its words get the heading Request. A blocked
+ * part's bar reads "Starts once the parts it is blocked by are done" beside Drop….
  * While an outside app holds the request, the Plan or Work part shows the app's line to every reader, and the bar gives its
  * author the same words without the full stop, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
@@ -266,6 +280,8 @@ export function StudioAuthoringRequestPage({
   // The parts a waiting plan proposes, which its author approves as a split in place of the plan, see
   // docs/reference/ai-authoring-in-studio.md#when-a-plan-counts-as-too-large. A plan with questions proposes none.
   const split = request.state === 'awaitingApproval' ? proposedParts(request.plan) : null
+  // How many parts of a split request are done, which its author's bar says, see docs/reference/ai-authoring-in-studio.md#the-guide.
+  const progress = partsDone(request)
   // An outside app holds the request while it is planned, worked or fixed, so its line says so, see
   // docs/reference/ai-authoring-in-studio.md#an-outside-apps-request. The bar's words say it to the author only.
   const holds = appHolds(request)
@@ -279,6 +295,8 @@ export function StudioAuthoringRequestPage({
     questions,
     answering,
     split: isAuthor && split !== null,
+    parts: isAuthor && progress !== null,
+    blocked: isAuthor && request.state === 'blocked',
     paused,
     conflicted,
     app: isAuthor && holds,
@@ -323,6 +341,17 @@ export function StudioAuthoringRequestPage({
             appLine={appLine}
             failure={stopped === 'plan' ? failure : null}
           />
+        </SectionPart>
+      )
+    }
+    if (entry.key === 'parts') {
+      return (
+        <SectionPart
+          key="parts"
+          testId="studio-ai-request-parts-part"
+          heading={{ title: t('shell.studio.aiRequest.part.parts'), line: t('shell.studio.aiRequest.part.parts.line') }}
+        >
+          <SplitParts application={application} parts={request.parts ?? []} />
         </SectionPart>
       )
     }
@@ -505,7 +534,26 @@ export function StudioAuthoringRequestPage({
         <div data-testid="studio-ai-request-feed">
           <DraftResourcesContext.Provider value={draftResources}>
             <SectionParts>
-              <SectionPart testId="studio-ai-request-words">
+              {request.partOf !== undefined && (
+                <PartFacts
+                  key="facts"
+                  application={application}
+                  partOf={request.partOf}
+                  blockedBy={request.blockedBy ?? []}
+                  blocking={request.blocking ?? []}
+                />
+              )}
+              <SectionPart
+                testId="studio-ai-request-words"
+                heading={
+                  request.partOf === undefined
+                    ? undefined
+                    : {
+                        title: t('shell.studio.aiRequest.part.request'),
+                        line: t('shell.studio.aiRequest.part.request.line'),
+                      }
+                }
+              >
                 <Flex vertical gap={spacing.sm}>
                   <Typography.Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
                     {request.text}
@@ -530,7 +578,12 @@ export function StudioAuthoringRequestPage({
               start={
                 words === null ? undefined : (
                   <span>
-                    {fillText(t(words), { count: split?.length ?? questions, app: appName(request), time: pausedTime })}
+                    {fillText(t(words), {
+                      count: split?.length ?? progress?.count ?? questions,
+                      done: progress?.done ?? 0,
+                      app: appName(request),
+                      time: pausedTime,
+                    })}
                   </span>
                 )
               }
@@ -669,6 +722,94 @@ export function StudioAuthoringRequestPage({
 }
 
 /**
+ * The facts a part's page starts with, see docs/reference/ai-authoring-in-studio.md#a-split-request: the Parent request, and
+ * Blocked by and Blocking when the split's plan gives them. Each request is a link with no state tag, and a fact with no
+ * request does not show.
+ */
+function PartFacts({
+  application,
+  partOf,
+  blockedBy,
+  blocking,
+}: {
+  application: string
+  partOf: AuthoringRequestLink
+  blockedBy: AuthoringRequestLink[]
+  blocking: AuthoringRequestLink[]
+}) {
+  const t = useText()
+  const link = (item: AuthoringRequestLink) => (
+    <Link key={item.id} to={studioRequestAddress(application, item.id)}>
+      {item.title ?? item.id}
+    </Link>
+  )
+  const terms: Term[] = [
+    {
+      key: 'partOf',
+      term: t('shell.studio.aiRequest.fact.partOf'),
+      value: <LinkList data-testid="studio-ai-request-part-of" links={[link(partOf)]} />,
+    },
+    ...(blockedBy.length === 0
+      ? []
+      : [
+          {
+            key: 'blockedBy',
+            term: t('shell.studio.aiRequest.fact.blockedBy'),
+            value: <LinkList data-testid="studio-ai-request-blocked-by" links={blockedBy.map(link)} />,
+          },
+        ]),
+    ...(blocking.length === 0
+      ? []
+      : [
+          {
+            key: 'blocking',
+            term: t('shell.studio.aiRequest.fact.blocking'),
+            value: <LinkList data-testid="studio-ai-request-blocking" links={blocking.map(link)} />,
+          },
+        ]),
+  ]
+  return (
+    <SectionPart testId="studio-ai-request-facts">
+      <TermList row terms={terms} />
+    </SectionPart>
+  )
+}
+
+/**
+ * The table of a split request's parts, in plan order, see docs/reference/ai-authoring-in-studio.md#a-split-request: a
+ * headless table of one column, each row a link to the part's page with its state tag. It has no paging and no header.
+ */
+function SplitParts({ application, parts }: { application: string; parts: AuthoringRequestLink[] }) {
+  const t = useText()
+  const { spacing } = useDesignTokens()
+  const columns: AxisColumn<AuthoringRequestLink>[] = [
+    {
+      key: 'part',
+      title: t('shell.studio.aiRequest.part.parts'),
+      kind: 'freeText',
+      render: (_, row) => (
+        <Flex align="center" gap={spacing.sm}>
+          <Link data-testid="studio-ai-request-parts-link" to={studioRequestAddress(application, row.id)}>
+            {row.title ?? row.id}
+          </Link>
+          <AuthoringRequestStateTag state={row.state} />
+        </Flex>
+      ),
+    },
+  ]
+  return (
+    <AxisTable<AuthoringRequestLink>
+      testId="studio-ai-request-parts"
+      headless
+      pagination={false}
+      rowKey={(row) => row.id}
+      dataSource={parts}
+      columns={columns}
+    />
+  )
+}
+
+/**
  * The body of the Work part, see docs/reference/ai-authoring-in-studio.md#the-work-item: the app's line first, while an outside
  * app holds the request, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request, then the questions AI asks,
  * with their options, while they wait for the author, see docs/reference/ai-authoring-in-studio.md#replies, then the line
@@ -800,8 +941,8 @@ function PlanBody({
   const { spacing } = useDesignTokens()
   const plan = request.plan
   const changes = plan?.changes ?? []
-  // The parts of a split the plan proposes, which show only until the split is approved.
-  const split = request.approvedAt === null ? proposedParts(plan) : null
+  // The parts of a split the plan proposes, which show only until the split is approved and while no Parts show.
+  const split = request.approvedAt === null && request.parts === undefined ? proposedParts(plan) : null
   const group = (key: string, heading: string, content: ReactNode) => (
     <Flex vertical gap={spacing.xs} key={key} data-testid="studio-ai-request-plan-group">
       <Typography.Text strong>{t(heading)}</Typography.Text>

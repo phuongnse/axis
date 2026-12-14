@@ -976,6 +976,10 @@ const framedPreviews: Record<
       "Package file revision",
       "Authoring request",
       "Authoring request with a split plan",
+      "Authoring request split into parts",
+      "Authoring request first part",
+      "Authoring request part",
+      "Authoring request blocked part",
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
@@ -1135,7 +1139,10 @@ test("a framed studio state fills the window, never less than its height, and fo
     await pageFrame.evaluate((element) => getComputedStyle(element).overflowY),
   ).toBe("auto");
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // The studio group's State control wraps onto one more line with its four new captions, which moves the frame 28px down.
+  // A 900px window is then too short for the frame's least height, so the resize goes to 940px, where the frame still
+  // fills the window above that least height.
+  await page.setViewportSize({ width: 1280, height: 940 });
   await expect
     .poll(async () => Math.abs(await gapUnderFrame()))
     .toBeLessThanOrEqual(1);

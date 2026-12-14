@@ -3,6 +3,7 @@ import type {
   AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestChecks,
+  AuthoringRequestLink,
   AuthoringRequestReviewChecks,
   AuthoringRequestState,
   AuthoringRequestStep,
@@ -12,6 +13,7 @@ import type {
 import {
   canDrop,
   openQuestions,
+  partsDone,
   planChanges,
   proposedParts,
   requestFeed,
@@ -348,6 +350,28 @@ describe('requestFeed', () => {
     expect(requestFeed(requestOf(overrides as Partial<AuthoringRequest>))).toEqual(expected)
   })
 
+  describe('a split request', () => {
+    const parts: AuthoringRequestLink[] = [
+      { id: 'p1', title: 'Suppliers', state: 'accepted' },
+      { id: 'p2', title: 'A supplier field', state: 'working' },
+    ]
+
+    it.each([
+      ['working', { state: 'working' }],
+      ['accepted', { state: 'accepted', steps: withChecks }],
+      ['ended in no change', { state: 'noChange' }],
+      ['dropped', { state: 'dropped' }],
+    ] as const)('shows Parts in place of Work and no Result for a split request that is %s', (_, overrides) => {
+      const feed = requestFeed(requestOf({ ...overrides, approvedAt, parts }))
+
+      expect(feed).toEqual([{ key: 'plan' }, { key: 'parts' }])
+    })
+
+    it('shows no Parts for a request that is not split, and Work in its place', () => {
+      expect(requestFeed(requestOf({ state: 'working', approvedAt }))).toEqual([{ key: 'plan' }, { key: 'work' }])
+    })
+  })
+
   it('puts one Change of plan part for each comment that asked for another plan, oldest first, before the plan', () => {
     const steps = [
       step({ kind: 'planChange', summary: 'Add the cost centre.' }),
@@ -639,6 +663,24 @@ describe('canDrop', () => {
 
   it('refuses Drop for a ready request while its accept runs', () => {
     expect(canDrop({ state: 'ready' }, true)).toBe(false)
+  })
+})
+
+describe('partsDone', () => {
+  const link = (state: AuthoringRequestLink['state']): AuthoringRequestLink => ({ id: state, title: state, state })
+
+  it('counts the parts that are accepted or need no change as done', () => {
+    const parts = [link('accepted'), link('noChange'), link('working'), link('blocked'), link('dropped')]
+
+    expect(partsDone({ parts })).toEqual({ done: 2, count: 5 })
+  })
+
+  it('counts no part as done while every part runs', () => {
+    expect(partsDone({ parts: [link('working'), link('blocked')] })).toEqual({ done: 0, count: 2 })
+  })
+
+  it('gives null for a request that is not split', () => {
+    expect(partsDone({})).toBeNull()
   })
 })
 

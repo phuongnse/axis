@@ -28,7 +28,11 @@ import { ClickOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
 import {
   authoringRequestId,
   packageRevisionId,
+  blockedPartId,
+  firstPartId,
+  partId,
   splitPlanRequestId,
+  splitRequestId,
   studioFixtures,
   typicalEntityId,
   typicalFormId,
@@ -768,6 +772,26 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'Authoring request with a split plan',
       fixtures: studioFixtures.authoringRequestSplitPlan,
       entry: studioRequestAddress(application, splitPlanRequestId),
+    },
+    {
+      caption: 'Authoring request split into parts',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, splitRequestId),
+    },
+    {
+      caption: 'Authoring request first part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, firstPartId),
+    },
+    {
+      caption: 'Authoring request part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, partId),
+    },
+    {
+      caption: 'Authoring request blocked part',
+      fixtures: studioFixtures.authoringRequestSplit,
+      entry: studioRequestAddress(application, blockedPartId),
     },
     {
       caption: 'Ask AI without a connection',

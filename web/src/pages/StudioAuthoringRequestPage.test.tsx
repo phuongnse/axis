@@ -7,6 +7,7 @@ import type {
   AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestDiff,
+  AuthoringRequestLink,
   AuthoringRequestState,
   AuthoringRequestStep,
   StudioDiagnostic,
@@ -14,7 +15,7 @@ import type {
   StudioRequestStatus,
   StudioResourceItem,
 } from '../platform/studio'
-import { studioResourceAddress } from '../platform/studioAddress'
+import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { alertDescription, busyMark } from '../test/antd'
@@ -783,6 +784,168 @@ describe('the split a plan proposes', () => {
     expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
     expect(button(text('shell.studio.aiRequest.approveSplit'))).toBeNull()
     expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
+  })
+})
+
+describe('a split request and its parts', () => {
+  const parts = [
+    { title: 'Suppliers with their contacts', summary: 'Add the Supplier entity.', needs: [] },
+    { title: 'A supplier on each purchase request', summary: 'Add the supplier field.', needs: [1] },
+    { title: 'A weekly report of spend by supplier', summary: 'Add the spend report.', needs: [2] },
+  ]
+  const splitPlan: AuthoringPlan = {
+    ...planOf('Add suppliers, a supplier on each request and a weekly report.'),
+    parts,
+  }
+  const splitLink: AuthoringRequestLink = { id: 'r0', title: 'Add suppliers to purchase requests', state: 'working' }
+  const splitParts: AuthoringRequestLink[] = [
+    { id: 'p1', title: parts[0].title, state: 'accepted' },
+    { id: 'p2', title: parts[1].title, state: 'noChange' },
+    { id: 'p3', title: parts[2].title, state: 'working' },
+  ]
+  const button = (name: string) => screen.queryByRole('button', { name })
+
+  it('shows its author Parts with each part as a link and its tag, and the bar reads the parts done, with Drop… and no Work or Result', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'working',
+          approvedAt: sentAt,
+          plan: splitPlan,
+          parts: splitParts,
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    const section = await screen.findByTestId('studio-ai-request-parts-part')
+    expect(within(section).getByRole('heading', { name: text('shell.studio.aiRequest.part.parts') })).toBeVisible()
+    expect(within(section).getByText(text('shell.studio.aiRequest.part.parts.line'))).toBeVisible()
+    const links = within(section).getAllByTestId('studio-ai-request-parts-link')
+    expect(links.map((link) => link.textContent)).toEqual(parts.map((part) => part.title))
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      splitParts.map((part) => studioRequestAddress(application, part.id)),
+    )
+    expect(
+      Array.from(screen.getByTestId('studio-ai-request-parts').querySelectorAll('[data-state]')).map((tag) =>
+        tag.getAttribute('data-state'),
+      ),
+    ).toEqual(['accepted', 'noChange', 'working'])
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.parts', { done: 2, count: 3 }))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.plan.split'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-work-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-result-part')).toBeNull()
+  })
+
+  it('shows an accepted split request its Plan and Parts and no Result, and shows another reader no bar', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'accepted',
+          approvedAt: sentAt,
+          plan: splitPlan,
+          parts: splitParts,
+          steps: [checkStep(passedChecks, 'passed')],
+        }),
+      ).fetch,
+    )
+    renderPage({ userId: 'u2' })
+
+    expect(await screen.findByTestId('studio-ai-request-parts-part')).toBeVisible()
+    expect(screen.getByTestId('studio-ai-request-plan-part')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-result-part')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
+  })
+
+  it('shows a blocked part its facts, Parent request, Blocked by and Blocking, each a line of links with no tag', async () => {
+    const blockedBy: AuthoringRequestLink[] = [
+      { id: 'p1', title: parts[0].title, state: 'accepted' },
+      { id: 'p2', title: parts[1].title, state: 'working' },
+    ]
+    const blocking: AuthoringRequestLink[] = [{ id: 'p4', title: 'The last part', state: 'blocked' }]
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'blocked',
+          text: 'Add a weekly report of spend by supplier.',
+          partOf: splitLink,
+          blockedBy,
+          blocking,
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    const facts = await screen.findByTestId('studio-ai-request-facts')
+    expect(screen.getByTestId('studio-ai-request-part-of')).toHaveTextContent(splitLink.title!)
+    expect(screen.getByTestId('studio-ai-request-part-of').querySelector('a')).toHaveAttribute(
+      'href',
+      studioRequestAddress(application, 'r0'),
+    )
+    expect(screen.getByTestId('studio-ai-request-blocked-by').textContent).toBe(`${parts[0].title}, ${parts[1].title}`)
+    expect(
+      Array.from(screen.getByTestId('studio-ai-request-blocked-by').querySelectorAll('a')).map((link) =>
+        link.getAttribute('href'),
+      ),
+    ).toEqual(blockedBy.map((part) => studioRequestAddress(application, part.id)))
+    expect(screen.getByTestId('studio-ai-request-blocking').textContent).toBe('The last part')
+    expect(facts.querySelectorAll('[data-state]')).toHaveLength(0)
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.partOf'))).toBeVisible()
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.blockedBy'))).toBeVisible()
+    expect(within(facts).getByText(text('shell.studio.aiRequest.fact.blocking'))).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request'))).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request.line'))).toBeVisible()
+    const guide = screen.getByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.blocked'))).toBeVisible()
+    expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+  })
+
+  it('shows no Blocked by and no blocked words for a working part that waits for no part', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(
+        request({
+          author: 'u1',
+          state: 'working',
+          approvedAt: sentAt,
+          plan: planOf('Add the Supplier entity.'),
+          partOf: splitLink,
+          blockedBy: [],
+          blocking: [],
+        }),
+      ).fetch,
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-part-of')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-blocked-by')).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-blocking')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.guide.blocked'))).toBeNull()
+    expect(screen.getByText(text('shell.studio.aiRequest.part.request'))).toBeVisible()
+  })
+
+  it('shows a plain request no facts and no Request heading', async () => {
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ author: 'u1', state: 'awaitingApproval', plan: planOf('Add a supplier field.') })).fetch,
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('studio-ai-request-plan-part')).toBeVisible()
+    expect(screen.queryByTestId('studio-ai-request-facts')).toBeNull()
+    expect(screen.queryByText(text('shell.studio.aiRequest.part.request'))).toBeNull()
+    expect(screen.queryByTestId('studio-ai-request-parts-part')).toBeNull()
   })
 })
 

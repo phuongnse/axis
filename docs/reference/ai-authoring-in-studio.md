@@ -121,7 +121,7 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 
 - **The words.** The request's words come first, with no heading. The alert of a failed action comes under
   them, when there is one.
-- **The words of a split request** _(planned for M35, #5840)_. On a part of a split request, the facts come first
+- **The words of a split request**. On a part of a split request, the facts come first
   and the words have a heading, see [a split request](#a-split-request).
 - **Change of plan.** One part for each comment that asked for another plan, oldest first. Each part shows
   only the comment's words.
@@ -144,9 +144,11 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
 | Plan           | What AI plans to change in the application        |
 | Work           | The steps AI takes on the draft                   |
 | Result         | The checks, the review and what the draft changes |
+| Parts          | The request is too large for one change, so it is split into these parts |
+| Request on a part | What this request asks AI to change in the application |
 
 - **For what the engine adds.** A request that ends in `noChange` shows no Work part.
-- **Parts of a split request** _(planned for M35, #5840)_. A split request shows a part, Parts, in place of Work, see
+- **Parts of a split request**. A split request shows a part, Parts, in place of Work, see
   [a split request](#a-split-request).
 
 ### The Work item
@@ -209,8 +211,8 @@ screen. Drop… sits in the bar, never in the heading.
 | The plan waits, for its author                | none                                                     | Approve plan                                                                                                      | Drop…, Change the plan…                                             |
 | The plan waits with questions, for its author | "1 question to answer", or "<n> questions to answer"     | Answer…, which opens the reply as "Answers"                                                                       | Drop…                                                               |
 | The plan proposes a split | "Too large for one change, so AI suggests <n> parts" | Approve the split                                                                                         | Drop…, Change the plan…                                             |
-| The parts run _(planned for M35, #5840)_      | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
-| A part is blocked _(planned for M35, #5840)_  | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
+| The parts run                                 | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
+| A part is blocked                             | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
 | AI waits for an outside app                     | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
 | Ready, a finding must change _(planned for M35)_ | "1 blocking finding", or "<n> blocking findings"         | Ask AI to fix it, which asks for changes with "Fix what the review found must change:" and each blocking finding as the comment | Drop…, Ask for other changes…, Accept anyway…, see [the diff](#the-diff) |
 | Ready, passed _(planned for M35, #5208)_ | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
@@ -243,8 +245,6 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
   request, and opens that request's page.
 
 ### A split request
-
-_(planned for M35, #5840)_
 
 A request whose approved plan is split into parts has no state of its own, see [the states](#the-states) and
 [splits](authoring-requests.md#states). The page shows the parts, and the author opens each as any request.
