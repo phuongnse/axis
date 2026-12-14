@@ -583,11 +583,20 @@ export function StudioAuthoringRequestPage({
     </AxisButton>
   ) : undefined
 
+  // The line under the name names the AIs that co-authored the request, see docs/reference/ai-authoring-in-studio.md#the-heading.
+  const coAuthors = request.coAuthors ?? []
+  const kindLine =
+    coAuthors.length === 0
+      ? t('shell.studio.aiRequest.kind')
+      : fillText(t('shell.studio.aiRequest.kind.coAuthored'), {
+          names: new Intl.ListFormat(locale, { type: 'conjunction' }).format(coAuthors),
+        })
+
   return (
     <div data-testid="studio-ai-request">
       <PageLayout
         title={requestTitle(request)}
-        line={t('shell.studio.aiRequest.kind')}
+        line={kindLine}
         tags={<AuthoringRequestStateTag state={request.state} testId="studio-ai-request-state" />}
       >
         <div data-testid="studio-ai-request-feed">

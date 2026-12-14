@@ -77,9 +77,11 @@ A request's page shows one request: its heading, [the feed](#the-feed) and [the 
   first sentence, as [the request's answer](authoring-requests.md#routes) gives it.
 - The state sits beside the name as a [status tag](shared-widgets.md#which-widget), with its word from
   [the states](#the-states).
-- Under the name, `spacing-xs` apart, in `textMuted`, comes the line "AI request".
+- Under the name, `spacing-xs` apart, in `textMuted`, comes the line "AI request". When the request has co-authors, the
+  line reads "AI request, co-authored with" and then the co-authors, joined in the reader's language, such as "A and B".
 - **The words.** The request's words in full are the first part of [the feed](#the-feed), with no heading.
-- **Co-authors** _(planned for M35)_. The page names the AIs that co-authored the request, in the order they first worked. Axis's agent is named by the model its author's AI used. An outside app is named by the name it registered with. Nothing else on the page names an AI.
+- **Co-authors**. The line under the name names the AIs that co-authored the request, in the order they first worked, from
+  the read route's [`coAuthors`](authoring-requests.md#routes). Axis's agent is named by the model its author's AI used. An outside app is named by the name it registered with. Nothing else on the page names an AI.
 - The page checks the request every second until it waits for its author or ends.
 - An unknown request shows "This request does not exist."
 - **The button to the request panel**. The unknown request's line also has an Ask AI button, for a reader who may

@@ -2243,6 +2243,8 @@ export interface AuthoringRequest {
   pausedUntil?: string | null
   /** Whether a fix round is diagnosing the checks that failed. Set only by the read route, see docs/reference/authoring-requests.md#routes. */
   diagnosing?: boolean
+  /** The AIs that worked on the request, in the order they first worked. Set only by the read route, see docs/reference/authoring-requests.md#routes. */
+  coAuthors?: string[]
 }
 
 /**
