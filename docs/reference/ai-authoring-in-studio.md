@@ -455,7 +455,7 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
 
 - **Open at first**. A request's files open at first, since its author decides on them. The
   Accept bar stays at the foot of the window.
-- **A file's header** _(planned for M35, #5208)_ has `spacing-xs` above and below its fold, as tall as a block's title
+- **A file's header** has `spacing-xs` above and below its fold, as tall as a block's title
   row, and a `borderSubtle` rule parts it from the diff while the file is open. The files sit `spacing-sm` apart.
 - The name is no link, because the resource in the application is the version before the draft.
 - A layer file is named by the module resource it changes, with the layer applied. The elements the layer added,
@@ -478,7 +478,7 @@ Each scenario result has its outcome as a status tag in a column of its own: Pas
 or Skipped (`muted`). Then come its name, its kind and its time. The name is a link, and the kind and the time are
 muted, each `spacing-xs` from the last.
 
-- **A package test reads the same** _(planned for M35, #5208)_. A package test's result is drawn as a scenario's, through
+- **A package test reads the same**. A package test's result is drawn as a scenario's, through
   one `ResultList` of two columns: the outcome tag in a column of its own, so the tags line up, then the name in the text
   weight, its place (`FileAtLine`) and its time muted, and its message under them in the text colour. A skipped
   scenario's name is in the text weight too. This holds wherever `StudioTestResults` shows: a request's checks, a
