@@ -97,6 +97,11 @@ state to a widget adds that state to the widget's preview in the same change.
 Entities list (`/studio?app=DesignSystemSample&kind=entity&filter=...`). The dialog holds an enum, a text, a date and an
 is not empty condition, and a nested group joined by or, see [the filter dialog](tables.md#tables).
 
+**AI requests in `studio`.** _(planned, #6215)_ The AI requests state, `&state=ai-requests`, opens the AI requests table at
+`studioRequestsAddress(application)` over fixtures of a split request, its three parts and two more requests. The parts are
+one blocked, one working and one accepted, and the other two are a ready request and a failed request. Each shows as an
+ordinary row, and the table's `filter` is answered from the fixtures through `parseFilter` and `matchesFilter`.
+
 ## The spec
 
 `tests/e2e/ui/design-system.spec.ts` mounts each preview from the bundle in the harness, in both

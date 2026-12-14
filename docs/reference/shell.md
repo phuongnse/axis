@@ -650,6 +650,8 @@ to the frame shows in every state. How previews work is in
   with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
   - **Result states.** The Authoring request state's checks ran three scenarios and the package's tests, and its review met
     every criterion and left one suggestion.
+  - **AI requests state.** _(planned, #6215)_ The AI requests state, `&state=ai-requests`, draws the AI requests table
+    over fixtures of a split request, its three parts and two more requests, each as an ordinary row.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.
