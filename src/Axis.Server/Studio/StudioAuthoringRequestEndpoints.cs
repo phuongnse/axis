@@ -1119,6 +1119,10 @@ internal static class StudioAuthoringRequestEndpoints
             return response;
         }
 
+        // Only the read route answers a split request's parts and a part's links, see docs/reference/authoring-requests.md#routes.
+        var links = await StudioAuthoringRequestSplit.ReadLinksAsync(connection, id, applicationId, cancellationToken);
+        response = response with { Parts = links.Parts, PartOf = links.PartOf, BlockedBy = links.BlockedBy, Blocking = links.Blocking };
+
         // Only the read route reads the state document, so a list page loads none. The pause and the diagnosis come from it, see docs/reference/authoring-requests.md#routes.
         string? document;
         await using (var command = new NpgsqlCommand("SELECT engine_state::text FROM axis.authoring_requests WHERE id = @id", connection))
@@ -1351,6 +1355,8 @@ internal readonly record struct StoreOutcome(StoreResult Result, long Limit = 0,
 /// of the request's draft, null when it has none. <c>App</c> is the client that made the request, see <see cref="AuthoringRequestApp"/>. <c>PausedUntil</c> is the time a
 /// request paused at the usage limit carries on and <c>Diagnosing</c> is true while its pending fix round has checks to diagnose, see
 /// <c>docs/reference/authoring-requests.md#routes</c>: null and false except on the read route. <c>Steps</c> is null except on the read route, where it holds the steps in order.
+/// <c>Parts</c> (a split request's parts in plan order), <c>PartOf</c> (a part's split request), <c>BlockedBy</c> and <c>Blocking</c> (a part's links, lists that may be empty) are
+/// null, and so left out, except on the read route, and then only for a request that is a split request or a part, see <see cref="AuthoringRequestLink"/>.
 /// </summary>
 internal sealed record AuthoringRequestResponse(
     string Id,
@@ -1371,13 +1377,20 @@ internal sealed record AuthoringRequestResponse(
     AuthoringRequestApp App,
     DateTimeOffset? PausedUntil,
     bool Diagnosing,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestStepResponse>? Steps);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestStepResponse>? Steps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? Parts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthoringRequestLink? PartOf = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? BlockedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AuthoringRequestLink>? Blocking = null);
 
 /// <summary>
 /// The client that made a request, see <c>docs/reference/authoring-requests.md#routes</c>. <c>Client</c> is <c>studio</c> or an outside app's client id.
 /// <c>Name</c> is the app's registered name, always null for <c>studio</c>.
 /// </summary>
 internal sealed record AuthoringRequestApp(string Client, string? Name);
+
+/// <summary>A request that another request names as a part or as a link, see <c>docs/reference/authoring-requests.md#routes</c>: its id, its title and its current state.</summary>
+internal sealed record AuthoringRequestLink(string Id, string? Title, string State);
 
 /// <summary>One step of a request: its kind, the summary of its input, its outcome, its tokens, its times, the checks of a <c>check</c> or <c>review</c> step, null on any other, and the resource of a <c>write</c> step, null on any other.</summary>
 internal sealed record AuthoringRequestStepResponse(

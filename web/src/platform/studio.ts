@@ -2197,6 +2197,16 @@ export interface AuthoringPlan {
 }
 
 /**
+ * A request that another request names as a part or as a link, as the read route answers it, see
+ * [the routes](../../../docs/reference/authoring-requests.md#routes). `title` is `null` before the request has one.
+ */
+export interface AuthoringRequestLink {
+  id: string
+  title: string | null
+  state: AuthoringRequestState
+}
+
+/**
  * An authoring request as the read route answers it. `title` is the title AI gave it with its plan, and `plan` is the plan, both null
  * until AI has proposed a plan. `steps` is set only by the read route, and the other routes leave it out. `pausedUntil` and
  * `diagnosing` come only from the read route too, see docs/reference/authoring-requests.md#routes.
@@ -2221,6 +2231,14 @@ export interface AuthoringRequest {
   /** The client that made the request: `studio`, or an outside app's client id with its registered name. */
   app: { client: string; name: string | null }
   steps?: AuthoringRequestStep[]
+  /** A split request's parts in plan order. The read route answers it, and only for a split request. */
+  parts?: AuthoringRequestLink[]
+  /** The split request a part belongs to. The read route answers it, and only for a part. */
+  partOf?: AuthoringRequestLink
+  /** The parts a part needs, fixed by the split plan, so they stay once those parts are done. The read route answers it for a part, a list that may be empty. */
+  blockedBy?: AuthoringRequestLink[]
+  /** The parts that need a part, fixed by the split plan. The read route answers it for a part, a list that may be empty. */
+  blocking?: AuthoringRequestLink[]
   /** The time a request paused at the usage limit carries on, or null. Set only by the read route, see docs/reference/authoring-requests.md#routes. */
   pausedUntil?: string | null
   /** Whether a fix round is diagnosing the checks that failed. Set only by the read route, see docs/reference/authoring-requests.md#routes. */

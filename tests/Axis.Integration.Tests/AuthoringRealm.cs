@@ -175,9 +175,10 @@ internal sealed class AuthoringRealm(
 
     /// <summary>
     /// Signs in through the platform client at the realm's login form, and checks that the session holds the author role. A session belongs to one tenant, so a test
-    /// that serves a second tenant signs in again at <paramref name="host"/>, with a code of a later period.
+    /// that serves a second tenant signs in again at <paramref name="host"/>, with a code of a later period. With <paramref name="author"/> false, it checks that the session
+    /// holds no author role instead, for a test of a caller whose role was taken away.
     /// </summary>
-    public async Task<HttpClient> SignInAsync(string host = Host)
+    public async Task<HttpClient> SignInAsync(string host = Host, bool author = true)
     {
         var serverAddress = new Uri($"http://{host}:5206");
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -192,7 +193,16 @@ internal sealed class AuthoringRealm(
         Assert.Equal(HttpStatusCode.Found, signedIn.StatusCode);
         using var me = await client.GetAsync("/api/me", CancellationToken);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-        Assert.Contains($"\"{AuthorRole}\"", await me.Content.ReadAsStringAsync(CancellationToken));
+        var profile = await me.Content.ReadAsStringAsync(CancellationToken);
+        if (author)
+        {
+            Assert.Contains($"\"{AuthorRole}\"", profile);
+        }
+        else
+        {
+            Assert.DoesNotContain($"\"{AuthorRole}\"", profile);
+        }
+
         return client;
     }
 

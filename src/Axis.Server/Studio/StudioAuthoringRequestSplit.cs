@@ -281,6 +281,108 @@ internal static class StudioAuthoringRequestSplit
         return Results.Ok(await StudioAuthoringRequestEndpoints.ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken));
     }
 
+    /// <summary>
+    /// What the read route adds for a split request or a part, see <c>docs/reference/authoring-requests.md#routes</c>. <c>Parts</c> is null unless rows point to the request.
+    /// <c>PartOf</c>, <c>BlockedBy</c> and <c>Blocking</c> are null unless the request is a part, and the two lists may then be empty.
+    /// </summary>
+    public sealed record SplitLinks(
+        IReadOnlyList<AuthoringRequestLink>? Parts,
+        AuthoringRequestLink? PartOf,
+        IReadOnlyList<AuthoringRequestLink>? BlockedBy,
+        IReadOnlyList<AuthoringRequestLink>? Blocking);
+
+    /// <summary>
+    /// Reads the split fields of the read route, see <c>docs/reference/authoring-requests.md#routes</c>. The request's own parts come from the rows that point to it, in
+    /// <c>part_number</c> order. When the request is a part, <c>blockedBy</c> and <c>blocking</c> come from the split request's stored plan: the sibling parts named in this
+    /// part's <c>needs</c>, and the siblings whose <c>needs</c> name this part. They stay once those parts are done, and only their states change. Both lookups stay in the
+    /// application of the route.
+    /// </summary>
+    public static async Task<SplitLinks> ReadLinksAsync(NpgsqlConnection connection, Guid id, Guid applicationId, CancellationToken cancellationToken)
+    {
+        var parts = new List<AuthoringRequestLink>();
+        await using (var command = new NpgsqlCommand(
+            "SELECT id, title, state FROM axis.authoring_requests WHERE part_of = @id AND application_id = @application ORDER BY part_number", connection))
+        {
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("application", applicationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                parts.Add(LinkOf(reader.GetGuid(0), reader, 1));
+            }
+        }
+
+        Guid? splitId = null;
+        var number = 0;
+        await using (var command = new NpgsqlCommand(
+            "SELECT part_of, part_number FROM axis.authoring_requests WHERE id = @id AND application_id = @application", connection))
+        {
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("application", applicationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken) && !reader.IsDBNull(0) && !reader.IsDBNull(1))
+            {
+                splitId = reader.GetGuid(0);
+                number = reader.GetInt32(1);
+            }
+        }
+
+        var partList = parts.Count == 0 ? null : parts;
+        if (splitId is null)
+        {
+            return new SplitLinks(partList, null, null, null);
+        }
+
+        AuthoringRequestLink? split = null;
+        JsonArray planParts = [];
+        await using (var command = new NpgsqlCommand(
+            "SELECT id, title, state, plan::text FROM axis.authoring_requests WHERE id = @id AND application_id = @application", connection))
+        {
+            command.Parameters.AddWithValue("id", splitId.Value);
+            command.Parameters.AddWithValue("application", applicationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                split = LinkOf(reader.GetGuid(0), reader, 1);
+                if (!reader.IsDBNull(3) && JsonNode.Parse(reader.GetString(3)) is JsonObject { } plan && plan["parts"] is JsonArray array)
+                {
+                    planParts = array;
+                }
+            }
+        }
+
+        if (split is null)
+        {
+            return new SplitLinks(partList, null, null, null);
+        }
+
+        var siblings = new List<(int Number, AuthoringRequestLink Link)>();
+        await using (var command = new NpgsqlCommand(
+            "SELECT part_number, id, title, state FROM axis.authoring_requests WHERE part_of = @id AND application_id = @application ORDER BY part_number", connection))
+        {
+            command.Parameters.AddWithValue("id", splitId.Value);
+            command.Parameters.AddWithValue("application", applicationId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                siblings.Add((reader.GetInt32(0), LinkOf(reader.GetGuid(1), reader, 2)));
+            }
+        }
+
+        var blockedBy = siblings.Where(sibling => Needs(planParts, number).Contains(sibling.Number)).Select(sibling => sibling.Link).ToList();
+        var blocking = siblings.Where(sibling => Needs(planParts, sibling.Number).Contains(number)).Select(sibling => sibling.Link).ToList();
+        return new SplitLinks(partList, split, blockedBy, blocking);
+    }
+
+    private static AuthoringRequestLink LinkOf(Guid id, NpgsqlDataReader reader, int first) =>
+        new(id.ToString("D"), reader.IsDBNull(first) ? null : reader.GetString(first), reader.GetString(first + 1));
+
+    // The numbers in the needs of the part at the 1-based place in the plan: those that are whole numbers, and none when the plan holds no such part.
+    private static HashSet<int> Needs(JsonArray planParts, int number) =>
+        number >= 1 && number <= planParts.Count && planParts[number - 1] is JsonObject { } part && part["needs"] is JsonArray needs
+            ? [.. needs.Select(need => need is JsonValue value && value.TryGetValue<int>(out var n) ? (int?)n : null).Where(n => n is not null).Select(n => n!.Value)]
+            : [];
+
     // What a part takes from its split request: the author and the application's name and auto-accept, and the plan's parts, which hold each part's summary.
     private static async Task<Split?> ReadSplitAsync(NpgsqlConnection connection, Guid requestId, CancellationToken cancellationToken)
     {
