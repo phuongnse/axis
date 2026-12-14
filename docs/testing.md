@@ -426,8 +426,8 @@ conflict and the colleague's revision stays the newest; the colleague undoes the
 publishes one active release. The refused request and the outside MCP client are in the AI authoring refusals spec, below.
 
 **The AI authoring refusals spec** runs on the tenant `ai-refusals`, on the host `ai-refusals.eval.localhost`, with its
-server on the port offset 16. It proves that the approvals contract refuses a request, and that an outside client's draft
-cannot be accepted. It has the same setup as the journey spec, from `startAuthoringTenant`, and shares no state with it. Its `beforeAll` makes an application of its own, `AiRefusals`, from the built-in `approvals` template. Its author
+server on the port offset 16. It proves that the approvals contract refuses a request, and that an outside client's change
+cannot be accepted before its request is ready. It has the same setup as the journey spec, from `startAuthoringTenant`, and shares no state with it. Its `beforeAll` makes an application of its own, `AiRefusals`, from the built-in `approvals` template. Its author
 has the author role alone, so the author asks for requests and approves their plans. A `developer@` account has the author
 role. A new application has no revision until its first write, and the tests compare the newest revision, so the
 `beforeAll` first writes the employee role's label with the value it already has. That write changes nothing, but it
@@ -444,11 +444,15 @@ chooses All in Connected apps and saves, and a reload in dark mode still shows A
 201. `mapPlatformRoles` in `scripts/lib/ai-eval-stack.mjs` gives the registered client's tokens the person's roles, as it
 does for the agent client, because a registered client has no full scope. The developer signs in through the client with
 PKCE and clicks Allow on the consent screen, and the client's `initialize` on `/mcp` answers 200. The client then calls
-the MCP tools: `create_draft`, a `write_layer` of `ApprovalStep` that adds the approver kind `generalDirector`, a
-`write_resource` of each of the two texts and of the scenario `GeneralDirectorApprovesLargeRequests`, `validate_draft`
-and `run_scenarios`. `validate_draft` reports no error. The scenario run goes through the spec's publisher and ends
-`succeeded`, with every scenario `passed`, the module's contract scenarios included. Its `accept_draft` is refused,
-because no ready authoring request owns an outside client's draft, and the newest revision stays the same. The spec stops
+`propose_plan` with a plan that adds the approver kind. The request waits for its approval. The developer signs in to
+Axis in a browser of their own, with a code that differs from the PKCE step's, as `nextTotp` gives it, opens the request's
+page and clicks Approve plan. The request then reads `working`. The client calls the MCP tools with `authoringRequest`: a
+`write_layer` of `ApprovalStep` that adds the approver kind `generalDirector`, which makes the request's draft, a
+`write_resource` of each of the two texts and of the scenario `GeneralDirectorApprovesLargeRequests`, `validate_draft` and
+`run_scenarios`. `validate_draft` reports no error. The scenario run goes through the spec's publisher and ends
+`succeeded`, with every scenario `passed`, the module's contract scenarios included. Its `accept_draft` is refused with
+"The authoring request is not ready.", because the request is working and not ready, and the newest revision stays the
+same. The spec stops
 each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. All three AI
 authoring specs hold one exclusive lock, `holdAiSpecLock`, for their whole run, because an agent host serves every
 directory tenant, so these specs run one after the other.

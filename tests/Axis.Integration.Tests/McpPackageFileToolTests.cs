@@ -19,7 +19,8 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// The package file tools of the MCP server, <c>list_package_files</c>, <c>read_package_file</c>, <c>write_package_file</c> and
-/// <c>delete_package_file</c>, see docs/reference/mcp-server.md#tools. The server is tenant <c>a</c> on a real PostgreSQL database,
+/// <c>delete_package_file</c>, see docs/reference/mcp-server.md#tools. A test that writes or deletes a package file reaches its draft through an
+/// authoring request of the person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and passes <c>authoringRequest</c>. The server is tenant <c>a</c> on a real PostgreSQL database,
 /// because a draft holds the folder's write lock, which lives in the platform database, and each write call writes an audit record
 /// to the tenant database. The Keycloak user <c>author</c> holds the author and publisher roles, so a test makes the publisher role
 /// the developer role with <c>Studio:DeveloperRole</c> to allow the write tools, and any other role name to refuse them. A test
@@ -53,10 +54,10 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_developer_writes_reads_lists_and_deletes_a_package_file_in_a_draft_and_the_working_folder_never_gains_it()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var draft = await CreateDraftAsync();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var workingFiles = WorkingFiles();
 
-        var written = await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('v1')\n"));
+        var written = await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('v1')\n", authoringRequest: request));
         Assert.False(written.IsError, written.Error);
         Assert.Equal(Hash("print('v1')\n"), written.Output!["version"]!.GetValue<string>());
         Assert.Equal(JsonValueKind.Array, written.Output["diagnostics"]!.GetValueKind());
@@ -73,7 +74,7 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(("x", "adapter.py", Hash("print('v1')\n")), (item!["package"]!.GetValue<string>(), item["path"]!.GetValue<string>(), item["version"]!.GetValue<string>()));
 
         // A second write replaces the file without a version.
-        Assert.False((await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('v2')\n"))).IsError);
+        Assert.False((await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('v2')\n", authoringRequest: request))).IsError);
         Assert.Equal("print('v2')\n", (await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).Output!["content"]!.GetValue<string>());
 
         // The working folder holds no such file, in the folder or for the tools that read it.
@@ -82,15 +83,15 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(NoPackageFile, (await CallAsync("read_package_file", Arguments(null, "x", "adapter.py"))).Error);
         Assert.Empty((await CallAsync("list_package_files", Arguments(null))).Output!["items"]!.AsArray());
 
-        var deleted = await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"));
+        var deleted = await CallAsync("delete_package_file", Arguments(null, "x", "adapter.py", authoringRequest: request));
         Assert.False(deleted.IsError, deleted.Error);
         Assert.Equal(JsonValueKind.Array, deleted.Output!["diagnostics"]!.GetValueKind());
         Assert.Empty((await CallAsync("list_package_files", Arguments(draft))).Output!["items"]!.AsArray());
         Assert.Equal(NoPackageFile, (await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).Error);
-        Assert.Equal(NoPackageFile, (await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"))).Error);
+        Assert.Equal(NoPackageFile, (await CallAsync("delete_package_file", Arguments(null, "x", "adapter.py", authoringRequest: request))).Error);
         Assert.Equal(
             "The package or the path is not a plain file path under packages/.",
-            (await CallAsync("write_package_file", Arguments(draft, "x", "../escape.py", "x"))).Error);
+            (await CallAsync("write_package_file", Arguments(null, "x", "../escape.py", "x", authoringRequest: request))).Error);
         Assert.Equal(workingFiles, WorkingFiles());
     }
 
@@ -98,13 +99,13 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_write_or_delete_without_the_developer_role_is_a_tool_error_and_the_draft_is_unchanged_while_the_reads_work()
     {
         await StartAsync(developerRole: "developer", switchOn: true);
-        var draft = await CreateDraftAsync();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         Assert.Null((await Drafts(_user!).WritePackageFileAsync(draft, Adapter, "print('kept')\n"u8.ToArray(), null, false, CancellationToken)).Refusal);
         var before = await DraftFilesAsync(draft);
 
-        Assert.Equal(NoDeveloper, (await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('changed')\n"))).Error);
-        Assert.Equal(NoDeveloper, (await CallAsync("write_package_file", Arguments(draft, "x", "other.py", "print('new')\n"))).Error);
-        Assert.Equal(NoDeveloper, (await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"))).Error);
+        Assert.Equal(NoDeveloper, (await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('changed')\n", authoringRequest: request))).Error);
+        Assert.Equal(NoDeveloper, (await CallAsync("write_package_file", Arguments(null, "x", "other.py", "print('new')\n", authoringRequest: request))).Error);
+        Assert.Equal(NoDeveloper, (await CallAsync("delete_package_file", Arguments(null, "x", "adapter.py", authoringRequest: request))).Error);
         Assert.Equal(before, await DraftFilesAsync(draft));
 
         Assert.Equal("print('kept')\n", (await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).Output!["content"]!.GetValue<string>());
@@ -116,12 +117,12 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_write_or_delete_in_a_tenant_with_application_packages_off_is_a_tool_error_and_the_draft_is_unchanged()
     {
         await StartAsync(developerRole: "publisher", switchOn: false);
-        var draft = await CreateDraftAsync();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         Assert.Null((await Drafts(_user!).WritePackageFileAsync(draft, Adapter, "print('kept')\n"u8.ToArray(), null, false, CancellationToken)).Refusal);
         var before = await DraftFilesAsync(draft);
 
-        Assert.Equal(SwitchOff, (await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('changed')\n"))).Error);
-        Assert.Equal(SwitchOff, (await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"))).Error);
+        Assert.Equal(SwitchOff, (await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('changed')\n", authoringRequest: request))).Error);
+        Assert.Equal(SwitchOff, (await CallAsync("delete_package_file", Arguments(null, "x", "adapter.py", authoringRequest: request))).Error);
         Assert.Equal(before, await DraftFilesAsync(draft));
         Assert.Equal("print('kept')\n", (await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).Output!["content"]!.GetValue<string>());
         Assert.Equal(0L, await AuditCountAsync(draft, null));
@@ -134,10 +135,10 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     {
         const string Manifest = "packages/tools/axis-package.json";
         await StartAsync(developerRole: "publisher", switchOn: false);
-        var off = await CreateDraftAsync();
+        var (off, offRequest) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         Assert.Null((await Drafts(_user!).WritePackageFileAsync(off, Manifest, Encoding.UTF8.GetBytes(McpTestPackageTests.Manifest), null, false, CancellationToken)).Refusal);
 
-        var refused = await CallAsync("validate_draft", Arguments(off));
+        var refused = await CallAsync("validate_draft", Arguments(null, authoringRequest: offRequest));
 
         var diagnostic = Assert.Single(refused.Output!["diagnostics"]!.AsArray(), item => item!["code"]!.GetValue<string>() == "AXC0148")!;
         Assert.Equal(Manifest, diagnostic["file"]!.GetValue<string>());
@@ -145,12 +146,12 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
         _client!.Dispose();
 
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var on = await CreateDraftAsync();
-        var written = await CallAsync("write_package_file", Arguments(on, "tools", "axis-package.json", McpTestPackageTests.Manifest));
+        var (on, onRequest) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        var written = await CallAsync("write_package_file", Arguments(null, "tools", "axis-package.json", McpTestPackageTests.Manifest, authoringRequest: onRequest));
         Assert.False(written.IsError, written.Error);
         Assert.DoesNotContain(written.Output!["diagnostics"]!.AsArray(), item => item!["code"]!.GetValue<string>() == "AXC0148");
 
-        var allowed = await CallAsync("validate_draft", Arguments(on));
+        var allowed = await CallAsync("validate_draft", Arguments(null, authoringRequest: onRequest));
 
         Assert.DoesNotContain(allowed.Output!["diagnostics"]!.AsArray(), item => item!["code"]!.GetValue<string>() == "AXC0148");
     }
@@ -159,26 +160,26 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     public async Task Each_successful_write_or_delete_adds_one_audit_record_with_no_resource_id_and_a_refused_call_adds_none()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var draft = await CreateDraftAsync();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
 
-        Assert.False((await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('v1')\n"))).IsError);
+        Assert.False((await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('v1')\n", authoringRequest: request))).IsError);
         Assert.Equal(1L, await AuditCountAsync(draft, "write_package_file"));
-        Assert.False((await CallAsync("write_package_file", Arguments(draft, "x", "adapter.py", "print('v2')\n"))).IsError);
+        Assert.False((await CallAsync("write_package_file", Arguments(null, "x", "adapter.py", "print('v2')\n", authoringRequest: request))).IsError);
         Assert.Equal(2L, await AuditCountAsync(draft, "write_package_file"));
 
         // Reads and refused calls add none.
         Assert.False((await CallAsync("read_package_file", Arguments(draft, "x", "adapter.py"))).IsError);
         Assert.False((await CallAsync("list_package_files", Arguments(draft))).IsError);
-        Assert.True((await CallAsync("write_package_file", Arguments(draft, "x", "../escape.py", "x"))).IsError);
-        Assert.True((await CallAsync("delete_package_file", Arguments(draft, "x", "missing.py"))).IsError);
+        Assert.True((await CallAsync("write_package_file", Arguments(null, "x", "../escape.py", "x", authoringRequest: request))).IsError);
+        Assert.True((await CallAsync("delete_package_file", Arguments(null, "x", "missing.py", authoringRequest: request))).IsError);
         Assert.Equal(2L, await AuditCountAsync(draft, null));
 
-        Assert.False((await CallAsync("delete_package_file", Arguments(draft, "x", "adapter.py"))).IsError);
+        Assert.False((await CallAsync("delete_package_file", Arguments(null, "x", "adapter.py", authoringRequest: request))).IsError);
         Assert.Equal(1L, await AuditCountAsync(draft, "delete_package_file"));
         Assert.Equal(3L, await AuditCountAsync(draft, null));
 
         // The records hold ids only: the resource id is null, and no package, path or content is in them.
-        const string Records = "SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled' AND details->>'tool' <> 'create_draft'";
+        const string Records = "SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled'";
         Assert.Equal(3L, await CountAsync($"{Records} AND details->>'draftId' = '{draft}' AND jsonb_typeof(details->'resourceId') = 'null'"));
         Assert.Equal(
             0L,
@@ -343,12 +344,13 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
         Directory.Delete(_revisions, recursive: true);
     }
 
-    // The arguments of a package file tool: the application, a draft when given, and the package, the path and the content when given.
-    private static string Arguments(string? draft, string? package = null, string? path = null, string? content = null) =>
+    // The arguments of a package file tool: the application, a draft or an authoring request when given, and the package, the path and the content when given.
+    private static string Arguments(string? draft, string? package = null, string? path = null, string? content = null, Guid? authoringRequest = null) =>
         new JsonObject(new Dictionary<string, string?>
         {
             ["application"] = Application,
             ["draft"] = draft,
+            ["authoringRequest"] = authoringRequest?.ToString("D"),
             ["package"] = package,
             ["path"] = path,
             ["content"] = content,
@@ -370,9 +372,6 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private async Task<string> CreateDraftAsync() =>
-        (await CallAsync("create_draft", $$"""{"application":"{{Application}}"}""")).Output!["id"]!.GetValue<string>();
-
     // The path and version of every file of the working folder, resources and package files alike.
     private List<string> WorkingFiles() =>
         [.. Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(file => $"{Path.GetRelativePath(Folder, file)} {Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))}")];
@@ -391,8 +390,7 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     private Task<long> AuditCountAsync(string draft, string? tool) =>
         CountAsync(
             $"SELECT count(*) FROM axis.audit_records WHERE action = 'mcp.toolCalled' AND details->>'draftId' = '{draft}'"
-            + (tool is null ? "" : $" AND details->>'tool' = '{tool}'")
-            + " AND details->>'tool' <> 'create_draft'");
+            + (tool is null ? "" : $" AND details->>'tool' = '{tool}'"));
 
     // Every mcp.toolCalled record of the calling person, which the tests of this class share a database to write.
     private Task<long> PersonsAuditCountAsync() =>

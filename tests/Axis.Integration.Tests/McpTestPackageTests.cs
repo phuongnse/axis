@@ -76,9 +76,9 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_package_with_a_passing_and_a_failing_test_ends_failed_with_both_outcomes_and_the_host_ran_it_while_run_scenarios_and_another_package_or_draft_do_not_answer_it()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var draft = await CreateDraftAsync();
-        await WritePackageAsync(draft, NoDependencies);
-        var other = await CreateDraftAsync();
+        var (draft, authoring) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        await WritePackageAsync(authoring, NoDependencies);
+        var (other, _) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         using var trivy = new StubTrivy(StubTrivy.NoFindings);
         using var extensions = new TemporaryFolder();
         await using var host = await TestPackageHost.StartAsync(
@@ -119,7 +119,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Equal([("tools", "1.0.0")], host.Tests());
 
         // Only a package test of this draft and this package is answered. Anything else is an unknown request.
-        Assert.Equal(NoRequest, (await CallAsync("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","request":"{{request}}"}""")).Error);
+        Assert.Equal(NoRequest, (await CallAsync("run_scenarios", $$"""{"application":"{{Application}}","authoringRequest":"{{authoring}}","request":"{{request}}"}""")).Error);
         Assert.Equal(NoRequest, (await CallAsync("test_package", Arguments(draft, package: "other", request: request))).Error);
         Assert.Equal(NoRequest, (await CallAsync("test_package", Arguments(other, request: request))).Error);
         Assert.Equal(NoRequest, (await CallAsync("test_package", Arguments(draft, request: Guid.NewGuid().ToString("D")))).Error);
@@ -133,8 +133,8 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_package_whose_requirements_do_not_install_ends_failed_with_AXC0149_at_its_lock_file_and_no_tests()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var draft = await CreateDraftAsync();
-        await WritePackageAsync(draft, _missingWheel);
+        var (draft, authoring) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
+        await WritePackageAsync(authoring, _missingWheel);
         using var trivy = new StubTrivy(StubTrivy.NoFindings);
         using var extensions = new TemporaryFolder();
         await using var host = await TestPackageHost.StartAsync(
@@ -157,7 +157,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_person_without_the_developer_role_gets_a_tool_error_and_no_request_is_stored()
     {
         await StartAsync(developerRole: "developer", switchOn: true);
-        var draft = await CreateDraftAsync();
+        var (draft, _) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         await WritePackageInDraftAsync(draft);
 
         Assert.Equal(NoDeveloper, (await CallAsync("test_package", Arguments(draft))).Error);
@@ -169,7 +169,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_tenant_with_application_packages_off_gets_a_tool_error_and_no_request_is_stored()
     {
         await StartAsync(developerRole: "publisher", switchOn: false);
-        var draft = await CreateDraftAsync();
+        var (draft, _) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         await WritePackageInDraftAsync(draft);
 
         Assert.Equal(SwitchOff, (await CallAsync("test_package", Arguments(draft))).Error);
@@ -181,7 +181,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_package_with_no_file_in_the_draft_answers_no_package_and_another_persons_or_an_unknown_draft_answers_no_draft_and_none_stores_a_request()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
-        var draft = await CreateDraftAsync();
+        var (draft, _) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _user!, "working", CancellationToken);
         var theirs = (await Drafts("someone-else").CreateAsync(Revisions("someone-else"), CancellationToken)).Value!;
         Assert.Null((await Drafts("someone-else").WritePackageFileAsync(theirs.Id, "packages/tools/axis-package.json", Encoding.UTF8.GetBytes(Manifest), null, false, CancellationToken)).Refusal);
 
@@ -295,7 +295,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
             });
 
     // Writes the package tools of the draft with the tool of the MCP server: its manifest, adapter, lock file and test file.
-    private async Task WritePackageAsync(string draft, string requirements)
+    private async Task WritePackageAsync(Guid authoring, string requirements)
     {
         (string Path, string Content)[] files =
         [
@@ -306,7 +306,7 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
         ];
         foreach (var (path, content) in files)
         {
-            var written = await CallAsync("write_package_file", Arguments(draft, path: path, content: content));
+            var written = await CallAsync("write_package_file", Arguments(null, path: path, content: content, authoringRequest: authoring.ToString("D")));
             Assert.False(written.IsError, written.Error);
         }
     }
@@ -335,20 +335,18 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
         return answer.Output!["status"]!.GetValue<string>();
     }
 
-    // The arguments of a tool: the application, the draft, the package, and the request, the path and the content when given.
-    private static string Arguments(string draft, string package = "tools", string? request = null, string? path = null, string? content = null) =>
+    // The arguments of a tool: the application, the draft or the authoring request, the package, and the request, the path and the content when given.
+    private static string Arguments(string? draft, string package = "tools", string? request = null, string? path = null, string? content = null, string? authoringRequest = null) =>
         new JsonObject(new Dictionary<string, string?>
         {
             ["application"] = Application,
             ["draft"] = draft,
+            ["authoringRequest"] = authoringRequest,
             ["package"] = package,
             ["request"] = request,
             ["path"] = path,
             ["content"] = content,
         }.Where(pair => pair.Value is not null).Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, pair.Value))).ToJsonString();
-
-    private async Task<string> CreateDraftAsync() =>
-        (await CallAsync("create_draft", $$"""{"application":"{{Application}}"}""")).Output!["id"]!.GetValue<string>();
 
     private async Task<long> RequestCountAsync(string draft) =>
         (long)(await ScalarAsync($"SELECT count(*) FROM axis.publish_requests WHERE draft_id = '{draft}'"))!;

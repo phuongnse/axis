@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
@@ -14,7 +15,8 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// <c>run_scenarios</c> of the MCP server stores a <c>test</c> publish request from the files of the person's draft, and the
 /// publisher runs it as any <c>test</c>, see docs/reference/mcp-server.md#tools. A call with the request then answers the results.
-/// The server is tenant <c>a</c> on a real PostgreSQL database, and the folder holds the purchase-requests sample.
+/// The test reaches its draft through an authoring request of the person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and
+/// passes <c>authoringRequest</c>. The server is tenant <c>a</c> on a real PostgreSQL database, and the folder holds the purchase-requests sample.
 /// </summary>
 public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
@@ -30,6 +32,7 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
     private HttpClient? _client;
     private string? _token;
     private string? _session;
+    private string? _subject;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -39,23 +42,23 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
     public async Task The_publisher_runs_the_draft_of_a_run_and_a_call_with_the_request_answers_a_passed_and_a_failed_scenario_while_the_working_folder_does_not_change()
     {
         var before = FolderState();
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, "working", CancellationToken);
         var failing = FailingScenario();
-        Assert.False((await CallAsync("write_resource", Arguments(("draft", draft)), ("content", failing))).IsError);
+        Assert.False((await CallAsync("write_resource", Arguments(("authoringRequest", request.ToString("D"))), ("content", failing))).IsError);
 
-        var started = await CallAsync("run_scenarios", Arguments(("draft", draft)), ("names", $"""["{Passing}","Failing"]"""));
+        var started = await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D"))), ("names", $"""["{Passing}","Failing"]"""));
 
         Assert.False(started.IsError, started.Error);
         Assert.Equal(["diagnostics", "request", "scenarios", "status"], started.Output!.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal));
         Assert.Equal("queued", started.Output["status"]!.GetValue<string>());
         Assert.Empty(started.Output["diagnostics"]!.AsArray());
         Assert.Empty(started.Output["scenarios"]!.AsArray());
-        var request = started.Output["request"]!.GetValue<string>();
+        var run = started.Output["request"]!.GetValue<string>();
 
         await using var publisher = StudioPublishTests.RunPublisher("a", Host, database.ConnectionString);
-        var finished = await WaitForFinalAsync(draft, request);
+        var finished = await WaitForFinalAsync(request, run);
 
-        Assert.Equal(request, finished["request"]!.GetValue<string>());
+        Assert.Equal(run, finished["request"]!.GetValue<string>());
         Assert.Equal("failed", finished["status"]!.GetValue<string>());
         var results = finished["scenarios"]!.AsArray();
         Assert.Equal(2, results.Count);
@@ -67,10 +70,10 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
         // The stored request is a test of the draft, and its snapshot holds the draft's file, not the working folder's.
         Assert.Equal(
             $"test|tenant|{draft}",
-            await ScalarAsync($"SELECT kind || '|' || target || '|' || draft_id FROM axis.publish_requests WHERE id = '{request}'"));
+            await ScalarAsync($"SELECT kind || '|' || target || '|' || draft_id FROM axis.publish_requests WHERE id = '{run}'"));
         Assert.Equal(
             1L,
-            await ScalarAsync($"SELECT count(*) FROM axis.publish_requests r, jsonb_array_elements(r.snapshot) f WHERE r.id = '{request}' AND f->>'file' = '{FailingFile}'"));
+            await ScalarAsync($"SELECT count(*) FROM axis.publish_requests r, jsonb_array_elements(r.snapshot) f WHERE r.id = '{run}' AND f->>'file' = '{FailingFile}'"));
         Assert.Equal(before, FolderState());
         Assert.False(File.Exists(Path.Combine(Folder, FailingFile)));
     }
@@ -122,6 +125,7 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
         using var initialized = await McpTestCalls.PostAsync(_client, Host, _token, McpTestCalls.Initialize(Version), null, null, null, CancellationToken);
         Assert.Equal(HttpStatusCode.OK, initialized.StatusCode);
         _session = Assert.Single(initialized.Headers.GetValues("Mcp-Session-Id"));
+        _subject = new JwtSecurityTokenHandler().ReadJwtToken(_token).Subject;
     }
 
     public async ValueTask DisposeAsync()
@@ -148,22 +152,22 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
         return content;
     }
 
-    // Polls the call with the request until the publisher has finished it, then returns the answer of a final call.
-    private async Task<JsonNode> WaitForFinalAsync(string draft, string request)
+    // Polls the call with the request until the publisher has finished the run, then returns the answer of a final call.
+    private async Task<JsonNode> WaitForFinalAsync(Guid request, string run)
     {
         await WaitForAsync(
-            () => StatusAsync(draft, request),
+            () => StatusAsync(request, run),
             status => status is "succeeded" or "failed",
             "The request did not end. Is the publisher running?",
             TimeSpan.FromSeconds(180));
-        var answer = await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)));
+        var answer = await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D")), ("request", run)));
         Assert.False(answer.IsError, answer.Error);
         return answer.Output!;
     }
 
-    private async Task<string> StatusAsync(string draft, string request)
+    private async Task<string> StatusAsync(Guid request, string run)
     {
-        var answer = await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)));
+        var answer = await CallAsync("run_scenarios", Arguments(("authoringRequest", request.ToString("D")), ("request", run)));
         Assert.False(answer.IsError, answer.Error);
         return answer.Output!["status"]!.GetValue<string>();
     }

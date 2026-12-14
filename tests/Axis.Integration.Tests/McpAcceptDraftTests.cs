@@ -20,7 +20,9 @@ namespace Axis.Integration.Tests;
 /// in the newest review, is the gate of docs/reference/authoring-requests.md#accepting: a tool error that names the request's page, or the JSON-RPC error
 /// <c>-32042</c> with a URL elicitation for a client that declared <c>elicitation.url</c>. Either stores nothing, and a caller without a ready request of
 /// theirs gets a plain tool error. A person without the author role never reaches the tool. No publisher runs, so a queued accept stays queued.
-/// The server is tenant <c>a</c> on a real PostgreSQL database, and the folder holds the purchase-requests sample.
+/// The tests reach their draft through a ready authoring request of the person, seeded by <see cref="McpTestCalls.SeedRequestAsync"/>, and pass
+/// <c>authoringRequest</c>. Only the last test, of the <c>draft</c> input, still passes the draft. The server is tenant <c>a</c> on a real PostgreSQL database,
+/// and the folder holds the purchase-requests sample.
 /// </summary>
 public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
@@ -49,12 +51,12 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
     {
         var (draft, request) = await SeedReadyRequestAsync();
 
-        await AssertRefusedAsync(draft, "The application does not allow auto-accept.", request, async () =>
+        await AssertRefusedAsync(draft, request, "The application does not allow auto-accept.", request, async () =>
         {
             await SetAsync($"UPDATE axis.application_settings SET auto_accept = false WHERE application_id = '{ApplicationId()}'");
             return () => SetAsync($"UPDATE axis.application_settings SET auto_accept = true WHERE application_id = '{ApplicationId()}'");
         });
-        await AssertRefusedAsync(draft, "The authoring request did not ask for auto-accept.", request, async () =>
+        await AssertRefusedAsync(draft, request, "The authoring request did not ask for auto-accept.", request, async () =>
         {
             await SetAsync($"UPDATE axis.authoring_requests SET auto_accept = false WHERE id = '{request}'");
             return () => SetAsync($"UPDATE axis.authoring_requests SET auto_accept = true WHERE id = '{request}'");
@@ -64,7 +66,7 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         const string NotPassed = "The last check and review of the authoring request did not both pass.";
         foreach (var (kind, outcome) in new[] { ("review", "findings"), ("check", "failed"), ("check", "passed") })
         {
-            await AssertRefusedAsync(draft, NotPassed, request, async () =>
+            await AssertRefusedAsync(draft, request, NotPassed, request, async () =>
             {
                 await SetAsync(
                     $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome) VALUES ('{Guid.NewGuid()}', '{request}', 3, '{kind}', '{outcome}')");
@@ -74,7 +76,7 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
 
         // A newest review whose `open` list holds a blocking finding is refused with its own text, before the last-round rule. A
         // review whose `open` list holds only a suggestion is not refused for it, so the draft that passed is accepted below.
-        await AssertRefusedAsync(draft, "The newest review of the authoring request has an open blocking finding.", request, async () =>
+        await AssertRefusedAsync(draft, request, "The newest review of the authoring request has an open blocking finding.", request, async () =>
         {
             const string Review =
                 """{"review":{"outcome":"findings","summary":"s","findings":[],"criteria":[],"checklist":[],"open":[{"severity":"blocking","text":"t","file":null,"path":null}]}}""";
@@ -83,13 +85,13 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
             return () => SetAsync($"DELETE FROM axis.authoring_request_steps WHERE request_id = '{request}' AND ordinal = 3");
         });
 
-        const string NoReady = "No ready authoring request of yours has this draft.";
-        await AssertRefusedAsync(draft, NoReady, null, async () =>
+        // A request of another author, or one that is not ready, is no request of the person: the call answers a plain tool error.
+        await AssertRefusedAsync(draft, request, "No authoring request of yours has this id.", null, async () =>
         {
             await SetAsync($"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{request}'");
             return () => SetAsync($"UPDATE axis.authoring_requests SET author = '{_subject}' WHERE id = '{request}'");
         });
-        await AssertRefusedAsync(draft, NoReady, null, async () =>
+        await AssertRefusedAsync(draft, request, "The authoring request is not ready.", null, async () =>
         {
             await SetAsync($"UPDATE axis.authoring_requests SET state = 'working' WHERE id = '{request}'");
             return () => SetAsync($"UPDATE axis.authoring_requests SET state = 'ready' WHERE id = '{request}'");
@@ -98,7 +100,7 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         // A person without the author role is refused by the route before any tool runs.
         var requester = await McpTestCalls.RequestTokenAsync(_authority!, "requester", KeycloakFixture.McpClientId, KeycloakFixture.McpClientSecret, CancellationToken);
         using var denied = await McpTestCalls.PostAsync(
-            _client!, Host, requester, McpTestCalls.ToolCall("accept_draft", Arguments(("draft", draft))), _session, Version, null, CancellationToken);
+            _client!, Host, requester, McpTestCalls.ToolCall("accept_draft", Arguments(("authoringRequest", request.ToString("D")))), _session, Version, null, CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal(0L, await AcceptCountAsync(draft));
     }
@@ -112,12 +114,12 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Equal(HttpStatusCode.OK, initialized.StatusCode);
         var session = Assert.Single(initialized.Headers.GetValues("Mcp-Session-Id"));
 
-        await AssertElicitedAsync(session, draft, "The application does not allow auto-accept.", request, async () =>
+        await AssertElicitedAsync(session, draft, request, "The application does not allow auto-accept.", async () =>
         {
             await SetAsync($"UPDATE axis.application_settings SET auto_accept = false WHERE application_id = '{ApplicationId()}'");
             return () => SetAsync($"UPDATE axis.application_settings SET auto_accept = true WHERE application_id = '{ApplicationId()}'");
         });
-        await AssertElicitedAsync(session, draft, "The newest review of the authoring request has an open blocking finding.", request, async () =>
+        await AssertElicitedAsync(session, draft, request, "The newest review of the authoring request has an open blocking finding.", async () =>
         {
             const string Review =
                 """{"review":{"outcome":"findings","summary":"s","findings":[],"criteria":[],"checklist":[],"open":[{"severity":"blocking","text":"t","file":null,"path":null}]}}""";
@@ -129,11 +131,11 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         // A request of someone else is no gate: the same session gets the plain tool error.
         await SetAsync($"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{request}'");
         using var response = await McpTestCalls.PostAsync(
-            _client!, Host, _token, McpTestCalls.ToolCall("accept_draft", Arguments(("draft", draft))), session, Version, null, CancellationToken);
+            _client!, Host, _token, McpTestCalls.ToolCall("accept_draft", Arguments(("authoringRequest", request.ToString("D")))), session, Version, null, CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!["result"]!;
         Assert.True(result["isError"]!.GetValue<bool>());
-        Assert.Equal("No ready authoring request of yours has this draft.", result["content"]![0]!["text"]!.GetValue<string>());
+        Assert.Equal("No authoring request of yours has this id.", result["content"]![0]!["text"]!.GetValue<string>());
         Assert.Equal(0L, await AcceptCountAsync(draft));
     }
 
@@ -142,7 +144,7 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
     {
         var (draft, request) = await SeedReadyRequestAsync();
 
-        var queued = await CallAsync("accept_draft", Arguments(("draft", draft)));
+        var queued = await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D"))));
 
         Assert.False(queued.IsError, queued.Error);
         Assert.Equal(["diagnostics", "request", "status"], queued.Output!.AsObject().Select(pair => pair.Key).Order(StringComparer.Ordinal));
@@ -157,42 +159,67 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Equal(1L, await AuditCountAsync(draft));
 
         // A second call answers the accept that is queued, stores nothing and writes no audit record.
-        var again = await CallAsync("accept_draft", Arguments(("draft", draft)));
+        var again = await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D"))));
         Assert.False(again.IsError, again.Error);
         Assert.Equal(accept, again.Output!["request"]!.GetValue<string>());
         Assert.Equal(1L, await AcceptCountAsync(draft));
         Assert.Equal(1L, await AuditCountAsync(draft));
 
         // A call with the request reads that accept, and an id that is not an accept of this draft by this person is unknown.
-        var read = await CallAsync("accept_draft", Arguments(("draft", draft), ("request", accept)));
+        var read = await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D")), ("request", accept)));
         Assert.False(read.IsError, read.Error);
         Assert.Equal(accept, read.Output!["request"]!.GetValue<string>());
         Assert.Equal("queued", read.Output["status"]!.GetValue<string>());
         Assert.Empty(read.Output["diagnostics"]!.AsArray());
         Assert.Equal(
             StudioPublishEndpoints.NoRequest,
-            (await CallAsync("accept_draft", Arguments(("draft", draft), ("request", Guid.NewGuid().ToString("D"))))).Error);
+            (await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D")), ("request", Guid.NewGuid().ToString("D")))))
+            .Error);
         await SetAsync($"UPDATE axis.publish_requests SET requested_by = 'someone-else' WHERE id = '{accept}'");
-        Assert.Equal(StudioPublishEndpoints.NoRequest, (await CallAsync("accept_draft", Arguments(("draft", draft), ("request", accept)))).Error);
+        Assert.Equal(
+            StudioPublishEndpoints.NoRequest,
+            (await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D")), ("request", accept)))).Error);
         Assert.Equal(1L, await AuditCountAsync(draft));
     }
 
     [Fact]
-    public async Task A_call_with_the_request_reads_the_accept_after_the_publisher_has_removed_the_draft_and_an_id_of_another_draft_is_unknown()
+    public async Task A_call_with_the_request_reads_the_accept_after_the_publisher_has_removed_the_draft_and_an_accept_of_another_request_is_unknown()
     {
-        var (draft, _) = await SeedReadyRequestAsync();
+        var (draft, request) = await SeedReadyRequestAsync();
+        var accept = (await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D"))))).Output!["request"]!.GetValue<string>();
+        await SetAsync($"UPDATE axis.publish_requests SET status = 'succeeded' WHERE id = '{accept}'");
+        var writeLock = new PlatformStudioWriteLock(NpgsqlDataSource.Create(_platform!), NullLogger<PlatformStudioWriteLock>.Instance);
+        Assert.Null((await StudioDrafts.For(_revisions, Folder, _subject!, "Author", writeLock)!.DropAsync(draft, CancellationToken)).Refusal);
+
+        // The draft is gone, as a successful accept leaves it, and the accept is still read through the request.
+        var read = await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D")), ("request", accept)));
+        Assert.False(read.IsError, read.Error);
+        Assert.Equal(accept, read.Output!["request"]!.GetValue<string>());
+        Assert.Equal("succeeded", read.Output["status"]!.GetValue<string>());
+
+        // Another ready request of the person holds another draft, so this accept is unknown to it.
+        var (_, other) = await SeedReadyRequestAsync();
+        Assert.Equal(StudioPublishEndpoints.NoRequest, (await CallAsync("accept_draft", Arguments(("authoringRequest", other.ToString("D")), ("request", accept)))).Error);
+    }
+
+    [Fact]
+    public async Task The_draft_input_accepts_a_ready_draft_only_for_its_own_ready_request_and_answers_no_draft_once_the_draft_is_gone()
+    {
+        var (draft, request) = await SeedReadyRequestAsync();
+        const string NoReady = "No ready authoring request of yours has this draft.";
+
+        await SetAsync($"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{request}'");
+        Assert.Equal(NoReady, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
+        await SetAsync($"UPDATE axis.authoring_requests SET author = '{_subject}' WHERE id = '{request}'");
+        await SetAsync($"UPDATE axis.authoring_requests SET state = 'working' WHERE id = '{request}'");
+        Assert.Equal(NoReady, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
+        await SetAsync($"UPDATE axis.authoring_requests SET state = 'ready' WHERE id = '{request}'");
+
         var accept = (await CallAsync("accept_draft", Arguments(("draft", draft)))).Output!["request"]!.GetValue<string>();
         await SetAsync($"UPDATE axis.publish_requests SET status = 'succeeded' WHERE id = '{accept}'");
         var writeLock = new PlatformStudioWriteLock(NpgsqlDataSource.Create(_platform!), NullLogger<PlatformStudioWriteLock>.Instance);
         Assert.Null((await StudioDrafts.For(_revisions, Folder, _subject!, "Author", writeLock)!.DropAsync(draft, CancellationToken)).Refusal);
 
-        // The draft is gone, as a successful accept leaves it, and the accept is still read.
-        var read = await CallAsync("accept_draft", Arguments(("draft", draft), ("request", accept)));
-        Assert.False(read.IsError, read.Error);
-        Assert.Equal(accept, read.Output!["request"]!.GetValue<string>());
-        Assert.Equal("succeeded", read.Output["status"]!.GetValue<string>());
-
-        // Without the request the call still needs the draft, and a request of another draft is unknown.
         Assert.Equal(StudioRevisionEndpoints.NoDraft, (await CallAsync("accept_draft", Arguments(("draft", draft)))).Error);
         var other = Guid.NewGuid().ToString("D");
         Assert.Equal(StudioPublishEndpoints.NoRequest, (await CallAsync("accept_draft", Arguments(("draft", other), ("request", accept)))).Error);
@@ -262,37 +289,35 @@ public sealed class McpAcceptDraftTests(KeycloakFixture keycloak, PostgreSqlFixt
         Directory.Delete(_revisions, recursive: true);
     }
 
-    // A draft of the person, the application's auto-accept on, and a ready authoring request of the person that asked for it and whose
-    // last check and review passed, in that order. Answers the draft and the request.
+    // A draft of the person and a ready authoring request of the person that holds it, with the application's auto-accept on, and the request's
+    // auto-accept on, and whose last check and review passed, in that order. Answers the draft and the request.
     private async Task<(string Draft, Guid Request)> SeedReadyRequestAsync()
     {
-        var draft = (await CallAsync("create_draft", Arguments())).Output!["id"]!.GetValue<string>();
-        var request = Guid.NewGuid();
+        var (draft, request) = await McpTestCalls.SeedRequestAsync(_factory!.Services, database.ConnectionString, _revisions, Folder, _subject!, "ready", CancellationToken);
         await SetAsync($"INSERT INTO axis.application_settings (application_id, auto_accept) VALUES ('{ApplicationId()}', true) ON CONFLICT (application_id) DO UPDATE SET auto_accept = true");
-        await SetAsync(
-            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id, auto_accept) VALUES ('{request}', '{ApplicationId()}', '{_subject}', 'Add a field.', 'ready', '{draft}', true)");
+        await SetAsync($"UPDATE axis.authoring_requests SET auto_accept = true WHERE id = '{request}'");
         await SetAsync(
             $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, outcome) VALUES ('{Guid.NewGuid()}', '{request}', 1, 'check', 'passed'), ('{Guid.NewGuid()}', '{request}', 2, 'review', 'passed')");
         return (draft, request);
     }
 
     // Breaks one rule, expects the tool error and no stored accept, then restores the rule. A gate refusal, which has the request, names the request's page after its text.
-    private async Task AssertRefusedAsync(string draft, string error, Guid? gateRequest, Func<Task<Func<Task>>> breakRule)
+    private async Task AssertRefusedAsync(string draft, Guid request, string error, Guid? gateRequest, Func<Task<Func<Task>>> breakRule)
     {
         var restore = await breakRule();
-        var refused = await CallAsync("accept_draft", Arguments(("draft", draft)));
+        var refused = await CallAsync("accept_draft", Arguments(("authoringRequest", request.ToString("D"))));
         Assert.True(refused.IsError);
-        Assert.Equal(gateRequest is { } request ? $"{error} Accept it on the request's page: {Address(request)}" : error, refused.Error);
+        Assert.Equal(gateRequest is { } gate ? $"{error} Accept it on the request's page: {Address(gate)}" : error, refused.Error);
         Assert.Equal(0L, await AcceptCountAsync(draft));
         await restore();
     }
 
     // Breaks one rule and expects HTTP 200 with the JSON-RPC error -32042, one URL elicitation with the rule's text and the page's address, and no stored accept.
-    private async Task AssertElicitedAsync(string session, string draft, string message, Guid request, Func<Task<Func<Task>>> breakRule)
+    private async Task AssertElicitedAsync(string session, string draft, Guid request, string message, Func<Task<Func<Task>>> breakRule)
     {
         var restore = await breakRule();
         using var response = await McpTestCalls.PostAsync(
-            _client!, Host, _token, McpTestCalls.ToolCall("accept_draft", Arguments(("draft", draft))), session, Version, null, CancellationToken);
+            _client!, Host, _token, McpTestCalls.ToolCall("accept_draft", Arguments(("authoringRequest", request.ToString("D")))), session, Version, null, CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["result"]);
