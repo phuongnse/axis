@@ -80,6 +80,4 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
 
 ### New columns
 
-_(planned for M35)_
-
 - **`axis.authoring_request_steps`.** A `review` step has the new outcome `notReviewed`.

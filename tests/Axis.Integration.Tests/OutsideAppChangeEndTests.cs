@@ -90,6 +90,50 @@ public sealed class OutsideAppChangeEndTests(KeycloakFixture keycloak, PostgreSq
     }
 
     [Fact]
+    public async Task An_outside_apps_review_is_not_reviewed_when_its_author_has_no_ai_so_the_request_is_ready_for_its_author_alone_even_when_auto_accept_is_on()
+    {
+        using var client = await _realm.SignInAsync();
+        var id = await ProposeAsync(_realm.UserId, autoAccept: true);
+        // The application and the request both allow auto-accept, which a passed review would use.
+        await EngineTurnRunAgentTests.SetAutoAcceptAsync(_realm.SchemaConnection, id, on: true);
+        await ApproveRouteAsync(client, id);
+        await OpenMcpAsync(id);
+        await WriteScenarioAsync(id);
+        var validated = await CallAsync("validate_draft", Arguments(("authoringRequest", id.ToString("D"))));
+        Assert.False(validated.IsError, validated.Error);
+        Assert.Equal("checking", await StateAsync(id));
+
+        // The agent host's binding needs a key, and the author has no connection: the review makes no model call.
+        var keys = new NoKeys();
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        var script = new ScriptedModelAdapter([]);
+        await using var host = BuildAgent(
+            _realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), HostSettings(), configure: services => services.AddSingleton<IAuthorKeys>(keys));
+
+        await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>());
+
+        Assert.Equal("ready", await StateAsync(id));
+        Assert.Equal("write,work,check,review", await KindsAsync(id));
+        Assert.Equal("notReviewed", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
+        Assert.Equal("true", await ScalarAsync($"SELECT (checks IS NULL)::text FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
+        Assert.Equal("0", await ScalarAsync($"SELECT tokens FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
+        Assert.Equal("0", await ScalarAsync($"SELECT tokens FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Empty(script.Calls);
+        Assert.NotEmpty(keys.Reads);
+
+        // The engine waits for the author: it asks for no accept, and the app's accept_draft stops at the gate and stores nothing.
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.authoring_requests r, jsonb_array_elements(r.engine_state->'pending') p WHERE r.id = '{id}' AND p->>'kind' = 'accept'"));
+        var draft = await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'");
+        var accepted = await CallAsync("accept_draft", Arguments(("authoringRequest", id.ToString("D"))));
+        Assert.True(accepted.IsError);
+        Assert.StartsWith("The last check and review of the authoring request did not both pass.", accepted.Error, StringComparison.Ordinal);
+        Assert.Contains($"request={id:D}", accepted.Error, StringComparison.Ordinal);
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*) FROM axis.publish_requests WHERE kind = 'accept' AND draft_id = '{draft}'"));
+        Assert.Equal("write,work,check,review", await KindsAsync(id));
+        Assert.Equal("ready", await StateAsync(id));
+    }
+
+    [Fact]
     public async Task A_validate_draft_with_an_error_diagnostic_leaves_an_outside_apps_request_working_and_its_engine_revision_unchanged()
     {
         using var client = await _realm.SignInAsync();
@@ -217,7 +261,7 @@ public sealed class OutsideAppChangeEndTests(KeycloakFixture keycloak, PostgreSq
     };
 
     // Stores the request as propose_plan does: the engine's created document in new, and the row in awaitingApproval for the outside app's client.
-    private async Task<Guid> ProposeAsync(string author)
+    private async Task<Guid> ProposeAsync(string author, bool autoAccept = false)
     {
         var services = _realm.Factory.Services;
         var id = Guid.CreateVersion7();
@@ -229,8 +273,8 @@ public sealed class OutsideAppChangeEndTests(KeycloakFixture keycloak, PostgreSq
             services.GetRequiredService<TimeProvider>(),
             id,
             Words,
-            applicationAllowsAutoAccept: false,
-            requestAsksAutoAccept: false,
+            applicationAllowsAutoAccept: autoAccept,
+            requestAsksAutoAccept: autoAccept,
             CancellationToken);
 
         await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(_realm.SchemaConnection));
@@ -238,7 +282,7 @@ public sealed class OutsideAppChangeEndTests(KeycloakFixture keycloak, PostgreSq
         var outcome = await StudioAuthoringRequestEndpoints.StoreNewAsync(
             connection,
             new NewRequest(
-                id, applicationId, "PurchaseRequests", author, Words, false, StudioAuthoringRequestEndpoints.AwaitingApprovalState, OutsideClient, "Outside app", plan.ToJsonString(), Words),
+                id, applicationId, "PurchaseRequests", author, Words, autoAccept, StudioAuthoringRequestEndpoints.AwaitingApprovalState, OutsideClient, "Outside app", plan.ToJsonString(), Words),
             document,
             null,
             CancellationToken);
@@ -308,6 +352,20 @@ public sealed class OutsideAppChangeEndTests(KeycloakFixture keycloak, PostgreSq
         ScalarAsync($"SELECT coalesce(string_agg(kind, ',' ORDER BY ordinal), '') FROM axis.authoring_request_steps WHERE request_id = '{id}'");
 
     private sealed record ToolAnswer(bool IsError, JsonNode? Output, string? Error);
+
+    // An author with no AI connection: every read answers no key, and records who it was asked for.
+    private sealed class NoKeys : IAuthorKeys
+    {
+        private readonly ConcurrentQueue<(string Tenant, string User)> _reads = new();
+
+        public IReadOnlyList<(string Tenant, string User)> Reads => [.. _reads];
+
+        public Task<AuthorKey?> ReadAsync(string tenantId, string userId, ModelBindingKind preferred, CancellationToken cancellationToken)
+        {
+            _reads.Enqueue((tenantId, userId));
+            return Task.FromResult<AuthorKey?>(null);
+        }
+    }
 
     // The author's connection, which a binding with a key file needs. It answers every read and records who it was asked for.
     private sealed class RecordingKeys : IAuthorKeys

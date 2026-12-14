@@ -110,7 +110,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
 | `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
-| `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key                                               |
+| `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key, except at an outside app's review, which ends with `actionFinished` and a review that no model ran |
 | `stopped` with `keyRefused`                              | The agent host's turn, when the provider refuses the author's key                                         |
 | `partEnded`, `blockerClosed`                             | The agent host's turn, before its sweep, see [parts that ended](#parts-that-ended)                         |
 | `tick`                                                   | Each turn of the agent host                                                                              |
