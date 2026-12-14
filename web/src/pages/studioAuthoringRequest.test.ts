@@ -7,15 +7,20 @@ import type {
   AuthoringRequestReviewChecks,
   AuthoringRequestState,
   AuthoringRequestStep,
+  ReviewFinding,
+  ReviewOutcomeEntry,
   StudioDiagnostic,
   StudioScenarioResult,
 } from '../platform/studio'
 import {
   canDrop,
+  hasDetails,
+  opensAtFirst,
   openQuestions,
   partsDone,
   planChanges,
   proposedParts,
+  type ResultGate,
   requestFeed,
   requestHistory,
   requestResult,
@@ -134,152 +139,281 @@ describe('requestTitle', () => {
   })
 })
 
+/** The row of a group with this key, or a failed test when the group has none. */
+function rowOf(gates: ResultGate[], key: ResultGate['key']): ResultGate {
+  const found = gates.find((gate) => gate.key === key)
+  if (found === undefined) {
+    throw new Error(`The group has no row '${key}'`)
+  }
+  return found
+}
+
+/** A review step in the review's shape, with the given parts. */
+function reviewWith(
+  outcome: 'passed' | 'findings',
+  shape: Partial<Omit<AuthoringRequestReviewChecks['review'], 'outcome'>> = {},
+): AuthoringRequestStep {
+  return step({
+    kind: 'review',
+    outcome,
+    checks: {
+      review: {
+        outcome,
+        summary: 'The draft does the request.',
+        findings: [],
+        criteria: [],
+        checklist: [],
+        open: [],
+        ...shape,
+      },
+    },
+  })
+}
+
+/** A ready request whose plan has these acceptance criteria. */
+function withCriteria(checks: string[], overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
+  const plan = requestOf({}).plan as AuthoringPlan
+  return requestOf({ ...overrides, plan: { ...plan, checks } })
+}
+
+const blocking: ReviewFinding = { severity: 'blocking', text: 'The scenario is missing.', file: null, path: null }
+const suggestion: ReviewFinding = { severity: 'suggestion', text: 'Name it better.', file: null, path: null }
+
 describe('requestResult', () => {
-  it('shows a passed check with all scenarios passing, and a review that was not run for the author', () => {
-    const result = requestResult(requestOf({ steps: [step({ kind: 'plan' }), check(checksWith())] }), true)
+  const noFiles: { file: string }[] = []
+  const packageFile = [{ file: 'packages/finance/index.json' }]
 
-    expect(result.checks).toMatchObject({
-      passed: true,
-      summaryKey: 'shell.studio.aiRequest.checks.allPass',
-      values: {},
-    })
-    expect(result.review).toEqual({
-      verdict: 'notReviewed',
-      tone: 'muted',
-      summaryKey: 'shell.studio.aiRequest.review.notReviewedAuthor',
-      summary: null,
-    })
-    expect(result.failureKey).toBeNull()
+  it('shows Compile and Scenarios of a passed check, and the review as Outcome with its checklist', () => {
+    const steps = [step({ kind: 'plan' }), check(checksWith()), reviewWith('passed')]
+    const result = requestResult(requestOf({ steps }), true, noFiles)
+
+    expect(result.checkGates.map((gate) => [gate.key, gate.verdict, gate.tone])).toEqual([
+      ['compile', 'passed', 'success'],
+      ['scenarios', 'passed', 'success'],
+    ])
+    expect(result.reviewGates.map((gate) => [gate.key, gate.verdict])).toEqual([
+      ['outcome', 'passed'],
+      ['checklist', 'met'],
+    ])
   })
 
-  it('tells anyone else that no second AI reviewed a change that was not reviewed', () => {
-    const result = requestResult(requestOf({ steps: [check(checksWith())] }), false)
-
-    expect(result.review?.summaryKey).toBe('shell.studio.aiRequest.review.notReviewedOther')
-  })
-
-  it('shows a passed review with no summary', () => {
-    const result = requestResult(requestOf({ steps: [check(checksWith()), review('passed')] }), true)
-
-    expect(result.review).toEqual({ verdict: 'passed', tone: 'success', summaryKey: null, summary: null })
-  })
-
-  it('counts the scenarios that pass, leaving the skipped ones out', () => {
-    const skipped = { name: 'Relaxed', file: 'scenarios/relaxed.json', outcome: 'skipped' as const, point: 'x' }
-    const checks = checksWith({ outcome: 'failed', items: [passedScenario, failedScenario, skipped] })
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
-
-    expect(result.checks).toMatchObject({
-      passed: false,
-      summaryKey: 'shell.studio.aiRequest.checks.somePass',
-      values: { passed: 1, total: 2 },
-    })
-  })
-
-  it('says that the one scenario fails, rather than counting none of one', () => {
-    const checks = checksWith({ outcome: 'failed', items: [failedScenario] })
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
-
-    expect(result.checks).toMatchObject({ passed: false, summaryKey: 'shell.studio.aiRequest.checks.scenarioFails' })
-  })
-
-  it('says that a run failed with no failing scenario, rather than that all pass', () => {
-    const checks = checksWith({ outcome: 'failed', items: [] })
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
-
-    expect(result.checks?.summaryKey).toBe('shell.studio.aiRequest.checks.runFailed')
-  })
-
-  it('counts only the errors of a compile that does not compile', () => {
-    const checks: AuthoringRequestChecks = {
-      compile: { outcome: 'failed', diagnostics: [error, error, warning] },
-      packages: { outcome: 'notRun', items: [] },
-      scenarios: { outcome: 'notRun', request: null, diagnostics: [], items: [] },
-    }
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
-
-    expect(result.checks).toMatchObject({
-      passed: false,
-      summaryKey: 'shell.studio.aiRequest.checks.compile',
-      values: { count: 2 },
-    })
-    expect(result.review).toBeNull()
-  })
-
-  it('uses the one-problem text for a compile with one error', () => {
-    const checks: AuthoringRequestChecks = {
-      compile: { outcome: 'failed', diagnostics: [error] },
-      packages: { outcome: 'notRun', items: [] },
-      scenarios: { outcome: 'notRun', request: null, diagnostics: [], items: [] },
-    }
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
-
-    expect(result.checks?.summaryKey).toBe('shell.studio.aiRequest.checks.compileOne')
-  })
-
-  it('says that the package tests fail when they do', () => {
+  it('shows Package tests for a package that was tested, with its verdict and its results', () => {
+    const packageCheck = { package: 'finance', request: null, status: 'succeeded' as const, diagnostics: [], tests: [] }
     const checks = checksWith()
-    checks.packages = { outcome: 'failed', items: [] }
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true)
+    const result = requestResult(
+      requestOf({ steps: [check({ ...checks, packages: { outcome: 'passed', items: [packageCheck] } })] }),
+      true,
+      noFiles,
+    )
 
-    expect(result.checks?.summaryKey).toBe('shell.studio.aiRequest.checks.packages')
+    expect(result.checkGates.map((gate) => gate.key)).toEqual(['compile', 'packages', 'scenarios'])
+    expect(rowOf(result.checkGates, 'packages')).toMatchObject({
+      verdict: 'passed',
+      tone: 'success',
+      items: [packageCheck],
+    })
   })
 
-  it('reads the checks of the newest check and the review after it, not an older round', () => {
+  it('shows Package tests for a diff that changes a package, even when no check ran', () => {
+    const result = requestResult(requestOf({ state: 'failed', steps: [] }), true, packageFile)
+
+    expect(result.checkGates.map((gate) => gate.key)).toEqual(['compile', 'packages', 'scenarios'])
+    expect(rowOf(result.checkGates, 'packages')).toMatchObject({ verdict: 'notRun', items: [] })
+    expect(hasDetails(rowOf(result.checkGates, 'packages'))).toBe(false)
+  })
+
+  it('shows no Package tests for a diff that changes no package and no package was tested', () => {
+    const result = requestResult(requestOf({ steps: [check(checksWith())] }), true, [{ file: 'entities/a.json' }])
+
+    expect(result.checkGates.map((gate) => gate.key)).toEqual(['compile', 'scenarios'])
+  })
+
+  it('fails Compile with its problems as details, which open at first, and leaves Scenarios not run', () => {
+    const checks: AuthoringRequestChecks = {
+      compile: { outcome: 'failed', diagnostics: [error, warning] },
+      packages: { outcome: 'notRun', items: [] },
+      scenarios: { outcome: 'notRun', request: null, diagnostics: [], items: [] },
+    }
+    const result = requestResult(requestOf({ state: 'failed', steps: [check(checks, 'failed')] }), true, noFiles)
+    const compile = rowOf(result.checkGates, 'compile')
+
+    expect(compile).toMatchObject({ verdict: 'failed', tone: 'danger', diagnostics: [error, warning] })
+    expect(hasDetails(compile)).toBe(true)
+    expect(opensAtFirst(compile)).toBe(true)
+    expect(rowOf(result.checkGates, 'scenarios')).toMatchObject({ verdict: 'notRun', tone: 'muted' })
+    expect(hasDetails(rowOf(result.checkGates, 'scenarios'))).toBe(false)
+  })
+
+  it('reads every check as Not run, with no details, when the request has no check step', () => {
+    const result = requestResult(requestOf({ state: 'accepted', steps: [] }), true, noFiles)
+
+    expect(result.checkGates.map((gate) => [gate.key, gate.verdict])).toEqual([
+      ['compile', 'notRun'],
+      ['scenarios', 'notRun'],
+    ])
+    expect(result.checkGates.filter((gate) => hasDetails(gate))).toEqual([])
+  })
+
+  it('reads the Checks group of the newest check and the Review group after it, not an older round', () => {
     const steps = [
       check(checksWith({ outcome: 'failed', items: [failedScenario] }), 'failed'),
-      review('findings', 'Old finding.'),
+      reviewWith('findings', { findings: [blocking] }),
       check(checksWith()),
     ]
-    const result = requestResult(requestOf({ steps }), true)
+    const result = requestResult(requestOf({ steps }), true, noFiles)
 
-    expect(result.checks?.passed).toBe(true)
-    expect(result.review).toEqual({
+    expect(rowOf(result.checkGates, 'scenarios').verdict).toBe('passed')
+    expect(result.reviewGates.map((gate) => gate.key)).toEqual(['outcome', 'checklist'])
+    expect(rowOf(result.reviewGates, 'outcome').verdict).toBe('notReviewed')
+  })
+
+  it('reads Outcome as To fix, with the findings blocking first and each in its order', () => {
+    const findings = [suggestion, blocking, { ...suggestion, text: 'Add a note.' }, { ...blocking, text: 'Two.' }]
+    const result = requestResult(
+      requestOf({ steps: [check(checksWith()), reviewWith('findings', { findings })] }),
+      true,
+      noFiles,
+    )
+    const outcome = rowOf(result.reviewGates, 'outcome')
+
+    expect(outcome).toMatchObject({ verdict: 'toFix', tone: 'attention', summary: 'The draft does the request.' })
+    expect(outcome).toMatchObject({ findings: [blocking, { ...blocking, text: 'Two.' }, suggestion, findings[2]] })
+    expect(opensAtFirst(outcome)).toBe(true)
+  })
+
+  it('reads Outcome as Passed for a passed review, with its suggestions as details', () => {
+    const result = requestResult(
+      requestOf({ steps: [check(checksWith()), reviewWith('passed', { findings: [suggestion] })] }),
+      true,
+      noFiles,
+    )
+    const outcome = rowOf(result.reviewGates, 'outcome')
+
+    expect(outcome).toMatchObject({ verdict: 'passed', tone: 'success', findings: [suggestion] })
+    expect(hasDetails(outcome)).toBe(true)
+    expect(opensAtFirst(outcome)).toBe(false)
+  })
+
+  it('reads Outcome as Not reviewed on a ready request, with the reason of the author or of another reader', () => {
+    const steps = [check(checksWith())]
+    const asAuthor = rowOf(requestResult(requestOf({ steps }), true, noFiles).reviewGates, 'outcome')
+    const asOther = rowOf(requestResult(requestOf({ steps }), false, noFiles).reviewGates, 'outcome')
+
+    expect(asAuthor).toMatchObject({
       verdict: 'notReviewed',
       tone: 'muted',
-      summaryKey: 'shell.studio.aiRequest.review.notReviewedAuthor',
-      summary: null,
+      reasonKey: 'shell.studio.aiRequest.review.notReviewedAuthor',
     })
+    expect(asOther).toMatchObject({ reasonKey: 'shell.studio.aiRequest.review.notReviewedOther' })
+    expect(opensAtFirst(asAuthor)).toBe(true)
   })
 
-  it('shows a review with findings as changes requested, with the summary of the review', () => {
-    const steps = [check(checksWith()), review('findings', 'The draft leaves out the cost centre.')]
-    const result = requestResult(requestOf({ state: 'failed', steps: [...steps] }), true)
+  it('reads Outcome as Not run on a failed request whose review did not run, with no details', () => {
+    const steps = [check(checksWith()), step({ kind: 'fix', outcome: 'unfinished' })]
+    const result = requestResult(requestOf({ state: 'failed', steps }), true, noFiles)
+    const outcome = rowOf(result.reviewGates, 'outcome')
 
-    expect(result.review).toEqual({
-      verdict: 'findings',
-      tone: 'attention',
-      summaryKey: null,
-      summary: 'The draft leaves out the cost centre.',
-    })
+    expect(outcome).toMatchObject({ verdict: 'notRun', tone: 'muted', reasonKey: null })
+    expect(hasDetails(outcome)).toBe(false)
+    expect(rowOf(result.reviewGates, 'checklist').verdict).toBe('notRun')
   })
 
-  it('shows no summary for a review with findings that an older agent stored as text', () => {
+  it('shows no findings of an older review that stored its findings as text', () => {
     const old = step({
       kind: 'review',
       outcome: 'findings',
       // The shape an older agent stored, which the type no longer has.
       checks: { review: { outcome: 'findings', findings: 'Fix it.' } } as unknown as AuthoringRequestReviewChecks,
     })
-    const result = requestResult(requestOf({ state: 'failed', steps: [check(checksWith()), old] }), true)
+    const result = requestResult(requestOf({ state: 'failed', steps: [check(checksWith()), old] }), true, noFiles)
 
-    expect(result.review).toEqual({ verdict: 'findings', tone: 'attention', summaryKey: null, summary: null })
+    expect(rowOf(result.reviewGates, 'outcome')).toMatchObject({ verdict: 'toFix', summary: null, findings: [] })
   })
 
-  it('gives a failed request whose last check did not run no review', () => {
-    const result = requestResult(
-      requestOf({ state: 'failed', steps: [check(checksWith()), step({ kind: 'fix', outcome: 'unfinished' })] }),
+  it('shows Acceptance criteria only when the plan has some', () => {
+    const without = requestResult(requestOf({ steps: [check(checksWith()), reviewWith('passed')] }), true, noFiles)
+    const withSome = requestResult(
+      withCriteria(['Totals match.'], { steps: [check(checksWith()), reviewWith('passed')] }),
       true,
+      noFiles,
     )
 
-    expect(result.review).toBeNull()
+    expect(without.reviewGates.map((gate) => gate.key)).toEqual(['outcome', 'checklist'])
+    expect(withSome.reviewGates.map((gate) => gate.key)).toEqual(['outcome', 'criteria', 'checklist'])
+  })
+
+  it('reads criteria as Not met, with only the entries not met or skipped kept', () => {
+    const criteria: ReviewOutcomeEntry[] = [
+      { check: 'Totals match.', outcome: 'met', note: null },
+      { check: 'Approver is named.', outcome: 'notMet', note: 'The approver is not named.' },
+      { check: 'Limit is kept.', outcome: 'skipped', note: 'Could not check the limit.' },
+    ]
+    const result = requestResult(
+      withCriteria(['Totals match.', 'Approver is named.', 'Limit is kept.'], {
+        steps: [check(checksWith()), reviewWith('passed', { criteria })],
+      }),
+      true,
+      noFiles,
+    )
+
+    expect(rowOf(result.reviewGates, 'criteria')).toMatchObject({
+      verdict: 'notMet',
+      tone: 'danger',
+      entries: [criteria[1], criteria[2]],
+    })
+  })
+
+  it('reads criteria as Partly checked when one was skipped, and as Met with no details when all are met', () => {
+    const skipped: ReviewOutcomeEntry[] = [{ check: 'Limit is kept.', outcome: 'skipped', note: 'Not checked.' }]
+    const partly = requestResult(
+      withCriteria(['Limit is kept.'], { steps: [check(checksWith()), reviewWith('passed', { criteria: skipped })] }),
+      true,
+      noFiles,
+    )
+    const met = requestResult(
+      withCriteria(['Totals match.'], {
+        steps: [
+          check(checksWith()),
+          reviewWith('passed', { criteria: [{ check: 'Totals match.', outcome: 'met', note: null }] }),
+        ],
+      }),
+      true,
+      noFiles,
+    )
+
+    expect(rowOf(partly.reviewGates, 'criteria')).toMatchObject({ verdict: 'partlyChecked', tone: 'attention' })
+    expect(rowOf(met.reviewGates, 'criteria')).toMatchObject({ verdict: 'met', tone: 'success', entries: [] })
+    expect(hasDetails(rowOf(met.reviewGates, 'criteria'))).toBe(false)
+  })
+
+  it('reads the checklist items that are not met as Not met, with their reasons', () => {
+    const checklist: ReviewOutcomeEntry[] = [{ item: 'Cost centre is named', outcome: 'notMet', note: 'It is not.' }]
+    const result = requestResult(
+      requestOf({ steps: [check(checksWith()), reviewWith('passed', { checklist })] }),
+      true,
+      noFiles,
+    )
+
+    expect(rowOf(result.reviewGates, 'checklist')).toMatchObject({ verdict: 'notMet', entries: checklist })
+  })
+
+  it('reads criteria as Not checked on a ready request with no review, and as Not run on a failed one', () => {
+    const ready = requestResult(withCriteria(['A'], { steps: [check(checksWith())] }), true, noFiles)
+    const failed = requestResult(withCriteria(['A'], { state: 'failed', steps: [check(checksWith())] }), true, noFiles)
+
+    expect(rowOf(ready.reviewGates, 'criteria')).toMatchObject({ verdict: 'notChecked', tone: 'muted' })
+    expect(rowOf(ready.reviewGates, 'checklist').verdict).toBe('notChecked')
+    expect(rowOf(failed.reviewGates, 'criteria').verdict).toBe('notRun')
   })
 
   it('names why a failed request failed by its newest step with an outcome', () => {
     const checks = checksWith({ outcome: 'failed', items: [failedScenario] })
     const cases: [AuthoringRequestStep[], string][] = [
       [[check(checks, 'failed')], 'shell.studio.aiRequest.failure.checks'],
-      [[check(checksWith()), review('findings', 'Fix it.')], 'shell.studio.aiRequest.failure.review'],
+      [
+        [check(checksWith()), reviewWith('findings', { findings: [blocking] })],
+        'shell.studio.aiRequest.failure.review',
+      ],
       [[step({ kind: 'work', outcome: 'overBudget' })], 'shell.studio.aiRequest.failure.overBudget'],
       [[step({ kind: 'work', outcome: 'timedOut' })], 'shell.studio.aiRequest.failure.timedOut'],
       [[step({ kind: 'work', outcome: 'tokenEnded' })], 'shell.studio.aiRequest.failure.tokenEnded'],
@@ -289,28 +423,20 @@ describe('requestResult', () => {
       [[], 'shell.studio.aiRequest.failure.unfinished'],
     ]
     for (const [steps, failureKey] of cases) {
-      expect(requestResult(requestOf({ state: 'failed', steps }), true).failureKey).toBe(failureKey)
+      expect(requestResult(requestOf({ state: 'failed', steps }), true, noFiles).failureKey).toBe(failureKey)
     }
   })
 
-  it('shows no reason and no review for a request that has not ended', () => {
-    const result = requestResult(requestOf({ state: 'working', steps: [check(checksWith())] }), true)
+  it('shows no reason for a request that has not ended', () => {
+    const result = requestResult(requestOf({ state: 'working', steps: [check(checksWith())] }), true, noFiles)
 
     expect(result.failureKey).toBeNull()
-    expect(result.review).toBeNull()
   })
 
-  it('shows no checks for an accepted request without a check, and the review as not reviewed', () => {
-    const result = requestResult(requestOf({ state: 'accepted', steps: [] }), true)
+  it('reads a request with no steps as having no check', () => {
+    const result = requestResult(requestOf({ steps: undefined }), true, noFiles)
 
-    expect(result.checks).toBeNull()
-    expect(result.review?.verdict).toBe('notReviewed')
-  })
-
-  it('reads a request with no steps as having no checks', () => {
-    const result = requestResult(requestOf({ steps: undefined }), true)
-
-    expect(result.checks).toBeNull()
+    expect(result.checkGates.map((gate) => gate.verdict)).toEqual(['notRun', 'notRun'])
   })
 })
 
@@ -478,6 +604,14 @@ describe('planChanges', () => {
 })
 
 describe('requestHistory', () => {
+  it('reads a review step as Passed or To fix, the words of the Outcome row', () => {
+    const steps = [review('passed'), review('findings')]
+    const [toFix, passed] = requestHistory(requestOf({ steps })).map((row) => row.result)
+
+    expect(passed).toEqual({ key: 'shell.studio.aiRequest.checks.passed', values: {} })
+    expect(toFix).toEqual({ key: 'shell.studio.aiRequest.gate.toFix', values: {} })
+  })
+
   it('lists the steps newest first, each keyed by its position from the oldest', () => {
     const steps = [
       step({ kind: 'plan', startedAt: '2026-11-18T09:00:00Z', finishedAt: '2026-11-18T09:01:00Z' }),
@@ -604,7 +738,7 @@ describe('requestHistory', () => {
     expect(interrupted.result).toEqual({ key: 'shell.studio.aiRequest.history.result.unfinished', values: {} })
   })
 
-  it('reads the result of a check from its checks, as the Checks line does', () => {
+  it('reads the result of a check from its checks, as the History does', () => {
     const failed = {
       compile: { outcome: 'failed' as const, diagnostics: [error, error] },
       packages: { outcome: 'notRun' as const, items: [] },

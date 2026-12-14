@@ -148,10 +148,8 @@ async function expectRefused(scope: Page | Locator) {
 
   const checks = scope.getByTestId('studio-ai-request-checks')
   await expect(checks).toContainText(text('shell.studio.aiRequest.checks.failed'))
-  const row = scope
-    .getByTestId('studio-ai-request-checks-detail')
-    .getByTestId('studio-test-result')
-    .filter({ hasText: refusedScenario })
+  // A failed Scenarios row opens at first, so its results show under the Checks group.
+  const row = checks.getByTestId('studio-test-result').filter({ hasText: refusedScenario })
   await expect(row).toHaveCount(1)
   await expect(row).toHaveAttribute('data-outcome', 'failed')
 

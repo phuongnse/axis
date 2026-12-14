@@ -558,18 +558,32 @@
       "note": "The review could not check a criterion or a checklist item."
     },
     {
-      "concept": "Review verdict: Changes requested",
-      "en": "Changes requested",
-      "vi": "Yêu cầu sửa",
+      "concept": "Review verdict: To fix",
+      "en": "To fix",
+      "vi": "Cần sửa",
       "status": "proposed",
-      "note": "The review's verdict while an open blocking finding remains."
+      "note": "The Outcome row's verdict while a blocking finding of the review remains, in the Result and the History."
     },
     {
-      "concept": "Review verdict: No changes requested",
-      "en": "No changes requested",
-      "vi": "Không yêu cầu sửa",
+      "concept": "Review verdict: Partly checked",
+      "en": "Partly checked",
+      "vi": "Kiểm tra một phần",
       "status": "proposed",
-      "note": "The review's verdict when no open finding blocks the draft."
+      "note": "The verdict of a criteria or checklist group when the review skipped one of its items."
+    },
+    {
+      "concept": "Review verdict: Not checked",
+      "en": "Not checked",
+      "vi": "Chưa kiểm tra",
+      "status": "proposed",
+      "note": "The verdict of a criteria or checklist group when no review ran, while the Outcome row reads Not reviewed."
+    },
+    {
+      "concept": "Verdict: Not run",
+      "en": "Not run",
+      "vi": "Chưa chạy",
+      "status": "proposed",
+      "note": "The verdict of a check or a review row that did not run, such as Compile when the request has no check step."
     },
     {
       "concept": "Review verdict: Not reviewed",

@@ -367,7 +367,7 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   kind takes its own term or line, such as Started via under Started by. What
   qualifies one thing sits in parentheses, with peers in them joined by a comma, such as "(run 2)" or an
   operation's "(ERP)".
-- **A line breaks only where it must** _(planned for M35, #5208)_. Text that reads as one thought, such as an entry and its
+- **A line breaks only where it must**. Text that reads as one thought, such as an entry and its
   reason, or a sentence and the one that follows it about the same thing, runs on in one line that wraps. A line breaks only
   where what follows is another kind of thing: a fact of a different kind, as the rule above gives it its own line, a
   test's failure message under its name and place, or a block such as a list or code.

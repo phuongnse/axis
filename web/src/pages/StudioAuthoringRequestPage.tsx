@@ -147,8 +147,9 @@ function guideWords(state: GuideState): string | null {
  * author the same words without the full stop, see docs/reference/ai-authoring-in-studio.md#an-outside-apps-request.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
  * fails. A request that does not exist shows its line and, when `onAskAi` is given, an Ask AI link that opens the request
- * panel. `resources` is the application's resource list, which names the resources of a conflict and holds the sites that Preview the
- * draft links to on `previewHost`, see `StudioAuthoringRequestResult`. See
+ * panel. `resources` is the application's resource list, which names the resources of a conflict, the findings and the changes,
+ * and holds the sites that Preview the draft links to on `previewHost`, see `StudioAuthoringRequestResult`. The Result's rows
+ * come from `requestResult`, which runs once here with the diff's files, see
  * docs/reference/ai-authoring-in-studio.md#the-heading, #the-feed, #the-work-item, #the-plan, #the-plans-groups, #the-diff, #accepting and
  * #the-guide, #replies, #the-history and #an-outside-apps-request.
  */
@@ -301,7 +302,9 @@ export function StudioAuthoringRequestPage({
     conflicted,
     app: isAuthor && holds,
   })
-  const result = requestResult(request, isAuthor)
+  // The Result's rows are computed once per render, from the request's steps and the files of its diff, see
+  // docs/reference/ai-authoring-in-studio.md#the-results-groups.
+  const result = requestResult(request, isAuthor, files)
   const feed = requestFeed(request)
   const stopped = stoppedAt(request)
   const failure =
@@ -394,7 +397,8 @@ export function StudioAuthoringRequestPage({
             files={files}
             isAuthor={isAuthor}
             previewHost={previewHost}
-            sites={resources.filter((item) => item.kind === 'site')}
+            result={result}
+            resources={resources}
           />
         </Flex>
       </SectionPart>

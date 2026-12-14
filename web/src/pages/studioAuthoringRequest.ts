@@ -1,12 +1,17 @@
 import type { StatusTone } from '../platform/StatusTag'
 import type {
+  AuthoringPackageCheck,
   AuthoringPlan,
   AuthoringRequest,
   AuthoringRequestChecks,
+  AuthoringRequestDiffEntry,
   AuthoringRequestReviewChecks,
   AuthoringRequestState,
   AuthoringRequestStep,
   AuthoringRequestStepResource,
+  ReviewFinding,
+  ReviewOutcomeEntry,
+  StudioDiagnostic,
   StudioScenarioResult,
 } from '../platform/studio'
 
@@ -101,8 +106,8 @@ export function requestTitle(request: Pick<AuthoringRequest, 'title' | 'text'>):
   return request.title ?? requestName(request.text)
 }
 
-/** The Checks line of a request: its verdict, and the text key of its summary with the values that fill the key. */
-export interface ChecksResult {
+/** The words of one `check` step, which the History's Result column reads. */
+interface ChecksResult {
   passed: boolean
   summaryKey: string
   values: Record<string, number>
@@ -110,20 +115,100 @@ export interface ChecksResult {
 }
 
 /**
- * The Review line of a request. `summaryKey` names the text of a review that was not run, `notReviewed` only, and
- * `summary` is the summary of a review that asked for changes.
+ * A verdict of a row in the Result: a check's, a review's or a criterion's. Each verdict has its words in `verdictKeys` and
+ * its tone in `toneOf`, see docs/reference/ai-authoring-in-studio.md#the-results-groups.
  */
-export interface ReviewResult {
-  verdict: 'passed' | 'findings' | 'notReviewed'
-  tone: StatusTone
-  summaryKey: string | null
-  summary: string | null
+export type GateVerdict =
+  'passed' | 'failed' | 'notRun' | 'toFix' | 'notReviewed' | 'met' | 'notMet' | 'partlyChecked' | 'notChecked'
+
+/**
+ * The words of each verdict. Passed, Failed, Met, Not met and Not reviewed are the words the Result and the History already
+ * had, and the rest are new.
+ */
+export const verdictKeys: Record<GateVerdict, string> = {
+  passed: 'shell.studio.aiRequest.checks.passed',
+  failed: 'shell.studio.aiRequest.checks.failed',
+  notRun: 'shell.studio.aiRequest.gate.notRun',
+  toFix: 'shell.studio.aiRequest.gate.toFix',
+  notReviewed: 'shell.studio.aiRequest.review.notReviewed',
+  met: 'shell.studio.aiRequest.outcome.met',
+  notMet: 'shell.studio.aiRequest.outcome.notMet',
+  partlyChecked: 'shell.studio.aiRequest.gate.partlyChecked',
+  notChecked: 'shell.studio.aiRequest.gate.notChecked',
 }
 
-/** What the Result part of a request shows, see docs/reference/ai-authoring-in-studio.md#checks-and-review. */
+/** The tone of each verdict: a passed check or met item is `success`, a failure is `danger`, and a verdict that asks for a look is `attention`. */
+const toneOf: Record<GateVerdict, StatusTone> = {
+  passed: 'success',
+  failed: 'danger',
+  notRun: 'muted',
+  toFix: 'attention',
+  notReviewed: 'muted',
+  met: 'success',
+  notMet: 'danger',
+  partlyChecked: 'attention',
+  notChecked: 'muted',
+}
+
+/**
+ * One row of the Result: a name with its verdict, then its details. `key` names the row, and its details are the fields of
+ * its key, see docs/reference/ai-authoring-in-studio.md#the-results-groups. The Checks rows are Compile, Package tests and
+ * Scenarios. The Review rows are Outcome, Acceptance criteria and Checklist.
+ */
+export type ResultGate = { verdict: GateVerdict; tone: StatusTone } & (
+  | { key: 'compile'; diagnostics: StudioDiagnostic[] }
+  | { key: 'packages'; items: AuthoringPackageCheck[] }
+  | { key: 'scenarios'; outcome: 'passed' | 'failed' | 'notRun'; items: AuthoringRequestChecks['scenarios']['items'] }
+  | { key: 'outcome'; summary: string | null; findings: ReviewFinding[]; reasonKey: string | null }
+  | { key: 'criteria' | 'checklist'; entries: ReviewOutcomeEntry[] }
+)
+
+/** The name of each row, by its key. Acceptance criteria reuses the plan's words for the same thing. */
+export const gateNameKeys: Record<ResultGate['key'], string> = {
+  compile: 'shell.studio.aiRequest.gate.compile',
+  packages: 'shell.studio.aiRequest.gate.packages',
+  scenarios: 'shell.studio.aiRequest.gate.scenarios',
+  outcome: 'shell.studio.aiRequest.gate.outcome',
+  criteria: 'shell.studio.aiRequest.plan.checks',
+  checklist: 'shell.studio.aiRequest.gate.checklist',
+}
+
+/** Whether a row has something to show when it folds open, see docs/reference/ai-authoring-in-studio.md#the-results-groups. */
+export function hasDetails(gate: ResultGate): boolean {
+  switch (gate.key) {
+    case 'compile':
+      return gate.diagnostics.length > 0
+    case 'packages':
+      return gate.items.length > 0
+    case 'scenarios':
+      return gate.outcome !== 'notRun'
+    case 'outcome':
+      return gate.summary !== null || gate.findings.length > 0 || gate.reasonKey !== null
+    default:
+      return gate.entries.length > 0
+  }
+}
+
+/** The verdicts that open a row at first, because a person should look at them. */
+const openingVerdicts: ReadonlySet<GateVerdict> = new Set<GateVerdict>([
+  'failed',
+  'toFix',
+  'notMet',
+  'partlyChecked',
+  'notReviewed',
+])
+
+/** Whether a row opens at first, see docs/reference/ai-authoring-in-studio.md#the-results-groups. */
+export function opensAtFirst(gate: ResultGate): boolean {
+  return openingVerdicts.has(gate.verdict)
+}
+
+/** What the Result part of a request shows, see docs/reference/ai-authoring-in-studio.md#the-results-groups. */
 export interface RequestResult {
-  checks: ChecksResult | null
-  review: ReviewResult | null
+  /** The Checks group, from the newest check step: Compile, then Package tests when a package was tested, then Scenarios. */
+  checkGates: ResultGate[]
+  /** The Review group, from the newest review after that check step: Outcome, then criteria when the plan has some, then Checklist. */
+  reviewGates: ResultGate[]
   /** The text key of why a failed request failed, and null on any other state. */
   failureKey: string | null
 }
@@ -139,7 +224,7 @@ const failureKeys: Record<string, string> = {
   notAccepted: 'shell.studio.aiRequest.failure.notAccepted',
 }
 
-/** The Checks line of one `check` step: passed when the step passed, and a summary from the first failing check. */
+/** The History's words for one `check` step: passed when the step passed, and a summary from the first failing check. */
 function checksResult(step: AuthoringRequestStep): ChecksResult {
   const checks = step.checks as AuthoringRequestChecks
   const passed = step.outcome === 'passed'
@@ -173,39 +258,112 @@ function checksResult(step: AuthoringRequestStep): ChecksResult {
   return { passed, summaryKey: 'shell.studio.aiRequest.checks.allPass', values: {}, checks }
 }
 
+/** The index of the newest `check` step that has checks, or -1. The Checks group and the Review group after it come from it. */
+function newestCheckIndex(steps: AuthoringRequestStep[]): number {
+  return steps.findLastIndex((step) => step.kind === 'check' && step.checks !== null)
+}
+
+/** The verdict of a check that ran, from its outcome. A check that did not run reads Not run. */
+function runVerdict(outcome: 'passed' | 'failed' | 'notRun' | undefined): GateVerdict {
+  return outcome === 'failed' ? 'failed' : outcome === 'passed' ? 'passed' : 'notRun'
+}
+
 /**
- * The Review line of a request after its checks: the newest review that gave a verdict. A ready or accepted request with
- * no such review was not reviewed. A failed one shows no Review line.
+ * The Checks group of a request: Compile, then Package tests when a package was tested or the diff changes a file under
+ * `packages/`, then Scenarios. With no check step each check reads Not run and has no details.
  */
-function reviewResult(
+function checkGatesOf(
+  checks: AuthoringRequestChecks | null,
+  files: Pick<AuthoringRequestDiffEntry, 'file'>[],
+): ResultGate[] {
+  const gates: ResultGate[] = [
+    {
+      key: 'compile',
+      verdict: runVerdict(checks?.compile.outcome),
+      tone: toneOf[runVerdict(checks?.compile.outcome)],
+      diagnostics: checks?.compile.diagnostics ?? [],
+    },
+  ]
+  const items = checks?.packages.items ?? []
+  if (items.length > 0 || files.some((file) => file.file.startsWith('packages/'))) {
+    const verdict = runVerdict(checks?.packages.outcome)
+    gates.push({ key: 'packages', verdict, tone: toneOf[verdict], items })
+  }
+  const outcome = checks?.scenarios.outcome ?? 'notRun'
+  const verdict = runVerdict(outcome)
+  gates.push({ key: 'scenarios', verdict, tone: toneOf[verdict], outcome, items: checks?.scenarios.items ?? [] })
+  return gates
+}
+
+/**
+ * The verdict of a criteria or checklist group. With no review it reads Not checked when the Outcome row reads Not reviewed,
+ * and Not run otherwise. With a review it reads Not met if an entry is not met, Partly checked if one was skipped, else Met.
+ */
+function entriesVerdict(entries: ReviewOutcomeEntry[] | null, outcome: GateVerdict): GateVerdict {
+  if (entries === null) {
+    return outcome === 'notReviewed' ? 'notChecked' : 'notRun'
+  }
+  if (entries.some((entry) => entry.outcome === 'notMet')) {
+    return 'notMet'
+  }
+  return entries.some((entry) => entry.outcome === 'skipped') ? 'partlyChecked' : 'met'
+}
+
+/**
+ * The Review group of a request, from the newest review after its check: Outcome, then Acceptance criteria when the plan has
+ * some, then Checklist. A ready or accepted request with no such review was not reviewed, and any other request with none
+ * did not run its review. Outcome lists every finding, blocking first, and the criteria and checklist list only the entries
+ * that were not met or skipped. See docs/reference/ai-authoring-in-studio.md#the-results-groups.
+ */
+function reviewGatesOf(
   request: AuthoringRequest,
   isAuthor: boolean,
   afterChecks: AuthoringRequestStep[],
-): ReviewResult | null {
-  const verdict = afterChecks.findLast(
+): ResultGate[] {
+  const newest = afterChecks.findLast(
     (step) => step.kind === 'review' && (step.outcome === 'passed' || step.outcome === 'findings'),
   )
-  if (verdict !== undefined) {
-    return verdict.outcome === 'passed'
-      ? { verdict: 'passed', tone: 'success', summaryKey: null, summary: null }
-      : {
-          verdict: 'findings',
-          tone: 'attention',
-          summaryKey: null,
-          summary: (verdict.checks as AuthoringRequestReviewChecks | null)?.review.summary ?? null,
-        }
+  const review = newest === undefined ? null : ((newest.checks as AuthoringRequestReviewChecks | null)?.review ?? null)
+  const reviewed = request.state === 'ready' || request.state === 'accepted'
+  const outcome: GateVerdict =
+    newest === undefined ? (reviewed ? 'notReviewed' : 'notRun') : newest.outcome === 'passed' ? 'passed' : 'toFix'
+  // A review stored by an older agent may hold its findings as text, which shows no finding.
+  const stored: ReviewFinding[] = review !== null && Array.isArray(review.findings) ? review.findings : []
+  const findings = stored.toSorted((a, b) => Number(b.severity === 'blocking') - Number(a.severity === 'blocking'))
+  const gates: ResultGate[] = [
+    {
+      key: 'outcome',
+      verdict: outcome,
+      tone: toneOf[outcome],
+      summary: review?.summary ? review.summary : null,
+      findings,
+      reasonKey:
+        outcome === 'notReviewed'
+          ? isAuthor
+            ? 'shell.studio.aiRequest.review.notReviewedAuthor'
+            : 'shell.studio.aiRequest.review.notReviewedOther'
+          : null,
+    },
+  ]
+  if (request.plan !== null && request.plan.checks.length > 0) {
+    const criteria = review?.criteria ?? null
+    const verdict = entriesVerdict(criteria, outcome)
+    gates.push({ key: 'criteria', verdict, tone: toneOf[verdict], entries: judgedEntries(criteria) })
   }
-  if (request.state !== 'ready' && request.state !== 'accepted') {
-    return null
-  }
-  return {
-    verdict: 'notReviewed',
-    tone: 'muted',
-    summaryKey: isAuthor
-      ? 'shell.studio.aiRequest.review.notReviewedAuthor'
-      : 'shell.studio.aiRequest.review.notReviewedOther',
-    summary: null,
-  }
+  const checklist = review?.checklist ?? null
+  const checklistVerdict = entriesVerdict(checklist, outcome)
+  gates.push({
+    key: 'checklist',
+    verdict: checklistVerdict,
+    tone: toneOf[checklistVerdict],
+    entries: judgedEntries(checklist),
+  })
+  return gates
+}
+
+/** The entries a criteria or checklist group shows: the ones not met or skipped, in their order. */
+function judgedEntries(entries: ReviewOutcomeEntry[] | null): ReviewOutcomeEntry[] {
+  return (entries ?? []).filter((entry) => entry.outcome !== 'met')
 }
 
 /**
@@ -228,17 +386,22 @@ function failureKeyOf(request: AuthoringRequest, steps: AuthoringRequestStep[]):
 }
 
 /**
- * What the Result part of a request shows, from its steps. The Checks line is the newest `check` step that has checks, and
- * the Review line is the newest review after it. `isAuthor` picks the text of a review that was not reviewed. See
- * docs/reference/ai-authoring-in-studio.md#checks-and-review.
+ * What the Result part of a request shows, from its steps and the files of its diff. The Checks group comes from the newest
+ * `check` step that has checks, and the Review group from the newest review after it. `isAuthor` picks the text of a review
+ * that was not reviewed, and `files` decides whether Package tests shows. Each group's rows are in
+ * docs/reference/ai-authoring-in-studio.md#the-results-groups.
  */
-export function requestResult(request: AuthoringRequest, isAuthor: boolean): RequestResult {
+export function requestResult(
+  request: AuthoringRequest,
+  isAuthor: boolean,
+  files: Pick<AuthoringRequestDiffEntry, 'file'>[],
+): RequestResult {
   const steps = request.steps ?? []
-  const checkIndex = steps.findLastIndex((step) => step.kind === 'check' && step.checks !== null)
-  const check = checkIndex < 0 ? null : checksResult(steps[checkIndex])
+  const checkIndex = newestCheckIndex(steps)
+  const checks = checkIndex < 0 ? null : (steps[checkIndex].checks as AuthoringRequestChecks)
   return {
-    checks: check,
-    review: reviewResult(request, isAuthor, steps.slice(checkIndex + 1)),
+    checkGates: checkGatesOf(checks, files),
+    reviewGates: reviewGatesOf(request, isAuthor, steps.slice(checkIndex + 1)),
     failureKey: failureKeyOf(request, steps),
   }
 }
@@ -310,7 +473,7 @@ export function requestFeed(request: AuthoringRequest): FeedEntry[] {
     feed.push({ key: 'work' })
   }
   const hasChecks =
-    (request.state === 'ready' || request.state === 'failed') && requestResult(request, false).checks !== null
+    (request.state === 'ready' || request.state === 'failed') && newestCheckIndex(request.steps ?? []) >= 0
   if (request.state === 'accepted' || hasChecks) {
     feed.push({ key: 'result' })
   }
@@ -403,8 +566,8 @@ const historyResultKeys: Record<string, string> = {
   'work:null': 'shell.studio.aiRequest.history.result.saved',
   'write:saved': 'shell.studio.aiRequest.history.result.saved',
   'fix:null': 'shell.studio.aiRequest.history.result.saved',
-  'review:passed': 'shell.studio.aiRequest.review.passed',
-  'review:findings': 'shell.studio.aiRequest.review.findings',
+  'review:passed': verdictKeys.passed,
+  'review:findings': verdictKeys.toFix,
   'review:notReviewed': 'shell.studio.aiRequest.review.notReviewed',
   'accept:accepted': 'shell.studio.aiRequest.history.result.accepted',
   'accept:conflict': 'shell.studio.aiRequest.history.result.conflict',

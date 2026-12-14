@@ -131,7 +131,8 @@ as [`SectionParts`](shared-widgets.md#which-widget) draws it.
   [the diff](#the-diff).
 - **The story is oldest first.** The page is the request's story, as an issue reads: the request, then what followed.
 - **An event with no body is no part.** A dropped request has no part of its own, as the state tag says it.
-- No part has a status mark, and nothing folds, so no part has a Show or Hide button.
+- No part has a status mark, and no part folds as a whole, so no part has a Show or Hide button. Only the rows of
+  the Result fold, see [the Result's groups](#the-results-groups).
 - **No part has a line of who did what and when.** The platform's audit is where that is read.
 - **A part shows once it has something to show** _(planned, #6131)_. A part with nothing to show has no heading
   and no body, as the Result part has none before its checks.
@@ -182,7 +183,7 @@ Result, Started and Duration.
   "Answered AI's question".
 - The results read "Plan written", "Saved", "All scenarios pass", "Refused" or "Ran out of time". The only free text is
   the author's own comment in a step.
-- **A review's result** _(planned for M35, #5208)_ reads Passed or To fix, the words of the Result's Outcome row, see
+- **A review's result** reads Passed or To fix, the words of the Result's Outcome row, see
   [the Result's groups](#the-results-groups).
 - **Writes that follow each other.** Writes that follow each other fold into one group row, as
   [folding group rows](tables.md#tables) says. The row reads "Wrote 3 resources", or "Changed 3
@@ -215,7 +216,7 @@ screen. Drop… sits in the bar, never in the heading.
 | A part is blocked                             | "Starts once the parts it is blocked by are done"        | none                                                                                                              | Drop…                                                               |
 | AI waits for an outside app                     | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
 | Ready, a finding must change _(planned for M35)_ | "1 blocking finding", or "<n> blocking findings"         | Ask AI to fix it, which asks for changes with "Fix what the review found must change:" and each blocking finding as the comment | Drop…, Ask for other changes…, Accept anyway…, see [the diff](#the-diff) |
-| Ready, passed _(planned for M35, #5208)_ | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
+| Ready, passed                            | none, as the Result shows the verdicts                   | Accept                                                                                                            | Drop…, Ask for other changes…                                        |
 | Ready, an accept met a conflict               | Resources changed since AI read them                     | Make the change again                                                                                             | Drop…                                                               |
 | Failed                                        | none                                                     | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
 | AI asks a question                            | "AI has a question for you"                              | Answer…, which opens the reply "Answer AI's question"                                                             | Drop…                                                               |
@@ -359,37 +360,12 @@ A question is one that AI leaves to its author. A decision is a choice that AI m
 
 ## The diff
 
-The Result part shows after the Work part, on a ready, failed or accepted request that has checks, so its author can
-decide. It shows how its checks and review went, and what the request changes. Its parts come in this order: the
-accept's status, or its [conflict](#accepting), when the request has one, then the checks and the review, then what
-changes. [Preview the draft](#preview-the-draft) comes last.
-
-### Checks and review
-
-Two lines come first in the Result part, after an accept's status or conflict when there is one: Checks and Review.
-Each has its name in bold and its verdict as a
-[status tag](shared-widgets.md#which-widget). The verdicts start in one column, so the tags line up. Each
-line's summary sits under it, across the columns and flush with the name.
-
-- **Checks** reads Passed (`success`) or Failed (`danger`). Its summary reads "All scenarios pass" with no
-  count, "1 of 2 scenarios pass", "The scenario fails." for one scenario, "The scenario run failed." when the
-  run failed with no failed scenario, "Package tests fail", or a compile's problems, such as "It does not compile: 2 problems".
-- **Review** reads Changes requested (`attention`) when the review asked for changes. It reads No changes requested
-  (`success`) when the review passed, or Not reviewed (`muted`) when a ready or accepted request had no review. A review
-  that asked for changes has the summary that the review wrote as its summary. A passed review shows no summary.
-  When Not reviewed, the author reads "Connect your AI to have a second AI review changes.", and anyone else
-  reads "No second AI reviewed this change, as its author has not connected their AI."
-- The review never reads Approved. Only the author approves a change, by accepting it.
-- A failed request whose review did not run shows no Review line.
-
-The checks' detail shows under its line, inside it and indented `spacing-md`, with no button. It shows the compile's
-problems through [`StudioProblemList`](shared-widgets.md#which-widget), then the results of the scenarios,
-see [scenario results](#scenario-results). Each scenario's name links to it. The problems are grouped by file, each file a heading with its problems as bullets under it, and each problem has its severity tag after the bullet.
-`spacing-xs` parts the lines of one group, and `spacing-sm` parts the review from the checks.
+The Result part shows after the Work part, once a ready or failed request has checks, and on an accepted request, so
+its author can decide. It shows how its checks and review went, and what the request changes. Its parts come in this order: the
+accept's status, or its [conflict](#accepting), when the request has one, then the Checks and Review groups, see
+[the Result's groups](#the-results-groups), then what changes. [Preview the draft](#preview-the-draft) comes last.
 
 ### The Result's groups
-
-_(planned for M35, #5208)_
 
 The Result starts with two groups, after an accept's status or conflict when there is one: **Checks**, what a machine
 ran, and **Review**, what a second AI judged. Each sits under its bold name, as a pull request's checks and reviews sit
@@ -421,8 +397,6 @@ beside its merge button, so a judgement never reads as a check that ran.
 - The review never reads Approved. Only the author approves a change, by accepting it.
 
 ### What the review found
-
-_(planned for M35, #5208)_
 
 The review's findings and outcomes are the details of the Review group's rows, never again under their file in
 [what changes](#what-changes).
