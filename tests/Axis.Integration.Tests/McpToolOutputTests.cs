@@ -2,7 +2,10 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Agent;
+using Axis.Agent.Engine;
 using Axis.Configuration.Tests;
+using Axis.Data.Engine;
 using Axis.Data.Naming;
 using Axis.Data.Storage;
 using Axis.Server.Mcp;
@@ -28,6 +31,9 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
     private const string Host = "localhost";
     private const string Version = "2025-11-25";
     private const string BudgetApprovalId = "94f1cc25-6a68-435f-9383-36fc43aae860";
+
+    private const string ReadyPlan =
+        """{"summary":"Add a field.","questions":[],"changes":["Add the field."],"decisions":[],"risks":[],"checks":["The form shows it."],"checklist":[],"details":[]}""";
 
     private Uri? _authority;
     private string? _applications;
@@ -126,6 +132,20 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
             ("review", Guid.NewGuid()),
             ("id", authoringRequest));
 
+        // The third request is ready with an engine document and no accept queued, so request_changes sends it back to work instead of refusing.
+        var changesRequest = Guid.NewGuid();
+        var changesDraft = Guid.NewGuid();
+        await fixture.ExecuteAsync(
+            TaskApiFixture.TenantA,
+            "INSERT INTO axis.authoring_requests (id, application_id, author, text, state, draft_id, plan, engine_state, engine_revision) "
+            + "VALUES (@id, @application, @author, 'Add a field.', 'ready', @draft, @plan::jsonb, @document::jsonb, 1)",
+            ("id", changesRequest),
+            ("application", Guid.Parse(StepAppManifestId())),
+            ("author", subject),
+            ("draft", changesDraft),
+            ("plan", ReadyPlan),
+            ("document", EngineStateDocument.FromRequest(new AuthoringRequestToMove(changesRequest, "ready", changesDraft, ReadyPlan, 0, 0, false, 0)).ToJsonString()));
+
         var written = new JsonObject
         {
             ["id"] = Guid.NewGuid().ToString("D"),
@@ -200,6 +220,7 @@ public sealed class McpToolOutputTests(KeycloakFixture keycloak, TaskApiFixture 
                     },
                 }.ToJsonString(),
                 ["read_request"] = $$"""{"application":"StepApp","authoringRequest":"{{authoringRequest}}"}""",
+                ["request_changes"] = $$"""{"application":"StepApp","authoringRequest":"{{changesRequest}}","comment":"Guard a change."}""",
             },
             (tool, arguments) => SendAsync(McpTestCalls.ToolCall(tool, arguments)),
             [TaskApiFixture.RequestTitle(record), secret, url, KeycloakFixture.ClientSecret],

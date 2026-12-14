@@ -12,12 +12,15 @@ namespace Axis.Server.Mcp;
 /// <summary>
 /// The authoring request tools of the MCP server, see <c>docs/reference/mcp-server.md#tools</c>. <c>propose_plan</c> without a request stores a new request of the person in
 /// <c>awaitingApproval</c> through the calling client, and <c>read_request</c> reads one request of the application. Both answer the authoring request read route's answer, with its
-/// steps, and the request's page <c>address</c>. A refusal is a problem title of the send, never text from the call. The agent host never picks up a request that
+/// steps, and the request's page <c>address</c>. <c>request_changes</c> sends the author's <c>ready</c> request back to work through the request-changes route's core and answers the
+/// same way. A refusal is a problem title of the send, never text from the call. The agent host never picks up a request that
 /// <c>propose_plan</c> stores, because its engine document stays in <c>new</c> with nothing pending, see <c>docs/reference/authoring-request-engine.md#states</c>.
 /// </summary>
 internal static class McpAuthoringRequestTools
 {
     private const string InvalidText = "The text must be 1 to 4000 characters and not blank.";
+
+    private const string InvalidComment = "The comment must be 1 to 2000 characters.";
 
     /// <summary>
     /// Stores the plan an outside app proposes. The checks run in this order: the tenant's AI authoring switch, the application, its manifest
@@ -128,6 +131,64 @@ internal static class McpAuthoringRequestTools
         }
 
         return await AnswerAsync(context, await context.Database.GetConnectionAsync(ct), requestId, applicationId, application, ct);
+    }
+
+    /// <summary>
+    /// Sends the caller's own <c>ready</c> request back to work with a comment, as the request-changes route does, see <c>docs/reference/mcp-server.md#tools</c> and
+    /// <c>docs/reference/authoring-requests.md#routes</c> (Requesting changes). The checks run in the route's order: the application, the request, its author, the comment, and then
+    /// the state, the accept and the engine in the shared core. It tells a person who is not the author nothing about the comment or the state. A refusal stores nothing.
+    /// It writes no audit record, as the route writes none.
+    /// </summary>
+    public static async Task<(object? Output, string? Error)> RequestChangesAsync(
+        McpToolContext context, string application, string id, string comment, CancellationToken ct)
+    {
+        var (folder, refusal) = StudioEndpoints.FindFolder(context.Options, application);
+        if (folder is null)
+        {
+            return (null, McpReadTools.Title(refusal));
+        }
+
+        if (!Guid.TryParseExact(id, "D", out var requestId) || StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
+        {
+            return (null, StudioAuthoringRequestEndpoints.NoRequestTitle);
+        }
+
+        var connection = await context.Database.GetConnectionAsync(ct);
+        if (await StudioAuthoringRequestEndpoints.FindAuthorAsync(connection, requestId, applicationId, ct) is not { } author)
+        {
+            return (null, StudioAuthoringRequestEndpoints.NoRequestTitle);
+        }
+
+        if (!string.Equals(author, context.Caller.Id, StringComparison.Ordinal))
+        {
+            return (null, StudioAuthoringRequestEndpoints.NotTheAuthor);
+        }
+
+        if (!StudioAuthoringRequestEndpoints.IsValidComment(comment))
+        {
+            return (null, InvalidComment);
+        }
+
+        var services = context.Services;
+        var outcome = await StudioAuthoringRequestEndpoints.RequestChangesAsync(
+            connection,
+            services.GetRequiredService<EngineClient>(),
+            services.GetRequiredService<EngineSettings>(),
+            services.GetRequiredService<TimeProvider>(),
+            applicationId,
+            requestId,
+            context.Caller.Id,
+            comment,
+            ct);
+        return outcome switch
+        {
+            StudioAuthoringRequestEndpoints.RequestChangesOutcome.NotReady => (null, StudioAuthoringRequestEndpoints.NotInState),
+            StudioAuthoringRequestEndpoints.RequestChangesOutcome.AcceptPending => (null, StudioAuthoringRequestEndpoints.AcceptPendingTitle),
+            StudioAuthoringRequestEndpoints.RequestChangesOutcome.NoEngineState => (null, StudioAuthoringRequestEndpoints.NoEngineState),
+            StudioAuthoringRequestEndpoints.RequestChangesOutcome.EngineUnavailable => (null, StudioAuthoringRequestEndpoints.EngineUnavailableTitle),
+            StudioAuthoringRequestEndpoints.RequestChangesOutcome.Moved => (null, StudioAuthoringRequestEndpoints.RequestMovedTitle),
+            _ => await AnswerAsync(context, connection, requestId, applicationId, application, ct),
+        };
     }
 
     // The read route's answer with the request's steps, plus the address of its page on the host's own origin.

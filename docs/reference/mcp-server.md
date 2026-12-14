@@ -183,7 +183,7 @@ A tool with an optional draft reads the working folder without it and the person
 | `test_package` | application, draft, package, optional `request` | Without `request`, a `test` request of the package in the draft stored for the publisher, as `{ request, status, diagnostics, tests }`, where each of `tests` has `name`, `outcome`, `message` and `durationMs`, and a failed test with a place has `file`, `line` and `column`. With `request`, the same for that request of this draft, package and person, see [a package's tests](authoring-publishing.md#test). It needs the developer role and the tenant's application packages switch on |
 | `propose_plan` | application, `title`, `plan`, optional `text`, optional `autoAccept` | Stores a new authoring request of the person in `awaitingApproval` through this client, with its title, plan, `text` (the title when left out) and `autoAccept`, and answers it as `read_request` does |
 | `read_request` | application, `authoringRequest` | The read route's answer for the request, with its steps, see [routes](authoring-requests.md#routes), plus its `address`. Any author may read any request of the application |
-| `request_changes` _(planned for M35)_ | application, `authoringRequest`, `comment` | Works as the request-changes route does, only on a `ready` request and only for its author. From an outside app, the comment records what the person asked in the app |
+| `request_changes` | application, `authoringRequest`, `comment` | Works as the request-changes route does, through the same core, only on a `ready` request with no accept queued or running and only for its author. The comment is 1 to 2,000 characters, and from an outside app it records what the person asked in the app. It answers the request as `read_request` does, and a refusal stores nothing |
 
 - **No other tool.** No tool publishes, activates a release, reads a record, a secret or a file other than
   a resource file or a package file, runs a command or opens a connection. A resource never holds a binding value, so no tool returns one.
@@ -308,7 +308,7 @@ What an agent did is recorded, but never the content it read or wrote.
 - **Calls.** Each successful write tool call writes an audit record with the person, the client id, the tool, the
   application, the draft and the resource ids. A package file tool records no resource id, because a package file has none.
   The fields are in [audit actions](audit-records-and-sequence-counters.md#audit-actions).
-  `propose_plan` writes the send's `authoringRequest.sent` record and no tool record, and `read_request` writes none.
+  `propose_plan` writes the send's `authoringRequest.sent` record and no tool record, and `read_request` writes none. `request_changes` writes none, as the request-changes route writes none.
   `run_scenarios` and `test_package` write none, as a [test](authoring-publishing.md#test) writes none. `accept_draft` writes one only when it queues an accept,
   and none when it answers an accept that is already queued or running or reads one.
 - **Consent revocation.** A [revoke](user-administration.md#outside-mcp-clients) writes an audit record in the tenant

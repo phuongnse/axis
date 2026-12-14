@@ -23,7 +23,7 @@ namespace Axis.Server.Mcp;
 /// <c>ping</c>, <c>tools/list</c> and <c>tools/call</c>, see <c>docs/reference/mcp-server.md#tools</c>. The tools are
 /// <c>list_applications</c>, <c>read_reference</c> of <see cref="McpReference"/>, the read tools of <see cref="McpReadTools"/> and the
 /// tools of <see cref="McpWriteTools"/> that change a draft, check an expression, validate a draft, diff a draft, run its scenarios and accept it, and the
-/// package file tools of <see cref="McpPackageFileTools"/>, and <c>propose_plan</c> and <c>read_request</c> of <see cref="McpAuthoringRequestTools"/>. The route takes only a bearer token that was issued for the host's own <c>/mcp</c> URL (see
+/// package file tools of <see cref="McpPackageFileTools"/>, and <c>propose_plan</c>, <c>read_request</c> and <c>request_changes</c> of <see cref="McpAuthoringRequestTools"/>. The route takes only a bearer token that was issued for the host's own <c>/mcp</c> URL (see
 /// <see cref="McpCaller"/>), and only from a person with the author role. A request is checked in order: token (401),
 /// author role (403), a body of at most 1 MiB (413), JSON body (400), and then by method. <c>initialize</c> opens a session when the protocol version is
 /// <see cref="ProtocolVersion"/>, and answers its id in <c>Mcp-Session-Id</c>. Every other call needs that id (400 when missing, 404
@@ -65,6 +65,7 @@ internal static partial class McpServer
     private const string TestPackageTool = "test_package";
     private const string ProposePlanTool = "propose_plan";
     private const string ReadRequestTool = "read_request";
+    private const string RequestChangesTool = "request_changes";
     private const string InputMismatch = "The input does not match the tool's input schema.";
     private const string UnknownTool = "unknown";
 
@@ -125,6 +126,7 @@ internal static partial class McpServer
     private static readonly ToolProperty _autoAcceptInput = new(
         "autoAccept", "Whether the request asks to be accepted without the author's review once its checks pass. Leave it out for false.", false, "boolean");
     private static readonly ToolProperty _authoringRequestInput = new("authoringRequest", "The id of the authoring request.", true);
+    private static readonly ToolProperty _commentInput = new("comment", "What the person asks to change in the ready draft, 1 to 2000 characters.", true);
 
     private static readonly ToolDefinition[] _definitions =
     [
@@ -237,6 +239,11 @@ internal static partial class McpServer
             ReadRequestTool,
             "Reads one authoring request of the application with its steps, and answers its page address.",
             [_applicationInput, _authoringRequestInput]),
+        new(
+            RequestChangesTool,
+            "Sends your ready authoring request back to work on its draft with your comment, kept as a changeRequest step. Only the author of the request may do this, "
+            + "only while the request is ready and only when no accept of its draft is queued or running. Answers the request as read_request does. A refusal stores nothing.",
+            [_applicationInput, _authoringRequestInput, _commentInput]),
     ];
 
     /// <summary>The names of the tools the server serves, which the tools table of docs/reference/mcp-server.md lists without a planned marker.</summary>
@@ -631,6 +638,8 @@ internal static partial class McpServer
                 ct),
             ReadRequestTool => await McpAuthoringRequestTools.ReadRequestAsync(
                 context, arguments[_applicationInput.Name], arguments[_authoringRequestInput.Name], ct),
+            RequestChangesTool => await McpAuthoringRequestTools.RequestChangesAsync(
+                context, arguments[_applicationInput.Name], arguments[_authoringRequestInput.Name], arguments[_commentInput.Name], ct),
             _ => throw new InvalidOperationException("The tool has no implementation."),
         };
     }
