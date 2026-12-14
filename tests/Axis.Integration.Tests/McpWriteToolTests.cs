@@ -527,7 +527,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
             ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}"}"""),
             ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}","content":"{{secret}}"}"""),
             ("write_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}","content":["{{secret}}"]}"""),
-            ("delete_resource", $$"""{"application":"{{Application}}","id":"{{draft}}"}"""),
+            ("delete_resource", $$"""{"application":"{{Application}}","draft":"{{draft}}"}"""),
             ("check_expression", $$"""{"application":"{{Application}}","draft":"{{draft}}","id":"{{draft}}","path":1,"expression":"{{secret}}"}"""),
             ("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","names":"{{secret}}"}"""),
             ("run_scenarios", $$"""{"application":"{{Application}}","draft":"{{draft}}","names":[1]}"""),

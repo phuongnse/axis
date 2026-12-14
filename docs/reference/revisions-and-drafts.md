@@ -88,8 +88,10 @@ from every other draft.
   module resource it changes. A diff over 1 MiB comes in pages of whole entries. Each page ends with a
   cursor that keeps the draft commit the first page was read at, so a later write does not shift the
   pages. The route is in [the authoring API](authoring-revisions.md#draft-diff).
-- **Made for a request** _(planned for M35)_. The first write on an approved
+- **Made for a request.** The first write on an approved
   [authoring request](authoring-requests.md#states) makes the draft, and its record also holds the request id.
+  The request stores the draft in `draft_id`, and every later write goes to the same draft. A draft made by hand holds
+  no request id.
 - **Preview.** A draft is tried on the preview tenant by the draft preview route, see
   [routes](authoring-requests.md#routes).
 - **Titles.** The entries of a draft's diff carry `titles`, see

@@ -33,9 +33,10 @@ internal sealed class StudioDrafts(string repository, string userId, string disp
 
     /// <summary>
     /// Makes a draft at the tip of <c>main</c>, after <paramref name="revisions"/> records any outside change in the
-    /// folder. Answers <see cref="StudioWriteRefusal.NotFound"/> and makes nothing when <c>main</c> has no commit.
+    /// folder. Answers <see cref="StudioWriteRefusal.NotFound"/> and makes nothing when <c>main</c> has no commit. A draft made for an
+    /// authoring request holds the request's id in its record, see <c>docs/reference/revisions-and-drafts.md#drafts</c>.
     /// </summary>
-    public Task<StudioDraftOutcome<StudioDraft>> CreateAsync(StudioRevisions revisions, CancellationToken ct) =>
+    public Task<StudioDraftOutcome<StudioDraft>> CreateAsync(StudioRevisions revisions, CancellationToken ct, Guid? request = null) =>
         RunAsync(() =>
         {
             revisions.RecordOutside();
@@ -52,7 +53,7 @@ internal sealed class StudioDrafts(string repository, string userId, string disp
 
             var id = Guid.NewGuid().ToString("D");
             git.Refs.Add(BranchName(id), tip.Id);
-            var draft = new StudioDraft(id, userId, tip.Sha, DateTimeOffset.UtcNow, new Dictionary<Guid, string?>(), new Dictionary<string, string?>());
+            var draft = new StudioDraft(id, userId, tip.Sha, DateTimeOffset.UtcNow, new Dictionary<Guid, string?>(), new Dictionary<string, string?>(), request);
             Save(git, draft);
             return StudioDraftOutcome<StudioDraft>.Of(draft);
         }, ct);
@@ -585,7 +586,13 @@ internal sealed class StudioDrafts(string repository, string userId, string disp
                 }
             }
 
-            return new StudioDraft(id, user, start, time, read, packageFiles);
+            // A record made before drafts were made for requests has no request, which reads as none.
+            Guid? request = record["request"] is JsonValue requestValue
+                && requestValue.TryGetValue<string>(out var requestText)
+                && Guid.TryParseExact(requestText, "D", out var requestId)
+                    ? requestId
+                    : null;
+            return new StudioDraft(id, user, start, time, read, packageFiles, request);
         }
         catch (System.Text.Json.JsonException)
         {
@@ -616,6 +623,11 @@ internal sealed class StudioDrafts(string repository, string userId, string disp
             ["versions"] = versions,
             ["packageFiles"] = packageFiles,
         };
+        if (draft.Request is { } request)
+        {
+            record["request"] = request.ToString("D");
+        }
+
         git.Refs.Add(RecordName(draft.Id), CreateBlob(git, Encoding.UTF8.GetBytes(record.ToJsonString())).Id, allowOverwrite: true);
     }
 
@@ -760,7 +772,8 @@ internal sealed record StudioDraftOutcome<T>(StudioWriteRefusal? Refusal, T? Val
 /// <summary>
 /// A draft's record: its id, the user id of its owner, the commit of <c>main</c> it started at, its creation time and the
 /// version each resource it used had on <c>main</c> at first use, null for a resource <c>main</c> lacked, and the same for each
-/// package file it used, by path.
+/// package file it used, by path. <c>Request</c> is the id of the authoring request the draft was made for, null for a draft made by hand
+/// and for a record made before drafts were made for requests.
 /// </summary>
 internal sealed record StudioDraft(
     string Id,
@@ -768,7 +781,8 @@ internal sealed record StudioDraft(
     string Start,
     DateTimeOffset Created,
     IReadOnlyDictionary<Guid, string?> Versions,
-    IReadOnlyDictionary<string, string?> PackageFiles);
+    IReadOnlyDictionary<string, string?> PackageFiles,
+    Guid? Request = null);
 
 /// <summary>
 /// One page of a draft's diff: the commit it started at, the commit the page was read at, the files in this page sorted by
