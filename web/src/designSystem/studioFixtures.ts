@@ -1,3 +1,5 @@
+import { requestFields, requestTitle } from '../pages/studioAuthoringRequest'
+import { matchesFilter, parseFilter, type FilterReader } from '../platform/tableFilterModel'
 import type {
   AuthoringPlan,
   AuthoringRequest,
@@ -1342,15 +1344,20 @@ const liveDiff = {
   cursor: null,
 } satisfies StudioLiveDiff & { cursor: string | null }
 
+/** Shared workspace routes and Ask AI identity for the authoring request preview states. */
+const aiWorkspaceRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
+
 /**
  * The routes of the Authoring request state: Typical's, with the ready request, its draft's changes and the author's
  * Ask AI.
  */
 const authoringRequestRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
   [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
 /** The scenario that failed in the failed checks: the third one, which found the level 2 where level 3 was due. */
@@ -1500,7 +1507,7 @@ const changesRequestedRequest = {
  * its draft's changes, and the author's Ask AI.
  */
 const failedRequestRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${failedChecksRequestId}`]: () => failedChecksRequest,
   [`${folderPath}/authoring-requests/${failedChecksRequestId}/diff`]: () => ({
     ...draftDiff,
@@ -1511,7 +1518,6 @@ const failedRequestRoutes: Record<string, FixtureRoute> = {
     ...draftDiff,
     tip: changesRequestedDraftId,
   }),
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
 /**
@@ -1584,9 +1590,8 @@ const splitPlanRequest = {
  * approval of the split, and the author's Ask AI.
  */
 const splitPlanRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${splitPlanRequestId}`]: () => splitPlanRequest,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 /** The plan of the first part, which the split request's approval made, and which the first part's author approved. */
 const firstPartPlan = {
@@ -1736,13 +1741,12 @@ const blockedPartRequest = {
  * the first part's diff, which its Result shows.
  */
 const splitRoutes: Record<string, FixtureRoute> = {
-  ...workspaceRoutes(typicalFolder),
+  ...aiWorkspaceRoutes,
   [`${folderPath}/authoring-requests/${splitRequestId}`]: () => splitRequest,
   [`${folderPath}/authoring-requests/${firstPartId}`]: () => firstPartRequest,
   [`${folderPath}/authoring-requests/${firstPartId}/diff`]: () => draftDiff,
   [`${folderPath}/authoring-requests/${partId}`]: () => partRequest,
   [`${folderPath}/authoring-requests/${blockedPartId}`]: () => blockedPartRequest,
-  '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 /** Strips read-only fields to match the authoring request list route's response shape. */
 function listRequestRow(request: AuthoringRequest, overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
@@ -1765,22 +1769,30 @@ const authoringRequestListRows: AuthoringRequest[] = [
     sentAt: '2026-11-21T11:15:00Z',
   }),
 ]
-/** The routes of the AI requests state: Typical's, with the list route and each row's request page. */
+/** Reads each filterable column of a request list row through `matchesFilter`, matching the server list route. */
+const requestFilterReaders: Record<string, FilterReader<AuthoringRequest>> = {
+  title: { kind: 'text', value: (row) => requestTitle(row) },
+  state: { kind: 'enum', value: (row) => (row.state === 'fixing' ? 'working' : row.state) },
+  author: { kind: 'text', value: (row) => row.authorName ?? row.author },
+  sentAt: { kind: 'date', value: (row) => row.sentAt.slice(0, 10) },
+}
+/** The routes of the AI requests state: Typical's, composing the request states and filtering rows via `matchesFilter`. */
 const aiRequestsRoutes: Record<string, FixtureRoute> = {
+  ...authoringRequestRoutes,
+  ...failedRequestRoutes,
   ...splitRoutes,
-  [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
-  [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
-  [`${folderPath}/authoring-requests/${failedChecksRequestId}`]: () => failedChecksRequest,
-  [`${folderPath}/authoring-requests/${failedChecksRequestId}/diff`]: () => ({
-    start: packageRevisionId,
-    tip: failedChecksDraftId,
-    resources: [],
-    cursor: null,
-  }),
   [`${folderPath}/authoring-requests`]: (_init, url) => {
-    const filter = url?.searchParams.get('filter')
-    const items = filter?.includes('awaitingApproval')
-      ? authoringRequestListRows.filter((item) => item.state === 'awaitingApproval' || item.state === 'ready')
+    const rawFilter = url?.searchParams.get('filter')
+    const parsed = rawFilter
+      ? parseFilter(
+          rawFilter,
+          requestFields.map((field) => field.name),
+        )
+      : undefined
+    const items = parsed
+      ? authoringRequestListRows.filter((item) =>
+          matchesFilter(item, parsed, (field) => requestFilterReaders[field], locale),
+        )
       : authoringRequestListRows
     return { items, page: 1, pageSize: 20, totalCount: items.length }
   },
