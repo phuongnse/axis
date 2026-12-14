@@ -12,7 +12,7 @@ namespace Axis.Server.CellApi;
 /// The routes of a tenant administrator's AI authoring switch on the tenant's own host, see
 /// <c>docs/reference/user-administration.md#ai-authoring</c>. They check, in order, a session (<c>401</c>), the administrator
 /// role (<c>403</c>) and a tenant with a directory row that is not a preview tenant (<c>404</c>), and for <c>PUT</c> then the body
-/// (<c>400</c>). They read no quota and no <c>Ai:AllowTenantKeys</c>.
+/// (<c>400</c>). They read no quota.
 /// <para>
 /// <c>PUT</c> stores the switch and raises the tenant's version, so every host reads it at its next refresh, with a platform audit
 /// record in the same transaction that names <c>aiAuthoring</c>. <c>GET</c> answers the stored switch, on by default. While it is

@@ -196,11 +196,11 @@ public sealed class TenantUsageStore(NpgsqlDataSource platform)
     }
 
     /// <summary>
-    /// Adds the tokens of one model call to the tenant's row of the UTC day of <paramref name="now"/> for the binding, the model and
-    /// <paramref name="ownKey"/>, which is true when the tenant's own key paid. The row is created when it does not exist yet. The tenant's token
+    /// Adds the tokens of one model call to the tenant's row of the UTC day of <paramref name="now"/> for the binding and the model, with <c>own_key</c> false, see
+    /// <c>docs/reference/tenant-quotas.md#usage</c>. The row is created when it does not exist yet. The tenant's token
     /// rows older than <see cref="RetentionMonths"/> months are deleted in the same transaction.
     /// </summary>
-    public async Task AddTokensAsync(string tenantId, string binding, string model, bool ownKey, long inputTokens, long outputTokens, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task AddTokensAsync(string tenantId, string binding, string model, long inputTokens, long outputTokens, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentException.ThrowIfNullOrWhiteSpace(binding);
@@ -211,7 +211,7 @@ public sealed class TenantUsageStore(NpgsqlDataSource platform)
         await using (var command = new NpgsqlCommand(
             """
             INSERT INTO platform.tenant_token_usage AS t (tenant_id, day, binding, model, own_key, input_tokens, output_tokens)
-            VALUES (@tenant, @day, @binding, @model, @ownKey, @input, @output)
+            VALUES (@tenant, @day, @binding, @model, false, @input, @output)
             ON CONFLICT (tenant_id, day, binding, model, own_key) DO UPDATE
             SET input_tokens = t.input_tokens + EXCLUDED.input_tokens, output_tokens = t.output_tokens + EXCLUDED.output_tokens
             """,
@@ -222,7 +222,6 @@ public sealed class TenantUsageStore(NpgsqlDataSource platform)
             command.Parameters.AddWithValue("day", today);
             command.Parameters.AddWithValue("binding", binding);
             command.Parameters.AddWithValue("model", model);
-            command.Parameters.AddWithValue("ownKey", ownKey);
             command.Parameters.AddWithValue("input", inputTokens);
             command.Parameters.AddWithValue("output", outputTokens);
             await command.ExecuteNonQueryAsync(cancellationToken);

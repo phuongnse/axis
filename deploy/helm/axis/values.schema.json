@@ -252,7 +252,6 @@
     "ai": {
       "type": "object",
       "properties": {
-        "allowTenantKeys": { "type": "boolean" },
         "defaultBinding": { "type": "string" }
       }
     },

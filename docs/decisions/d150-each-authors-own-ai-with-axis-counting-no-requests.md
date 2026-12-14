@@ -69,9 +69,9 @@ These parts change:
   [a person's own key](../reference/model-bindings.md#a-persons-own-key).
 - **Axis counts no requests.** There is no `authoringRequests` quota, and a plan
   includes no requests.
-- **No installation key runs requests, and no tenant holds a model key.** _(planned for M35)_ The
+- **No installation key runs requests, and no tenant holds a model key.** The
   installation's key encrypts the installation's own secrets only, and `Ai:AllowTenantKeys` goes. See
-  [a tenant's own key](../reference/model-bindings.md#a-tenants-own-key).
+  [a person's own key](../reference/model-bindings.md#a-persons-own-key).
 - **A tenant setting turns AI authoring off.** It is on by default. Off, it refuses
   new sends, and requests already sent go on. See [AI authoring](../reference/user-administration.md#ai-authoring).
 - **Claude comes first,** _(planned for M35)_ through an Anthropic API key, and the Axis SaaS default
@@ -82,8 +82,6 @@ These parts change:
   no review model of its own, so `Ai:ReviewBinding` goes.
 
 ## Consequences
-
-_(planned for M35)_
 
 - Each author pays for their own AI use, and the operator carries no model cost and no request quota.
 - A person who has no key cannot send an authoring request, and a binding that needs no key, such as a

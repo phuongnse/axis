@@ -9,7 +9,7 @@ namespace Axis.Agent.Tests;
 public sealed class TenantModelAdaptersTests : IDisposable
 {
     private const string InstallationKey = "sk-installation-key-12345678901";
-    private const string TenantKey = "sk-tenant-key-12345678901";
+    private const string AuthorKeyValue = "sk-author-key-12345678901";
 
     private const string AnthropicAnswer = """{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":4}}""";
     private const string OpenAiAnswer = """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":4}}""";
@@ -20,42 +20,34 @@ public sealed class TenantModelAdaptersTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    [Fact]
-    public async Task Under_configuration_with_the_setting_on_a_call_sends_the_installations_key()
-    {
-        await using var provider = Provider("anthropic", new RecordingHandler().Answer(HttpStatusCode.OK, AnthropicAnswer), out var handler, allowTenantKeys: "true");
-
-        var adapter = await provider.GetRequiredService<TenantModelAdapters>().ForAsync("a", "main", CancellationToken);
-        await adapter.CallAsync(Call(), CancellationToken);
-
-        Assert.Equal(InstallationKey, Assert.Single(handler.Requests).Headers["x-api-key"]);
-    }
-
     [Theory]
-    [InlineData("anthropic", "x-api-key", TenantKey, AnthropicAnswer)]
-    [InlineData("openai-compatible", "Authorization", "Bearer " + TenantKey, OpenAiAnswer)]
-    public async Task A_tenants_key_replaces_the_installations_key_in_the_header_of_the_kind(string kind, string header, string sent, string answer)
+    [InlineData(ModelBindingKind.Anthropic, "x-api-key", AuthorKeyValue, AnthropicAnswer)]
+    [InlineData(ModelBindingKind.OpenAiCompatible, "Authorization", "Bearer " + AuthorKeyValue, OpenAiAnswer)]
+    public async Task An_authors_key_goes_in_the_header_of_the_kind_and_the_installations_key_is_never_sent(ModelBindingKind kind, string header, string sent, string answer)
     {
-        await using var provider = Provider(kind, new RecordingHandler().Answer(HttpStatusCode.OK, answer), out var handler, allowTenantKeys: "true");
+        await using var provider = Provider(new RecordingHandler().Answer(HttpStatusCode.OK, answer), out var handler);
 
-        var adapter = provider.GetRequiredService<ModelAdapters>().WithKey("main", TenantKey);
+        var adapter = provider.GetRequiredService<TenantModelAdapters>().ForAuthor("a", "main", new AuthorKey(kind, "http://models.example", AuthorKeyValue));
         await adapter.CallAsync(Call(), CancellationToken);
 
-        Assert.Equal(sent, Assert.Single(handler.Requests).Headers[header]);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(sent, request.Headers[header]);
+        Assert.DoesNotContain(InstallationKey, request.Headers.Values, StringComparer.Ordinal);
     }
 
     [Fact]
-    public async Task A_tenants_key_for_a_missing_binding_fails_and_the_message_holds_no_key()
+    public async Task An_authors_key_for_a_missing_binding_fails_and_the_message_holds_no_key()
     {
-        await using var provider = Provider("anthropic", new RecordingHandler(), out _, allowTenantKeys: "true");
+        await using var provider = Provider(new RecordingHandler(), out _);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<ModelAdapters>().WithKey("other", TenantKey));
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => provider.GetRequiredService<TenantModelAdapters>().ForAuthor("a", "other", new AuthorKey(ModelBindingKind.Anthropic, "http://models.example", AuthorKeyValue)));
 
         Assert.Contains("Ai:Bindings", exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(TenantKey, exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(AuthorKeyValue, exception.ToString(), StringComparison.Ordinal);
     }
 
-    private ServiceProvider Provider(string kind, RecordingHandler recording, out RecordingHandler handler, string allowTenantKeys)
+    private ServiceProvider Provider(RecordingHandler recording, out RecordingHandler handler)
     {
         handler = recording;
         var keyFile = Path.Combine(_folder, "key");
@@ -64,12 +56,11 @@ public sealed class TenantModelAdaptersTests : IDisposable
         services.AddLogging();
         services.AddAxisAgent(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Ai:Bindings:main:Kind"] = kind,
+            ["Ai:Bindings:main:Kind"] = "anthropic",
             ["Ai:Bindings:main:Endpoint"] = "http://models.example",
             ["Ai:Bindings:main:Model"] = "model-1",
             ["Ai:Bindings:main:KeyFile"] = keyFile,
             ["Ai:DefaultBinding"] = "main",
-            ["Ai:AllowTenantKeys"] = allowTenantKeys,
             ["Tenants:a:Hosts:0"] = "a.example.test",
             ["Tenants:a:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=axis;Username=axis;Password=unused",
         }).Build(), new TestEnvironment());

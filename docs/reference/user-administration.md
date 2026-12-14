@@ -184,7 +184,7 @@ A tenant has no model key.
 - **No tenant key.** A tenant has no model key, because each author's own key pays for the author's requests, see
   [a person's own key](model-bindings.md#a-persons-own-key). The server maps no `/api/tenant/model-key` route. `GET`
   answers `404`, as any unknown `/api` path does, and `PUT` and `DELETE` answer `405`, as they do on any unknown `/api`
-  path. They answer so whatever `Ai:AllowTenantKeys` says, and they write nothing. The users page does not read the
+  path. They write nothing. The users page does not read the
   route and shows no Model key section.
 
 ### AI authoring
@@ -200,7 +200,7 @@ administrator with a browser session only, as the command routes do.
 
 - **The order of the checks.** A request is checked in this order: a signed-in user (`401`, which also covers a service
   account's bearer token), `Users:AdministratorRole` (`403`), a tenant with a row in the tenant directory that is not a
-  preview tenant (`404`), and for `PUT` the body (`400`). It checks none of `Ai:AllowTenantKeys`, quotas or realm sync.
+  preview tenant (`404`), and for `PUT` the body (`400`). It checks no quota or realm sync.
 - **Read-only.** A [read-only tenant](subscriptions.md#the-read-only-tenant) refuses `PUT`.
 - **Stored in the directory.** The setting is a tenant setting in the tenant directory. Each change raises the tenant's
   version, and hosts load it at their next refresh. A preview tenant follows its main tenant's setting.

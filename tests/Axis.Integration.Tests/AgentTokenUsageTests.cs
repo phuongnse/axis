@@ -20,14 +20,13 @@ using Npgsql;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The agent host adds the tokens of every model call of a tenant to the tenant's usage of the UTC day, by binding and model, and counts the tokens
-/// of the tenant's own key apart. A usage write that fails never fails the call, see <c>docs/reference/tenant-quotas.md#usage</c>. The tests that call
+/// The agent host adds the tokens of every model call of a tenant to the tenant's usage of the UTC day, by binding and model, with <c>own_key</c> false. A usage write that
+/// fails never fails the call, see <c>docs/reference/tenant-quotas.md#usage</c>. The tests that call
 /// <see cref="TenantModelAdapters"/> directly show the rule's cases, and one test runs a plan session of two directory tenants on NexKit's engine turn, where each author's own key is sent on that author's
-/// calls only and a stored tenant key is never sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
+/// calls only and the installation's key is never sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
 /// </summary>
 public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
-    private const string TenantKey = "sk-tenant-a-6601234567890";
     private const string InstallationKey = "sk-installation-9901234567890";
     internal const string Application = "PurchaseRequests";
 
@@ -53,7 +52,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     public async Task The_tokens_of_each_tenants_calls_are_added_to_its_usage_of_the_day_by_binding_and_model()
     {
         var platform = await CellTestPlatform.CreateAsync(database, new Uri("https://127.0.0.1:1/realms/axis"), CancellationToken);
-        await using var app = Build(platform, allowTenantKeys: "false", new LogCollector());
+        await using var app = Build(platform, new LogCollector());
         var adapters = app.Services.GetRequiredService<TenantModelAdapters>();
 
         await Call(adapters, "a");
@@ -67,24 +66,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     }
 
     [Fact]
-    public async Task The_tokens_of_a_tenants_own_key_are_counted_apart_from_the_tokens_of_the_installations_key()
-    {
-        var platform = await CellTestPlatform.CreateAsync(database, new Uri("https://127.0.0.1:1/realms/axis"), CancellationToken);
-        await AgentTenantModelKeyTests.StoreKeyAsync(platform, "a", TenantKey);
-        await using var app = Build(platform, allowTenantKeys: "true", new LogCollector());
-        var adapters = app.Services.GetRequiredService<TenantModelAdapters>();
-
-        await Call(adapters, "a");
-        await PostgreSqlServer.AdminScalarAsync(platform, "UPDATE platform.tenants SET model_key = NULL WHERE id = 'a'", CancellationToken);
-        await Call(adapters, "a");
-
-        Assert.Equal(
-            ["a|main|model-1|False|3|4", "a|main|model-1|True|3|4"],
-            await RowsAsync(platform));
-    }
-
-    [Fact]
-    public async Task A_plan_session_on_the_engine_turn_runs_on_each_authors_own_key_and_never_sends_a_stored_tenant_key_or_the_installations_key()
+    public async Task A_plan_session_on_the_engine_turn_runs_on_each_authors_own_key_and_writes_its_tokens_with_own_key_false()
     {
         const string First = "acme";
         const string Second = "beta";
@@ -106,14 +88,11 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
                 CancellationToken);
         }
 
-        // The tenant's own key stays stored and its setting stays on, and still pays for nothing.
-        await AgentTenantModelKeyTests.StoreKeyAsync(platform, First, TenantKey);
         var logs = new LogCollector();
         var model = new KeyRecordingHandler();
         var engineAddress = await engine.BaseAddressAsync();
         await using var host = Build(
             platform,
-            allowTenantKeys: "true",
             logs,
             model,
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = engineAddress.ToString(), ["Ai:HostKeyFile"] = hostKey.File },
@@ -142,18 +121,18 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
         Assert.NotEmpty(secondKeys);
         Assert.All(firstKeys, key => Assert.Equal(authorKeys[First], key));
         Assert.All(secondKeys, key => Assert.Equal(authorKeys[Second], key));
-        Assert.DoesNotContain(model.Keys, key => key is TenantKey or InstallationKey);
+        Assert.DoesNotContain(model.Keys, key => key is InstallationKey);
         foreach (var id in new[] { First, Second })
         {
             Assert.Equal("awaitingApproval", Convert.ToString(await PostgreSqlServer.AdminScalarAsync(tenantDatabases[id], $"SELECT state FROM axis.authoring_requests WHERE id = '{requests[id]}'", CancellationToken)));
         }
 
-        // The tokens of each tenant are still counted by binding and model, and no call is the tenant's own key.
+        // The tokens of each tenant are still counted by binding and model, and no call is a tenant's own key.
         Assert.Equal(
             [$"{First}|main|model-1|False|{3 * firstKeys.Count}|{4 * firstKeys.Count}", $"{Second}|main|model-1|False|{3 * secondKeys.Count}|{4 * secondKeys.Count}"],
             await RowsAsync(platform));
         Assert.Equal(2L, await PostgreSqlServer.AdminScalarAsync(platform, "SELECT count(*) FROM platform.tenant_token_usage WHERE day = (now() AT TIME ZONE 'UTC')::date", CancellationToken));
-        foreach (var secret in authorKeys.Values.Append(TenantKey))
+        foreach (var secret in authorKeys.Values)
         {
             Assert.DoesNotContain(logs.Entries, entry => entry.Contains(secret, StringComparison.Ordinal));
         }
@@ -168,7 +147,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
         var readerRole = new NpgsqlConnectionStringBuilder(PostgreSqlServer.RuntimeConnectionString(platform)).Username;
         await PostgreSqlServer.AdminScalarAsync(platform, $"REVOKE INSERT, UPDATE ON platform.tenant_token_usage FROM \"{readerRole}\"", CancellationToken);
         var logs = new LogCollector();
-        await using var app = Build(platform, allowTenantKeys: "false", logs);
+        await using var app = Build(platform, logs);
 
         var answer = await Call(app.Services.GetRequiredService<TenantModelAdapters>(), "a");
 
@@ -179,7 +158,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
 
     private static async Task<ModelAnswer> Call(TenantModelAdapters adapters, string tenantId)
     {
-        var adapter = await adapters.ForAsync(tenantId, "main", CancellationToken);
+        var adapter = adapters.ForBinding(tenantId, "main");
         return await adapter.CallAsync(new ModelCall("You build applications.", [new ModelMessage(ModelRole.User, [new ModelText("Add a field.")])], []), CancellationToken);
     }
 
@@ -203,7 +182,6 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
 
     private WebApplication Build(
         string platform,
-        string allowTenantKeys,
         LogCollector logs,
         HttpMessageHandler? model = null,
         Dictionary<string, string?>? settings = null,
@@ -220,7 +198,6 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
             ["Ai:Bindings:main:Endpoint"] = "http://models.example",
             ["Ai:Bindings:main:Model"] = "model-1",
             ["Ai:Bindings:main:KeyFile"] = keyFile,
-            ["Ai:AllowTenantKeys"] = allowTenantKeys,
         };
         foreach (var (name, value) in settings ?? [])
         {
@@ -241,7 +218,7 @@ public sealed class AgentTokenUsageTests(PostgreSqlFixture database, NexKitEngin
     // The agent client's secret and a data key of the tenant, sealed as the platform seals them, so the host reads a tenant's token at its realm and its sensitive values.
     internal static async Task AddAgentAccessAsync(string platform, string tenantId)
     {
-        var cipher = AgentTenantModelKeyTests.Cipher();
+        var cipher = AgentOwnKeyTests.Cipher();
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(platform).Options);
         var row = await context.Tenants.SingleAsync(tenant => tenant.Id == tenantId, CancellationToken);
         row.RealmAgentClientSecret = cipher.Encrypt(tenantId, TenantSecretFields.RealmAgentClientSecret, "agent-secret-1");

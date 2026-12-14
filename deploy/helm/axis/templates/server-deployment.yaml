@@ -59,10 +59,6 @@ spec:
             - name: Studio__Tests
               value: "true"
             {{- end }}
-            {{- if .Values.ai.allowTenantKeys }}
-            - name: Ai__AllowTenantKeys
-              value: "true"
-            {{- end }}
             {{- with .Values.ai.defaultBinding }}
             - name: Ai__DefaultBinding
               value: {{ . | quote }}

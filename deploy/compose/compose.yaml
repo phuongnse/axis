@@ -63,8 +63,6 @@
 # AXIS_OIDC_CLIENT_SECRET  Passes through from the shell to `tenant restore`. It is never stored here.
 # Studio__Folders__0, Studio__AuthorRole, Studio__PublisherRole  Pass through from the shell to both servers.
 #                       Studio stays off without them. The publisher gets Studio__Folders__0 alone.
-# Ai__AllowTenantKeys   Passes through from the shell to both servers and the agent host. Only the agent host reads it,
-#                       and no request uses a tenant's model key. It stays off without it.
 # Ai__DefaultBinding    Passes through from the shell to both servers, which then answer studioAi to authors.
 x-host: &host
   read_only: true
@@ -112,8 +110,6 @@ x-server: &server
     Studio__Folders__0:
     Studio__AuthorRole:
     Studio__PublisherRole:
-    # No value: this passes through from the shell, and the agent host alone reads it.
-    Ai__AllowTenantKeys:
     # No value: this passes through from the shell, and only the servers read it.
     Ai__DefaultBinding:
   # The servers share the internal network `engine` with NexKit's engine, which Studio's routes call through Ai__EngineUrl, the default
@@ -276,8 +272,7 @@ services:
     cpus: ${AXIS_APPLICATION_PACKAGE_HOST_CPUS:-1}
     mem_limit: ${AXIS_APPLICATION_PACKAGE_HOST_MEMORY:-1g}
 
-  # The agent host. It gets the platform connection, the installation key and its key file, which it reads only when AI authoring is on. It reads
-  # a tenant's own model key from the platform database only with Ai__AllowTenantKeys on.
+  # The agent host. It gets the platform connection, the installation key and its key file, which it reads only when AI authoring is on.
   # It gets no extension or module folder, and never the schema connection string. It gets no host key file: an operator who turns AI
   # authoring on wraps the PEM with `platform key wrap --purpose agent-host-key` and mounts it in their own override, see
   # docs/reference/installation-on-premises.md#on-premises.
@@ -297,8 +292,6 @@ services:
       KeyService__KeyFile: /run/key-service/key
       # All interfaces inside the container. The published port stays on 127.0.0.1.
       Health__Urls: http://0.0.0.0:5209
-      # No value: this passes through from the shell. The servers pass it too, but never read it.
-      Ai__AllowTenantKeys:
     ports:
       - "127.0.0.1:${AXIS_AGENT_HEALTH_PORT:-5209}:5209"
     secrets:

@@ -36,10 +36,6 @@ spec:
             {{- with include "axis.keyServiceEnv" . }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- if .Values.ai.allowTenantKeys }}
-            - name: Ai__AllowTenantKeys
-              value: "true"
-            {{- end }}
             # The engine is the second container of this pod and listens on loopback, not on the Compose service.
             - name: Ai__EngineUrl
               value: http://127.0.0.1:8080

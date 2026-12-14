@@ -64,7 +64,7 @@ public sealed class AgentHostKeyTests(PostgreSqlFixture database) : IClassFixtur
         Assert.Equal("sk-person-1234"u8.ToArray(), hostKey.Open(info, aad, sealedValue));
         Assert.Throws<CryptographicException>(() => hostKey.Open(info, "other aad"u8, sealedValue));
         var installationKey = TenantSecretCipher.FromKey(Convert.FromBase64String(TestPlatform.SecretKey));
-        Assert.ThrowsAny<Exception>(() => installationKey.Decrypt("a", TenantSecretFields.ModelKey, sealedValue));
+        Assert.ThrowsAny<Exception>(() => installationKey.Decrypt("a", TenantSecretFields.SmtpPassword, sealedValue));
         Assert.Null(factory.Services.GetService<AgentHostKey>());
         Assert.DoesNotContain(typeof(Program).Assembly.GetReferencedAssemblies(), name => name.Name == "Axis.Agent");
     }

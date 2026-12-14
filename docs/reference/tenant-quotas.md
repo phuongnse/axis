@@ -301,9 +301,8 @@ user name.
   existing row, so that row is final after the first sample past midnight, and it creates no row.
   See [quotas](#quotas) for how the quotas count.
 - **Tokens.** `platform.tenant_token_usage` holds the tokens of the agent host's model calls: one
-  row per tenant, UTC day, binding, model and `own_key`, which is true for tokens that the tenant's
-  own key paid, see [a tenant's own key](model-bindings.md#a-tenants-own-key), so own-key tokens
-  never share a row with the installation's. A row holds input tokens and output tokens. After each
+  row per tenant, UTC day, binding, model and `own_key`. The agent host always writes `own_key` as
+  false, and only older rows can hold true, from before a tenant held no model key. A row holds input tokens and output tokens. After each
   model call, review included, the agent host adds the call's tokens to its row, and a tenant's
   calls on one day for one binding and model share one row. A write that fails is logged as a
   warning that names the tenant, and the call and its step go on. The host writes whenever it reads
