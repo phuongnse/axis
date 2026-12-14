@@ -10,7 +10,7 @@ namespace Axis.Agent;
 /// <see langword="null"/> when the connection names no secret, which suits a local model that needs no key. It is a class and not a record, so that no generated
 /// <c>ToString</c> prints the key. Never write it to a log.
 /// </summary>
-internal sealed class AuthorKey(ModelBindingKind kind, string? endpoint, string? key)
+public sealed class AuthorKey(ModelBindingKind kind, string? endpoint, string? key)
 {
     public ModelBindingKind Kind { get; } = kind;
 
@@ -20,8 +20,8 @@ internal sealed class AuthorKey(ModelBindingKind kind, string? endpoint, string?
     public string? Key { get; } = key;
 }
 
-/// <summary>Reads an author's AI connection and opens its key, see <see cref="AuthorKey"/>.</summary>
-internal interface IAuthorKeys
+/// <summary>Reads an author's AI connection and opens its key, see <see cref="AuthorKey"/>. It is public so that a test can register a reader of its own.</summary>
+public interface IAuthorKeys
 {
     /// <summary>
     /// The connection of the author that fits <paramref name="preferred"/> best, with its key opened, or <see langword="null"/> when the author has no usable connection, or its

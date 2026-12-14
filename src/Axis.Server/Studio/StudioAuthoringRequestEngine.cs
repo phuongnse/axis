@@ -7,8 +7,10 @@ namespace Axis.Server.Studio;
 /// The events that Studio's authoring request routes (approve, change plan, request changes, answer, retry and drop), and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
 /// a request that has a state document (the approve route sends <c>requested</c> <c>go</c> in place of <c>planApproved</c> for an outside app's request), the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
 /// <c>propose_plan</c> sends <c>created</c> alone. A route sends them after its checks and commits the engine's answer itself. This type
-/// carries out two of the engine's actions and no other: the stored document keeps the rest for the agent host's turns. It finishes an <c>accept</c> that the publisher
+/// carries out three of the engine's actions and no other: the stored document keeps the rest for the agent host's turns. It finishes an <c>accept</c> that the publisher
 /// already carried out, when the author retries a conflicted accept, and the <c>createParts</c> of an approved split plan, see <c>docs/reference/authoring-requests.md#routes</c>.
+/// It also finishes the <c>implement</c> or <c>fix</c> session of an outside app's change, and the <c>publish</c> or <c>updateChange</c> after it, when the app's own check passes,
+/// see <c>docs/reference/mcp-server.md#tools</c>.
 /// </summary>
 internal static class StudioAuthoringRequestEngine
 {
@@ -32,6 +34,9 @@ internal static class StudioAuthoringRequestEngine
 
     // The ref of the plan's words when the document names none. The document of a request that waits for approval always does, see EngineStateDocument.
     private const string DefaultPlanRef = "plan";
+
+    // What the engine's summary of an outside app's work says. No screen shows it.
+    private const string OutsideAppSummary = "The outside app ended its change with a passing check.";
 
     /// <summary>
     /// Sends the events of <paramref name="kind"/> for the request, each with the policies of <see cref="EnginePolicies.Step"/>, and feeds each answer's
@@ -273,6 +278,70 @@ internal static class StudioAuthoringRequestEngine
             EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
             cancellationToken)).ToJsonString();
     }
+
+    /// <summary>
+    /// Finishes an outside app's change, see <c>docs/reference/mcp-server.md#tools</c> and <c>docs/reference/authoring-requests.md#states</c>. The app works on its own account, so the
+    /// pending <c>runAgent</c> of the stage <c>implement</c> or <c>fix</c> is finished with 0 tokens and 0 seconds, and the draft's <paramref name="tip"/> is its change version. The engine
+    /// then asks for a <c>publish</c> or an <c>updateChange</c>, and the agent host never claims an outside app's request in <c>working</c> or <c>fixing</c>, so this carries out each such action
+    /// with the draft's <paramref name="draft"/> and <paramref name="tip"/> too. Each step uses the policies of <see cref="EnginePolicies.Step"/>. The answer asks for <c>runChecks</c>.
+    /// </summary>
+    /// <returns>The state document of the last answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, an answer holds no state, or the document has no change session pending.</exception>
+    public static async Task<string> FinishChangeAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid requestId,
+        string document,
+        Guid draft,
+        string tip,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentException.ThrowIfNullOrEmpty(tip);
+
+        var state = JsonNode.Parse(document) as JsonObject
+            ?? throw new EngineCallException("step", "The engine state document is not a JSON object.");
+        var session = EngineRequestState.PendingChangeSession(state)
+            ?? throw new EngineCallException("step", "The engine asks for no change session.");
+        var policies = EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept);
+        var now = time.GetUtcNow();
+        var output = TextOf(session, "stage") == "fix" ? EngineChangeResults.Fix(OutsideAppSummary) : EngineChangeResults.Implement(OutsideAppSummary);
+        state = await RunAsync(
+            engine,
+            state,
+            [
+                EngineEvents.ActionStarted(requestId, session["id"]!.GetValue<string>(), now),
+                EngineEvents.ActionFinished(requestId, session, EngineChangeResults.RunAgentDone(output, tip, TextOf(session, "session")), now),
+            ],
+            policies,
+            cancellationToken);
+
+        // The engine asks for the change once the work is done. A bound keeps a document that asks for it again from looping.
+        for (var round = 0; round < 4 && PendingDraftChange(state) is { } change; round++)
+        {
+            state = await RunAsync(
+                engine,
+                state,
+                [
+                    EngineEvents.ActionStarted(requestId, change["id"]!.GetValue<string>(), now),
+                    EngineEvents.ActionFinished(requestId, change, EngineChangeResults.DraftChange(draft, tip), now),
+                ],
+                policies,
+                cancellationToken);
+        }
+
+        return state.ToJsonString();
+    }
+
+    // The first pending publish or updateChange of a document.
+    private static JsonObject? PendingDraftChange(JsonObject state) =>
+        (state["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(
+            pending => TextOf(pending, "kind") is "publish" or "updateChange" && TextOf(pending, "id") is not null);
 
     // The one loop of the server's calls: each event is stepped with the policies, and the state of each answer is the state of the next call.
     private static async Task<JsonObject> RunAsync(

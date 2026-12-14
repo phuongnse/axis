@@ -219,8 +219,11 @@ A tool with an optional draft reads the working folder without it and the person
   `authoringRequest` and no `draft`, and a call with `draft` does not match the tool's input schema. The input is not named `request`, which already names a publish request in
   `accept_draft`, `run_scenarios` and `test_package`. A write acts only on that request's draft, only for its author
   and only in Change. `accept_draft` acts only in Ready, under [accepting](authoring-requests.md#accepting).
-- **A check ends the Change** _(planned for M35)_. On an outside app's own request in Change, a passing `validate_draft` or
-  `run_scenarios` ends the Change, see [outside apps](authoring-requests.md#states).
+- **A check ends the Change**. On an outside app's own request in Change, a `validate_draft` with no `error` diagnostic, or a
+  `run_scenarios` read-back whose run has the status `succeeded`, ends the Change, on a draft with at least one change. The call that
+  starts a run ends nothing. The answer of the tool stays the diagnostics or the run. A request that Studio sent is never ended
+  this way. Ending the Change is best effort: if the engine refuses it or the request has moved, nothing is stored, and the app's next
+  passing check tries again. See [outside apps](authoring-requests.md#states).
 - **The page's address.** Each answer about a request carries `address`, which is
   `https://<host>/studio?app=<name>&view=requests&request=<id>`, see
   [the request panel](ai-authoring-in-studio.md#the-request-panel).

@@ -134,19 +134,7 @@ public sealed class EngineActions
         // A tip that cannot be read is a transient failure, not a refusal: the exception passes on, the lease lapses and a later turn runs the action again.
         var version = await RequestDraft.TipAsync(context, application, held, cancellationToken)
             ?? throw new InvalidOperationException("The draft's version could not be read.");
-        var result = new JsonObject
-        {
-            ["change"] = new JsonObject { ["id"] = held.ToString("D"), ["version"] = version },
-            ["observed"] = new JsonObject
-            {
-                ["changeId"] = held.ToString("D"),
-                ["conflicts"] = false,
-                ["empty"] = false,
-                ["merged"] = false,
-                ["version"] = version,
-            },
-            ["refused"] = null,
-        };
+        var result = EngineChangeResults.DraftChange(held, version);
         return Done(request, action, result) with { DraftId = held };
     }
 

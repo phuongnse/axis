@@ -11,8 +11,9 @@ namespace Axis.Server.Mcp;
 
 /// <summary>
 /// The tools of the MCP server that change a draft, <c>write_resource</c>, <c>delete_resource</c> and <c>write_layer</c>, and
-/// <c>check_expression</c>, <c>validate_draft</c> and <c>diff_draft</c>, which write nothing and record no audit record, see
-/// <c>docs/reference/mcp-server.md#tools</c>. They change only the draft of the
+/// <c>check_expression</c>, <c>validate_draft</c> and <c>diff_draft</c>, which change no draft and record no audit record, see
+/// <c>docs/reference/mcp-server.md#tools</c>. A passing <c>validate_draft</c> and a <c>run_scenarios</c> read-back of a succeeded run also end an outside app's change, see
+/// <see cref="McpChangeEnd"/>, and answer as they did before. They change only the draft of the
 /// calling person through <see cref="StudioDrafts"/> and answer what the authoring API's matching route answers, or an error text
 /// that is a problem title of the authoring API or a fixed one, never text from the request or a path. A draft that is not the
 /// person's, or does not exist, answers the draft routes' title and changes nothing. Each successful write call appends one
@@ -455,10 +456,11 @@ internal static class McpWriteTools
 
     /// <summary>
     /// Answers the compile diagnostics of the draft, the module contract checks included, as the diagnostics route answers them for
-    /// the working folder, see <c>docs/reference/authoring.md#diagnostics</c>. Writes nothing and records no audit record.
+    /// the working folder, see <c>docs/reference/authoring.md#diagnostics</c>. Changes no draft and records no audit record. With no <c>error</c> diagnostic it also
+    /// ends an outside app's change, see <see cref="McpChangeEnd"/>.
     /// </summary>
     public static async Task<(object? Output, string? Error)> ValidateDraftAsync(
-        McpToolContext context, string application, string draft, CancellationToken ct)
+        McpToolContext context, string application, string draft, Guid authoringRequest, CancellationToken ct)
     {
         var (folder, refusal) = StudioEndpoints.FindFolder(context.Options, application);
         if (folder is null)
@@ -467,7 +469,18 @@ internal static class McpWriteTools
         }
 
         var (diagnostics, error) = await DiagnosticsAsync(context, folder, draft, ct);
-        return diagnostics is null ? (null, error) : (new StudioDiagnosticsResponse(diagnostics), null);
+        if (diagnostics is null)
+        {
+            return (null, error);
+        }
+
+        // A check with no error ends an outside app's change, see docs/reference/mcp-server.md#tools. The answer stays the diagnostics.
+        if (!diagnostics.Any(diagnostic => diagnostic.Severity == "error") && StudioFolder.ReadManifest(folder) is { Id: { } applicationId })
+        {
+            await McpChangeEnd.EndAsync(context, folder, applicationId, authoringRequest, draft, ct);
+        }
+
+        return (new StudioDiagnosticsResponse(diagnostics), null);
     }
 
     /// <summary>
@@ -519,10 +532,10 @@ internal static class McpWriteTools
     /// Without <paramref name="request"/>, stores a <c>test</c> publish request whose snapshot is the files of the person's draft, with
     /// the draft in <c>draft_id</c> and the scenario <paramref name="names"/> (a JSON list, none or empty for every scenario), and answers
     /// it queued. With <paramref name="request"/>, answers that request, only when it is a scenario <c>test</c> of this draft by this person, not a package test, see
-    /// <c>test_package</c>. The working folder plays no part. See <c>docs/reference/authoring-publishing.md#test</c>.
+    /// <c>test_package</c>. A read-back of a run that <c>succeeded</c> ends an outside app's change, see <c>docs/reference/mcp-server.md#tools</c>. The working folder plays no part. See <c>docs/reference/authoring-publishing.md#test</c>.
     /// </summary>
     public static async Task<(object? Output, string? Error)> RunScenariosAsync(
-        McpToolContext context, string application, string draft, string? names, string? request, CancellationToken ct)
+        McpToolContext context, string application, string draft, Guid authoringRequest, string? names, string? request, CancellationToken ct)
     {
         var (folder, refusal) = StudioEndpoints.FindFolder(context.Options, application);
         if (folder is null)
@@ -534,7 +547,7 @@ internal static class McpWriteTools
         if (request is not null)
         {
             var (drafts, draftError) = await McpReadTools.FindDraftAsync(context, folder, draft, ct);
-            return drafts is null ? (null, draftError) : await ReadRunAsync(context, folder, Guid.Parse(draft), request, ct);
+            return drafts is null ? (null, draftError) : await ReadRunAsync(context, folder, authoringRequest, Guid.Parse(draft), request, ct);
         }
 
         var (files, error) = await McpReadTools.DraftFilesAsync(context, folder, draft, ct);
@@ -575,7 +588,7 @@ internal static class McpWriteTools
 
     // Only a test of this draft by the calling person is answered. Anything else counts as unknown.
     private static async Task<(object? Output, string? Error)> ReadRunAsync(
-        McpToolContext context, string folder, Guid draft, string request, CancellationToken ct)
+        McpToolContext context, string folder, Guid authoringRequest, Guid draft, string request, CancellationToken ct)
     {
         if (!Guid.TryParseExact(request, "D", out var requestId)
             || StudioFolder.ReadManifest(folder) is not { Id: { } applicationId }
@@ -585,6 +598,12 @@ internal static class McpWriteTools
             || stored.DraftId != draft)
         {
             return (null, StudioPublishEndpoints.NoRequest);
+        }
+
+        // A run that succeeded ends an outside app's change, see docs/reference/mcp-server.md#tools. The answer stays the run.
+        if (stored.Status == "succeeded")
+        {
+            await McpChangeEnd.EndAsync(context, folder, applicationId, authoringRequest, draft.ToString("D"), ct);
         }
 
         using var diagnostics = JsonDocument.Parse(stored.Diagnostics ?? "[]");

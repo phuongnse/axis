@@ -98,6 +98,18 @@ public static class EngineRequestState
     }
 
     /// <summary>
+    /// The first pending <c>runAgent</c> of a state document whose <c>stage</c> is <c>implement</c> or <c>fix</c>, or null: the engine asks for it while a request waits for its
+    /// change, see <c>docs/reference/authoring-request-engine.md#actions</c>. The MCP server finishes it when an outside app ends its change, see <c>docs/reference/mcp-server.md#tools</c>.
+    /// </summary>
+    public static JsonObject? PendingChangeSession(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(
+            pending => TextOf(pending, "kind") == "runAgent" && TextOf(pending, "stage") is "implement" or "fix" && TextOf(pending, "id") is not null);
+    }
+
+    /// <summary>
     /// The first pending <c>createParts</c> of a state document, or null: the engine asks for it once the author approves a plan that is too large, see
     /// <c>docs/reference/authoring-request-engine.md#actions</c>. The approve route carries it out, and no turn of the agent host does.
     /// </summary>
