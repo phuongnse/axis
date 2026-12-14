@@ -79,7 +79,7 @@ a request state of the same name. A pause at the author's usage limit is a step 
 
 - **Questions.** A question to the author is a step within a state, not a state of its own. The engine keeps a question of the work, which has `questions.stage` `implement`
   or `fix`, in `awaitingApproval`, and the answer route answers it. A plan's own questions have no such stage and go through the change-plan route.
-- **A part's wait** _(planned for M35, #5840)_. A part's `new` reads as `blocked` while it has an open predecessor wait, as protocol 1.1 has no state named `blocked`.
+- **A part's wait.** The engine opens one wait `for` `blocker` for each part a part needs, when `created` names them in `blockers`, and it closes each on `blockerClosed`. A part's `new` reads as `blocked` while it holds such a wait, as protocol 1.1 has no state named `blocked`. The commit derives it from the document, see [the state document](#the-state-document).
 
 ## Events
 
@@ -93,8 +93,8 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `created`                                                | The send route, and `propose_plan` called without `authoringRequest` |
-| `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
+| `created`                                                | The send route, `propose_plan` called without `authoringRequest`, and the approve route for each part of a split, with the part's `depth` and the `blockers` it needs |
+| `requested` `start`                                      | The send route, and the approve route for each part of a split that needs no other part, with no person, as NexKit's sweep starts an item that waits to start |
 | `planApproved`                                           | The approve route, on a request sent in Studio                                                           |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route |
@@ -139,7 +139,7 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does. The action answers the new draft's tip as the change version |
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
-| `createParts` _(planned for M35)_ | New requests stored in the same commit as the split request's move                                                                  |
+| `createParts`                   | The approve route, in the commit of `planApproved`: it stores each part as a request with its first document and its own token, and finishes the action with the part ids, see [routes](authoring-requests.md#routes). No turn of the agent host claims it |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
 | `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers. The notice of each move is already stored by the move's commit, from the state before and after, not from these actions |
 | `wait`                          | The next turn after its time                                                                                                        |

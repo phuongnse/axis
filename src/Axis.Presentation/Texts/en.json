@@ -2888,7 +2888,7 @@
   "shell.studio.aiRequest.work.question": "AI has a question for you",
   "shell.studio.aiRequest.work.diagnosing": "Finding out what failed",
   "shell.studio.aiRequest.question.title": "Answer AI's question",
-  "shell.studio.aiRequest.question.note": "Note (optional)",
+  "shell.studio.aiRequest.question.note": "Note",
   "shell.studio.aiRequest.question.noteHelp": "AI reads it with the options you picked.",
   "shell.studio.aiRequest.question.send": "Send the answer",
   "shell.studio.aiRequest.question.pick": "Pick an answer.",

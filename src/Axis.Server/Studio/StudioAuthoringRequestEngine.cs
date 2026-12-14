@@ -7,8 +7,8 @@ namespace Axis.Server.Studio;
 /// The events that Studio's authoring request routes (approve, change plan, request changes, answer, retry and drop), and the users disable route for <c>stopped</c>, send to NexKit's engine, see <c>docs/reference/authoring-request-engine.md#events</c>: the change routes send theirs for
 /// a request that has a state document (the approve route sends <c>requested</c> <c>go</c> in place of <c>planApproved</c> for an outside app's request), the send route sends <c>created</c> and the engine's <c>start</c> for a request it is about to store, and the MCP server's
 /// <c>propose_plan</c> sends <c>created</c> alone. A route sends them after its checks and commits the engine's answer itself. This type
-/// carries out none of the engine's actions: the stored document keeps them for the agent host's turns. The one thing it finishes is an <c>accept</c> that the publisher
-/// already carried out, when the author retries a conflicted accept, see <c>docs/reference/authoring-requests.md#routes</c>.
+/// carries out two of the engine's actions and no other: the stored document keeps the rest for the agent host's turns. It finishes an <c>accept</c> that the publisher
+/// already carried out, when the author retries a conflicted accept, and the <c>createParts</c> of an approved split plan, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// </summary>
 internal static class StudioAuthoringRequestEngine
 {
@@ -188,6 +188,88 @@ internal static class StudioAuthoringRequestEngine
             engine,
             null,
             [EngineEvents.Created(requestId, text, time.GetUtcNow())],
+            EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
+            cancellationToken)).ToJsonString();
+    }
+
+    /// <summary>
+    /// Steps the engine for one part of a split that the approve route creates, with the policies of <see cref="EnginePolicies.Step"/>: <c>created</c> from no document, which
+    /// names the part's <paramref name="blockers"/>, the parts it needs, and its <paramref name="depth"/>, then the engine's <c>start</c> with no person when the part needs none.
+    /// A part with a blocker stays in <c>new</c> with an open wait for each blocker, and the commit stores it as <c>blocked</c>. A part with none starts its plan session, as a
+    /// sent request does. See <c>docs/reference/authoring-request-engine.md#actions</c>.
+    /// </summary>
+    /// <param name="text">The part's words, the summary of its place in the plan.</param>
+    /// <param name="depth">How many levels below the request first split the part is.</param>
+    /// <param name="blockers">The ids of the parts that this part needs.</param>
+    /// <returns>The state document of the last answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, or an answer holds no state.</exception>
+    public static async Task<string> CreatePartAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid partId,
+        string text,
+        int depth,
+        IReadOnlyList<Guid> blockers,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(blockers);
+
+        var now = time.GetUtcNow();
+        List<JsonObject> events = [EngineEvents.Created(partId, text, now, depth, blockers)];
+        if (blockers.Count == 0)
+        {
+            events.Add(EngineEvents.Start(partId, now));
+        }
+
+        return (await RunAsync(engine, null, events, EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept), cancellationToken)).ToJsonString();
+    }
+
+    /// <summary>
+    /// Finishes the split request's pending <c>createParts</c> <paramref name="action"/> with the ids of the parts it made, <c>{ parts: [{ key, item }] }</c>: it sends
+    /// <c>actionStarted</c> and <c>actionFinished</c>, with the policies of <see cref="EnginePolicies.Step"/>. The engine then lists the parts and waits for them in <c>split</c>, see
+    /// <c>docs/reference/authoring-request-engine.md#actions</c>.
+    /// </summary>
+    /// <param name="document">The split request's state document after <c>planApproved</c>, which holds the action.</param>
+    /// <param name="parts">Each part's <c>key</c>, its place in the plan counted from 1, and its request id.</param>
+    /// <returns>The state document of the last answer, as JSON text.</returns>
+    /// <exception cref="EngineCallException">The call failed, or an answer holds no state.</exception>
+    public static async Task<string> FinishCreatePartsAsync(
+        EngineClient engine,
+        EngineSettings settings,
+        TimeProvider time,
+        Guid requestId,
+        string document,
+        JsonObject action,
+        IReadOnlyList<(int Key, Guid Id)> parts,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(parts);
+
+        var state = JsonNode.Parse(document) as JsonObject
+            ?? throw new EngineCallException("step", "The engine state document is not a JSON object.");
+        var actionId = TextOf(action, "id") ?? throw new EngineCallException("step", "The createParts action has no id.");
+        var now = time.GetUtcNow();
+        var result = new JsonObject
+        {
+            ["parts"] = new JsonArray([.. parts.Select(part => (JsonNode)new JsonObject { ["key"] = part.Key, ["item"] = part.Id.ToString("D") })]),
+        };
+        return (await RunAsync(
+            engine,
+            state,
+            [EngineEvents.ActionStarted(requestId, actionId, now), EngineEvents.ActionFinished(requestId, action, result, now)],
             EnginePolicies.Step(settings, applicationAllowsAutoAccept, requestAsksAutoAccept),
             cancellationToken)).ToJsonString();
     }

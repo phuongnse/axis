@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Axis.Data.Engine;
@@ -32,6 +33,34 @@ public static class EngineRequestState
         };
     }
 
+    /// <summary>
+    /// The request state of a state document: <c>blocked</c> when its <c>state</c> is <c>new</c> and its <c>waits</c> hold a wait <c>for</c> a <c>blocker</c>, which the engine
+    /// opens for each part a part needs when <c>created</c> names its <c>blockers</c>, and <see cref="RequestStateOf(string)"/> of its <c>state</c> otherwise. See
+    /// <c>docs/reference/authoring-request-engine.md#states</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The document has no <c>state</c> that the engine knows.</exception>
+    public static string RequestStateOf(JsonElement document)
+    {
+        if (document.ValueKind != JsonValueKind.Object
+            || !document.TryGetProperty("state", out var name)
+            || name.ValueKind != JsonValueKind.String)
+        {
+            throw new ArgumentException("The engine state document has no 'state'.", nameof(document));
+        }
+
+        var engineState = name.GetString()!;
+        return engineState == "new"
+            && document.TryGetProperty("waits", out var waits)
+            && waits.ValueKind == JsonValueKind.Array
+            && waits.EnumerateArray().Any(wait =>
+                wait.ValueKind == JsonValueKind.Object
+                && wait.TryGetProperty("for", out var kind)
+                && kind.ValueKind == JsonValueKind.String
+                && kind.GetString() == "blocker")
+            ? "blocked"
+            : RequestStateOf(engineState);
+    }
+
     /// <summary>Whether a commit that leaves the request in this request state ends it: <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c>.</summary>
     public static bool Ends(string requestState) => _ending.Contains(requestState, StringComparer.Ordinal);
 
@@ -44,6 +73,17 @@ public static class EngineRequestState
         ArgumentNullException.ThrowIfNull(document);
 
         return (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "accept" && TextOf(pending, "id") is not null);
+    }
+
+    /// <summary>
+    /// The first pending <c>createParts</c> of a state document, or null: the engine asks for it once the author approves a plan that is too large, see
+    /// <c>docs/reference/authoring-request-engine.md#actions</c>. The approve route carries it out, and no turn of the agent host does.
+    /// </summary>
+    public static JsonObject? PendingCreateParts(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "createParts" && TextOf(pending, "id") is not null);
     }
 
     /// <summary>

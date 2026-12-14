@@ -161,6 +161,14 @@ namespace Axis.Configuration.Storage.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
 
+                    b.Property<int?>("PartNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("part_number");
+
+                    b.Property<Guid?>("PartOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("part_of");
+
                     b.Property<string>("Plan")
                         .HasColumnType("jsonb")
                         .HasColumnName("plan");
@@ -203,6 +211,9 @@ namespace Axis.Configuration.Storage.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_authoring_requests");
+
+                    b.HasIndex("PartOf")
+                        .HasDatabaseName("ix_authoring_requests_part_of");
 
                     b.HasIndex("SentAt")
                         .HasDatabaseName("ix_authoring_requests_sent_at");
@@ -649,6 +660,15 @@ namespace Axis.Configuration.Storage.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_active_sites_active_releases_application_id");
+                });
+
+            modelBuilder.Entity("Axis.Configuration.Storage.AuthoringRequest", b =>
+                {
+                    b.HasOne("Axis.Configuration.Storage.AuthoringRequest", null)
+                        .WithMany()
+                        .HasForeignKey("PartOf")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_authoring_requests_authoring_requests_part_of");
                 });
 
             modelBuilder.Entity("Axis.Configuration.Storage.AuthoringRequestStep", b =>

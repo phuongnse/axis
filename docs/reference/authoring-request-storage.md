@@ -16,14 +16,14 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   null), `plan` (`jsonb`, null, of [the plan's shape](authoring-requests.md#states)), `draft_id` (`uuid`, null), `round` (`integer`) and `tokens` (`bigint`), both 0 at first,
   `auto_accept` (`boolean`, false at first), `client` (`text`, `studio` at first, or the outside app's client id), `client_name` (`text`, null, the
   outside app's registered name as the tenant's realm gives it, null when the realm cannot, and always null for a request sent in Studio), `sent_at` (`timestamptz`), and `approved_at`,
-  `finished_at` and `claimed_until` (`timestamptz`, null), and `refresh_token` (`bytea`, null). The
+  `finished_at` and `claimed_until` (`timestamptz`, null), and `refresh_token` (`bytea`, null). `part_of` (`uuid`, null) is the split request that a part belongs to, and `part_number` (`integer`, null) is the part's 1-based place in its plan. Both are null for a request that is no part. `part_of` is a foreign key to `id` that deletes the part with its split request, and an index on it serves the parts of a request. The
   `round` is the engine's count of rounds started, 1 for the first work and 1 more for each fix round, see [fix rounds](authoring-requests.md#budgets). The
   `refresh_token` holds the agent host's refresh token, encrypted with the tenant data key in the
   [sensitive value format](data-encryption.md#sensitive-field-values) and bound to the tenant and the
-  request. No route answers it, and a drop, an accept or a failure sets it to null. The send stores it. For an outside app's request the approve route
+  request. No route answers it, and a drop, an accept or a failure sets it to null. The send stores it, and so does the approve route of a split plan for each part, in the commit that creates the part, and it sets the split request's to null in that commit. For an outside app's request the approve route
   stores it, in the commit that moves the request to `working`, because approval is the first moment its author has a Studio session for it, see
   [outside apps](authoring-requests.md#states). Indexes on
-  `(application_id, sent_at, id)` and `(sent_at)` serve the list and the monthly count. The planning step
+  `(application_id, sent_at, id)` and `(sent_at)` serve the list and the monthly count, which leaves out the parts of a split request. The planning step
   sets `title`, at most 80 characters, and `plan` together. A plan stored as text before `plan` became `jsonb`
   is `{ summary }` with its text as the summary and every other group `[]`. `engine_state` (`jsonb`, null) is the
   engine state document, at most 48,000 bytes as sorted, compact UTF-8 JSON, see

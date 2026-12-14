@@ -173,9 +173,8 @@ public static class AuthoringRequestEngineCommits
     {
         using var parsed = JsonDocument.Parse(document);
         var root = parsed.RootElement;
-        var state = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("state", out var name) && name.ValueKind == JsonValueKind.String
-            ? EngineRequestState.RequestStateOf(name.GetString()!)
-            : throw new ArgumentException("The engine state document has no 'state'.", nameof(document));
+        var state = EngineRequestState.RequestStateOf(root);
+        var name = root.GetProperty("state");
         var started = Property(root, "rounds", "started");
         if (!started.TryGetInt32(out var round) || round < 0)
         {

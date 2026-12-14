@@ -2888,7 +2888,7 @@
   "shell.studio.aiRequest.work.question": "AI có câu hỏi cho bạn",
   "shell.studio.aiRequest.work.diagnosing": "Đang tìm nguyên nhân lỗi",
   "shell.studio.aiRequest.question.title": "Trả lời câu hỏi của AI",
-  "shell.studio.aiRequest.question.note": "Ghi chú (không bắt buộc)",
+  "shell.studio.aiRequest.question.note": "Ghi chú",
   "shell.studio.aiRequest.question.noteHelp": "AI đọc ghi chú cùng các lựa chọn bạn đã chọn.",
   "shell.studio.aiRequest.question.send": "Gửi câu trả lời",
   "shell.studio.aiRequest.question.pick": "Hãy chọn một câu trả lời.",
