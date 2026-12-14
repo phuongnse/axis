@@ -92,6 +92,16 @@ const orderDelivery = delivery({
   statusCode: 503,
   deliveredAt: null,
 })
+const pendingDelivery = delivery({
+  id: 'd3',
+  webhookId: 'w3',
+  webhook: 'ReviewHook',
+  event: 'LeaveRequested',
+  state: 'pending',
+  attempts: 0,
+  statusCode: null,
+  deliveredAt: null,
+})
 
 function deliveryPage(items: ConsoleWebhookDelivery[]): ConsoleWebhookDeliveryPage {
   return { items, page: 1, pageSize: 20, totalCount: items.length, webhooks }
@@ -508,7 +518,10 @@ describe('ConsolePage', () => {
   })
 
   it('lists the webhook deliveries', async () => {
-    stubServer((url) => json(url.startsWith('/api/console/tenant') ? tenant : failedWork))
+    stubServer((url) => json(url.startsWith('/api/console/tenant') ? tenant : failedWork), undefined, undefined, {
+      items: [leaveDelivery, orderDelivery, pendingDelivery],
+      totalCount: 3,
+    })
     renderPage()
 
     const view = await screen.findByTestId('console-webhook-deliveries')
@@ -537,6 +550,10 @@ describe('ConsolePage', () => {
     expect(within(order).getByText('5')).toBeVisible()
     expect(within(order).getByText('503')).toBeVisible()
     expect(within(order).getByText('—')).toBeVisible()
+    expect(within(view).getByText(text('shell.console.webhooks.state.pending')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'progress',
+    )
   })
 
   it('keeps the search, filter, sort and page size of the webhook deliveries in the address and the request', async () => {

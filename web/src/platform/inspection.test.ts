@@ -86,8 +86,8 @@ const t = (key: string) => (platformEnglish as Record<string, string>)[key] ?? k
 
 describe('the tones and words of a process state', () => {
   it.each([
-    ['running', 'neutral', 'Running'],
-    ['waiting', 'neutral', 'Waiting'],
+    ['running', 'progress', 'Running'],
+    ['waiting', 'progress', 'Waiting'],
     ['completed', 'success', 'Completed'],
     ['failed', 'danger', 'Failed'],
     ['cancelled', 'muted', 'Cancelled'],
@@ -98,8 +98,8 @@ describe('the tones and words of a process state', () => {
 
   it.each([
     ['done', 'success', 'Done'],
-    ['running', 'neutral', 'Running'],
-    ['waitingForEvent', 'neutral', 'Waiting for an event'],
+    ['running', 'progress', 'Running'],
+    ['waitingForEvent', 'progress', 'Waiting for an event'],
     ['waitingForPerson', 'attention', 'Waiting for a person'],
     ['failed', 'danger', 'Failed'],
     ['cancelled', 'muted', 'Cancelled'],
@@ -121,8 +121,8 @@ describe('the tones and words of a process state', () => {
   })
 
   it.each([
-    ['pending', 'neutral', 'Pending'],
-    ['sending', 'neutral', 'Sending'],
+    ['pending', 'progress', 'Pending'],
+    ['sending', 'progress', 'Sending'],
     ['unknown', 'attention', 'Outcome unknown'],
     ['succeeded', 'success', 'Succeeded'],
     ['failed', 'danger', 'Failed'],

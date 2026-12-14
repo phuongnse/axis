@@ -114,7 +114,7 @@ describe('StudioAuthoringRequests', () => {
     expect(waiting).toHaveTextContent(text('shell.studio.aiRequest.state.awaitingApproval'))
     expect(waiting).toHaveAttribute('data-tone', 'attention')
     expect(fixing).toHaveTextContent(text('shell.studio.aiRequest.state.working'))
-    expect(fixing).toHaveAttribute('data-tone', 'neutral')
+    expect(fixing).toHaveAttribute('data-tone', 'progress')
   })
 
   it('shows a blocked request, or one that needs no change, through the state tag with its word and tone', async () => {

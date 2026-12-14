@@ -18,7 +18,7 @@ describe('StatusTagPreview', () => {
       const tones = within(block)
         .getAllByText(/./)
         .map((tag) => tag.getAttribute('data-tone'))
-      expect(tones).toEqual(['neutral', 'attention', 'success', 'muted', 'danger'])
+      expect(tones).toEqual(['neutral', 'progress', 'attention', 'success', 'muted', 'danger'])
     }
   })
 })

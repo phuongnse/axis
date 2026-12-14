@@ -3,16 +3,17 @@ import { ConfigProvider, theme } from 'antd'
 import { describe, expect, it } from 'vitest'
 import { antConfigFor, antThemeFor } from './antTheme'
 import { StatusTag, type StatusTone } from './StatusTag'
-import { toneIconColours } from './statusTones'
+import { jobStateTones, toneIconColours } from './statusTones'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
 
-const toneNames: StatusTone[] = ['neutral', 'attention', 'success', 'muted', 'danger']
+const toneNames: StatusTone[] = ['neutral', 'progress', 'attention', 'success', 'muted', 'danger']
 
 /** What each tone draws from Ant Design's tokens of a theme: the words, the fill and the border. */
 function expectedTints(tokens: ReturnType<typeof theme.getDesignToken>) {
   return {
     neutral: { color: tokens.colorText, background: tokens.colorFillSecondary, borderColor: tokens.colorFill },
+    progress: { color: tokens.colorInfoText, background: tokens.colorInfoBg, borderColor: tokens.colorInfoBorder },
     attention: {
       color: tokens.colorWarningText,
       background: tokens.colorWarningBg,
@@ -95,13 +96,18 @@ describe('StatusTag', () => {
     expect(screen.getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent('Included')
   })
 
-  it('gives each tone its icon colour', () => {
+  it('gives each tone its icon colour, with neutral in the text colour and progress in the info colour', () => {
     expect(toneIconColours).toEqual({
-      neutral: 'infoText',
+      neutral: 'text',
+      progress: 'infoText',
       attention: 'warningText',
       success: 'successText',
       danger: 'dangerText',
       muted: 'textMuted',
     })
+  })
+
+  it('gives each job state its tone, shared by publishing, cell jobs and package builds', () => {
+    expect(jobStateTones).toEqual({ queued: 'progress', running: 'progress', succeeded: 'success', failed: 'danger' })
   })
 })

@@ -569,7 +569,7 @@ describe('ProcessInstancePage', () => {
     ).toBeInTheDocument()
     expect(within(childRow).getByText(text('shell.inspector.states.running')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
-      'neutral',
+      'progress',
     )
   })
 
@@ -686,7 +686,7 @@ describe('ProcessInstancePage', () => {
     const register = screen.getByTestId('rf__node-registerPurchase')
     expect(
       within(register).getByRole('img', { name: text('shell.inspector.runStates.waitingForEvent') }),
-    ).toHaveAttribute('data-tone', 'neutral')
+    ).toHaveAttribute('data-tone', 'progress')
     expect(screen.getByTestId('rf__node-done').querySelector('[data-tone]')).toBeNull()
     expect(within(register).getByRole('button', { name: 'registerPurchase' })).toHaveAttribute('aria-current', 'true')
     expect(within(approval).getByRole('button', { name: 'Manager approval' })).not.toHaveAttribute('aria-current')
@@ -877,7 +877,7 @@ describe('ProcessInstancePage', () => {
     expect(tagOf(hidden.getByText('createOrder'))).toBeNull()
     expect(hidden.getByText(text('shell.inspector.callStates.pending')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
-      'neutral',
+      'progress',
     )
     const visible = within(screen.getByText('reference').closest('tr')!)
     expect(tagOf(visible.getByText('reference'))).toBeNull()
@@ -1113,7 +1113,7 @@ describe('ProcessInstancePage', () => {
     expect(await heading.findByRole('heading', { level: 1, name: 'Purchase request approval' })).toBeVisible()
     expect(heading.getByText(text('shell.inspector.states.waiting')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
-      'neutral',
+      'progress',
     )
     expect(heading.getByText(text('shell.inspector.process'))).toBeVisible()
   })

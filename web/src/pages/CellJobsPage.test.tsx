@@ -315,7 +315,7 @@ describe('CellJobsPage', () => {
     expect(rows[1]).toHaveTextContent(text('shell.cell.jobs.state.queued'))
     expect(within(rows[1]).getByText(text('shell.cell.jobs.state.queued')).closest('[data-tone]')).toHaveAttribute(
       'data-tone',
-      'neutral',
+      'progress',
     )
     expect(rows[2]).toHaveTextContent(text('shell.cell.jobs.state.failed'))
     await waitFor(() => expect(sent).toContain('GET /api/cell/jobs/3'))

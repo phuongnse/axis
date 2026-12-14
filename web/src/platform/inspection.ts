@@ -29,8 +29,8 @@ function textOf(t: (key: string) => string, prefix: string, known: readonly stri
 }
 
 const instanceTones: Record<(typeof instanceStates)[number], StatusTone> = {
-  running: 'neutral',
-  waiting: 'neutral',
+  running: 'progress',
+  waiting: 'progress',
   completed: 'success',
   failed: 'danger',
   cancelled: 'muted',
@@ -57,8 +57,8 @@ export type RunState = (typeof runStates)[number]
 
 const runTones: Record<RunState, StatusTone> = {
   done: 'success',
-  running: 'neutral',
-  waitingForEvent: 'neutral',
+  running: 'progress',
+  waitingForEvent: 'progress',
   waitingForPerson: 'attention',
   failed: 'danger',
   cancelled: 'muted',
@@ -130,8 +130,8 @@ export function eventText(t: (key: string) => string, step: GraphStep | undefine
 export const callStates = ['pending', 'sending', 'unknown', 'succeeded', 'failed', 'cancelled'] as const
 
 const callTones: Record<(typeof callStates)[number], StatusTone> = {
-  pending: 'neutral',
-  sending: 'neutral',
+  pending: 'progress',
+  sending: 'progress',
   unknown: 'attention',
   succeeded: 'success',
   failed: 'danger',

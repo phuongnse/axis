@@ -255,4 +255,30 @@ describe('ProcessGraphControls', () => {
     expect(a).toBe('rgb(35, 120, 4)') // successText, light
     expect(b).not.toBe(a)
   })
+
+  it('draws a running step and a step waiting for an event in the overview in infoText, as progress', async () => {
+    const { container } = render(
+      <Providers>
+        <ProcessGraphCanvas
+          steps={steps}
+          transitions={transitions}
+          label="Flow"
+          runStates={
+            new Map<string, RunState>([
+              ['a', 'running'],
+              ['b', 'waitingForEvent'],
+            ])
+          }
+        />
+      </Providers>,
+    )
+
+    await screen.findByRole('img', { name: text('shell.inspector.graph.overview') })
+    const [a, b] = [...container.querySelectorAll<SVGRectElement>('.react-flow__minimap-node')].map(
+      (node) => node.style.fill,
+    )
+
+    expect(a).toBe('rgb(9, 105, 218)') // infoText, light
+    expect(b).toBe(a)
+  })
 })

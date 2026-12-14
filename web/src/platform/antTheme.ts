@@ -287,6 +287,7 @@ export function useStatusTints(): Record<StatusTone, StatusTint> {
   const { token } = theme.useToken()
   return {
     neutral: { text: token.colorText, fill: token.colorFillSecondary, border: token.colorFill },
+    progress: { text: token.colorInfoText, fill: token.colorInfoBg, border: token.colorInfoBorder },
     attention: { text: token.colorWarningText, fill: token.colorWarningBg, border: token.colorWarningBorder },
     success: { text: token.colorSuccessText, fill: token.colorSuccessBg, border: token.colorSuccessBorder },
     danger: { text: token.colorErrorText, fill: token.colorErrorBg, border: token.colorErrorBorder },

@@ -51,8 +51,8 @@ export const cellTenantStatusTones: Record<CellTenantStatus, StatusTone> = {
   active: 'neutral',
   readOnly: 'attention',
   suspended: 'attention',
-  provisioning: 'neutral',
-  deleting: 'neutral',
+  provisioning: 'progress',
+  deleting: 'progress',
 }
 
 /** The address of a tenant's page in the cell console, which the tenants list and the Jobs view link to. */

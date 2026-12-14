@@ -22,7 +22,7 @@ interface ConsoleWebhookDeliveriesProps {
 
 const stateTones: Record<ConsoleWebhookDelivery['state'], StatusTone> = {
   delivered: 'success',
-  pending: 'neutral',
+  pending: 'progress',
   deadLettered: 'danger',
   discarded: 'muted',
 }

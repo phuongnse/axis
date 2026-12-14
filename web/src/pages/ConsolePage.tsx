@@ -2,6 +2,7 @@ import { Flex, Result } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useState } from 'react'
 import { AxisTable } from '../platform/AxisTable'
+import { cellTenantStatusTones } from '../platform/cell'
 import { useCurrentUser } from '../platform/currentUser'
 import { fetchConsoleTenant, type ConsoleApplication, type ConsoleTenant } from '../platform/console'
 import { ConsolePublishing } from '../platform/ConsolePublishing'
@@ -79,7 +80,7 @@ export function ConsolePage() {
             <Flex vertical gap="middle">
               <Flex gap="small" align="center">
                 <span>{t('shell.console.tenant.status')}</span>
-                <StatusTag tone={tenant.status === 'readOnly' ? 'attention' : 'neutral'}>
+                <StatusTag tone={cellTenantStatusTones[tenant.status]}>
                   {t(`shell.console.tenant.status.${tenant.status}`)}
                 </StatusTag>
               </Flex>
