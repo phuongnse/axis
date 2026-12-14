@@ -52,7 +52,6 @@
   "Axis.Integration.Tests.AgentRequestLeaseTests": 17,
   "Axis.Integration.Tests.AgentRequestTokenTests": 3,
   "Axis.Integration.Tests.AgentReviewingTests": 91,
-  "Axis.Integration.Tests.AgentTenantModelKeyTests": 3,
   "Axis.Integration.Tests.AgentTenantsTests": 4,
   "Axis.Integration.Tests.AgentTokenUsageTests": 5,
   "Axis.Integration.Tests.AgentWorkingTests": 90,

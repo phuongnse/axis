@@ -274,20 +274,9 @@ describe('the Axis Helm chart', () => {
     assert.doesNotMatch(renderOk('--set', 'studio.tests=false'), /Studio__Tests/)
   })
 
-  test('ai.allowTenantKeys renders Ai__AllowTenantKeys on the server and the agent host only', () => {
-    const output = renderOk('--set', 'ai.allowTenantKeys=true')
-    for (const name of ['axis-server', 'axis-agent']) {
-      assert.match(find(output, 'Deployment', name), /- name: Ai__AllowTenantKeys\n\s+value: "true"/, name)
-    }
-    for (const [kind, name] of [
-      ['Deployment', 'axis-worker'],
-      ['Deployment', 'axis-publisher'],
-      ['Job', 'axis-migrate'],
-    ]) {
-      assert.doesNotMatch(find(output, kind, name), /Ai__AllowTenantKeys/, name)
-    }
+  test('no host renders Ai__AllowTenantKeys, whatever ai.allowTenantKeys says', () => {
     assert.doesNotMatch(renderOk(), /Ai__AllowTenantKeys/)
-    assert.doesNotMatch(renderOk('--set', 'ai.allowTenantKeys=false'), /Ai__AllowTenantKeys/)
+    assert.doesNotMatch(renderOk('--set', 'ai.allowTenantKeys=true'), /Ai__AllowTenantKeys/)
   })
 
   test('ai.defaultBinding renders Ai__DefaultBinding on the server only', () => {

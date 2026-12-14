@@ -18,7 +18,7 @@ public static class AgentServiceCollectionExtensions
     /// background service of the agent host. The host reads <c>Ai:Bindings:&lt;name&gt;</c> with its <c>Kind</c>, <c>Endpoint</c>,
     /// <c>Model</c>, <c>KeyFile</c> and <c>MaxOutputTokens</c>, which defaults to 16000, and <c>Ai:DefaultBinding</c>
     /// and <c>Ai:FixRounds</c>, which defaults to 3. With no <c>Ai:DefaultBinding</c> it starts idle, because AI authoring is off: it reads no tenant setting
-    /// and no secret. With one, it reads <c>Ai:AllowTenantKeys</c>, its tenants and their data keys as the worker does, see <c>docs/reference/host-settings.md#ai-settings</c>: from the
+    /// and no secret. With one, it reads its tenants and their data keys as the worker does, see <c>docs/reference/host-settings.md#ai-settings</c>: from the
     /// <c>Tenants</c> section, or under <c>Tenancy:Source=directory</c> from the tenant directory over <c>ConnectionStrings:Platform</c>,
     /// once the host runs and again every <c>Tenancy:RefreshInterval</c>. With them it gives an action the author's access token through
     /// <see cref="AuthoringStepContext.AccessTokenAsync"/>, refreshed at the tenant's realm as the agent client, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, and an action calls the tenant's MCP server as the author through <see cref="AuthoringStepContext.Mcp"/>. It runs the requests it claims with a lease through the <see cref="EngineTurn"/>, one action of one request per tenant turn, see <c>docs/reference/authoring-requests.md#durable-requests</c>.
@@ -30,7 +30,6 @@ public static class AgentServiceCollectionExtensions
     /// <c>Ai:RequestTokenBudget</c> is not a whole number of at least 1, <c>Ai:RequestTimeout</c> is not a positive time span, <c>Ai:EngineUrl</c> is not an absolute http or https URL, <c>Ai:HostKeyFile</c> with <c>Ai:DefaultBinding</c> set names a file that cannot be read, does not unwrap with the key service or holds no EC P-256 private key, <c>KeyService:Kind</c> is set and its settings are wrong, <c>KeyService:Kind</c> is blank outside Development and Testing while a host key or the installation key is read, or <c>Ai:ScriptedAnswersFile</c> is set outside Development and Testing,
     /// names a file that cannot be read or holds no array of answers.
     /// With <c>Ai:DefaultBinding</c> set, also <c>Tenancy:Source</c> is unknown, no tenant is configured under <c>configuration</c>,
-    /// <c>Ai:AllowTenantKeys</c> is not <c>true</c> or <c>false</c>,
     /// <c>ConnectionStrings:Platform</c>, <c>Platform:SecretKey</c> or <c>Tenancy:RefreshInterval</c> is missing or invalid under
     /// <c>directory</c>, or <c>ConnectionStrings:Platform</c> sets an SSL mode below <c>VerifyFull</c> or none outside Development and Testing.
     /// The message names the setting and never a connection value.
@@ -55,8 +54,7 @@ public static class AgentServiceCollectionExtensions
         }
 
         var hostKey = settings.HostKeyFile is { } hostKeyFile ? AgentHostKey.Load(hostKeyFile, KeyService.Load(configuration, environment)) : null;
-        var tenantKeys = settings.DefaultBinding is null ? null : TenantModelKeySettings.Load(configuration);
-        (BackgroundTenantCatalog Catalog, DirectoryTenantModelKeys? ModelKeys, TenantUsageStore? Usage, ITenantKeySource KeySource, HostKeyStore? HostKeys, DirectoryAuthorConnections? AuthorConnections)? tenants =
+        (BackgroundTenantCatalog Catalog, TenantUsageStore? Usage, ITenantKeySource KeySource, HostKeyStore? HostKeys, DirectoryAuthorConnections? AuthorConnections)? tenants =
             settings.DefaultBinding is null ? null : LoadTenantCatalog(configuration, environment);
 
         services.AddSingleton(health);
@@ -66,16 +64,10 @@ public static class AgentServiceCollectionExtensions
             services.AddSingleton(hostKey);
         }
 
-        if (tenants is var (catalog, modelKeys, usage, keySource, hostKeys, authorConnections))
+        if (tenants is var (catalog, usage, keySource, hostKeys, authorConnections))
         {
             services.AddTenancy(catalog);
             services.AddSingleton(catalog);
-            services.AddSingleton(tenantKeys!);
-            if (modelKeys is not null)
-            {
-                services.AddSingleton(modelKeys);
-            }
-
             if (usage is not null)
             {
                 services.AddSingleton(usage);
@@ -159,15 +151,14 @@ public static class AgentServiceCollectionExtensions
     // The agent host reads its tenants as the worker does. Under directory it reads them when it runs, retries until a read works,
     // and reads the directory again every refresh interval. It ignores a Tenants section. Its key source reads the data keys from the
     // Tenants section, or under directory from the tenant directory as the server does. Under directory it also
-    // reads a tenant's own model key from the same database, see docs/reference/model-bindings.md#a-tenants-own-key, and writes the tokens of
-    // its model calls to the tenant's usage there, see docs/reference/tenant-quotas.md#usage. It publishes the public half of its host key
+    // writes the tokens of its model calls to the tenant's usage there, see docs/reference/tenant-quotas.md#usage. It publishes the public half of its host key
     // there too, see docs/reference/keys-and-data-protection.md#cryptographic-inventory. It reads an author's AI connection and the sealed value of its secret
     // from there, and opens the value with its host key, see docs/reference/model-bindings.md#a-persons-own-key.
-    private static (BackgroundTenantCatalog Catalog, DirectoryTenantModelKeys? ModelKeys, TenantUsageStore? Usage, ITenantKeySource KeySource, HostKeyStore? HostKeys, DirectoryAuthorConnections? AuthorConnections) LoadTenantCatalog(IConfiguration configuration, IHostEnvironment environment)
+    private static (BackgroundTenantCatalog Catalog, TenantUsageStore? Usage, ITenantKeySource KeySource, HostKeyStore? HostKeys, DirectoryAuthorConnections? AuthorConnections) LoadTenantCatalog(IConfiguration configuration, IHostEnvironment environment)
     {
         if (TenancySettings.Source(configuration) != TenancySource.Directory)
         {
-            return (BackgroundTenantCatalog.Loaded(ConfigurationTenantCatalog.Load(configuration, environment)), null, null, new ConfigurationTenantKeySource(configuration), null, null);
+            return (BackgroundTenantCatalog.Loaded(ConfigurationTenantCatalog.Load(configuration, environment)), null, new ConfigurationTenantKeySource(configuration), null, null);
         }
 
         var platformConnectionString = configuration.GetConnectionString("Platform");
@@ -187,7 +178,7 @@ public static class AgentServiceCollectionExtensions
             refreshInterval,
             configuration.GetSection(TenantOptions.SectionName).Exists());
         var platform = NpgsqlDataSource.Create(platformConnectionString);
-        return (catalog, new DirectoryTenantModelKeys(platformConnectionString, cipher), new TenantUsageStore(platform), new DirectoryTenantKeySource(platformConnectionString, cipher), new HostKeyStore(platform), new DirectoryAuthorConnections(platformConnectionString, cipher));
+        return (catalog, new TenantUsageStore(platform), new DirectoryTenantKeySource(platformConnectionString, cipher), new HostKeyStore(platform), new DirectoryAuthorConnections(platformConnectionString, cipher));
     }
 
     /// <summary>Makes every binding return the scripted answers in order, for tests and the journey.</summary>

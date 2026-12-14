@@ -78,8 +78,24 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         }
 
         Assert.Equal(versionBefore + 1, await VersionAsync(scenario.Platform, id));
-        Assert.Equal(["platform rekey ok: 16 tenant secrets, 2 data protection keys"], result.Output);
+        Assert.Equal(["platform rekey ok: 15 tenant secrets, 2 data protection keys"], result.Output);
         await scenario.AssertNoSecretsAsync(CipherFor(_newKey, TestPlatform.SecretKey));
+    }
+
+    [Fact]
+    public async Task The_platform_migrations_leave_no_model_key_column_and_a_rekey_runs_without_it()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        await SeedAsync(scenario);
+
+        Assert.Equal(
+            0L,
+            await ScalarAsync(scenario.Platform, "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'platform' AND table_name = 'tenants' AND column_name = 'model_key'"));
+
+        var result = await scenario.RunAsync(["platform", "rekey"], extra: Rotation);
+
+        result.AssertExit(0);
+        Assert.Equal(["platform rekey ok: 15 tenant secrets, 2 data protection keys"], result.Output);
     }
 
     [Fact]
@@ -202,7 +218,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         Assert.True(reader.IsDBNull(1));
         Assert.Equal(Environment.UserName, reader.GetString(2));
         Assert.Equal(Environment.MachineName, reader.GetString(3));
-        Assert.Equal(["tenant secrets: 16", "data protection keys: 2"], (string[])reader[4]);
+        Assert.Equal(["tenant secrets: 15", "data protection keys: 2"], (string[])reader[4]);
         Assert.False(await reader.ReadAsync(CancellationToken));
     }
 
@@ -291,7 +307,6 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         tenant.EmailFrom = "noreply@example.test";
         tenant.SmtpUserName = "mailer";
         tenant.SmtpPassword = cipher.Encrypt(id, TenantSecretFields.SmtpPassword, "smtp-password-value");
-        tenant.ModelKey = cipher.Encrypt(id, TenantSecretFields.ModelKey, "model-key-value");
         tenant.RealmActivationClientSecret = cipher.Encrypt(id, TenantSecretFields.RealmActivationClientSecret, "realm-activation-secret-value");
         tenant.RealmUsersClientSecret = cipher.Encrypt(id, TenantSecretFields.RealmUsersClientSecret, "realm-users-secret-value");
         tenant.RealmAgentClientSecret = cipher.Encrypt(id, TenantSecretFields.RealmAgentClientSecret, "realm-agent-secret-value");
@@ -408,7 +423,6 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
             "tenants.schema_password" => cipher.Decrypt(row, TenantSecretFields.SchemaPassword, stored).Reveal(),
             "tenants.oidc_client_secret" => cipher.Decrypt(row, TenantSecretFields.OidcClientSecret, stored).Reveal(),
             "tenants.smtp_password" => cipher.Decrypt(row, TenantSecretFields.SmtpPassword, stored).Reveal(),
-            "tenants.model_key" => cipher.Decrypt(row, TenantSecretFields.ModelKey, stored).Reveal(),
             "tenants.realm_activation_client_secret" => cipher.Decrypt(row, TenantSecretFields.RealmActivationClientSecret, stored).Reveal(),
             "tenants.realm_users_client_secret" => cipher.Decrypt(row, TenantSecretFields.RealmUsersClientSecret, stored).Reveal(),
             "tenants.realm_agent_client_secret" => cipher.Decrypt(row, TenantSecretFields.RealmAgentClientSecret, stored).Reveal(),

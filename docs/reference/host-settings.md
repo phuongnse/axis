@@ -507,8 +507,7 @@ The server reads them, and a bad value stops the start.
 ## AI settings
 
 The agent host reads the `Ai` settings: the model bindings, the default binding, the
-[budgets of a request](authoring-requests.md#budgets), the file of scripted answers of the tests and the file of its own key. Their table is in [model bindings](model-bindings.md#bindings). Only the agent host reads
-`Ai:AllowTenantKeys`, see [a tenant's own key](model-bindings.md#a-tenants-own-key). The server reads
+[budgets of a request](authoring-requests.md#budgets), the file of scripted answers of the tests and the file of its own key. Their table is in [model bindings](model-bindings.md#bindings). The server reads
 `Ai:DefaultBinding`, only to know whether it has a value, for `studioAi`, see
 [roles and the current user](security.md#roles-and-the-current-user), and whether `Ai:Bindings:<default>:KeyFile` has a value, for
 [AI status](authoring-requests.md#routes). It never reads that file. It never checks the name against a binding.
@@ -520,7 +519,7 @@ With `Ai:DefaultBinding` set, the agent host also reads its tenants, as the work
 [tenancy settings](#tenancy-settings). With it unset, AI authoring is off and the agent host starts
 idle, reading none of the settings below.
 
-- **What it reads.** `Ai:AllowTenantKeys`, `Ai:HostKeyFile`, `Tenancy:Source`, `Tenancy:RefreshInterval`,
+- **What it reads.** `Ai:HostKeyFile`, `Tenancy:Source`, `Tenancy:RefreshInterval`,
   `ConnectionStrings:Platform`, `Platform:SecretKey` and `Platform:PreviousSecretKey`, with the rules of
   the tenancy settings. Under `directory` it needs `ConnectionStrings:Platform` and
   `Platform:SecretKey`, and never reads `ConnectionStrings:PlatformSchema`. Under `configuration` it
@@ -531,8 +530,6 @@ idle, reading none of the settings below.
   read fails, it retries every `Tenancy:RefreshInterval`. Then it reads the directory again every
   interval and keeps the last good read when a refresh fails. It leaves out a read-only tenant, as the
   worker does. Its readiness does not show the directory read.
-- **A tenant's own model key.** It can read the key from the same directory, but no request uses it, see
-  [a tenant's own key](model-bindings.md#a-tenants-own-key).
 - **Token usage.** Under `directory` it writes the tokens of each model call to the tenant's
   [usage](tenant-quotas.md#usage) over `ConnectionStrings:Platform`. Under `configuration` it
   writes none.

@@ -428,7 +428,7 @@ parts of AI and packages. Its title is "AI authoring" ("Dùng AI trong Studio"),
 connection in Account. Outside MCP clients keep their own setting under Connected apps." Its texts are
 `shell.users.aiAuthoring.*`.
 
-- **Loading.** The page reads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys`, and hands the answer to the section, see [the users page](#users-page). A `403` or `404`
+- **Loading.** The page reads `GET /api/tenant/ai-authoring`, and hands the answer to the section, see [the users page](#users-page). A `403` or `404`
   leaves the section out. That hides it from a user who is not an administrator, from a preview tenant and from a
   tenant with no directory row. Any other failure shows "The AI authoring setting could not be loaded." in the
   section.

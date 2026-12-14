@@ -359,7 +359,7 @@ public sealed class AiSettingsTests : IDisposable
             .Select(line => line.Split('|')[1].Trim().Trim('`'))
             .ToList();
 
-        Assert.Equal(AiSettings.SettingNames.Append(TenantModelKeySettings.AllowSetting).Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
+        Assert.Equal(AiSettings.SettingNames.Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
     }
 
     private string KeyFile()

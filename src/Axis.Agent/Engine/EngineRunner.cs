@@ -18,7 +18,7 @@ namespace Axis.Agent.Engine;
 /// and the review's checks. An author's token that ended and a claim that was lost are not answers: they pass through to the caller. A session that would pass the request's token budget makes no further call and answers
 /// <c>noResult</c> with <see cref="EngineRunnerAnswer.OverBudget"/> set beside it, see <c>docs/reference/authoring-requests.md#budgets</c>.
 /// When the request's binding needs a key, which is when it has a <c>KeyFile</c>, every session, the review included, runs on the author's own AI connection and the key in its
-/// secret, which <see cref="IAuthorKeys"/> opens, and neither the installation's key nor a tenant's stored key is sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
+/// secret, which <see cref="IAuthorKeys"/> opens, and the installation's key is never sent, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
 /// The key goes only to the connection's endpoint, or the provider's own API, and is in no answer, prompt, log or MCP call.
 /// </summary>
 internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time, IAuthorKeys? authorKeys = null)

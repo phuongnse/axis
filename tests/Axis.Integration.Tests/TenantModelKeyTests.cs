@@ -22,9 +22,9 @@ public sealed class TenantModelKeyTests(PostgreSqlFixture database, KeycloakFixt
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task The_routes_are_no_longer_mapped_with_the_setting_on_and_nothing_is_written()
+    public async Task The_routes_are_not_mapped_and_nothing_is_written()
     {
-        await using var factory = await StartAsync(allow: true);
+        await using var factory = await StartAsync();
         using var administrator = factory.CreateClient().SignedInAs("admin");
         var version = await VersionAsync();
 
@@ -43,7 +43,6 @@ public sealed class TenantModelKeyTests(PostgreSqlFixture database, KeycloakFixt
         }
 
         Assert.Equal(0, await CountAsync("platform.audit_records"));
-        Assert.Equal(0, await CountAsync("platform.tenants WHERE model_key IS NOT NULL"));
         Assert.Equal(version, await VersionAsync());
     }
 
@@ -79,7 +78,7 @@ public sealed class TenantModelKeyTests(PostgreSqlFixture database, KeycloakFixt
         return (long)(await command.ExecuteScalarAsync(CancellationToken))!;
     }
 
-    private async Task<WebApplicationFactory<Program>> StartAsync(bool allow)
+    private async Task<WebApplicationFactory<Program>> StartAsync()
     {
         var authority = await keycloak.StartAsync();
         _platform = await CellTestPlatform.CreateAsync(database, authority, CancellationToken);
@@ -98,7 +97,6 @@ public sealed class TenantModelKeyTests(PostgreSqlFixture database, KeycloakFixt
             builder.UseSetting("Cell:OperatorRole", "cell-operator");
             builder.UseSetting("IdentityProvider:Url", authority.ToString());
             builder.UseSetting("Users:AdministratorRole", AdministratorRole);
-            builder.UseSetting("Ai:AllowTenantKeys", allow ? "true" : "false");
             builder.UseTestAuthentication(new TestIdentity("admin", "Admin", AdministratorRole), new TestIdentity("member", "Member"));
         });
     }

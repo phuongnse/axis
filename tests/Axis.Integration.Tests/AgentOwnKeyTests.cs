@@ -12,6 +12,7 @@ using Axis.Tenancy.Platform;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Axis.Integration.Tests;
@@ -140,6 +141,11 @@ public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFix
         return (file, key.ExportParameters(includePrivateParameters: false));
     }
 
+    // The cipher of the platform's secret key, which seals the secrets of a tenant row.
+    internal static TenantSecretCipher Cipher() =>
+        TenantSecretCipher.Load(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [TenantSecretCipher.KeySetting] = TestPlatform.SecretKey }).Build());
+
     /// <summary>
     /// Gives the person an AI connection and the sealed secret that it names, stored as the server stores them: <paramref name="key"/> sealed with HPKE to the agent host's
     /// public key, with the info <c>axis person secret v1</c> and the associated data <c>&lt;user id&gt;\0&lt;NAME&gt;</c>, wrapped under a data key of its own that the
@@ -148,7 +154,7 @@ public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFix
     internal static async Task StoreConnectionAsync(string platform, string tenantId, string userId, ECParameters hostPublic, string key, string endpoint)
     {
         const string name = "ANTHROPIC_KEY";
-        var cipher = AgentTenantModelKeyTests.Cipher();
+        var cipher = Cipher();
         var sealedValue = Hpke.Seal(hostPublic, "axis person secret v1"u8, Encoding.UTF8.GetBytes($"{userId}\0{name}"), Encoding.UTF8.GetBytes(key));
         var keyId = Guid.CreateVersion7();
         var raw = RandomNumberGenerator.GetBytes(TenantSecretCipher.KeySize);
