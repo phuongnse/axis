@@ -448,7 +448,7 @@ How a list is drawn shows what it is: its items, its groups and its order.
   led by a mark of its own, such as a problem's severity tag, keeps its bullet, and the mark follows it. A list of
   rows that are not sentences, such as notices, links or an outline, draws no bullet, as indenting alone never makes
   something an item of a list.
-- **A thing shows once** _(planned for M35, #5840)_. When a later part of a page shows something, an earlier part drops it,
+- **A thing shows once**. When a later part of a page shows something, an earlier part drops it,
   as a plan's Suggested split drops once the Parts show the parts. A mark or an icon never repeats what a tag or a text beside
   it already says.
 - **Numbered lists use one style.** A list whose order is its meaning, such as steps, takes `useBulletList`'s

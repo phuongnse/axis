@@ -282,22 +282,28 @@ export function openQuestions(request: AuthoringRequest): AuthoringPlan['questio
 
 /**
  * A part of a request's story after its words, see docs/reference/ai-authoring-in-studio.md#the-feed. `changeOfPlan` is
- * one comment that asked for another plan, and the other keys are the plan, the work and the result.
+ * one comment that asked for another plan. `parts` is the Parts of a split request, and the other keys are the plan, the
+ * work and the result.
  */
-export type FeedEntry = { key: 'changeOfPlan'; comment: string } | { key: 'plan' | 'work' | 'result' }
+export type FeedEntry = { key: 'changeOfPlan'; comment: string } | { key: 'plan' | 'work' | 'parts' | 'result' }
 
 /**
  * The parts of a request's story after its words, in order, see docs/reference/ai-authoring-in-studio.md#the-feed. One
  * Change of plan part comes for each comment that asked for another plan, oldest first. Plan shows while AI writes it,
- * once it exists and when the request failed before it was approved. Work shows once the plan is approved, but not on a request
- * that ends in no change. Result shows
- * on an accepted request and on a ready or failed one that has checks.
+ * once it exists and when the request failed before it was approved. Work shows once the plan is approved, but not on a
+ * request that ends in no change. A split request shows Parts in place of Work, in every state, and has no Result, as it
+ * has no draft, see docs/reference/ai-authoring-in-studio.md#a-split-request. Result shows on an accepted request and on a
+ * ready or failed one that has checks.
  */
 export function requestFeed(request: AuthoringRequest): FeedEntry[] {
   const feed: FeedEntry[] = planChanges(request).map((comment) => ({ key: 'changeOfPlan', comment }))
   const approved = request.approvedAt !== null
   if (request.state === 'planning' || request.plan !== null || (request.state === 'failed' && !approved)) {
     feed.push({ key: 'plan' })
+  }
+  if (request.parts !== undefined) {
+    feed.push({ key: 'parts' })
+    return feed
   }
   // A request that ends in no change has no work to show, so its Work part is left out, see docs/reference/ai-authoring-in-studio.md#the-feed.
   if (approved && request.state !== 'noChange') {
@@ -309,6 +315,18 @@ export function requestFeed(request: AuthoringRequest): FeedEntry[] {
     feed.push({ key: 'result' })
   }
   return feed
+}
+
+/**
+ * How many parts of a split request are done, and how many parts it has, or null when the request is not split. A part is
+ * done once it is accepted or needs no change, see docs/reference/ai-authoring-in-studio.md#a-split-request.
+ */
+export function partsDone(request: Pick<AuthoringRequest, 'parts'>): { done: number; count: number } | null {
+  if (request.parts === undefined) {
+    return null
+  }
+  const done = request.parts.filter((part) => part.state === 'accepted' || part.state === 'noChange').length
+  return { done, count: request.parts.length }
 }
 
 /**

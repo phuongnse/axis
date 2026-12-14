@@ -3,6 +3,7 @@ import type {
   AuthoringRequest,
   AuthoringRequestChecks,
   AuthoringRequestDiff,
+  AuthoringRequestLink,
   AuthoringRequestStep,
   ExpressionCheck,
   ExpressionReading,
@@ -983,6 +984,16 @@ const authoringDraftId = id(51)
 /** The id of the request whose plan proposes a split, which the Authoring request with a split plan state opens at `&request=<id>`. */
 export const splitPlanRequestId = id(52)
 
+/**
+ * The ids of the split request and of its three parts, in plan order: the first part accepted, the second working and the
+ * third blocked. The Authoring request split into parts states open the split request, and the three part states open
+ * each part at `&request=<id>`.
+ */
+export const splitRequestId = id(53)
+export const firstPartId = id(54)
+export const partId = id(55)
+export const blockedPartId = id(56)
+
 /** The id of the Request entity of the Typical folder, which the Entity state opens at `&resource=<id>`. */
 export const typicalEntityId = id(firstEntityId)
 
@@ -1256,7 +1267,7 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
 
 /**
  * The plan of the split request: a summary that names only what changes, the changes about the whole request, and three
- * parts, the second and third each needing the first.
+ * parts in a chain, the second needing the first and the third needing the second.
  */
 const splitPlan = {
   summary:
@@ -1282,7 +1293,7 @@ const splitPlan = {
     {
       title: 'A weekly report of spend by supplier',
       summary: 'Add a weekly report of spend by supplier.',
-      needs: [1],
+      needs: [2],
     },
   ],
 } satisfies AuthoringPlan
@@ -1328,6 +1339,162 @@ const splitPlanRoutes: Record<string, FixtureRoute> = {
   [`${folderPath}/authoring-requests/${splitPlanRequestId}`]: () => splitPlanRequest,
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
+/** The plan of the first part, which the split request's approval made, and which the first part's author approved. */
+const firstPartPlan = {
+  summary: 'Add the Supplier entity with its name and its contacts.',
+  questions: [],
+  changes: ['Add a Supplier entity with a name and its contacts.'],
+  decisions: [],
+  risks: [],
+  checks: [],
+  checklist: [],
+  details: [],
+} satisfies AuthoringPlan
+/** The plan of the second part, which AI is working on. */
+const secondPartPlan = {
+  summary: 'Add a supplier field to the purchase request form.',
+  questions: [],
+  changes: ['Add a supplier field to the purchase request form.'],
+  decisions: [],
+  risks: [],
+  checks: [],
+  checklist: [],
+  details: [],
+} satisfies AuthoringPlan
+/** The step of the second part that runs: its work on the draft has not finished. */
+const runningWorkStep = {
+  kind: 'work',
+  summary: null,
+  outcome: null,
+  tokens: 0,
+  startedAt: '2026-11-23T09:02:00Z',
+  finishedAt: null,
+  checks: null,
+  resource: null,
+} satisfies AuthoringRequestStep
+/** The split request as its parts name it, from each part's page. */
+const splitLink = {
+  id: splitRequestId,
+  title: 'Add suppliers to purchase requests',
+  state: 'working',
+} satisfies AuthoringRequestLink
+/** The first part, accepted, as the split request and the second part name it. */
+const firstPartLink = {
+  id: firstPartId,
+  title: splitPlan.parts[0].title,
+  state: 'accepted',
+} satisfies AuthoringRequestLink
+/** The second part, working, as the split request and the others name it. */
+const partLink = { id: partId, title: splitPlan.parts[1].title, state: 'working' } satisfies AuthoringRequestLink
+/** The third part, blocked, as the split request and the second part name it. */
+const blockedPartLink = {
+  id: blockedPartId,
+  title: splitPlan.parts[2].title,
+  state: 'blocked',
+} satisfies AuthoringRequestLink
+/** The split request, approved and working, whose parts are accepted, working and blocked. */
+const splitRequest = {
+  id: splitRequestId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: 'Add suppliers to purchase requests, with their contacts, and a weekly report of spend by supplier.',
+  title: 'Add suppliers to purchase requests',
+  state: 'working',
+  plan: splitPlan,
+  round: 0,
+  tokens: 6120,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: '2026-11-23T09:01:30Z',
+  finishedAt: null,
+  draft: null,
+  app: { client: 'studio', name: null },
+  steps: splitPlanSteps,
+  parts: [firstPartLink, partLink, blockedPartLink],
+} satisfies AuthoringRequest
+/** The first part, accepted: its draft is the one the Result shows, and it blocks the second part. */
+const firstPartRequest = {
+  id: firstPartId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: splitPlan.parts[0].summary,
+  title: splitPlan.parts[0].title,
+  state: 'accepted',
+  plan: firstPartPlan,
+  round: 1,
+  tokens: 27000,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: '2026-11-23T09:01:30Z',
+  finishedAt: '2026-11-23T09:07:00Z',
+  draft: authoringDraftId,
+  app: { client: 'studio', name: null },
+  steps: draftSteps,
+  partOf: splitLink,
+  blockedBy: [],
+  blocking: [partLink],
+} satisfies AuthoringRequest
+/** The second part, working: its plan is approved and its work on the draft runs. */
+const partRequest = {
+  id: partId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: splitPlan.parts[1].summary,
+  title: splitPlan.parts[1].title,
+  state: 'working',
+  plan: secondPartPlan,
+  round: 0,
+  tokens: 6120,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: '2026-11-23T09:02:00Z',
+  finishedAt: null,
+  draft: null,
+  app: { client: 'studio', name: null },
+  steps: [...splitPlanSteps, runningWorkStep],
+  partOf: splitLink,
+  blockedBy: [firstPartLink],
+  blocking: [blockedPartLink],
+} satisfies AuthoringRequest
+/** The third part, blocked: it waits for the second part, and its plan is not written yet. */
+const blockedPartRequest = {
+  id: blockedPartId,
+  application,
+  author: currentUser.id,
+  authorName: currentUser.displayName,
+  text: splitPlan.parts[2].summary,
+  title: splitPlan.parts[2].title,
+  state: 'blocked',
+  plan: null,
+  round: 0,
+  tokens: 0,
+  autoAccept: false,
+  sentAt: '2026-11-23T09:00:00Z',
+  approvedAt: null,
+  finishedAt: null,
+  draft: null,
+  app: { client: 'studio', name: null },
+  steps: [],
+  partOf: splitLink,
+  blockedBy: [partLink],
+  blocking: [],
+} satisfies AuthoringRequest
+/**
+ * The routes of the Authoring request split into parts states: Typical's, with the split request and its three parts, and
+ * the first part's diff, which its Result shows.
+ */
+const splitRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  [`${folderPath}/authoring-requests/${splitRequestId}`]: () => splitRequest,
+  [`${folderPath}/authoring-requests/${firstPartId}`]: () => firstPartRequest,
+  [`${folderPath}/authoring-requests/${firstPartId}/diff`]: () => draftDiff,
+  [`${folderPath}/authoring-requests/${partId}`]: () => partRequest,
+  [`${folderPath}/authoring-requests/${blockedPartId}`]: () => blockedPartRequest,
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+}
 /** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
 const previewMcp = 'https://contoso.example.com/mcp'
 
@@ -1357,6 +1524,7 @@ export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,
+  authoringRequestSplit: splitRoutes,
   askAi: askAiRoutes(true),
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,

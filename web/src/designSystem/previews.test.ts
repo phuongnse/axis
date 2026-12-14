@@ -271,7 +271,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its twenty-four states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its twenty-eight states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -294,6 +294,10 @@ describe('design-system previews', () => {
       'Package file revision',
       'Authoring request',
       'Authoring request with a split plan',
+      'Authoring request split into parts',
+      'Authoring request first part',
+      'Authoring request part',
+      'Authoring request blocked part',
       'Ask AI without a connection',
       'Ask AI',
       'Publish page',
@@ -320,6 +324,10 @@ describe('design-system previews', () => {
       'package-file-revision',
       'authoring-request',
       'authoring-request-with-a-split-plan',
+      'authoring-request-split-into-parts',
+      'authoring-request-first-part',
+      'authoring-request-part',
+      'authoring-request-blocked-part',
       'ask-ai-without-a-connection',
       'ask-ai',
       'publish-page',
