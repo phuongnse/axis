@@ -92,11 +92,11 @@ The page shows one word for the state of a request, the same for every reader. T
 | State              | Word              | Tone        |
 | ------------------ | ----------------- | ----------- |
 | `blocked` | Blocked | `muted` |
-| `planning`         | Planning          | `neutral`   |
+| `planning`         | Planning          | `progress` _(planned, #6199)_ |
 | `awaitingApproval` | Awaiting approval | `attention` |
-| `working`, `fixing` | Working          | `neutral`   |
-| `checking`         | Checking          | `neutral`   |
-| `reviewing`        | Reviewing         | `neutral`   |
+| `working`, `fixing` | Working          | `progress` _(planned, #6199)_ |
+| `checking`         | Checking          | `progress` _(planned, #6199)_ |
+| `reviewing`        | Reviewing         | `progress` _(planned, #6199)_ |
 | `ready`            | Ready             | `attention` |
 | `accepted`         | Accepted          | `success`   |
 | `dropped`          | Dropped           | `muted`     |

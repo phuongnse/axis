@@ -318,7 +318,7 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   ran and the branch has no path because its `when` was false. The steps in a lane keep room between their layers, so
   a transition's label shows whole.
 - **A block's state and a cancelled step.** _(planned for M38, #6114)_ A `parallel` or `repeat` block that waits on its
-  paths takes the `waiting` run state: Waiting ("Đang chờ"), the `neutral` tone and a clock in `infoText`. The amber
+  paths takes the `waiting` run state: Waiting ("Đang chờ"), the tone that `runStateTone` gives and a clock in `infoText`. The amber
   exclamation mark of waiting for a person stays on the human task steps inside its branches, so a reader sees where a
   person must act. A cancelled step or block is muted, its icon and title in `textMuted` and a grey minus on its badge,
   like a step the instance never reached, so a cancelled branch never looks done.
