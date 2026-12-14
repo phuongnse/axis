@@ -101,8 +101,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `requested` `start`                                      | The send route, the approve route for each part of a split that needs no other part, and the agent host's turn for a part whose last blocker closed, with no person, as NexKit's sweep starts an item that waits to start |
 | `planApproved`                                           | The approve route, on a request sent in Studio                                                           |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
-| `changesRequested`                                       | The request-changes route |
-| `changesRequested` _(planned for M35)_ | The `request_changes` tool                                                 |
+| `changesRequested`                                       | The request-changes route and the `request_changes` tool, through one core |
 | `answered`                                               | The answer route, for a question of the work, see [the author's answers](#what-the-engine-adds)          |
 | `requested` `retry`                                      | The retry route, only for a document that is not `ready`. A `ready` document gets `changeApproved`, `actionStarted` and `actionFinished` instead |
 | `dropRequested`                                          | The drop route                                                                                           |

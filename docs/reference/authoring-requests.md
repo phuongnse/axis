@@ -195,7 +195,8 @@ an accept, which [accepting](#accepting) describes.
   accept queued or running, so an accept cannot commit a draft that AI is changing. The route sends the engine's
   `changesRequested` event, which sends the request into another round (`fixing`) and keeps the comment as a
   `changeRequest` step. The draft and the agent host's claim stay as they are, and `round` is the engine's.
-  It answers the request as it now is.
+  It answers the request as it now is. The MCP server's `request_changes` works the same way through the same core,
+  see [tools](mcp-server.md#tools).
 - **Retrying a conflict as the author.** Only the author of the request (`403` to anyone else)
   retries it. The route takes no body. It answers `409` unless the request is `ready`, has a draft and its latest accept
   failed with `AXC0377`, and it stores nothing then. The engine's document still reads `ready`, so the route first tells it

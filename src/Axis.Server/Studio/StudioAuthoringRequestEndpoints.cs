@@ -88,9 +88,23 @@ internal static class StudioAuthoringRequestEndpoints
     /// <summary>The title of the answer for a send the engine cannot be reached for, refuses or answers with a document that cannot be stored.</summary>
     internal const string SendUnavailableTitle = "The request could not be sent now. Try again in a moment.";
 
-    private const string NotTheAuthor = "Only the author of the request may do this.";
+    /// <summary>The title of the refusal for a person who is not the author of the request.</summary>
+    internal const string NotTheAuthor = "Only the author of the request may do this.";
 
-    private const string NoEngineState = "The request cannot be changed, because it was never moved to the engine.";
+    /// <summary>The title of the refusal for a request that has no engine state document.</summary>
+    internal const string NoEngineState = "The request cannot be changed, because it was never moved to the engine.";
+
+    /// <summary>The title of the refusal for a request that is not in a state that allows the change.</summary>
+    internal const string NotInState = "The request is not in a state that allows this.";
+
+    /// <summary>The title of the refusal for a draft that has an accept queued or running.</summary>
+    internal const string AcceptPendingTitle = "The draft already has an accept that has not finished.";
+
+    /// <summary>The title of the refusal for a request that changed while the change was sent.</summary>
+    internal const string RequestMovedTitle = "The request changed while this was sent. Reload it and try again.";
+
+    /// <summary>The title of the refusal for a change the engine cannot be reached for, refuses or answers with a document that cannot be stored.</summary>
+    internal const string EngineUnavailableTitle = "The request could not be changed now. Try again in a moment.";
 
     private const string NoChanges = "The request has no draft and no accept.";
 
@@ -671,15 +685,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         var user = (await CurrentUsers.FindAsync(httpContext))!;
         var connection = await database.GetConnectionAsync(cancellationToken);
-        string? author;
-        await using (var find = new NpgsqlCommand(
-            "SELECT author FROM axis.authoring_requests WHERE id = @id AND application_id = @application", connection))
-        {
-            find.Parameters.AddWithValue("id", requestId);
-            find.Parameters.AddWithValue("application", applicationId);
-            author = await find.ExecuteScalarAsync(cancellationToken) as string;
-        }
-
+        var author = await FindAuthorAsync(connection, requestId, applicationId, cancellationToken);
         if (author is null)
         {
             return NoRequest();
@@ -702,6 +708,21 @@ internal static class StudioAuthoringRequestEndpoints
             {
                 return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid comment.");
             }
+        }
+
+        if (action == Action.RequestChanges)
+        {
+            var outcome = await RequestChangesAsync(
+                connection, engine, engineSettings, time, applicationId, requestId, user.Id, comment!, cancellationToken);
+            return outcome switch
+            {
+                RequestChangesOutcome.NotReady => StudioEndpoints.Problem(ProblemTypes.StateConflict, NotInState),
+                RequestChangesOutcome.AcceptPending => StudioEndpoints.Problem(ProblemTypes.StateConflict, AcceptPendingTitle),
+                RequestChangesOutcome.NoEngineState => StudioEndpoints.Problem(ProblemTypes.StateConflict, NoEngineState),
+                RequestChangesOutcome.EngineUnavailable => EngineUnavailable(),
+                RequestChangesOutcome.Moved => StudioEndpoints.Problem(ProblemTypes.StateConflict, RequestMovedTitle),
+                _ => Results.Ok(await ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken)),
+            };
         }
 
         StudioAuthoringRequestEngine.Answers? answers = null;
@@ -751,22 +772,13 @@ internal static class StudioAuthoringRequestEndpoints
         {
             Action.Drop => state is not (null or "accepted" or "dropped"),
             Action.Accept => state == "ready" && draftId is not null,
-            Action.RequestChanges => state == "ready",
             Action.Retry => conflictedAccept is not null,
             _ => state == "awaitingApproval",
         };
         if (!allowed)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request is not in a state that allows this.");
-        }
-
-        if (action == Action.RequestChanges
-            && draftId is { } pendingDraft
-            && await FindPendingAcceptAsync(connection, transaction, pendingDraft, cancellationToken) is not null)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The draft already has an accept that has not finished.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, NotInState);
         }
 
         if (action == Action.Accept)
@@ -787,7 +799,7 @@ internal static class StudioAuthoringRequestEndpoints
             if (open is null)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request is not in a state that allows this.");
+                return StudioEndpoints.Problem(ProblemTypes.StateConflict, NotInState);
             }
 
             if (!Fits(answers!.Items, open))
@@ -856,7 +868,6 @@ internal static class StudioAuthoringRequestEndpoints
         {
             Action.Approve => outside ? StudioAuthoringRequestEngine.Event.Go : StudioAuthoringRequestEngine.Event.Approve,
             Action.ChangePlan => StudioAuthoringRequestEngine.Event.ChangePlan,
-            Action.RequestChanges => StudioAuthoringRequestEngine.Event.RequestChanges,
             Action.Answer => StudioAuthoringRequestEngine.Event.Answer,
             Action.Retry => StudioAuthoringRequestEngine.Event.Retry,
             _ => StudioAuthoringRequestEngine.Event.Drop,
@@ -887,7 +898,6 @@ internal static class StudioAuthoringRequestEndpoints
         IReadOnlyList<EngineStepRow> steps = action switch
         {
             Action.ChangePlan => [new EngineStepRow("planChange", InputSummary: comment)],
-            Action.RequestChanges => [new EngineStepRow("changeRequest", InputSummary: comment)],
             // The chosen options and the note as JSON text, see docs/reference/authoring-requests.md#steps.
             Action.Answer => [new EngineStepRow("answer", InputSummary: new JsonObject { ["answers"] = answers!.Items.DeepClone(), ["note"] = answers.Note }.ToJsonString())],
             Action.Retry => [new EngineStepRow("retry")],
@@ -909,7 +919,7 @@ internal static class StudioAuthoringRequestEndpoints
         if (!committed)
         {
             await commit.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request changed while this was sent. Reload it and try again.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, RequestMovedTitle);
         }
 
         switch (action)
@@ -935,9 +945,133 @@ internal static class StudioAuthoringRequestEndpoints
         return Results.Ok(await ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken));
     }
 
+    /// <summary>The id of the author of the request of the application, or null when the application has no such request.</summary>
+    internal static async Task<string?> FindAuthorAsync(NpgsqlConnection connection, Guid requestId, Guid applicationId, CancellationToken cancellationToken)
+    {
+        await using var find = new NpgsqlCommand(
+            "SELECT author FROM axis.authoring_requests WHERE id = @id AND application_id = @application", connection);
+        find.Parameters.AddWithValue("id", requestId);
+        find.Parameters.AddWithValue("application", applicationId);
+        return await find.ExecuteScalarAsync(cancellationToken) as string;
+    }
+
+    /// <summary>How <see cref="RequestChangesAsync"/> ended. <see cref="Changed"/> is the only one that stored anything.</summary>
+    internal enum RequestChangesOutcome
+    {
+        NotReady,
+        AcceptPending,
+        NoEngineState,
+        EngineUnavailable,
+        Moved,
+        Changed,
+    }
+
+    // The request-changes path, shared by the route and the MCP server's request_changes tool, see docs/reference/authoring-requests.md#routes (Requesting changes) and
+    // docs/reference/mcp-server.md#tools. The caller has checked the request, its author and the comment, in that order. This locks the row and reads it, refuses unless
+    // it is ready with no accept pending and with an engine document, and releases the lock before the engine answers, so the row is free for the agent host meanwhile.
+    // It then sends changesRequested and commits the engine's answer with a changeRequest step, fenced by the revision it read.
+    internal static async Task<RequestChangesOutcome> RequestChangesAsync(
+        NpgsqlConnection connection,
+        EngineClient engine,
+        EngineSettings engineSettings,
+        TimeProvider time,
+        Guid applicationId,
+        Guid requestId,
+        string userId,
+        string comment,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        string? state = null;
+        Guid? draftId = null;
+        string? document = null;
+        long revision = 0;
+        var requestAsksAutoAccept = false;
+        await using (var lockRow = new NpgsqlCommand(
+            "SELECT state, draft_id, engine_state::text, engine_revision, auto_accept FROM axis.authoring_requests WHERE id = @id FOR UPDATE", connection, transaction))
+        {
+            lockRow.Parameters.AddWithValue("id", requestId);
+            await using var reader = await lockRow.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                state = reader.GetString(0);
+                draftId = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+                document = reader.IsDBNull(2) ? null : reader.GetString(2);
+                revision = reader.GetInt64(3);
+                requestAsksAutoAccept = reader.GetBoolean(4);
+            }
+        }
+
+        if (state != "ready")
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RequestChangesOutcome.NotReady;
+        }
+
+        if (draftId is { } pendingDraft && await FindPendingAcceptAsync(connection, transaction, pendingDraft, cancellationToken) is not null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RequestChangesOutcome.AcceptPending;
+        }
+
+        if (document is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return RequestChangesOutcome.NoEngineState;
+        }
+
+        var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
+        await transaction.RollbackAsync(cancellationToken);
+
+        string next;
+        try
+        {
+            next = await StudioAuthoringRequestEngine.StepAsync(
+                engine,
+                engineSettings,
+                time,
+                StudioAuthoringRequestEngine.Event.RequestChanges,
+                requestId,
+                userId,
+                document,
+                applicationAllowsAutoAccept,
+                requestAsksAutoAccept,
+                conflictedAccept: null,
+                answers: null,
+                cancellationToken);
+        }
+        catch (EngineCallException)
+        {
+            return RequestChangesOutcome.EngineUnavailable;
+        }
+
+        await using var commit = await connection.BeginTransactionAsync(cancellationToken);
+        bool committed;
+        try
+        {
+            committed = await AuthoringRequestEngineCommits.CommitAsync(
+                connection, commit, requestId, revision, next, [new EngineStepRow("changeRequest", InputSummary: comment)], cancellationToken: cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            // The commit throws before it writes, so an answer that cannot be stored changes nothing.
+            await commit.RollbackAsync(cancellationToken);
+            return RequestChangesOutcome.EngineUnavailable;
+        }
+
+        if (!committed)
+        {
+            await commit.RollbackAsync(cancellationToken);
+            return RequestChangesOutcome.Moved;
+        }
+
+        await commit.CommitAsync(cancellationToken);
+        return RequestChangesOutcome.Changed;
+    }
+
     // The engine failed, refused the event or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
     internal static IResult EngineUnavailable() =>
-        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be changed now. Try again in a moment.");
+        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, EngineUnavailableTitle);
 
     // Queues the accept of the request's draft. It changes no authoring request: the publisher moves the request to accepted when the accept succeeds.
     private static async Task<IResult> AcceptAsync(
@@ -953,7 +1087,7 @@ internal static class StudioAuthoringRequestEndpoints
         if (await FindPendingAcceptAsync(connection, transaction, draftId, cancellationToken) is not null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The draft already has an accept that has not finished.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, AcceptPendingTitle);
         }
 
         var id = Guid.CreateVersion7();
@@ -1203,11 +1337,14 @@ internal static class StudioAuthoringRequestEndpoints
         return true;
     }
 
+    /// <summary>Whether a comment or a note is 1 to 2,000 characters, see <c>docs/reference/authoring-requests.md#routes</c>. The routes and the MCP server's <c>request_changes</c> share it.</summary>
+    internal static bool IsValidComment(string text) => text.Length is > 0 and <= MaxComment;
+
     // The words of a reply: the named field of the body as a string of 1 to 2000 characters. The comment and the note of an answer share it.
     private static bool TryReadWords(JsonObject body, string name, out string? words)
     {
         words = null;
-        if (body[name] is not JsonValue value || !value.TryGetValue<string>(out var text) || text.Length is 0 or > MaxComment)
+        if (body[name] is not JsonValue value || !value.TryGetValue<string>(out var text) || !IsValidComment(text))
         {
             return false;
         }

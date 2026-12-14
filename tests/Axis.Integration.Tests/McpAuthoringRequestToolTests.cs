@@ -17,10 +17,12 @@ using Npgsql;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// <c>propose_plan</c> and <c>read_request</c> of the MCP server, see docs/reference/mcp-server.md#tools. <c>propose_plan</c> stores a request of the person in
+/// <c>propose_plan</c>, <c>read_request</c> and <c>request_changes</c> of the MCP server, see docs/reference/mcp-server.md#tools. <c>propose_plan</c> stores a request of the person in
 /// <c>awaitingApproval</c> through the calling client, with the engine's <c>created</c> document in <c>new</c> at revision 1, which no agent host turn picks up, see
 /// docs/reference/authoring-request-engine.md#states. It refuses an invalid plan, a tenant with AI authoring off and a used-up quota with a tool error that stores nothing.
-/// <c>read_request</c> answers the read route's answer plus the page's address, and another application's request is a tool error. The server is tenant <c>a</c> on a real
+/// <c>read_request</c> answers the read route's answer plus the page's address, and another application's request is a tool error. <c>request_changes</c> sends the author's
+/// <c>ready</c> request back to work with a <c>changeRequest</c> step, as the request-changes route does, and refuses another author, a request that is not <c>ready</c> and a bad comment with
+/// a tool error that stores nothing. The server is tenant <c>a</c> on a real
 /// PostgreSQL database and Keycloak and the real engine, and the folder holds the purchase-requests sample.
 /// </summary>
 public sealed class McpAuthoringRequestToolTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine)
@@ -238,6 +240,76 @@ public sealed class McpAuthoringRequestToolTests(KeycloakFixture keycloak, Postg
             Assert.True(refused.IsError);
             Assert.Equal("The application has no authoring request with this id.", refused.Error);
         }
+    }
+
+    [Fact]
+    public async Task A_request_changes_call_sends_the_callers_ready_request_back_to_work_with_a_change_request_step_and_answers_as_read_request_does()
+    {
+        await using var host = await OpenAsync("mcp_request_changes");
+        var proposed = await host.CallAsync("propose_plan", Arguments(("title", "Add a budget field"), ("plan", ValidPlan())));
+        var id = proposed.Output!["id"]!.GetValue<string>();
+        var draft = Guid.NewGuid();
+        await AuthoringRequestEngineRouteTests.StoreDocumentAsync(host.Database, id, "ready", draft: draft, round: 3);
+
+        var changed = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", "Also add it to the form.")));
+
+        Assert.False(changed.IsError, changed.Error);
+        Assert.Equal("fixing", changed.Output!["state"]!.GetValue<string>());
+        Assert.Equal($"https://{Host}/studio?app={Application}&view=requests&request={id}", changed.Output["address"]!.GetValue<string>());
+        var read = await host.CallAsync("read_request", Arguments(("authoringRequest", id)));
+        Assert.Equal(read.Output!.ToJsonString(), changed.Output.ToJsonString());
+        Assert.Equal("fixing", await ScalarAsync(host.Database, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal(2L, await ScalarAsync(host.Database, $"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal(draft, await ScalarAsync(host.Database, $"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal(1L, await ScalarAsync(host.Database, $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        Assert.Equal(
+            "changeRequest:Also add it to the form.",
+            await ScalarAsync(host.Database, $"SELECT kind || ':' || input_summary FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+
+        // The request is no longer ready, so a second call is refused and stores nothing more.
+        var again = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", "Again.")));
+        Assert.True(again.IsError);
+        Assert.Equal(1L, await ScalarAsync(host.Database, $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+    }
+
+    [Fact]
+    public async Task A_request_changes_call_of_another_author_an_unready_request_or_a_bad_comment_is_a_tool_error_that_stores_nothing()
+    {
+        await using var host = await OpenAsync("mcp_changes_refused");
+        var proposed = await host.CallAsync("propose_plan", Arguments(("title", "Add a budget field"), ("plan", ValidPlan())));
+        var id = proposed.Output!["id"]!.GetValue<string>();
+        await AuthoringRequestEngineRouteTests.StoreDocumentAsync(host.Database, id, "ready", draft: Guid.NewGuid(), round: 3);
+
+        var empty = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", "")));
+        Assert.True(empty.IsError);
+        Assert.Equal("The comment must be 1 to 2000 characters.", empty.Error);
+        var tooLong = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", new string('c', 2001))));
+        Assert.True(tooLong.IsError);
+        Assert.Equal("The comment must be 1 to 2000 characters.", tooLong.Error);
+        await AssertUnchangedAsync(host, id);
+
+        var unknown = await host.CallAsync("request_changes", Arguments(("authoringRequest", Guid.NewGuid().ToString("D")), ("comment", "Change it.")));
+        Assert.True(unknown.IsError);
+        Assert.Equal("The application has no authoring request with this id.", unknown.Error);
+
+        await AuthoringRequestEngineRouteTests.StoreDocumentAsync(host.Database, id, "awaitingApproval");
+        var notReady = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", "Change it.")));
+        Assert.True(notReady.IsError);
+        Assert.Equal("The request is not in a state that allows this.", notReady.Error);
+        await AssertUnchangedAsync(host, id);
+
+        await AuthoringRequestEngineRouteTests.StoreDocumentAsync(host.Database, id, "ready", draft: Guid.NewGuid(), round: 3);
+        await SetAsync(host.Database, $"UPDATE axis.authoring_requests SET author = 'someone-else' WHERE id = '{id}'");
+        var other = await host.CallAsync("request_changes", Arguments(("authoringRequest", id), ("comment", "Change it.")));
+        Assert.True(other.IsError);
+        Assert.Equal("Only the author of the request may do this.", other.Error);
+        await AssertUnchangedAsync(host, id);
+    }
+
+    private static async Task AssertUnchangedAsync(McpHost host, string id)
+    {
+        Assert.Equal(0L, await ScalarAsync(host.Database, $"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        Assert.Equal(1L, await ScalarAsync(host.Database, $"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
     public ValueTask InitializeAsync()
