@@ -296,7 +296,7 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 | `compose`         | Runs the Compose stack                                                                                                                                          |
 | `images`          | Runs the production images, builds a package of each language in `axis-package-host`, runs one in each runner image and checks that a runner image holds no build tool and refuses `build`, from `scripts/images.test.mjs` |
 | `onprem`          | Installs `deploy/compose/` from the production images for two tenants                                                                                           |
-| `ai-eval-pass`    | Starts the eval stack, with NexKit's engine beside PostgreSQL and Keycloak, checks the engine's `describe`, carries an authoring request to its plan with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
+| `ai-eval-pass`    | Starts the eval stack, with NexKit's engine beside PostgreSQL and Keycloak, checks the engine's `describe`, carries an authoring request to its plan with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case: its working step writes the manifest back as it is, which makes each request's draft |
 | `ai-eval-refusal` | Runs `scripts/ai-eval.sh` against a stand-in model that relaxes a refusal case's point, and expects the script to fail that case                                |
 
 When `onprem` fails, it writes the identity provider's log to `artifacts/test-results/onprem-identity.log`. The `test-results-smoke-<n>` artifact keeps that file with the other results.

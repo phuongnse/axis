@@ -17,7 +17,6 @@ public sealed class EngineActionsTests
 {
     private static readonly Guid _applicationId = Guid.Parse("0f0c3b6e-3d1f-4d5e-9a57-6c1f4b0f2a11");
     private static readonly Guid _draftId = Guid.Parse("7d1a5c52-0c1e-4b57-8c07-9f0d9d1e5b33");
-    private static readonly Guid _newDraftId = Guid.Parse("3c1e0b7a-52d8-4f53-9e27-0d2a6a5b7c44");
     private static readonly DateTimeOffset _now = new(2026, 12, 6, 8, 0, 0, TimeSpan.Zero);
     private const string RunId = "0192c5a0-0000-7000-8000-000000000001";
     private const string NoChanges = """{"start":"s","tip":"t","resources":[],"cursor":null}""";
@@ -73,7 +72,7 @@ public sealed class EngineActionsTests
 
     private sealed class Stored
     {
-        public List<Guid> Drafts { get; } = [];
+        public List<Guid?> Drafts { get; } = [];
     }
 
     private static EngineActions NewActions(RecordingHandler handler, Stored stored, TimeProvider? time = null, int maxPolls = 3)
@@ -91,6 +90,7 @@ public sealed class EngineActionsTests
                     stored.Drafts.Add(draft);
                     return Task.CompletedTask;
                 },
+                _ => Task.FromResult<Guid?>(null),
                 new AuthorMcpClient(new HttpClient(handler), "a.example.test", _ => Task.FromResult("token")),
                 long.MaxValue),
             new DraftChecks(options, clock),
@@ -202,68 +202,68 @@ public sealed class EngineActionsTests
         Assert.Null(outcome.Step);
     }
 
-    [Fact]
-    public async Task An_updateChange_makes_a_draft_when_the_request_has_none_and_stores_its_id()
-    {
-        var handler = Then(Opened(new RecordingHandler()), $$"""{"id":"{{_newDraftId}}"}""", NoChanges);
-        var stored = new Stored();
-
-        var outcome = await RunAsync(NewActions(handler, stored), NewRequest(), """{"id":"a5.2","kind":"updateChange","changeVersion":"v1","next":null}""");
-
-        Assert.Equal(_newDraftId, outcome.DraftId);
-        Assert.Equal([_newDraftId], stored.Drafts);
-        Assert.Equal(["list_applications", "create_draft", "diff_draft"], Tools(handler));
-        Assert.Equal(_newDraftId.ToString("D"), outcome.Finished!["result"]!["change"]!["id"]!.GetValue<string>());
-        Assert.Equal("t", outcome.Finished["result"]!["change"]!["version"]!.GetValue<string>());
-        Assert.Equal("t", outcome.Finished["result"]!["observed"]!["version"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task A_replaceChange_makes_a_new_draft_even_when_the_request_has_one()
-    {
-        var handler = Then(Opened(new RecordingHandler()), $$"""{"id":"{{_newDraftId}}"}""", NoChanges);
-        var stored = new Stored();
-
-        var outcome = await RunAsync(NewActions(handler, stored), NewRequest(_draftId), """{"id":"a4.1","kind":"replaceChange","reason":"It no longer applies.","next":null}""");
-
-        Assert.Equal(_newDraftId, outcome.DraftId);
-        Assert.Equal([_newDraftId], stored.Drafts);
-        Assert.Equal(["list_applications", "create_draft", "diff_draft"], Tools(handler));
-        Assert.Equal(_newDraftId.ToString("D"), outcome.Finished!["result"]!["change"]!["id"]!.GetValue<string>());
-        Assert.Equal("t", outcome.Finished["result"]!["change"]!["version"]!.GetValue<string>());
-        Assert.Equal("t", outcome.Finished["result"]!["observed"]!["version"]!.GetValue<string>());
-        Assert.False(outcome.Finished["result"]!.AsObject().ContainsKey("refused"));
-    }
-
     [Theory]
     [InlineData("""{"id":"a3.1","kind":"publish","stage":"implement","next":null}""")]
     [InlineData("""{"id":"a5.2","kind":"updateChange","changeVersion":"v1","next":null}""")]
-    [InlineData("""{"id":"a4.1","kind":"replaceChange","reason":"It no longer applies.","next":null}""")]
-    public async Task A_draft_action_whose_tip_cannot_be_read_throws_so_the_lease_lapses_and_the_draft_is_still_stored(string action)
+    public async Task A_publish_and_an_updateChange_on_a_request_with_no_draft_are_refused_and_make_no_draft(string action)
     {
-        var handler = Opened(new RecordingHandler()).Answer(HttpStatusCode.OK, Message(3, $$"""{"id":"{{_newDraftId}}"}""")).Answer(HttpStatusCode.OK, ToolError(4));
+        var handler = new RecordingHandler();
         var stored = new Stored();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(NewActions(handler, stored), NewRequest(), action));
+        var outcome = await RunAsync(NewActions(handler, stored), NewRequest(), action);
 
-        Assert.Equal([_newDraftId], stored.Drafts);
-        Assert.Equal(["list_applications", "create_draft", "diff_draft"], Tools(handler));
+        Assert.Null(outcome.DraftId);
+        Assert.Empty(stored.Drafts);
+        Assert.Empty(Tools(handler));
+        var result = outcome.Finished!["result"]!;
+        Assert.Null(result["change"]);
+        Assert.Null(result["observed"]);
+        Assert.Equal("The request has no draft yet.", result["refused"]!.GetValue<string>());
     }
 
     [Fact]
-    public async Task A_draft_that_cannot_be_made_is_answered_as_a_refusal_and_stores_nothing()
+    public async Task A_replaceChange_clears_the_stored_draft_and_answers_the_request_as_a_stand_in_change_with_no_call()
+    {
+        var handler = new RecordingHandler();
+        var stored = new Stored();
+        var request = NewRequest(_draftId);
+
+        var outcome = await RunAsync(NewActions(handler, stored), request, """{"id":"a4.1","kind":"replaceChange","reason":"It no longer applies.","next":null}""");
+
+        Assert.Null(outcome.DraftId);
+        Assert.Equal([(Guid?)null], stored.Drafts);
+        Assert.Empty(handler.Requests);
+        var result = outcome.Finished!["result"]!;
+        Assert.Equal(request.Id.ToString("D"), result["change"]!["id"]!.GetValue<string>());
+        Assert.Equal("v1", result["change"]!["version"]!.GetValue<string>());
+        Assert.Null(result["observed"]);
+        Assert.False(result.AsObject().ContainsKey("refused"));
+    }
+
+    [Fact]
+    public async Task A_replaceChange_on_a_request_with_no_draft_clears_nothing_new_and_answers_the_same()
+    {
+        var handler = new RecordingHandler();
+        var stored = new Stored();
+
+        var outcome = await RunAsync(NewActions(handler, stored), NewRequest(), """{"id":"a4.1","kind":"replaceChange","reason":"It no longer applies.","next":null}""");
+
+        Assert.Equal([(Guid?)null], stored.Drafts);
+        Assert.Empty(handler.Requests);
+        Assert.Null(outcome.Finished!["result"]!["observed"]);
+    }
+
+    [Fact]
+    public async Task A_publish_whose_tip_cannot_be_read_throws_so_the_lease_lapses()
     {
         var handler = Opened(new RecordingHandler()).Answer(HttpStatusCode.OK, ToolError(3));
         var stored = new Stored();
 
-        var outcome = await RunAsync(NewActions(handler, stored), NewRequest(), """{"id":"a3.1","kind":"publish","stage":"implement","next":null}""");
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RunAsync(NewActions(handler, stored), NewRequest(_draftId), """{"id":"a3.1","kind":"publish","stage":"implement","next":null}"""));
 
-        Assert.Null(outcome.DraftId);
         Assert.Empty(stored.Drafts);
-        var result = outcome.Finished!["result"]!;
-        Assert.Null(result["change"]);
-        Assert.Null(result["observed"]);
-        Assert.Equal("The draft could not be made.", result["refused"]!.GetValue<string>());
+        Assert.Equal(["list_applications", "diff_draft"], Tools(handler));
     }
 
     [Fact]

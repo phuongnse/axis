@@ -25,6 +25,7 @@ internal sealed class AuthoringStepContexts(
             addTokens,
             accessToken,
             (draft, token) => store.SetDraftAsync(tenantId, request.Id, claimedBy, draft, token),
+            token => store.FindDraftAsync(tenantId, request.Id, claimedBy, token),
             mcp,
             settings.RequestTokenBudget);
     }

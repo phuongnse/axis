@@ -143,17 +143,9 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
             return Outcome.NoResult();
         }
 
-        Guid draft = default;
-        if (stage == "implement")
-        {
-            draft = await RequestDraft.FindOrCreateAsync(context, application, cancellationToken) ?? default;
-        }
-        else if (stage != "plan")
-        {
-            draft = request.DraftId ?? default;
-        }
-
-        if (stage != "plan" && draft == default)
+        // The change stage makes no draft: its first write names the request and the MCP server makes the draft, see docs/reference/revisions-and-drafts.md#drafts.
+        var draft = new RequestDraftRef(request.DraftId);
+        if (stage is "fix" or "review" && draft.Id is null)
         {
             return Outcome.NoResult();
         }
@@ -163,9 +155,9 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var (names, system, state, fallback) = stage switch
         {
             "plan" => (PlanningStep.ReadTools, PlanningStep.SystemText(application), "planning", PlanningStep.FirstMessage(request)),
-            "implement" => (DraftWork.Tools, DraftWork.SystemText(application, draft), "working", WorkingStep.FirstMessage(request)),
-            "fix" => (DraftWork.Tools, DraftWork.SystemText(application, draft), "fixing", FixingStep.FirstMessage(request)),
-            _ => (ReviewingStep.Tools, ReviewingStep.SystemText(application, draft, checks), "reviewing", ReviewingStep.FirstMessage(request)),
+            "implement" => (DraftWork.Tools, DraftWork.SystemText(application), "working", WorkingStep.FirstMessage(request)),
+            "fix" => (DraftWork.Tools, DraftWork.SystemText(application), "fixing", FixingStep.FirstMessage(request)),
+            _ => (ReviewingStep.Tools, ReviewingStep.SystemText(application, draft.Id!.Value, checks), "reviewing", ReviewingStep.FirstMessage(request)),
         };
         var tools = await ModelLoop.ListToolsAsync(context, names, cancellationToken);
         if (stage == "plan")
@@ -227,10 +219,15 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         return key is null ? throw new AuthoringKeyStoppedException("noKey") : adapters.ForAuthor(context.TenantId, binding, key);
     }
 
-    // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.
-    private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, Guid draft, JsonObject output, CancellationToken cancellationToken)
+    // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner. A change stage that wrote nothing has no draft and answers noResult.
+    private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, RequestDraftRef draft, JsonObject output, CancellationToken cancellationToken)
     {
-        return await RequestDraft.TipAsync(context, application, draft, cancellationToken) is { } tip
+        if ((draft.Id ??= await context.FindDraftAsync(cancellationToken)) is not { } held)
+        {
+            return Outcome.NoResult();
+        }
+
+        return await RequestDraft.TipAsync(context, application, held, cancellationToken) is { } tip
             ? Outcome.Done(output, tip)
             : Outcome.Transient("The draft's version could not be read.");
     }

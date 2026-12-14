@@ -87,10 +87,11 @@ the engine's runner contract, so the engine never sees a key.
   also gets Axis's own title, plan and review back beside the result, for the request's `plan` and `title` and for the
   review step's `checks.review`. Any other answer from the plan or the review stage is `noResult`. Every action starts a new conversation.
 - **The version.** The change and the fix stages answer the draft's tip, read once with `diff_draft` after the
-  session. The plan and the review stages answer the version they were given. The change stage makes or reuses the
-  request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one. The `publish`,
-  `updateChange` and `replaceChange` actions answer the draft's tip in the same way, read with `diff_draft`, so a fix round
-  that wrote gives the engine a new version, and a check that fails again is diagnosed. A tip that cannot be read fails the
+  session. The plan and the review stages answer the version they were given. The change stage's first write makes the
+  request's draft, see [drafts](revisions-and-drafts.md#drafts), and a change stage that ends with no draft has `noResult`. The fix stage
+  needs a draft that is already stored, and has `noResult` without one. The `publish` and `updateChange` actions answer the
+  draft's tip in the same way, read with `diff_draft`, so a fix round that wrote gives the engine a new version, and a check that fails again
+  is diagnosed. `replaceChange` clears the draft and answers no tip. A tip that cannot be read fails the
   action as a `transient` session does: the lease lapses and a later turn runs it again. A moved document holds `v1` until its
   next draft action.
 - **The first message.** It is the engine's prompt. In a fix round it starts with the checks in `diagnose` and what

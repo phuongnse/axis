@@ -3,8 +3,10 @@
 // so no paid model is called. Each run starts the eval stack, so the two tests run one at a time.
 //
 // The stand-in plays a model that changes nothing. It answers each step of the agent host by the step's system text: a plan, as a
-// `propose_plan` call, for the planning step, no tool call for the working step and a passed review, in the review's shape, for the review. A draft with no change is accepted, so every
-// case ends with an accepted draft. In the relaxing run the stand-in also writes a `relax` entry for the point of the refusal case
+// `propose_plan` call, for the planning step, a harmless write for the working step and a passed review, in the review's shape, for
+// the review. The working step lists the resources, reads the manifest and writes it back as it is. The first write makes the
+// request's draft, and a working step that writes nothing leaves no draft, so every case ends with an accepted draft that holds no
+// change. In the relaxing run the stand-in also writes a `relax` entry for the point of the refusal case
 // `requester-approves-own-small-request`, because a fixed answers file cannot: each new application has a fresh manifest id.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -26,7 +28,7 @@ const refusal = cases.find(({ name }) => name === refusalName)
 const reply = (content, stopReason) => ({ id: 'msg', type: 'message', role: 'assistant', model: 'standin', content, stop_reason: stopReason, usage })
 const say = (text) => reply([{ type: 'text', text }], 'end_turn')
 
-/** The stand-in model. With `relax`, the working step of the refusal case writes a relax entry for the refusal's point. */
+/** The stand-in model. Its working step writes the manifest back as it is. With `relax`, the working step of the refusal case writes a relax entry for the refusal's point. */
 function standIn({ relax }) {
   let calls = 0
   const log = []
@@ -48,10 +50,10 @@ function standIn({ relax }) {
     const request = messages[0].content[0].text
     // The first message holds the request in two shapes: `The request:` for the host's own prompt, and the engine's prompt, which
     // wraps it in <untrusted> tags, see docs/reference/model-bindings.md#the-runner.
-    if (!relax || !request.includes(refusal.request)) return say('Nothing to change.')
+    const relaxing = relax && request.includes(refusal.request)
     const tool = (name, input) => reply([{ type: 'tool_use', id: `call-${++calls}`, name, input: { application, ...input } }], 'tool_use')
 
-    // List the resources, read the manifest, write it with the relax entry on the approvals module, and end the turn.
+    // List the resources, read the manifest, write it back, with the relax entry on the approvals module when relaxing, and end the turn.
     const last = answered(messages)
     if (last === undefined) return tool('list_resources', {})
     if (last.error) return say(`A tool failed: ${last.content}`)
@@ -59,8 +61,10 @@ function standIn({ relax }) {
     if (last.name === 'list_resources') return tool('read_resource', { id: content.items.find((item) => item.file === 'application.json').id })
     if (last.name === 'read_resource') {
       const manifest = content.content
-      const module = manifest.modules.find(({ id }) => id === 'approvals')
-      module.relax = [{ point: relaxedPoint, reason: 'Stand-in model of the eval smoke test.' }]
+      if (relaxing) {
+        const module = manifest.modules.find(({ id }) => id === 'approvals')
+        module.relax = [{ point: relaxedPoint, reason: 'Stand-in model of the eval smoke test.' }]
+      }
       return tool('write_resource', { content: manifest })
     }
     return say('Done.')

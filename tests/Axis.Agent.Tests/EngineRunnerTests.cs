@@ -60,7 +60,7 @@ public sealed class EngineRunnerTests : IDisposable
         };
         var (runner, script, mcp) = Rig([scripted]);
 
-        var result = (await runner.RunAsync(Recorded(stage), Context(mcp.Client(), stage == "implement" ? null : _draftId), CancellationToken)).Result;
+        var result = (await runner.RunAsync(Recorded(stage), Context(mcp.Client(), _draftId), CancellationToken)).Result;
 
         Assert.Equal(expectedTools.Order(), script.Calls[0].Tools.Select(tool => tool.Name).Order());
         Assert.Equal(expectedSummary, (string?)Assert.IsType<JsonObject>(result["output"])["summary"]);
@@ -130,7 +130,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, _, mcp) = Rig([End("The draft holds the change.")]);
 
-        var answer = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), stage == "implement" ? null : _draftId), CancellationToken);
+        var answer = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), _draftId), CancellationToken);
 
         var output = Assert.IsType<JsonObject>(answer.Result["output"]);
         Assert.All(required, name => Assert.True(output.ContainsKey(name), name));
@@ -141,17 +141,79 @@ public sealed class EngineRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_work_stage_makes_the_draft_and_a_write_tool_reaches_the_server_only_in_the_draft()
+    public async Task The_work_stage_names_the_request_in_its_first_write_and_uses_the_draft_it_made_afterwards()
     {
-        var (runner, script, mcp) = Rig([Used("write_resource", """{"path":"forms/a.json","content":"{}"}"""), End("done")]);
+        var (runner, script, mcp) = Rig(
+        [
+            Used("write_resource", """{"path":"forms/a.json","content":"{}"}"""),
+            Used("diff_draft", "{}"),
+            End("done"),
+        ]);
+        var context = Context(mcp.Client(), null, findDraft: _ => Task.FromResult<Guid?>(mcp.Calls.Any(call => call.Name == "write_resource") ? _draftId : null));
 
-        var result = (await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken)).Result;
+        var answer = await runner.RunAsync(Recorded("implement"), context, CancellationToken);
 
+        var result = answer.Result;
         Assert.Equal("done", (string?)result["output"]!["summary"]);
-        Assert.Equal(["list_applications", "create_draft", "write_resource", "diff_draft"], mcp.Tools());
+        Assert.Equal(["list_applications", "write_resource", "diff_draft", "diff_draft"], mcp.Tools());
+        Assert.DoesNotContain("create_draft", mcp.Tools());
         var written = mcp.Calls.Single(call => call.Name == "write_resource");
-        Assert.Equal(_draftId.ToString("D"), (string?)written.Arguments!["draft"]);
-        Assert.Equal(2, script.Calls.Count);
+        Assert.Equal(context.Request.Id.ToString("D"), (string?)written.Arguments!["authoringRequest"]);
+        Assert.False(written.Arguments.ContainsKey("draft"));
+        // The draft that the first write made is named by the tools after it, and its tip is the version.
+        Assert.All(mcp.Calls.Where(call => call.Name == "diff_draft"), call => Assert.Equal(_draftId.ToString("D"), (string?)call.Arguments!["draft"]));
+        Assert.Equal("tip-2", (string?)result["changeVersion"]);
+        Assert.Equal(3, script.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_tool_that_needs_the_draft_gets_an_error_from_the_agent_host_before_the_first_write()
+    {
+        var (runner, script, mcp) = Rig([Used("diff_draft", "{}"), End("done")]);
+
+        var answer = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+
+        var reply = Assert.IsType<ModelToolResult>(Assert.Single(script.Calls[1].Messages[^1].Content));
+        Assert.True(reply.IsError);
+        Assert.Equal("The request has no draft yet. Write first.", reply.Content);
+        Assert.Equal(["list_applications"], mcp.Tools());
+        Assert.True((bool)answer.Result["noResult"]!);
+    }
+
+    [Fact]
+    public async Task A_read_tool_before_the_first_write_reads_without_a_draft_and_a_work_session_that_wrote_nothing_has_no_result()
+    {
+        var (runner, _, mcp) = Rig([Used("read_names", "{}"), End("done")]);
+
+        var answer = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+
+        var read = mcp.Calls.Single(call => call.Name == "read_names");
+        Assert.False(read.Arguments!.ContainsKey("draft"));
+        Assert.True((bool)answer.Result["noResult"]!);
+        Assert.Equal(["list_applications", "read_names"], mcp.Tools());
+    }
+
+    [Fact]
+    public async Task A_write_that_names_another_request_or_a_draft_never_reaches_the_server()
+    {
+        var (runner, script, mcp) = Rig(
+        [
+            new ModelAnswer(
+                [
+                    new ModelToolCall("other", "write_resource", ModelTestData.Json($$"""{"authoringRequest":"{{Guid.NewGuid():D}}","path":"a"}""")),
+                    new ModelToolCall("draft", "write_resource", ModelTestData.Json($$"""{"draft":"{{Guid.NewGuid():D}}","path":"a"}""")),
+                ],
+                ModelStopReason.ToolUse,
+                new ModelTokens(100, 20, 40)),
+            End("done"),
+        ]);
+
+        await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+
+        var replies = script.Calls[1].Messages[^1].Content.OfType<ModelToolResult>().ToList();
+        Assert.All(replies, reply => Assert.True(reply.IsError, reply.Content));
+        Assert.StartsWith("The tool may name only the request '", replies[0].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(mcp.Calls, call => call.Name == "write_resource");
     }
 
     [Fact]
@@ -268,7 +330,7 @@ public sealed class EngineRunnerTests : IDisposable
     public async Task A_session_with_an_answered_model_call_answers_the_bindings_model_and_one_with_no_answered_call_answers_none()
     {
         var (runner, _, mcp) = Rig([End("The draft holds the change.")]);
-        var answered = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+        var answered = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), _draftId), CancellationToken);
 
         var (idle, script, idleMcp) = Rig([End("never")]);
         var action = Recorded("implement");
@@ -623,11 +685,11 @@ public sealed class EngineRunnerTests : IDisposable
         ["checklist"] = new JsonArray([.. PlanShape.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["outcome"] = "met", ["note"] = null })]),
     }.ToJsonString();
 
-    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null, long tokenBudget = long.MaxValue, string? author = "author-1")
+    private static AuthoringStepContext Context(AuthorMcpClient mcp, Guid? draft, string? checks = null, long tokenBudget = long.MaxValue, string? author = "author-1", Func<CancellationToken, Task<Guid?>>? findDraft = null)
     {
         var request = new AuthoringRequestToWork(
             Guid.NewGuid(), "working", DateTimeOffset.UtcNow, _applicationId, "Add a review", "{\"checks\":[]}", null, [], draft, checks, 0, null, Author: author);
-        return new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, mcp, tokenBudget);
+        return new AuthoringStepContext("tenant", request, (_, _) => Task.CompletedTask, _ => Task.FromResult("token"), (_, _) => Task.CompletedTask, findDraft ?? (_ => Task.FromResult<Guid?>(null)), mcp, tokenBudget);
     }
 
     // A runner on a scripted model that answers in order, and the fake MCP server it works with.
@@ -718,7 +780,7 @@ public sealed class EngineRunnerTests : IDisposable
                 "initialize" => new JsonObject { ["protocolVersion"] = McpProtocol.Version, ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() } },
                 "tools/list" => new JsonObject
                 {
-                    ["tools"] = new JsonArray([.. _planTools.Concat(_draftTools).Append("run_scenarios").Append("create_draft").Distinct()
+                    ["tools"] = new JsonArray([.. _planTools.Concat(_draftTools).Append("run_scenarios").Distinct()
                         .Select(name => (JsonNode)new JsonObject { ["name"] = name, ["description"] = name, ["inputSchema"] = new JsonObject() })]),
                 },
                 _ => Call(message["params"]!),
@@ -746,7 +808,6 @@ public sealed class EngineRunnerTests : IDisposable
             JsonNode structured = name switch
             {
                 "list_applications" => new JsonObject { ["items"] = new JsonArray(new JsonObject { ["id"] = _applicationId.ToString(), ["name"] = "PurchaseRequests" }) },
-                "create_draft" => new JsonObject { ["id"] = _draftId.ToString("D") },
                 "diff_draft" => new JsonObject { ["start"] = "tip-1", ["tip"] = "tip-2", ["resources"] = new JsonArray(), ["cursor"] = null },
                 _ => new JsonObject(),
             };

@@ -315,21 +315,43 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
-    /// <summary>Stores the id of the request's draft, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
+    /// <summary>Stores the id of the request's draft, or clears it with null, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim. Nothing is written.</exception>
-    public async Task SetDraftAsync(string tenantId, Guid requestId, string claimedBy, Guid draftId, CancellationToken cancellationToken = default)
+    public async Task SetDraftAsync(string tenantId, Guid requestId, string claimedBy, Guid? draftId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(tenantId, cancellationToken);
         await using var command = new NpgsqlCommand(
             "UPDATE axis.authoring_requests SET draft_id = @draft WHERE id = @id AND claimed_by = @me",
             connection);
-        command.Parameters.AddWithValue("draft", draftId);
+        command.Parameters.Add(new NpgsqlParameter("draft", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = draftId is { } value ? value : DBNull.Value });
         command.Parameters.AddWithValue("id", requestId);
         command.Parameters.AddWithValue("me", claimedBy);
         if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
         {
             throw new AuthoringClaimLostException();
         }
+    }
+
+    /// <summary>
+    /// Reads the id of the request's draft as the request's row holds it now, which the MCP server's first write stores, see
+    /// <c>docs/reference/revisions-and-drafts.md#drafts</c>. It answers null while the request has no draft.
+    /// </summary>
+    /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim, or the request was dropped.</exception>
+    public async Task<Guid?> FindDraftAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT draft_id FROM axis.authoring_requests WHERE id = @id AND claimed_by = @me",
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("me", claimedBy);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            throw new AuthoringClaimLostException();
+        }
+
+        return await reader.IsDBNullAsync(0, cancellationToken) ? null : reader.GetGuid(0);
     }
 
     /// <summary>

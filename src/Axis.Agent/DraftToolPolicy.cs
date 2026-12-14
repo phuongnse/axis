@@ -8,32 +8,43 @@ namespace Axis.Agent;
 /// </summary>
 internal static class DraftToolPolicy
 {
-    // The tools whose input has a draft. The others have none, and the server refuses an input with a field it does not know.
+    // The tools that write or check the draft name the request, and the first of them makes the draft, see docs/reference/revisions-and-drafts.md#drafts.
+    private static readonly HashSet<string> _requestTools = new(StringComparer.Ordinal)
+    {
+        "write_resource",
+        "delete_resource",
+        "write_layer",
+        "validate_draft",
+        "write_package_file",
+        "delete_package_file",
+    };
+
+    // The tools that need a draft that exists, and the agent host answers them itself until the request has one.
     private static readonly HashSet<string> _draftTools = new(StringComparer.Ordinal)
+    {
+        "check_expression",
+        "diff_draft",
+        "test_package",
+    };
+
+    // The read tools. They read the draft once the request has one, and the working folder before.
+    private static readonly HashSet<string> _readTools = new(StringComparer.Ordinal)
     {
         "list_resources",
         "read_resource",
         "read_names",
-        "write_resource",
-        "delete_resource",
-        "write_layer",
-        "check_expression",
-        "validate_draft",
-        "diff_draft",
         "list_package_files",
         "read_package_file",
-        "write_package_file",
-        "delete_package_file",
-        "test_package",
     };
 
-    // A tool that is not offered, a call that names another application or another draft never reaches the MCP server. A call without a draft gets the request's.
+    // A tool that is not offered, a call that names another application, another request or another draft never reaches the MCP server. A write names the request, and a tool
+    // that needs the draft gets it, once the request has one.
     internal static async Task<ModelToolResult> AnswerAsync(
         AuthoringStepContext context,
         string state,
         IReadOnlySet<string> offered,
         string application,
-        Guid draft,
+        RequestDraftRef draft,
         ModelToolCall call,
         CancellationToken cancellationToken)
     {
@@ -48,20 +59,56 @@ internal static class DraftToolPolicy
             return new ModelToolResult(call.Id, error, true);
         }
 
-        if (_draftTools.Contains(call.Name))
+        var isRequestTool = _requestTools.Contains(call.Name);
+        if (isRequestTool || _draftTools.Contains(call.Name) || _readTools.Contains(call.Name))
         {
             arguments ??= [];
-            if (!arguments.TryGetPropertyValue("draft", out var named))
+            if (isRequestTool && NamesOtherRequest(arguments, context.Request.Id))
             {
-                arguments["draft"] = draft.ToString("D");
+                return new ModelToolResult(call.Id, $"The tool may name only the request '{context.Request.Id:D}'.", true);
             }
-            else if (!(named is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed) && parsed == draft))
+
+            if (draft.Id is null && _draftTools.Contains(call.Name))
             {
-                return new ModelToolResult(call.Id, $"The tool may name only the draft '{draft:D}'.", true);
+                return new ModelToolResult(call.Id, "The request has no draft yet. Write first.", true);
+            }
+
+            if (arguments.TryGetPropertyValue("draft", out var named))
+            {
+                if (draft.Id is not { } known)
+                {
+                    return new ModelToolResult(call.Id, "The request has no draft yet. Name no draft.", true);
+                }
+
+                if (!(named is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed) && parsed == known))
+                {
+                    return new ModelToolResult(call.Id, $"The tool may name only the draft '{known:D}'.", true);
+                }
+
+                arguments.Remove("draft");
+            }
+
+            if (isRequestTool)
+            {
+                arguments["authoringRequest"] = context.Request.Id.ToString("D");
+            }
+            else if (draft.Id is { } id)
+            {
+                arguments["draft"] = id.ToString("D");
             }
         }
 
         var result = await context.Mcp.CallToolAsync(call.Name, arguments, cancellationToken);
+        if (isRequestTool && draft.Id is null)
+        {
+            // The first write made the draft and the server stored its id on the request, so the later tools can use it.
+            draft.Id = await context.FindDraftAsync(cancellationToken);
+        }
+
         return new ModelToolResult(call.Id, result.StructuredContent?.ToJsonString() ?? result.Text, result.IsError);
     }
+
+    private static bool NamesOtherRequest(JsonObject arguments, Guid request) =>
+        arguments.TryGetPropertyValue("authoringRequest", out var named)
+        && !(named is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed) && parsed == request);
 }

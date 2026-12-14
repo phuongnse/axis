@@ -31,11 +31,11 @@ internal static class DraftWork
         "test_package",
     };
 
-    internal static string SystemText(string application, Guid draft) =>
+    internal static string SystemText(string application) =>
         $"""
-        You make an approved change to the application '{application}' for the person who asked for it. You make it in the draft '{draft:D}' and you change nothing else.
+        You make an approved change to the application '{application}' for the person who asked for it. You make it in the request's draft, which your first write makes, and you change nothing else.
 
-        Read the application first, with the tools you have. Use them to see its resources, its names and the reference of the configuration language. Name the application '{application}' when a tool asks for one. You do not need to name the draft: the tools use it.
+        Read the application first, with the tools you have. Use them to see its resources, its names and the reference of the configuration language. Name the application '{application}' when a tool asks for one. You do not need to name the draft or the request: the tools use them. A tool that reads or checks the draft answers an error before your first write, because the draft does not exist yet.
 
         Make the change with write_resource and delete_resource. When the application pins a built-in module that does the job, change the module only through write_layer, which writes its customization layer. Do not add new resources for what the module already does.
 
