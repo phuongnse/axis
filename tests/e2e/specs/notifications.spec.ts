@@ -67,7 +67,7 @@ test('a user opens a notification from the bell with the keyboard, and another u
   await expect(page.getByRole('button', { name: text('shell.notifications.label'), exact: true })).toBeVisible()
 })
 
-test('an administrator reads a tenant notice in the bell of the platform site, and an author has no bell', async ({
+test('an administrator reads a tenant notice in the bell of the platform site, and an author also has the bell, with only their own notices', async ({
   page,
 }) => {
   await useSession(page, 'administrator')
@@ -96,5 +96,8 @@ test('an administrator reads a tenant notice in the bell of the platform site, a
   await page.goto('/')
   const banner = page.getByRole('banner')
   await expect(banner.getByRole('button', { name: text('shell.appSwitcher.label'), exact: true })).toBeVisible()
-  await expect(banner.getByRole('button', { name: /^Notifications/ })).toHaveCount(0)
+  // The author is not an administrator, so the bell has their own notices and not the tenant's.
+  await banner.getByRole('button', { name: /^Notifications/ }).click()
+  const authorDialog = await waitForDialog(page, text('shell.notifications.label'))
+  await expect(authorDialog.getByRole('button').filter({ hasText: limit.toLocaleString('en-US') })).toHaveCount(0)
 })

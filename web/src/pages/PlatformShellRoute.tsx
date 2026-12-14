@@ -9,7 +9,8 @@ import { fetchTexts } from '../platform/texts'
 import { LocaleLoadFailed } from './LocaleLoadFailed'
 import { usePlatform } from './context'
 
-// A tenant notice has no page to open, so the site path is never used.
+// The platform's notices are the person's own and, for an administrator, the tenant's. An AI request notice opens
+// `/studio?...` at the root of the site, see docs/reference/notifications.md#the-bell.
 const tenantNotices = { path: '/api/notifications', sitePath: '/' }
 
 // The console's title and navigation are fixed here, as the server's site metadata on its host has only Home.
@@ -22,7 +23,8 @@ const cellConsoleNavigation: NavigationItem[] = [
 
 /**
  * Renders a page in the platform shell, with the platform texts, navigation and locales. The header has
- * the notification bell for an administrator, who sees the tenant notices. On the cell console's host the
+ * the notification bell for every signed-in person, who sees their own notices, and an administrator also sees the
+ * tenant notices. A visitor who is not signed in gets no bell. On the cell console's host the
  * shell has the console's title and its three entries, no bell and no app switcher, and its account button shows `account`,
  * the signed-in operator, or nothing when `account` is left out.
  */
@@ -69,7 +71,7 @@ export function PlatformShellRoute({ children, account }: { children: ReactNode;
         locale={current.locale}
         onLocaleChange={changeLocale}
         legal={site.legal}
-        notifications={!cellConsole && user?.users ? tenantNotices : undefined}
+        notifications={!cellConsole && user ? tenantNotices : undefined}
         account={cellConsole ? (account ?? null) : undefined}
       >
         {localeFailed && <LocaleLoadFailed onClose={() => setLocaleFailed(false)} />}

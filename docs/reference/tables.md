@@ -183,6 +183,9 @@ be kept right.
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
 - **Change value is the edit icon**. Its meaning is `change`, for a row action that replaces a write-only
   value, such as a secret's.
+- **Clear is the close icon**. Its meaning is `clear`, for a row action that takes an item off the person's own list,
+  such as a notification in [the bell](notifications.md#the-bell). It destroys nothing that was saved, so it is not
+  destructive.
 - **Cancel is the stop icon** _(planned, #6115)_. Its meaning is `cancel`, for Cancel branch, Cancel pass and Cancel
   task, as [commands](process-inspector-widget.md#commands) says.
 - **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon

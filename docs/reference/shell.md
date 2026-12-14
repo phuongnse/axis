@@ -13,14 +13,14 @@ their own controls where they expect them.
 
 - **Header.** One row of the `bar` height, on `surface` with a `borderSubtle` rule below it. From the
   left it holds the button that collapses the sidebar, the site's mark and the site's title. On the
-  right it holds the notification bell, on an application site and on the platform site for an
-  administrator, then the app switcher, the language and theme menu and the account button. The
+  right it holds the notification bell, on an application site and on the platform site for every signed-in person,
+  then the app switcher, the language and theme menu and the account button. The
   header's items are centred by its flex row, never by its line height. The header has `spacing-md`
   padding at its sides, and the items on its right are `spacing-sm` apart.
   On the cell console's host the header has no app switcher and no bell, and a signed-in operator has the same
   account button as everyone else, see [the operator's account button](#account-button) and
   [the console's views](cell-console.md#views).
-- **The bell's audience** _(planned for M35)_. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
+- **The bell's audience**. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
 - **Read-only banner.** While the tenant is [read-only](subscriptions.md#the-read-only-tenant), a
   warning banner with the alert role sits at the top of the content, under the header and beside the
   sidebar, on every page of every site. It says that the workspace is read-only and why. An

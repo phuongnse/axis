@@ -10,7 +10,7 @@ import { NotificationBell } from './NotificationBell'
 import { notificationAddress, type NotificationItem, type NotificationPage } from './notifications'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { emptyDescription } from '../test/antd'
+import { badgeCount, emptyDescription } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { text } from '../test/texts'
 
@@ -25,6 +25,9 @@ const withPage: NotificationItem = {
   open: { page: 'NoteDetail', parameters: { note: noteId } },
   read: false,
   createdAt: '2026-10-26T08:30:00Z',
+  source: 'process',
+  kind: 'info',
+  done: false,
 }
 const withoutPage: NotificationItem = {
   ...withPage,
@@ -131,7 +134,7 @@ describe('NotificationBell', () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
-  it('asks for the first page of 10 and reloads when the panel opens', async () => {
+  it('asks for the first page of 10 and reloads when the popover opens', async () => {
     const fetchMock = stubServer(() => json(page([withPage], 1)))
     renderBell()
     const user = userEvent.setup()
@@ -141,7 +144,8 @@ describe('NotificationBell', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Note ready')).toBeInTheDocument()
     expect(within(dialog).getByText('The note is ready.')).toBeInTheDocument()
-    expect(within(dialog).getByText(text('shell.notifications.unreadItem'))).toBeInTheDocument()
+    const row = within(dialog).getByRole('button', { name: 'Note ready' })
+    expect(row).toHaveAccessibleDescription(expect.stringContaining(text('shell.notifications.unreadItem')))
     const lists = fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith(path))
     expect(lists).toEqual([`${path}?page=1&pageSize=10`, `${path}?page=1&pageSize=10`])
   })
@@ -263,9 +267,174 @@ describe('NotificationBell', () => {
     await waitFor(() => expect(emptyDescription(text('shell.notifications.empty'))).toBeInTheDocument())
   })
 
+  it('draws an icon button with its count, the filters, both buttons and a Clear on each row', async () => {
+    stubServer(() => json(page([withPage, withoutPage], 3)))
+    renderBell()
+    const user = userEvent.setup()
+
+    const bell = await screen.findByRole('button', { name: text('shell.notifications.named', { count: 3 }) })
+    expect(bell).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(badgeCount(within(bell).getByRole('img', { hidden: true }))).toBe('3')
+
+    await user.click(bell)
+
+    const dialog = await screen.findByRole('dialog', { name: text('shell.notifications.label') })
+    for (const key of [
+      'shell.notifications.filterAll',
+      'shell.notifications.filterUnread',
+      'shell.notifications.needsAction',
+    ] as const) {
+      expect(within(dialog).getByRole('radio', { name: text(key) })).toBeInTheDocument()
+    }
+    expect(within(dialog).getByRole('radio', { name: text('shell.notifications.filterAll') })).toBeChecked()
+    expect(within(dialog).getByRole('button', { name: text('shell.notifications.markAllRead') })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: text('shell.notifications.clearAll') })).toBeEnabled()
+    const rows = within(dialog).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(within(row).getByRole('button', { name: text('shell.notifications.clear') })).toBeInTheDocument()
+    }
+  })
+
+  it('asks for the unread notifications and for those that need action, and says so when a filter is empty', async () => {
+    const fetchMock = stubServer(() => json(page([], 0)))
+    renderBell()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.label') }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(emptyDescription(text('shell.notifications.empty'))).toBeInTheDocument())
+    expect(within(dialog).getByRole('button', { name: text('shell.notifications.clearAll') })).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('radio', { name: text('shell.notifications.filterUnread') }))
+    await waitFor(() => expect(emptyDescription(text('shell.notifications.emptyUnread'))).toBeInTheDocument())
+
+    await user.click(within(dialog).getByRole('radio', { name: text('shell.notifications.needsAction') }))
+    await waitFor(() => expect(emptyDescription(text('shell.notifications.emptyNeedsAction'))).toBeInTheDocument())
+
+    const lists = fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith(path))
+    expect(lists.slice(-2)).toEqual([
+      `${path}?page=1&pageSize=10&unread=true`,
+      `${path}?page=1&pageSize=10&needsAction=true`,
+    ])
+  })
+
+  it('posts a clear for one row and a clear-all with the CSRF header, and reloads the list', async () => {
+    const fetchMock = stubServer(() => json(page([withPage], 1)))
+    renderBell()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
+    const dialog = await screen.findByRole('dialog')
+    const listsBefore = fetchMock.mock.calls.filter(([url]) => url.startsWith(path) && !url.includes('/clear')).length
+    await user.click(
+      within(within(dialog).getByRole('listitem')).getByRole('button', { name: text('shell.notifications.clear') }),
+    )
+    await waitFor(() => expect(posts(fetchMock)).toEqual([{ url: `${path}/${withPage.id}/clear`, csrf: '1' }]))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.notifications.clearAll') }))
+
+    await waitFor(() =>
+      expect(posts(fetchMock)).toEqual([
+        { url: `${path}/${withPage.id}/clear`, csrf: '1' },
+        { url: `${path}/clear-all`, csrf: '1' },
+      ]),
+    )
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([url, init]) => url.startsWith(path) && init?.method !== 'POST').length,
+      ).toBeGreaterThan(listsBefore),
+    )
+    // A clear never opens the row's page.
+    expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes')
+  })
+
+  it('shows a failed clear and keeps the list', async () => {
+    const fetchMock = stubServer(() => json(page([withPage], 1)))
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) =>
+      init?.method === 'POST' ? json({ title: 'Failed' }, 500) : base(input, init),
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderBell()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: text('shell.notifications.clear') }))
+
+    expect(await within(dialog).findByText(text('shell.notifications.clearFailed'))).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Note ready' })).toBeInTheDocument()
+  })
+
+  it('names a row by its subject and describes it by its state, body and exact time', async () => {
+    const action: NotificationItem = {
+      ...withPage,
+      id: '55555555-5555-4555-8555-555555555555',
+      subject: text('notices.authoringPlanReady.subject'),
+      body: 'Approve the plan.',
+      source: 'authoringRequest',
+      kind: 'action',
+      done: false,
+    }
+    const done: NotificationItem = {
+      ...action,
+      id: '66666666-6666-4666-8666-666666666666',
+      subject: 'Plan was approved',
+      read: true,
+      done: true,
+    }
+    stubServer(() => json(page([action, done], 1)))
+    renderBell()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
+    const dialog = await screen.findByRole('dialog')
+
+    const exact = formatValue(
+      { name: 'time', type: 'date-time' },
+      action.createdAt,
+      {},
+      { locale: 'en', text: (key) => key },
+    )
+    const needs = within(dialog).getByRole('button', { name: text('notices.authoringPlanReady.subject') })
+    const description = needs
+      .getAttribute('aria-describedby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+    expect(description[0]).toBe(text('shell.notifications.unreadItem'))
+    expect(description[1]).toBe(text('shell.notifications.needsAction'))
+    expect(description[2]).toBe('Approve the plan.')
+    expect(description[3]).toBe(exact)
+    expect(
+      within(needs).getByText(text('shell.notifications.needsAction'), { selector: '[data-tone]' }),
+    ).toBeInTheDocument()
+
+    const finished = within(dialog).getByRole('button', { name: 'Plan was approved' })
+    expect(finished).toHaveAccessibleDescription(expect.not.stringContaining(text('shell.notifications.needsAction')))
+    expect(finished.querySelector('[data-tone]')).toBeNull()
+  })
+
+  it('moves the focus into the popover when it opens and back to the bell on Escape', async () => {
+    stubServer(() => json(page([withPage], 1)))
+    renderBell()
+    const user = userEvent.setup()
+
+    const bell = await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) })
+    await user.click(bell)
+    const dialog = await screen.findByRole('dialog', { name: text('shell.notifications.label') })
+    await waitFor(() =>
+      expect(within(dialog).getByRole('radio', { name: text('shell.notifications.filterAll') })).toHaveFocus(),
+    )
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(bell).toHaveFocus()
+  })
+
   it('has Vietnamese texts for every key it uses', () => {
     const keys = Object.keys(platformEnglish).filter((key) => key.startsWith('shell.notifications.'))
-    expect(keys).toHaveLength(7)
+    expect(keys).toHaveLength(15)
     for (const key of keys) {
       expect(platformVietnamese).toHaveProperty([key])
     }
