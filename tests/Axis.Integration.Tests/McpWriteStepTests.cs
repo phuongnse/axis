@@ -260,8 +260,9 @@ public sealed class McpWriteStepTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var both = await CallAsync("write_resource", Arguments(("draft", draft), ("authoringRequest", request.ToString("D"))), content);
         var neither = await CallAsync("write_resource", Arguments(), content);
         var validate = await CallAsync("validate_draft", Arguments());
+        var delete = await CallAsync("delete_resource", Arguments(("id", Guid.NewGuid().ToString("D"))));
 
-        Assert.All(new[] { both, neither, validate }, answer =>
+        Assert.All(new[] { both, neither, validate, delete }, answer =>
         {
             Assert.True(answer.IsError);
             Assert.Equal(Text, answer.Error);
