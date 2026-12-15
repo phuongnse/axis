@@ -6,6 +6,7 @@ import { designTokensFor } from '../platform/designTokens'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantConnectedApp, TenantOutsideClients } from '../platform/tenantOutsideClients'
+import { isSortableHeader } from '../test/antd'
 import { expectSmallTable } from '../test/smallTable'
 import { text } from '../test/texts'
 import { ConnectedAppsTab } from './ConnectedAppsTab'
@@ -70,6 +71,8 @@ const draftHelper: TenantConnectedApp = {
   name: 'Draft helper',
   lastUsedAt: '2026-03-04T10:15:00Z',
   people: [{ userId: 'u1', displayName: 'Mai Tran', email: 'mai@example.test', consentedAt: '2026-03-01T08:00:00Z' }],
+  updatedAt: '2026-03-01T08:00:00Z',
+  updatedBy: { id: 'u1', name: 'Mai Tran' },
 }
 
 /** Opens the Revoke dialog of the row of `clientId`. */
@@ -309,7 +312,7 @@ describe('ConnectedAppsTab', () => {
       apps: [
         () =>
           json({
-            items: [draftHelper, { clientId: 'unnamed', name: null, lastUsedAt: null, people: [] }],
+            items: [draftHelper, { ...draftHelper, clientId: 'unnamed', name: null, lastUsedAt: null, people: [] }],
           }),
       ],
     })
@@ -317,11 +320,32 @@ describe('ConnectedAppsTab', () => {
 
     const row = (await screen.findByText('claude/desktop')).closest('tr')!
     expect(within(row).getByText('Draft helper')).toBeVisible()
-    expect(within(row).getByText('Mai Tran')).toBeVisible()
+    // Mai Tran is in People, and again in Updated by.
+    expect(within(row).getAllByText('Mai Tran')).toHaveLength(2)
     expect(within(row).getByText('mai@example.test')).toBeVisible()
     expect(within(row).getByText(new Date('2026-03-04T10:15:00Z').toLocaleString('en'))).toBeVisible()
     const unnamed = screen.getByText('unnamed').closest('tr')!
     expect(within(unnamed).getAllByText('—')).toHaveLength(2)
+  })
+
+  it('ends with Updated and Updated by before the row actions, with no sorter', async () => {
+    stubServer({ apps: [() => json({ items: [draftHelper] })] })
+    renderTab(none)
+
+    const row = (await screen.findByText('claude/desktop')).closest('tr')!
+    const region = screen.getByRole('region', { name: text('shell.users.connectedApps.apps') })
+    const headers = within(region).getAllByRole('columnheader')
+    const names = headers.map((header) => header.textContent)
+    const updated = names.indexOf(text('shell.table.updated'))
+    expect(names.slice(updated - 1)).toEqual([
+      text('shell.users.connectedApps.lastUsedAt'),
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+      text('shell.table.rowActions'),
+    ])
+    expect(headers.filter(isSortableHeader)).toHaveLength(0)
+    expect(row.cells[updated].querySelector('time')?.getAttribute('datetime')).toBe(draftHelper.updatedAt)
+    expect(row.cells[updated + 1]).toHaveTextContent('Mai Tran')
   })
 
   it('shows Apps with consent as a part under a rule, with a level-two heading and a small table', async () => {

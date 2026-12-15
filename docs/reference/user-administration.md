@@ -235,10 +235,10 @@ switch routes, and lists and revokes the consents through the connected apps rou
 | --------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /api/tenant/outside-clients` | None                                                                   | `200` with `{ "outsideClients": "allowList", "allowedClients": ["<client id>"], "clientDocumentDomains": ["<domain>"] }` |
 | `PUT /api/tenant/outside-clients` | `{ "outsideClients": "allowList", "allowedClients": ["<client id>"], "clientDocumentDomains": ["<domain>"] }` | `204`                                                                             |
-| `GET /api/tenant/connected-apps`  | None                                                                   | `200` with `{ "items": [{ "clientId", "name", "lastUsedAt", "people": [{ "userId", "displayName", "email", "consentedAt" }] }] }` |
+| `GET /api/tenant/connected-apps`  | None                                                                   | `200` with `{ "items": [{ "clientId", "name", "lastUsedAt", "people": [{ "userId", "displayName", "email", "consentedAt" }], "updatedAt", "updatedBy": { "id", "name" } }] }` |
 | `POST /api/tenant/connected-apps/{clientId}/revoke` | None                                                               | `204`                                                                             |
 
-- **Updated and Updated by** _(planned, #6251)_. Each client's `updatedAt` is the newest `consentedAt` of its people,
+- **Updated and Updated by**. Each client's `updatedAt` is the newest `consentedAt` of its people,
   and `updatedBy` is `{ id, name }` of that person, from `userId` and `displayName`. The connected apps answer carries
   both with each item.
 - **The order of the checks.** A request is checked in this order: a signed-in user (`401`),
@@ -325,7 +325,7 @@ command routes do.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/tenant/package-runners` | None | `200` with `{ "items": [{ "id", "name", "clientId", "packages": [{ "id", "version" }], "lastCallAt", "createdAt" }] }`. A revoked runner is not listed |
+| `GET /api/tenant/package-runners` | None | `200` with `{ "items": [{ "id", "name", "clientId", "packages": [{ "id", "version" }], "lastCallAt", "createdAt", "updatedAt", "updatedBy": { "id", "name" } }] }`. A revoked runner is not listed |
 | `POST /api/tenant/package-runners` | `{ "name": "..." }` | `201` with `{ "id", "clientId", "clientSecret" }` |
 | `POST /api/tenant/package-runners/{id}/revoke` | None | `204` |
 
@@ -346,9 +346,11 @@ command routes do.
 - **The runner's requests.** From the stored revoke on, the runner's requests answer `401`, see
   [customer-hosted runners](package-runners.md#customer-hosted-runners).
 - **Last call.** `lastCallAt` is the time of the runner's last take of a call. It is `null` before the first.
-- **Updated and Updated by** _(planned, #6251)_. The list also answers `updatedAt` and `updatedBy`. Creating a runner
-  sets both to the administrator, with `updatedBy` as `{ id, name }`. A package registration sets them to the
-  runner's client, as `{ id: clientId, name: null }`.
+- **Updated and Updated by**. The list also answers `updatedAt` and `updatedBy`. Creating a runner and revoking one
+  set both to the administrator, with `updatedBy` as `{ id, name }`, the name from the administrator's profile. Every
+  accepted package registration sets them to the runner's client, as `{ id: clientId, name: null }`, even when no
+  package is new. A runner stored before the columns existed answers `null` for both until its next change. A revoked
+  runner is not listed, so its revoke change is stored and never shown.
 - **Audit.** A create and a revoke each write an audit record, see [audit](#audit).
 
 ## Accounts

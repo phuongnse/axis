@@ -214,6 +214,8 @@ public sealed class DataDbContext(DbContextOptions<DataDbContext> options) : DbC
             runner.Property(r => r.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             runner.Property(r => r.LastCallAt).HasColumnName("last_call_at");
             runner.Property(r => r.RevokedAt).HasColumnName("revoked_at");
+            runner.Property(r => r.UpdatedAt).HasColumnName("updated_at");
+            runner.Property(r => r.UpdatedBy).HasColumnName("updated_by");
             runner.HasIndex(r => r.ClientId).IsUnique().HasDatabaseName("ux_package_runners_client_id");
         });
 

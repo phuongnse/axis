@@ -20,6 +20,7 @@ import {
 } from '../platform/tenantOutsideClients'
 import type { TenantAnswer } from '../platform/tenantRead'
 import { useDesignTokens } from '../platform/themeMode'
+import { updatedColumns } from '../platform/updatedColumns'
 import { usePlatform } from './context'
 
 type Notice = 'saved' | 'saveFailed' | 'notApplied'
@@ -302,6 +303,10 @@ export function ConnectedAppsTab({
                 title: t('shell.users.connectedApps.lastUsedAt'),
                 render: (_value, app) => (app.lastUsedAt ? new Date(app.lastUsedAt).toLocaleString(locale) : null),
               },
+              ...updatedColumns<TenantConnectedApp>(t, {
+                updatedAt: (app) => app.updatedAt,
+                updatedBy: (app) => app.updatedBy,
+              }),
             ]}
           />
         </SectionPart>
