@@ -77,7 +77,8 @@ const dueAtField = { name: 'dueAt', type: 'date-time' } as const
  * from at once, with a notice that undoes it. A save's 400, and its 409 that names keys, show as a completion's do, under their
  * field or above the form. A 409 that names no key shows that the task is completed, and a 403 that it is assigned to
  * someone else. While the form has a change, a link, Back or the browser asks "Leave without saving?" on every step,
- * but an outcome and a reassign go to the inbox without asking.
+ * but an outcome and a reassign go to the inbox without asking. After a refused save the bar counts the problems, and a click
+ * on the count goes to the first one, see docs/reference/form-widget.md#saving.
  *
  * Until the task loads, and for a task that is not shown, the page is headed by the inbox page's title. A task the task
  * API has none for shows that it does not exist, or that the person cannot open it, with a link back to the inbox. A
@@ -595,6 +596,7 @@ function OpenTaskForm({
           history={form.history}
           saveable={!saving && sending === null}
           busy={saving || sending !== null}
+          problems={steps.problems}
           onDiscard={form.discard}
           onSave={() => void save()}
           data-testid="task-save-bar"

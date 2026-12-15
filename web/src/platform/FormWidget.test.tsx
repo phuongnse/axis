@@ -858,6 +858,27 @@ describe('FormWidget', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
   })
 
+  it('counts a message above the form on the save bar, and a click focuses it when no field is in error', async () => {
+    stubFetch({
+      status: 400,
+      body: '{"title":"Invalid","status":400,"errors":{"":["Save refused."]}}',
+    })
+    renderForm()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    expect(await screen.findByTestId('form-error')).toHaveFocus()
+
+    await userEvent.click(screen.getByRole('textbox', { name: 'Headline' }))
+    expect(screen.getByTestId('form-error')).not.toHaveFocus()
+    await userEvent.click(
+      within(screen.getByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.jsonView.problem'),
+      }),
+    )
+
+    expect(screen.getByTestId('form-error')).toHaveFocus()
+  })
+
   it('shows a message of the whole record, keyed at /values, above the first field', async () => {
     stubFetch({
       status: 400,
@@ -948,7 +969,8 @@ describe('FormWidget', () => {
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([error])
       expect(error).toHaveFocus()
-      expect(within(error).getByRole('alert')).toHaveTextContent('Must be a JSON object.')
+      expect(error).toHaveRole('alert')
+      expect(error).toHaveTextContent('Must be a JSON object.')
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -1025,6 +1047,25 @@ describe('FormWidget', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Changed elsewhere'))
     expect(screen.queryByTestId('form-conflict')).not.toBeInTheDocument()
     expect(requests()[2]).toEqual({ url: `${recordsPath}/${noteId}`, method: 'GET', body: undefined })
+  })
+
+  it('counts a stale version as one problem on the save bar, and a click focuses the conflict', async () => {
+    stubFetch(
+      { status: 200, body: noteJson('Buy paper', 1) },
+      { status: 409, body: '{"title":"Conflict","status":409}' },
+    )
+    renderForm(noteId)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    expect(await screen.findByTestId('form-conflict')).toBeInTheDocument()
+
+    await userEvent.click(
+      within(screen.getByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.jsonView.problem'),
+      }),
+    )
+
+    expect(screen.getByTestId('form-conflict')).toHaveFocus()
   })
 
   it('shows a duplicate unique value under its field', async () => {
@@ -2921,6 +2962,28 @@ describe('FormWidget', () => {
       expect(title).toHaveAttribute('aria-invalid', 'true')
     })
 
+    it('counts a field refused on an earlier step, and a click on the last step opens that step and focuses the field', async () => {
+      stateAnswers = [emptyStateJson, emptyStateJson, emptyStateJson]
+      stubFetch({
+        status: 400,
+        body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Too long."]}}',
+      })
+      const user = await renderSteps()
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
+      await user.type(await screen.findByLabelText('Priority'), '5')
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
+      expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Too long.')
+
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
+      const bar = await screen.findByTestId('form-save-bar')
+      await user.click(within(bar).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+
+      expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
+      const title = screen.getByRole('textbox', { name: 'Headline' })
+      expect(title).toHaveFocus()
+      expect(title).toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('keeps the focus on an error above the form when a failed save also opens the step of a field error', async () => {
       stateAnswers = [emptyStateJson, emptyStateJson]
       stubFetch({
@@ -2933,7 +2996,8 @@ describe('FormWidget', () => {
       await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
 
       expect(await screen.findByTestId('form-error')).toHaveFocus()
-      expect(within(screen.getByTestId('form-error')).getByRole('alert')).toHaveTextContent('Save refused.')
+      expect(screen.getByTestId('form-error')).toHaveRole('alert')
+      expect(screen.getByTestId('form-error')).toHaveTextContent('Save refused.')
       expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
       const title = screen.getByRole('textbox', { name: 'Headline' })
       expect(title).toHaveAttribute('aria-invalid', 'true')

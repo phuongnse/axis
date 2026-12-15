@@ -20,7 +20,7 @@ import {
   useUndoShortcuts,
   type DraftHistory,
 } from './draftHistory'
-import { focusFirstError } from './focusFirstError'
+import { focusElement, focusFirstError } from './focusFirstError'
 import { fetchFormState, type FormStateAnswer } from './formState'
 import { formatValue, moneyCurrency } from './formatValue'
 import { placeProblemErrors } from './problemErrors'
@@ -190,7 +190,9 @@ function sameValue(field: FieldMetadata, a: FieldValue | undefined, b: FieldValu
  * lookups, tells which editable fields changed, and puts a problem's messages on the shown fields
  * their JSON Pointer names, on child collection cells, or above the form. A shown input with a message is
  * marked `aria-invalid`. A refused save or Next focuses the first field in error among the fields it draws,
- * unless an error above the form takes the focus. See docs/reference/form-widget.md#saving.
+ * unless an error above the form takes the focus. See docs/reference/form-widget.md#saving. It also counts the problems of
+ * a refused save for the save bar: the fields and collections in error that are not hidden, each cell in error and each
+ * message above the form.
  *
  * With `conditions`, it also asks the server's form state endpoint which fields to show, require
  * and lock, and which messages to show. It asks once when a record is started, at once after a
@@ -233,7 +235,7 @@ export function useRecordForm(
   // The errors of each child collection's cells, keyed by collection, then by `<index>/<field>`.
   const [cellErrors, setCellErrors] = useState<Record<string, Record<string, string[]>>>({})
   const [formErrors, setFormErrors] = useState<string[]>([])
-  const formErrorRef = useRef<HTMLDivElement>(null)
+  const formErrorRef = useRef<HTMLElement | null>(null)
   // The element around the fields the form draws, which a refused action focuses its first error in.
   const fieldsRoot = useRef<HTMLDivElement>(null)
   // Counts the refusals that ask for the focus, so each one focuses again, even when the errors are the same.
@@ -330,6 +332,17 @@ export function useRecordForm(
     const entry = shown.find(({ field }) => field.name === name)
     return entry !== undefined && hiddenOf(entry.field)
   }
+
+  // The fields and collections in error that the person can reach, and the problems the save bar counts: each of them,
+  // each cell in error, and each message above the form. A hidden field cannot take the focus, so it is not counted.
+  const fieldsInError = Object.keys(fieldErrors).filter((name) => !hidden(name))
+  const collectionsInError = Object.keys(cellErrors).filter(
+    (name) => Object.keys(cellErrors[name]).length > 0 && !hidden(name),
+  )
+  const problemCount =
+    fieldsInError.length +
+    collectionsInError.reduce((sum, name) => sum + Object.keys(cellErrors[name]).length, 0) +
+    formErrors.length
 
   // A pointer such as `/values/lines/1/quantity` names a cell when the collection, its row and the child
   // field all exist.
@@ -814,11 +827,8 @@ export function useRecordForm(
 
   const fields = fieldsFor(null)
 
-  // The wrapper takes focus because Ant Design's Alert does not pass tabIndex through. See docs/reference/form-widget.md#saving.
   const formError: ReactNode = formErrors.length > 0 && (
-    <div ref={formErrorRef} tabIndex={-1} data-testid="form-error">
-      <AxisAlert kind="error" message={formErrors.join(' ')} />
-    </div>
+    <AxisAlert data-testid="form-error" focusRef={formErrorRef} kind="error" message={formErrors.join(' ')} />
   )
 
   // Each refusal sets a new list of errors, so a repeated refusal scrolls and focuses again. The error is
@@ -827,8 +837,7 @@ export function useRecordForm(
     if (formErrors.length === 0) {
       return
     }
-    formErrorRef.current?.scrollIntoView?.({ block: 'center' })
-    formErrorRef.current?.focus({ preventScroll: true })
+    focusElement(formErrorRef.current)
   }, [formErrors])
 
   // A refused save or Next focuses the first field in error, unless an error above the form took the focus.
@@ -900,6 +909,14 @@ export function useRecordForm(
     showProblem,
     clearErrors,
     formError,
+    // The message above the form, which the save bar's count focuses when no field is in error.
+    formErrorRef,
+    // The problems the save bar counts, see docs/reference/form-widget.md#saving.
+    problemCount,
+    // The names of the fields and collections in error that the person can reach, a field or a collection each.
+    inError: [...fieldsInError, ...collectionsInError],
+    // Focuses the first field in error among the fields drawn now, and returns whether one took the focus.
+    focusFieldError: () => focusFirstError(fieldsRoot.current),
     // Whether the error above the form holds the focus now. A step move keeps that focus, see
     // docs/reference/form-widget.md#saving.
     formErrorFocused,

@@ -141,6 +141,7 @@ describe('design-system previews', () => {
         'Default record page',
         'Saved record',
         'Saved record with a change',
+        'Saved record save failed',
         'Record not found',
         'Task',
         'Task not found',

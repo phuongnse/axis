@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FormCanvasContext } from './formCanvas'
-import { focusFirstBox, focusFirstError } from './focusFirstError'
+import { focusElement, focusFirstBox, focusFirstError } from './focusFirstError'
 import type { FormMetadata } from './site'
 import { StepsBar } from './StepsBar'
 import { useText } from './texts'
@@ -13,7 +13,9 @@ import type { Section, useRecordForm } from './useRecordForm'
  * because the values live in `recordForm`. A step whose fields the form state answer all hides is
  * skipped and left out of the progress bar. After a move, focus goes to the step's first field in error,
  * or else to its first input, unless an error above the form holds the focus. A form without steps is one page:
- * `fields` holds every section and `last` is always true.
+ * `fields` holds every section and `last` is always true. `problems` is the count the save bar shows after a refused
+ * save, and a click on it opens the first step with a field in error and focuses that field, or else focuses the message
+ * above the form, see docs/reference/form-widget.md#saving.
  *
  * Inside the Studio form canvas, the canvas picks the step, and a click on a step of the bar picks it too. Hidden steps are
  * not skipped and focus does not move.
@@ -99,6 +101,20 @@ export function useFormSteps(
     }
   }
 
+  // A click on the count opens the first step with a field in error. The step move focuses that field, see the effect
+  // above. Without such a field, it focuses the first field in error drawn now, or else the message above the form.
+  const showProblems = () => {
+    const first = visible.find((step) => fieldNamesOf(step).some((name) => recordForm.inError.includes(name)))
+    if (active && first !== undefined && first !== index) {
+      setCurrent(first)
+      return
+    }
+    if (!recordForm.focusFieldError()) {
+      focusElement(recordForm.formErrorRef.current)
+    }
+  }
+  const problems = recordForm.problemCount > 0 ? { count: recordForm.problemCount, onShow: showProblems } : undefined
+
   const progress: ReactNode = active && (
     <StepsBar
       titles={visible.map((step) => t(steps[step].titleKey))}
@@ -114,5 +130,5 @@ export function useFormSteps(
     recordForm.fields
   )
 
-  return { active, last, first: position <= 0, progress, fields, next, back, openFirstWith, checking }
+  return { active, last, first: position <= 0, progress, fields, next, back, openFirstWith, checking, problems }
 }
