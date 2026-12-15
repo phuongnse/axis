@@ -151,8 +151,7 @@ export function ExpressionPanel({
               <EntryList
                 label={t(kindTexts[kind])}
                 entries={entries.filter((entry) => entry.kind === kind)}
-                columns={kind === 'operator' ? 2 : 1}
-                compactGrid={kind === 'operator'}
+                columns={1}
                 locale={locale}
                 onPick={onPick}
               />
@@ -169,7 +168,6 @@ function EntryList({
   entries,
   tagged = false,
   columns,
-  compactGrid = false,
   locale,
   onPick,
 }: {
@@ -178,7 +176,6 @@ function EntryList({
   /** Tags each entry with the word of its group, for a list that mixes the three. */
   tagged?: boolean
   columns: 1 | 2
-  compactGrid?: boolean
   locale: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
@@ -202,7 +199,7 @@ function EntryList({
           ? {
               display: 'grid',
               gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              gap: spacing.xs,
+              columnGap: spacing.md,
             }
           : undefined),
       }}
@@ -213,11 +210,10 @@ function EntryList({
         const focused = key === focusedKey
         const resolvedType = typeLabel(entry.valueType, t)
         const subtitle = entry.kind === 'field' ? entry.label : entry.description
-        const compactOperator = compactGrid && entry.kind === 'operator' && !tagged
         const tooltip = entryTooltip(entry, resolvedType, locale, t)
 
         const tile = (
-          /* Proposed (#5032): flush click-to-insert row inside each of the three columns. */
+          /* Proposed (#5032): one consistent flush click-to-insert row across Fields, Operators, Functions and Search. */
           <button
             type="button"
             aria-label={entry.name}
@@ -229,50 +225,44 @@ function EntryList({
             style={{
               display: 'block',
               width: '100%',
-              padding: compactOperator ? `6px ${spacing.xs}px` : `${spacing.xs}px ${spacing.xs}px`,
-              border: columns > 1 ? `1px solid ${hovered ? colour.border : colour.borderSubtle}` : 0,
+              padding: `6px ${spacing.xs}px`,
+              border: 0,
               borderRadius: radius.base,
-              backgroundColor: hovered ? colour.fillSubtle : columns > 1 ? colour.surface : 'transparent',
+              backgroundColor: hovered ? colour.fillSubtle : 'transparent',
               color: colour.text,
               font: 'inherit',
-              textAlign: compactOperator ? 'center' : 'start',
+              textAlign: 'start',
               cursor: 'pointer',
               outline: focused ? `2px solid ${colour.focusRing}` : 'none',
               outlineOffset: -2,
             }}
           >
-            {compactOperator ? (
-              <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>{entry.name}</code>
-            ) : (
-              <>
-                <Flex justify="space-between" align="baseline" gap={spacing.xs} wrap>
-                  <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
-                    <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>
-                      {entry.name}
-                    </code>
-                    {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
-                  </Flex>
-                  {resolvedType && (
-                    <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: '20px', flexShrink: 0 }}>
-                      {resolvedType}
-                    </Typography.Text>
-                  )}
-                </Flex>
-                {subtitle && (
-                  <div
-                    style={{
-                      fontSize: 12,
-                      lineHeight: '20px',
-                      color: colour.textMuted,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {subtitle}
-                  </div>
-                )}
-              </>
+            <Flex justify="space-between" align="baseline" gap={spacing.xs} wrap>
+              <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
+                <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>
+                  {entry.name}
+                </code>
+                {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
+              </Flex>
+              {resolvedType && (
+                <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: '18px', flexShrink: 0 }}>
+                  {resolvedType}
+                </Typography.Text>
+              )}
+            </Flex>
+            {subtitle && (
+              <div
+                style={{
+                  fontSize: 12,
+                  lineHeight: '18px',
+                  color: colour.textMuted,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {subtitle}
+              </div>
             )}
           </button>
         )
@@ -282,7 +272,7 @@ function EntryList({
             key={`${key}:${index}`}
             style={{
               minWidth: 0,
-              borderBottom: columns === 1 ? `1px solid ${colour.borderSubtle}` : undefined,
+              borderBottom: `1px solid ${colour.borderSubtle}`,
             }}
           >
             {tooltip ? (
