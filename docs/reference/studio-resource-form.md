@@ -65,10 +65,23 @@ away instead.
 - **Translations….** The translate icon sits inside the box at its end, so the box keeps the width and
   height of every field. It opens every language of the label in a medium dialog, where Done keeps the
   texts and Cancel puts them back. The text resources' table translates many labels at once.
-- **Not translated.** Once a text has words in the author's language, a muted line under the box says
-  which languages lack it, so an empty optional text such as a help says nothing. It names up to two, as
-  "Not translated into Vietnamese", and counts more, as "Not translated into 3 languages", so it stays one
-  short line, and Translations lists them all.
+- **A short text is one line.** A label, a title, a notification's subject and a field's help stay one line
+  high, also in the entity designer's 320 px side panel.
+- **A text of a sentence or more grows** _(planned, #6268)_. A description, a notification's body and a
+  validation's message are text areas that grow from three lines to ten with their text, in the form and in
+  Translations. The Translations button sits inside the box's top end corner. While the application's names
+  load, such a label shows a disabled box three lines tall.
+- **Each language is a field** _(planned, #6268)_. Translations shows each language as a field, labelled by
+  the language's name in the author's language, such as "Vietnamese" for an English author and "Tiếng Việt"
+  for a Vietnamese one. Its help reads "The text shown when the application is in {language}." /
+  "Văn bản hiển thị khi ứng dụng dùng {language}." Fields sit `spacing-lg` apart, have no placeholder, as
+  [UI writing](ui-writing.md#kinds-of-text) says, and grow as the box does.
+- **The box's language first** _(planned, #6268)_. Translations lists the language the box shows first, then
+  the application's other languages in their order.
+- **Not translated** _(planned, #6268)_. Once the box's language has words and any language of the application
+  lacks them, a muted help line under the box says "Not translated into every language" / "Chưa dịch đủ các
+  ngôn ngữ". `FieldHelp` draws it. The line names and counts no language, so it stays one short line, and
+  Translations shows which boxes are empty. An empty optional text, such as a help, says nothing.
 - **The key is Studio's own.** Studio makes it from the resource and the path, and never shows it.
 - **One Save.** The texts are part of the resource's one Save and its history, so Undo steps through a
   label's texts too. Save writes the label's texts first, so a resource never names a key with no text.
