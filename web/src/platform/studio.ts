@@ -880,6 +880,12 @@ export async function saveStudioRunInputs(
   return { status: 'saved', version: ((await response.json()) as { version: string }).version }
 }
 
+/** The writer of a Studio write: the user id, and the profile name, else the name stored with the write, see docs/reference/studio-resource-form.md#resource-activity. */
+export interface StudioWriter {
+  id: string
+  name: string
+}
+
 /**
  * One resource of the folder or of a module the application uses, as `GET .../resource-activity` answers it. `titles` and
  * `descriptions` are set for a module resource only, see docs/reference/studio-resource-form.md#resource-activity.
@@ -890,7 +896,7 @@ export interface StudioResourceActivityItem {
   status: 'new' | 'changed' | 'published' | null
   titles: Record<string, string> | null
   descriptions: Record<string, string> | null
-  modifiedBy: string | null
+  modifiedBy: StudioWriter | null
   modifiedAt: string | null
 }
 
@@ -920,7 +926,7 @@ export interface StudioKindListItem {
   module: string | null
   moduleLabel: string | null
   status: 'new' | 'changed' | 'published' | null
-  modifiedBy: string | null
+  modifiedBy: StudioWriter | null
   modifiedAt: string | null
 }
 

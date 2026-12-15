@@ -149,7 +149,7 @@ function entityList(folder: Folder): {
       module: null,
       moduleLabel: null,
       status: statuses[index % statuses.length],
-      modifiedBy: index === 0 ? 'Linh Nguyen' : null,
+      modifiedBy: index === 0 ? { id: 'linh', name: 'Linh Nguyen' } : null,
       modifiedAt: index === 0 ? '2026-11-02T09:30:00Z' : null,
     })),
     page: 1,

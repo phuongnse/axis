@@ -86,3 +86,9 @@ internal static partial class StudioWriteRecords
     [LoggerMessage(LogLevel.Warning, "The writer of a Studio write could not be recorded.")]
     private static partial void LogRecordFailed(ILogger logger, Exception exception);
 }
+
+/// <summary>
+/// The writer of a Studio write: the user id, and the profile name, else the name stored with the write, see
+/// <c>docs/reference/studio-resource-form.md#resource-activity</c>.
+/// </summary>
+internal sealed record StudioWriter(string Id, string Name);

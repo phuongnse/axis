@@ -185,7 +185,7 @@ type ManifestState = { application: string; resource: StudioResource | null }
  * reconnect message shows. A failed scenario in the test results opens at its failing step, as a diagnostic does.
  * A process step that a diagnostic of the open resource names is marked on its graph.
  * A kind's list is `StudioKindList`: one table of the application's own resources of the kind and the module resources of that kind that
- * the application uses, with the columns Name, Description, Status, Last modified by and Last modified at, whose Name is a link. The server
+ * the application uses, with the columns Name, Description, Status, Updated and Updated by, whose Name is a link. The server
  * builds and pages the rows, see docs/reference/studio.md#kind-lists-and-module-resources. The list loads again after a save, a text write,
  * a delete and a reconnect, as the names do. A module resource has a neutral tag beside its name with its module's label.
  * A module resource of every kind but a contract and a scenario opens in its editor with the application's layer applied
