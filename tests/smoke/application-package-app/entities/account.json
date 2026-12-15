@@ -7,6 +7,7 @@
   "displayField": "number",
   "fields": [
     { "name": "number", "type": "text", "required": true, "maxLength": 40, "label": { "textKey": "account.number" } },
-    { "name": "checkDigit", "type": "integer", "label": { "textKey": "account.checkDigit" } }
+    { "name": "checkDigit", "type": "integer", "label": { "textKey": "account.checkDigit" } },
+    { "name": "digitSum", "type": "integer", "label": { "textKey": "account.digitSum" } }
   ]
 }

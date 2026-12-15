@@ -1,0 +1,18 @@
+{
+  "id": "digit-sums",
+  "version": "1.0.0",
+  "label": "Digit sums",
+  "language": "python",
+  "runner": "customer",
+  "adapter": "adapter.py",
+  "lock": "requirements.txt",
+  "operations": [
+    {
+      "name": "digitSum",
+      "type": "digitSum",
+      "idempotent": true,
+      "input": [{ "name": "number", "type": "text", "required": true }],
+      "output": [{ "name": "sum", "type": "integer", "required": true }]
+    }
+  ]
+}
