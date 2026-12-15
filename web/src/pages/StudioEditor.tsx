@@ -79,8 +79,10 @@ import {
   recordStep,
   redoStep,
   removedItem,
+  typingStep,
   undoStep,
   useUndoShortcuts,
+  type DraftHistory,
   type DraftSnapshot,
   type LabelTextDrafts,
 } from '../platform/draftHistory'
@@ -153,21 +155,6 @@ function textKeysOf(value: unknown, keys = new Set<string>()): Set<string> {
     }
   }
   return keys
-}
-
-/** The step key of an edit made while a text box has focus, so typing in one box is one step. Else `null`. */
-function typingStep(key: string): string | null {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement)) {
-    return null
-  }
-  const text =
-    active instanceof HTMLTextAreaElement ||
-    (active instanceof HTMLInputElement &&
-      !['checkbox', 'radio', 'button', 'submit'].includes(active.type) &&
-      active.getAttribute('role') !== 'combobox') ||
-    active.closest('[contenteditable="true"]') !== null
-  return text ? key : null
 }
 
 /** Whether the form points to the JSON view for this field, as it does for a `oneOf`, a map or an unknown node. */
@@ -312,7 +299,7 @@ export function StudioEditor({
   const [questions, setQuestions] = useState<FieldQuestion[]>()
   // The pages and process steps that use a form, or `failed` when their references did not load.
   const [usedOn, setUsedOn] = useState<FormUse[] | 'failed'>()
-  const [history, setHistory] = useState(emptyHistory)
+  const [history, setHistory] = useState<DraftHistory>(emptyHistory)
   // The label texts of the draft by key, which Save writes, and the texts this editor wrote, which stand in for the
   // names until they load again.
   const [labelTexts, setLabelTexts] = useState<LabelTextDrafts>({})

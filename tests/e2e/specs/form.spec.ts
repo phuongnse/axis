@@ -438,7 +438,9 @@ test('a wizard is filled with the keyboard only: Next checks the step, Back keep
 
   await page.keyboard.press('Tab')
   await expect(back).toBeFocused()
-  // The change shows the save bar after the form, where Discard comes before Save.
+  // The change shows the save bar after the form: Undo first, as Redo is off and skipped, then Discard, then Save.
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: text('shell.studio.undo'), exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: text('shell.studio.discard'), exact: true })).toBeFocused()
   await page.keyboard.press('Tab')

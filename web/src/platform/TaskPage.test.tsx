@@ -818,24 +818,49 @@ describe('TaskPage', () => {
       expect(api.completions().map(({ body }) => body)).toEqual(['{"outcome":"approve","version":4,"values":{}}'])
     })
 
-    it('asks before Discard, then puts back the loaded value and hides the save bar', async () => {
+    it('discards at once with no dialog, and the bar Undo brings the typed value back', async () => {
       const api = stubTaskApi()
       renderPage()
       const comments = await screen.findByLabelText('Comments')
 
       await userEvent.type(comments, 'Fine')
       await userEvent.click(
-        within(await screen.findByTestId('task-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-      )
-      expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
-      expect(comments).toHaveValue('Fine')
-      await userEvent.click(
-        within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+        within(await screen.findByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.discard'),
+        }),
       )
 
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
       await waitFor(() => expect(comments).toHaveValue(''))
-      expect(screen.queryByTestId('task-save-bar')).not.toBeInTheDocument()
+      await userEvent.click(
+        within(screen.getByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.undo'),
+        }),
+      )
+
+      await waitFor(() => expect(comments).toHaveValue('Fine'))
       expect(api.saves()).toEqual([])
+    })
+
+    it('steps the typed value back and forward with Undo, Redo, Ctrl+Z and Ctrl+Shift+Z', async () => {
+      stubTaskApi()
+      renderPage()
+      const comments = await screen.findByLabelText('Comments')
+      await userEvent.type(comments, 'Fine')
+      const undo = () => screen.getByRole('button', { name: text('shell.studio.undo') })
+      const redo = () => screen.getByRole('button', { name: text('shell.studio.redo') })
+
+      await userEvent.click(undo())
+      expect(comments).toHaveValue('')
+      await userEvent.click(redo())
+      expect(comments).toHaveValue('Fine')
+      // Redo went off with the last step, so the focus is on the field again.
+      await userEvent.click(comments)
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(comments).toHaveValue('')
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(comments).toHaveValue('Fine')
     })
 
     it('shows a 400 under the field it names', async () => {

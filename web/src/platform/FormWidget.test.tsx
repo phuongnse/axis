@@ -2147,6 +2147,19 @@ describe('FormWidget', () => {
       expect(stateRequests()).toHaveLength(3)
     })
 
+    it('asks again after Undo with the restored values', async () => {
+      stubFetch()
+      const user = renderWithTimers()
+      await waitFor(() => expect(stateRequests()).toHaveLength(1))
+      await chooseStatus(user, 'closed')
+      await waitFor(() => expect(stateRequests()).toHaveLength(2))
+
+      await user.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
+
+      await waitFor(() => expect(stateRequests()).toHaveLength(3))
+      expect(stateRequests()[2].body).toEqual({ recordId: null, values: {}, touched: ['status'] })
+    })
+
     it('hides, requires and locks fields as the answer says, and drops an answer that a newer call overtook', async () => {
       let answerLate: (answer: string) => void = () => {}
       const late = new Promise<string>((resolve) => (answerLate = resolve))
@@ -2485,7 +2498,7 @@ describe('FormWidget', () => {
     expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
-  it('asks before Discard, then puts the typed value back and hides the save bar', async () => {
+  it('discards at once with no dialog, shows the notice, and brings the typed value back with its Undo', async () => {
     const requests = stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
     const title = await screen.findByRole('textbox', { name: 'Headline' })
@@ -2493,34 +2506,167 @@ describe('FormWidget', () => {
     await userEvent.type(title, '!')
     expect(title).toHaveValue('Buy paper!')
     await userEvent.click(
-      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-    )
-    expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
-    expect(title).toHaveValue('Buy paper!')
-    await userEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.discard'),
+      }),
     )
 
-    await waitFor(() => expect(title).toHaveValue('Buy paper'))
-    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
+    expect(title).toHaveValue('Buy paper')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undoDiscard') }))
+
+    await waitFor(() => expect(title).toHaveValue('Buy paper!'))
     expect(requests()).toHaveLength(1)
   })
 
-  it('puts a new record back to its empty form on Discard', async () => {
+  it('puts a new record back to its empty form on Discard, and Undo brings the draft back', async () => {
     stubFetch()
     renderForm()
     const title = screen.getByRole('textbox', { name: 'Headline' })
 
     await userEvent.type(title, 'Draft')
     await userEvent.click(
-      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-    )
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.discard'),
+      }),
     )
 
     await waitFor(() => expect(title).toHaveValue(''))
-    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // The bar stays with Undo on until the person edits again.
+    expect(screen.getByRole('button', { name: text('shell.studio.undo') })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
+    await waitFor(() => expect(title).toHaveValue('Draft'))
+  })
+
+  describe('undo and redo', () => {
+    const undoButton = () => screen.getByRole('button', { name: text('shell.studio.undo') })
+    const redoButton = () => screen.getByRole('button', { name: text('shell.studio.redo') })
+
+    async function editTwoFields() {
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      const code = screen.getByRole('textbox', { name: 'Code' })
+      await userEvent.type(title, '!')
+      await userEvent.type(code, 'A1')
+      return { title, code }
+    }
+
+    it('steps the field values back and forward with the Undo and Redo buttons', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const { title, code } = await editTwoFields()
+      expect(redoButton()).toBeDisabled()
+
+      await userEvent.click(undoButton())
+      expect(code).toHaveValue('')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.click(undoButton())
+      expect(title).toHaveValue('Buy paper')
+      expect(undoButton()).toBeDisabled()
+
+      await userEvent.click(redoButton())
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.click(redoButton())
+      expect(code).toHaveValue('A1')
+    })
+
+    it('steps the field values back and forward with Ctrl+Z and Ctrl+Shift+Z', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const { title, code } = await editTwoFields()
+
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(code).toHaveValue('')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(title).toHaveValue('Buy paper')
+
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(code).toHaveValue('A1')
+    })
+
+    it('undoes several characters typed in one field as one step', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+
+      await userEvent.type(title, ' now please')
+      expect(title).toHaveValue('Buy paper now please')
+      await userEvent.click(undoButton())
+
+      expect(title).toHaveValue('Buy paper')
+      expect(undoButton()).toBeDisabled()
+    })
+
+    it('does not undo a key pressed with the focus outside the form', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      ;(document.activeElement as HTMLElement).blur()
+
+      await userEvent.keyboard('{Control>}z{/Control}')
+
+      expect(title).toHaveValue('Buy paper!')
+    })
+
+    it('is off while a save runs, and Ctrl+Z then changes nothing', async () => {
+      const pending = new Promise<string>(() => undefined)
+      const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/me') {
+          return new Response('{}', { status: 401 })
+        }
+        if (input.includes('/history?')) {
+          return new Response(historyJson, { status: 200 })
+        }
+        if (init?.method === 'PATCH') {
+          return new Response(await pending, { status: 200 })
+        }
+        return new Response(noteJson('Buy paper', 1), { status: 200 })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      await userEvent.click(await screen.findByTestId('form-save'))
+
+      await waitFor(() => expect(undoButton()).toBeDisabled())
+      expect(redoButton()).toBeDisabled()
+      await userEvent.keyboard('{Control>}z{/Control}')
+
+      expect(title).toHaveValue('Buy paper!')
+    })
+
+    it('clears the save error under the field that Undo changes', async () => {
+      stubFetch(
+        { status: 200, body: noteJson('Buy paper', 1) },
+        { status: 400, body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Required."]}}' },
+      )
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      await userEvent.click(await screen.findByTestId('form-save'))
+      expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Required.')
+
+      await userEvent.click(undoButton())
+
+      expect(title).toHaveValue('Buy paper')
+      expect(screen.queryByTestId('field-error-title')).not.toBeInTheDocument()
+    })
+
+    it('puts a cleared reference and its label back with Undo', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.form.clear') }))
+      expect(screen.getByLabelText('Group')).toHaveValue('')
+
+      await userEvent.click(undoButton())
+
+      expect(screen.getByLabelText('Group')).toHaveValue('Office')
+    })
   })
 
   it('draws no save bar inside a designer canvas, whichever change is made', async () => {

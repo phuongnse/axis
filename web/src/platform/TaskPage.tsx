@@ -73,8 +73,8 @@ const dueAtField = { name: 'dueAt', type: 'date-time' } as const
  *
  * A change to the form shows the save bar, on a wizard's last step. Save sends the changed values and the record's
  * `version` to the task's save route and leaves the task open: the page reads the subject record again and the form
- * starts from it, so the bar goes away and a later outcome sends the new version. Discard asks first, then puts back
- * the values the form started from. A save's 400, and its 409 that names keys, show as a completion's do, under their
+ * starts from it, so the bar goes away and a later outcome sends the new version. The save bar offers Undo and Redo, with Ctrl+Z and Ctrl+Shift+Z, and Discard puts back the values the form started
+ * from at once, with a notice that undoes it. A save's 400, and its 409 that names keys, show as a completion's do, under their
  * field or above the form. A 409 that names no key shows that the task is completed, and a 403 that it is assigned to
  * someone else. While the form has a change, a link, Back or the browser asks "Leave without saving?" on every step,
  * but an outcome and a reassign go to the inbox without asking.
@@ -434,15 +434,15 @@ function OpenTaskForm({
   const { entity } = task.form
   const sections = useMemo(() => sectionsOf(entity, task.form), [entity, task.form])
   const conditions = useMemo(() => ({ statePath: `${tasksPath}/${task.id}/form-state` }), [tasksPath, task.id])
-  const form = useRecordForm(entity, sections, locale, conditions)
+  // The outcome being sent, so every button waits for its answer.
+  const [sending, setSending] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const form = useRecordForm(entity, sections, locale, conditions, { busy: saving || sending !== null })
   const steps = useFormSteps(task.form, sections, form)
   // The Next button is outside the form, so it names the form it submits.
   const formId = useId()
   const { start, setFormErrors } = form
   const [ready, setReady] = useState<boolean | 'failed'>(false)
-  // The outcome being sent, so every button waits for its answer.
-  const [sending, setSending] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
   const unsaved = ready === true && Object.keys(form.changed()).length > 0
   // The guard asks on every step of a wizard, though the save bar shows only on the last.
   useUnsavedChanges(unsaved)
@@ -592,6 +592,7 @@ function OpenTaskForm({
       {steps.last && (
         <SaveBar
           unsaved={unsaved}
+          history={form.history}
           saveable={!saving && sending === null}
           busy={saving || sending !== null}
           onDiscard={form.discard}
