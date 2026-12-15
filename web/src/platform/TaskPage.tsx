@@ -588,13 +588,22 @@ function OpenTaskForm({
       {steps.last && (
         <SaveBar
           unsaved={unsaved}
-          changes={
+          history={
             ready === true
-              ? form.changes((name) => {
-                  steps.openFirstWith([name])
-                  form.focusField(name)
-                })
-              : []
+              ? {
+                  ...form.history,
+                  onUndo: () => {
+                    if (!saving && sending === null) {
+                      form.history.onUndo()
+                    }
+                  },
+                  onRedo: () => {
+                    if (!saving && sending === null) {
+                      form.history.onRedo()
+                    }
+                  },
+                }
+              : undefined
           }
           saveable={!saving && sending === null}
           busy={saving || sending !== null}

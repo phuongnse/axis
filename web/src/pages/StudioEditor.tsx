@@ -80,6 +80,7 @@ import {
   type DraftSnapshot,
   type LabelTextDrafts,
 } from './draftHistory'
+import { typingStep, useUndoShortcuts } from '../platform/draftHistory'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import type { JsonViewHandle } from './JsonView'
@@ -95,7 +96,6 @@ import { StudioAutoAccept } from './StudioAutoAccept'
 import type { FormUse, ResourceAddressOf } from './StudioFormUsedOn'
 import { fieldElement } from './studioFieldElement'
 import { StudioUsedBy } from './StudioUsedBy'
-import { studioSaveBarChanges } from './studioSaveBarChanges'
 import { TextTable, type TextColumn } from './TextTable'
 import { triggerSchema } from './triggerSchema'
 
@@ -149,21 +149,6 @@ function textKeysOf(value: unknown, keys = new Set<string>()): Set<string> {
     }
   }
   return keys
-}
-
-/** The step key of an edit made while a text box has focus, so typing in one box is one step. Else `null`. */
-function typingStep(key: string): string | null {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement)) {
-    return null
-  }
-  const text =
-    active instanceof HTMLTextAreaElement ||
-    (active instanceof HTMLInputElement &&
-      !['checkbox', 'radio', 'button', 'submit'].includes(active.type) &&
-      active.getAttribute('role') !== 'combobox') ||
-    active.closest('[contenteditable="true"]') !== null
-  return text ? key : null
 }
 
 /** Whether the form points to the JSON view for this field, as it does for a `oneOf`, a map or an unknown node. */
@@ -250,7 +235,6 @@ export function StudioEditor({
   ref?: Ref<StudioEditorHandle>
 }) {
   const t = useText()
-  const locale = useContext(ConfigProvider.ConfigContext).locale?.locale ?? 'en'
   const tokens = useDesignTokens()
   const { size, colour } = tokens
   const inset = useContext(ContentInsetContext)
@@ -338,6 +322,24 @@ export function StudioEditor({
     setSaveError(null)
     setHistory(emptyHistory)
     setLabelTexts({})
+  }
+
+  /** Proposed (#4253): discards unsaved edits back to `loaded` while keeping a history step so Undo brings them back. */
+  function discard() {
+    if (!loaded) {
+      return
+    }
+    setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, null))
+    setDraft(loaded.content)
+    setOrigins(loadedOrigins(loaded.content))
+    setTouched([])
+    setJsonText(null)
+    setJsonInvalid(false)
+    setConflict(false)
+    setSaved(false)
+    setSaveError(null)
+    setLabelTexts({})
+    messageApi.destroy('studio-removed')
   }
 
   /** Steps through the history. It restores the snapshot, and it does nothing while a save runs. */
@@ -512,47 +514,7 @@ export function StudioEditor({
 
   // Studio takes the undo keys before the browser's own undo and CodeMirror's. They work inside the editor and when
   // nothing has focus, which is where a mouse drop leaves it.
-  useEffect(() => {
-    // The save bar draws in the shell's bar slot, outside the editor's root, see docs/reference/shell.md#layout.
-    const inside = (target: EventTarget | null) =>
-      target === document.body ||
-      (target instanceof Node && rootRef.current?.contains(target) === true) ||
-      (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null)
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.key.toLowerCase() !== 'z' ||
-        !inside(event.target)
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.shiftKey) {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    const onBeforeInput = (event: InputEvent) => {
-      if ((event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') || !inside(event.target)) {
-        return
-      }
-      event.preventDefault()
-      if (event.inputType === 'historyRedo') {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    document.addEventListener('beforeinput', onBeforeInput, true)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('beforeinput', onBeforeInput, true)
-    }
-  }, [])
+  useUndoShortcuts(rootRef, undo, redo)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -765,71 +727,6 @@ export function StudioEditor({
   }, [names, draft, labelTexts, writtenTexts])
   const unsaved = patch.length > 0 || changedTexts.length > 0 || jsonInvalid
 
-  /** Proposed (#4253): jumps to a changed path from the save bar's changes list. */
-  const [pendingJumpPath, setPendingJumpPath] = useState<string | null>(null)
-  const [jumpTick, setJumpTick] = useState(0)
-
-  function goToChangePath(targetPath: string) {
-    if (targetPath === '') {
-      openTab('form')
-      return
-    }
-    setPendingJumpPath(targetPath)
-    setJumpTick((tick) => tick + 1)
-    if (tab !== 'form') {
-      openTab('form')
-    }
-  }
-
-  function goToJsonError() {
-    pendingProblem.current = 'json'
-    openTab('json')
-    showPendingProblem()
-  }
-
-  useEffect(() => {
-    if (pendingJumpPath === null || !isLoaded || !formReady || !rootRef.current || tab !== 'form' || !formDrawn) {
-      return
-    }
-    const targetPath = pendingJumpPath
-    setPendingJumpPath(null)
-    const field = fieldElement(rootRef.current, targetPath)
-    if (
-      field === undefined ||
-      isJsonOnlyField(field) ||
-      (item.kind === 'entity' && takenValidationName(draft, targetPath))
-    ) {
-      pendingLine.current = jsonText === null ? (jsonLineOf(draft, targetPath) ?? null) : null
-      openTab('json')
-      return
-    }
-    pendingField.current = field
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per explicit jump request once Form is drawn.
-  }, [jumpTick, pendingJumpPath, isLoaded, formReady, tab, formDrawn])
-
-  const changes = useMemo(
-    () =>
-      loaded
-        ? studioSaveBarChanges({
-            kind: item.kind,
-            before: loaded.content,
-            after: draft,
-            patch,
-            changedTexts,
-            knownTexts: (key) => writtenTexts[key] ?? (names ? textsOf(names, key) : {}),
-            labelTexts,
-            names: names ?? undefined,
-            locale,
-            jsonInvalid,
-            t,
-            onGoToPath: goToChangePath,
-            onGoToJson: goToJsonError,
-          })
-        : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigation callbacks stay current on each render.
-    [loaded, item.kind, draft, patch, changedTexts, writtenTexts, labelTexts, names, locale, jsonInvalid, t],
-  )
-
   useEffect(() => {
     dirtyRef.current = unsaved
   }, [unsaved])
@@ -862,13 +759,8 @@ export function StudioEditor({
 
   useEffect(() => {
     if (tab === 'form' && pendingField.current) {
-      const target = pendingField.current
+      pendingField.current.scrollIntoView?.({ block: 'center' })
       pendingField.current = null
-      target.scrollIntoView?.({ block: 'center' })
-      const input = target.querySelector<HTMLElement>(
-        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )
-      input?.focus?.({ preventScroll: true })
     }
   })
 
@@ -1484,7 +1376,6 @@ export function StudioEditor({
             </Modal>
             <SaveBar
               unsaved={unsaved}
-              changes={changes}
               history={{
                 undoable: history.past.length > 0,
                 redoable: history.future.length > 0,
@@ -1493,10 +1384,7 @@ export function StudioEditor({
               }}
               saveable={unsaved && !conflict && !saving && !reconnecting}
               busy={saving}
-              onDiscard={() => {
-                adopt(loaded)
-                messageApi.destroy('studio-removed')
-              }}
+              onDiscard={discard}
               onSave={checkAndSave}
               data-testid="studio-save-bar"
               saveTestId="studio-save"

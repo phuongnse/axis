@@ -1,4 +1,13 @@
 import { getAt } from '../platform/jsonPatch'
+import {
+  createEmptyHistory,
+  endHistoryStep,
+  historyLimit,
+  recordHistoryStep,
+  redoHistoryStep,
+  undoHistoryStep,
+  type HistoryState,
+} from '../platform/draftHistory'
 
 /** The texts of the labels that the editor holds, by key and then by locale. */
 export type LabelTextDrafts = Record<string, Record<string, string>>
@@ -17,17 +26,15 @@ export interface DraftSnapshot {
  * The steps that can be undone and redone, oldest first in `past`. `step` names the typing step that is still open,
  * so the next edit of the same key joins it, and it is `null` when the next edit starts a new step.
  */
-export interface DraftHistory {
-  past: DraftSnapshot[]
-  future: DraftSnapshot[]
-  step: string | null
-}
+export type DraftHistory = HistoryState<DraftSnapshot>
 
-/** The most steps the history keeps. The oldest step is dropped past this. */
-export const historyLimit = 100
+export { historyLimit }
 
 /** A history with nothing to undo or redo. */
-export const emptyHistory: DraftHistory = { past: [], future: [], step: null }
+export const emptyHistory: DraftHistory = createEmptyHistory<DraftSnapshot>()
+
+const sameSnapshot = (left: DraftSnapshot, right: DraftSnapshot) =>
+  left.draft === right.draft && left.jsonText === right.jsonText && left.texts === right.texts
 
 /**
  * Records `before` as a new step, unless `step` is not `null` and equals the open step, which the edit then joins.
@@ -35,47 +42,23 @@ export const emptyHistory: DraftHistory = { past: [], future: [], step: null }
  * texts is not saved, because the same event edited the draft twice. The oldest step is dropped past `historyLimit`.
  */
 export function recordStep(history: DraftHistory, before: DraftSnapshot, step: string | null): DraftHistory {
-  const joins = step !== null && step === history.step
-  const last = history.past.at(-1)
-  const repeats = before.draft === last?.draft && before.jsonText === last.jsonText && before.texts === last.texts
-  const past = joins || repeats ? history.past : [...history.past, before].slice(-historyLimit)
-  return { past, future: [], step }
+  return recordHistoryStep(history, before, step, sameSnapshot)
 }
 
 /** Closes the open typing step, so the next edit starts a new step. */
-export function endStep(history: DraftHistory): DraftHistory {
-  return history.step === null ? history : { ...history, step: null }
-}
+export const endStep: (history: DraftHistory) => DraftHistory = endHistoryStep
 
 /** Steps back from `current`. It returns the snapshot to restore, or `null` when there is nothing to undo. */
-export function undoStep(
+export const undoStep: (
   history: DraftHistory,
   current: DraftSnapshot,
-): { history: DraftHistory; snapshot: DraftSnapshot } | null {
-  const snapshot = history.past.at(-1)
-  if (!snapshot) {
-    return null
-  }
-  return {
-    history: { past: history.past.slice(0, -1), future: [...history.future, current], step: null },
-    snapshot,
-  }
-}
+) => { history: DraftHistory; snapshot: DraftSnapshot } | null = undoHistoryStep
 
 /** Steps forward from `current`. It returns the snapshot to restore, or `null` when there is nothing to redo. */
-export function redoStep(
+export const redoStep: (
   history: DraftHistory,
   current: DraftSnapshot,
-): { history: DraftHistory; snapshot: DraftSnapshot } | null {
-  const snapshot = history.future.at(-1)
-  if (!snapshot) {
-    return null
-  }
-  return {
-    history: { past: [...history.past, current], future: history.future.slice(0, -1), step: null },
-    snapshot,
-  }
-}
+) => { history: DraftHistory; snapshot: DraftSnapshot } | null = redoHistoryStep
 
 /**
  * The item that setting `pointer` to `value` removes from `before`, or `null` when it removes none. An item is removed

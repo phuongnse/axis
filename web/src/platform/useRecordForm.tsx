@@ -31,10 +31,18 @@ import { OpenRecordButton, RecordLink } from './RecordLink'
 import { ReferenceLookup } from './ReferenceLookup'
 import { ReferencesInput } from './ReferencesInput'
 import { requiredMark } from './requiredMark'
-import type { SaveBarChange } from './SaveBar'
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
 import type { EntityMetadata, FieldMetadata, FormMetadata } from './site'
-import { fillText } from './fillText'
+import {
+  createEmptyHistory,
+  endHistoryStep,
+  recordHistoryStep,
+  redoHistoryStep,
+  typingStep,
+  undoHistoryStep,
+  useUndoShortcuts,
+  type HistoryState,
+} from './draftHistory'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { setOwn } from './ownProperty'
@@ -45,6 +53,15 @@ interface Snapshot {
   labels: Record<string, FieldLabel>
   version: number
 }
+
+/** Proposed (#4253): one step of a record form's Undo/Redo history. */
+interface FormHistorySnapshot {
+  values: Record<string, FieldValue>
+  labels: Record<string, FieldLabel>
+}
+
+const sameFormSnapshot = (left: FormHistorySnapshot, right: FormHistorySnapshot) =>
+  left.values === right.values && left.labels === right.labels
 
 /** A field the form shows, whether it is shown without letting it be changed, and its width in twelfths of the row. */
 interface ShownField {
@@ -171,49 +188,6 @@ function sameValue(field: FieldMetadata, a: FieldValue | undefined, b: FieldValu
 }
 
 /**
- * Formats a form field's value as a detail shows a value, without interactive links so it sits cleanly inside a
- * change-list button row.
- */
-function formatChangeValue(
-  field: FieldMetadata,
-  value: FieldValue | undefined,
-  label: FieldLabel | undefined,
-  rowValues: Record<string, FieldValue>,
-  locale: string,
-  t: (key: string) => string,
-): ReactNode {
-  if (field.type === 'references') {
-    const ids = Array.isArray(value) ? (value as string[]) : []
-    if (ids.length === 0) {
-      return <NotSet />
-    }
-    const raw = Array.isArray(label) ? (label as (string | null)[]) : []
-    return ids.map((id, index) => raw[index] ?? id).join(', ')
-  }
-  if (field.type === 'reference') {
-    if (typeof value !== 'string' || value === '') {
-      return <NotSet />
-    }
-    return typeof label === 'string' && label !== '' ? label : value
-  }
-  if (field.type === 'file') {
-    return isFileValue(value) ? value.name : <NotSet />
-  }
-  if (field.type === 'child-collection') {
-    const rows = rowsOf(value)
-    if (rows.length === 0) {
-      return <NotSet />
-    }
-    return rows.length === 1 ? t('shell.value.item') : fillText(t('shell.value.items'), { count: rows.length })
-  }
-  if (value === null || value === undefined || value === '') {
-    return <NotSet />
-  }
-  const labelsMap = label === undefined ? {} : { [field.name]: label }
-  return formatValue(field, value as RecordValue, labelsMap, { locale, text: t }, rowValues)
-}
-
-/**
  * The inputs of a record form, shared by the form widget and the task page. It holds the values
  * the form started from and the edited ones, renders the sections with their inputs and reference
  * lookups, tells which editable fields changed, and puts a problem's messages on the shown fields
@@ -255,9 +229,8 @@ export function useRecordForm(
   const fieldsRoot = useRef<HTMLDivElement>(null)
   // Counts the refusals that ask for the focus, so each one focuses again, even when the errors are the same.
   const [refusals, setRefusals] = useState(0)
-  // Proposed (#4253): field waiting to be scrolled and focused after a jump from the save bar's changes list.
-  const pendingFocus = useRef<string | null>(null)
-  const [focusTick, setFocusTick] = useState(0)
+  // Proposed (#4253): Undo/Redo history for the form's values and reference labels.
+  const [historyState, setHistoryState] = useState<HistoryState<FormHistorySnapshot>>(() => createEmptyHistory())
   const asking = conditions !== undefined
   // The fields the user has changed or left.
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
@@ -290,6 +263,7 @@ export function useRecordForm(
       setSnapshot(next)
       setValues(next.initial)
       setLabels(next.labels)
+      setHistoryState(createEmptyHistory())
       clearErrors()
       if (asking) {
         // An answer for the record that was open before is no answer for this one.
@@ -302,8 +276,31 @@ export function useRecordForm(
     [clearErrors, asking, ask],
   )
 
-  // Puts every value back as the form started: the saved record, or a new record with its defaults filled.
-  const discard = useCallback(() => {
+  const stepHistory = (move: typeof undoHistoryStep<FormHistorySnapshot>) => {
+    const result = move(historyState, { values, labels })
+    if (!result) {
+      return
+    }
+    setHistoryState(result.history)
+    setValues(result.snapshot.values)
+    setLabels(result.snapshot.labels)
+    clearErrors()
+    if (asking) {
+      sequence.current++
+      ask(0)
+    }
+  }
+
+  const undo = () => stepHistory(undoHistoryStep)
+  const redo = () => stepHistory(redoHistoryStep)
+  useUndoShortcuts(fieldsRoot, undo, redo, !canvas)
+
+  // Proposed (#4253): puts every value back as the form started, recording the step so Undo brings changes back.
+  const discard = () => {
+    if (changedFields().length === 0) {
+      return
+    }
+    setHistoryState((h) => recordHistoryStep(h, { values, labels }, null, sameFormSnapshot))
     setValues(snapshot.initial)
     setLabels(snapshot.labels)
     clearErrors()
@@ -312,7 +309,7 @@ export function useRecordForm(
       setTouched(new Set())
       ask(0)
     }
-  }, [snapshot, clearErrors, asking, ask])
+  }
 
   const stateOf = (name: string) => answer?.fields[name]
   // A field the form or the answer locks is shown but never sent.
@@ -335,28 +332,6 @@ export function useRecordForm(
 
   const changed = (): Record<string, FieldValue> =>
     Object.fromEntries(changedFields().map((field) => [field.name, values[field.name]]))
-
-  const focusField = useCallback((name: string) => {
-    pendingFocus.current = name
-    setFocusTick((tick) => tick + 1)
-  }, [])
-
-  /** Proposed (#4253): each changed field in words for the save bar's changes list. */
-  const changes = (onGoTo?: (name: string) => void): SaveBarChange[] =>
-    changedFields().map((field) => ({
-      key: field.name,
-      label: labelOf(field),
-      before: formatChangeValue(
-        field,
-        snapshot.initial[field.name],
-        snapshot.labels[field.name],
-        snapshot.initial,
-        locale,
-        t,
-      ),
-      after: formatChangeValue(field, values[field.name], labels[field.name], values, locale, t),
-      onGoTo: onGoTo ? () => onGoTo(field.name) : () => focusField(field.name),
-    }))
 
   // Whether the form or the answer locks the shown field of that name.
   const locked = (name: string) => {
@@ -457,6 +432,7 @@ export function useRecordForm(
 
   // A save's message under the field goes as the person changes it. The answer may show it again.
   const set = (name: string, value: FieldValue) => {
+    setHistoryState((h) => recordHistoryStep(h, { values, labels }, typingStep(name), sameFormSnapshot))
     setValues((previous) => ({ ...previous, [name]: value }))
     setFieldErrors((previous) => {
       if (!Object.hasOwn(previous, name)) {
@@ -779,7 +755,7 @@ export function useRecordForm(
       return canvas ? <Fragment key={index}>{canvas.section(index, content)}</Fragment> : content
     })
     return (
-      <div ref={fieldsRoot}>
+      <div ref={fieldsRoot} onBlur={() => setHistoryState(endHistoryStep)}>
         {nodes.some((node) => node !== null) && (
           // The boundary keeps a rule off the first group, whatever comes before the form, see docs/reference/form-widget.md#form-widget.
           <PartBoundary>
@@ -832,27 +808,6 @@ export function useRecordForm(
     }
     focusFirstError(fieldsRoot.current)
   }, [refusals])
-
-  // Proposed (#4253): scrolls to and focuses the field chosen in the save bar's changes list.
-  useEffect(() => {
-    const name = pendingFocus.current
-    if (name === null || !fieldsRoot.current) {
-      return
-    }
-    const column = fieldsRoot.current.querySelector<HTMLElement>(`[data-testid="field-column-${CSS.escape(name)}"]`)
-    if (!column) {
-      return
-    }
-    pendingFocus.current = null
-    column.scrollIntoView?.({ block: 'center' })
-    const direct = column.querySelector<HTMLElement>(`#${CSS.escape(name)}`)
-    const target =
-      direct ??
-      column.querySelector<HTMLElement>(
-        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )
-    target?.focus?.({ preventScroll: true })
-  }, [focusTick, shown])
 
   const formErrorFocused = useCallback(() => formErrorRef.current?.contains(document.activeElement) === true, [])
 
@@ -910,8 +865,12 @@ export function useRecordForm(
     start,
     discard,
     changed,
-    changes,
-    focusField,
+    history: {
+      undoable: historyState.past.length > 0,
+      redoable: historyState.future.length > 0,
+      onUndo: undo,
+      onRedo: redo,
+    },
     version: snapshot.version,
     showProblem,
     clearErrors,
