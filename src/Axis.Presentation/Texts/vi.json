@@ -1436,6 +1436,8 @@
   "shell.studio.saveBar.unsaved": "Có thay đổi chưa lưu",
   "shell.studio.discard": "Bỏ thay đổi",
   "shell.studio.discardConfirm": "Bỏ tất cả thay đổi chưa lưu?",
+  "shell.studio.discarded": "Đã bỏ các thay đổi.",
+  "shell.studio.undoDiscard": "Hoàn tác bỏ thay đổi",
   "shell.studio.leave.title": "Rời đi mà chưa lưu?",
   "shell.studio.leave.stay": "Ở lại",
   "shell.studio.leave.leave": "Rời đi",

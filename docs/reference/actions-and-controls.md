@@ -603,7 +603,7 @@ Whether an action asks first follows from whether a person can take it back.
   of the draft, on every resource kind.
 - **A record's form keeps a history too.** _(planned, #6249)_ A site's form and a task's form have Undo and
   Redo on the save bar, with the same keys, see [saving](form-widget.md#saving).
-- **Discard is undone where the editor keeps a history.** _(planned, #6249)_ Discard puts the draft back as it
+- **Discard is undone where the editor keeps a history.** Discard puts the draft back as it
   started, at once, as one step of the history, and asks nothing. A notice reads "Changes discarded." with Undo
   for ten seconds. The bar's Undo and Ctrl+Z bring the changes back too.
 - **What cannot be taken back is confirmed.** In an editor without a history, such as a [package's files](studio-packages.md#a-packages-files), Discard

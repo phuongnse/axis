@@ -1,4 +1,5 @@
-import { getAt } from '../platform/jsonPatch'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { getAt } from './jsonPatch'
 
 /** The texts of the labels that the editor holds, by key and then by locale. */
 export type LabelTextDrafts = Record<string, Record<string, string>>
@@ -108,4 +109,65 @@ function nodeCount(value: unknown): number {
       ? Object.values(value)
       : []
   return children.reduce<number>((count, child) => count + nodeCount(child), 1)
+}
+
+/**
+ * Runs `onUndo` for Ctrl+Z and `onRedo` for Ctrl+Shift+Z (Cmd on macOS), and for the browser's own undo and redo input,
+ * when the key or input lands on a target that `inside` accepts. A key or input inside an open `[role="dialog"]` is
+ * left alone, with no `preventDefault`, so the dialog's own box undoes with the browser's undo. See
+ * docs/reference/actions-and-controls.md#undo-rather-than-confirm.
+ */
+export function useUndoShortcuts(
+  inside: (target: EventTarget | null) => boolean,
+  onUndo: () => void,
+  onRedo: () => void,
+): void {
+  // The latest callbacks, so the listeners below are set up once. They are read at each key, not captured at setup.
+  const latest = useRef({ inside, onUndo, onRedo })
+  useLayoutEffect(() => {
+    latest.current = { inside, onUndo, onRedo }
+  })
+  useEffect(() => {
+    const insideDialog = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[role="dialog"]') !== null
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.key.toLowerCase() !== 'z' ||
+        !latest.current.inside(event.target) ||
+        insideDialog(event.target)
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.shiftKey) {
+        latest.current.onRedo()
+      } else {
+        latest.current.onUndo()
+      }
+    }
+    const onBeforeInput = (event: InputEvent) => {
+      if (
+        (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') ||
+        !latest.current.inside(event.target) ||
+        insideDialog(event.target)
+      ) {
+        return
+      }
+      event.preventDefault()
+      if (event.inputType === 'historyRedo') {
+        latest.current.onRedo()
+      } else {
+        latest.current.onUndo()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('beforeinput', onBeforeInput, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('beforeinput', onBeforeInput, true)
+    }
+  }, [])
 }

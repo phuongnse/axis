@@ -77,9 +77,11 @@ import {
   redoStep,
   removedItem,
   undoStep,
+  useUndoShortcuts,
   type DraftSnapshot,
   type LabelTextDrafts,
-} from './draftHistory'
+} from '../platform/draftHistory'
+import { openUndoNotice } from '../platform/undoNotice'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import type { JsonViewHandle } from './JsonView'
@@ -207,7 +209,8 @@ export interface StudioEditorHandle {
  * and as Ctrl+Z and Ctrl+Shift+Z (Cmd on macOS), for up to 100 steps of its draft on all its tabs. Typing in one box is one
  * step, and a load of the file clears the history. JSON that does not parse is an unsaved change, and a click on Save opens the JSON view at the first problem and sends
  * nothing. While it has an error the Form and Design tabs are read-only and the editor ignores every edit from them. Discard
- * asks first and puts back the loaded resource. A removed row asks nothing and shows a notice with Undo.
+ * acts at once as one step of the history, and puts back the loaded resource, with a notice that offers Undo, see
+ * docs/reference/actions-and-controls.md#undo-rather-than-confirm. A removed row asks nothing and shows the same kind of notice.
  * A form's Design tab shows a Used on list above its canvas, with the pages and process steps that use the form, and an entry is a
  * link to the resource at its path, built by `addressOf`.
  * Every resource but the application has a Used by tab, which lists the resources that use it and loads only when it opens.
@@ -396,24 +399,12 @@ export function StudioEditor({
     setSaveError(null)
     if (removed) {
       const name = isContent(removed.item) && typeof removed.item.name === 'string' ? removed.item.name : null
-      void messageApi.open({
+      openUndoNotice(messageApi, {
         key: 'studio-removed',
-        duration: 10,
-        content: (
-          <>
-            {name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name)}{' '}
-            <AxisButton
-              role="subtle"
-              aria-label={t('shell.studio.undoRemoval')}
-              onClick={() => {
-                messageApi.destroy('studio-removed')
-                latest.current.undo()
-              }}
-            >
-              {t('shell.studio.undo')}
-            </AxisButton>
-          </>
-        ),
+        message: name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name),
+        undoName: t('shell.studio.undoRemoval'),
+        undoText: t('shell.studio.undo'),
+        onUndo: () => latest.current.undo(),
       })
     }
   }
@@ -427,6 +418,23 @@ export function StudioEditor({
     setLabelTexts((current) => ({ ...current, [key]: texts }))
     setSaved(false)
     setSaveError(null)
+  }
+
+  /**
+   * Discards the draft at once, as one history step, so Undo brings it back. It puts back the loaded resource, and keeps the
+   * field names the author changed, as Undo does. The save bar shows the notice that offers Undo.
+   */
+  function discard() {
+    setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, null))
+    setDraft(loaded!.content)
+    setOrigins(loadedOrigins(loaded!.content))
+    setJsonText(null)
+    setJsonInvalid(false)
+    setConflict(false)
+    setSaved(false)
+    setSaveError(null)
+    setLabelTexts({})
+    messageApi.destroy('studio-removed')
   }
 
   const undo = () => step(undoStep)
@@ -510,47 +518,15 @@ export function StudioEditor({
 
   // Studio takes the undo keys before the browser's own undo and CodeMirror's. They work inside the editor and when
   // nothing has focus, which is where a mouse drop leaves it.
-  useEffect(() => {
-    // The save bar draws in the shell's bar slot, outside the editor's root, see docs/reference/shell.md#layout.
-    const inside = (target: EventTarget | null) =>
+  // The save bar draws in the shell's bar slot, outside the editor's root, see docs/reference/shell.md#layout.
+  useUndoShortcuts(
+    (target) =>
       target === document.body ||
       (target instanceof Node && rootRef.current?.contains(target) === true) ||
-      (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null)
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.key.toLowerCase() !== 'z' ||
-        !inside(event.target)
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.shiftKey) {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    const onBeforeInput = (event: InputEvent) => {
-      if ((event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') || !inside(event.target)) {
-        return
-      }
-      event.preventDefault()
-      if (event.inputType === 'historyRedo') {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    document.addEventListener('beforeinput', onBeforeInput, true)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('beforeinput', onBeforeInput, true)
-    }
-  }, [])
+      (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null),
+    () => latest.current.undo(),
+    () => latest.current.redo(),
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1420,10 +1396,7 @@ export function StudioEditor({
               }}
               saveable={unsaved && !conflict && !saving && !reconnecting}
               busy={saving}
-              onDiscard={() => {
-                adopt(loaded)
-                messageApi.destroy('studio-removed')
-              }}
+              onDiscard={discard}
               onSave={checkAndSave}
               data-testid="studio-save-bar"
               saveTestId="studio-save"

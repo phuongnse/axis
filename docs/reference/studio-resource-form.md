@@ -190,6 +190,8 @@ The save bar holds what acts on the whole draft. While there is something to sav
   left, where the editor gives them. Discard and Save sit on the right.
 - **While a step can be redone.** The bar stays, with Redo on and no Discard, as nothing is left to discard. Save is
   off.
+- **After a Discard.** Where the editor keeps a history, the bar stays with Undo on and no Discard until the author
+  edits again. Save is off. See [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
 - **What counts.** JSON that does not parse is an unsaved change, so the bar and its Undo and Discard
   are there when they are needed. A click on Save opens the JSON view at the first problem and sends nothing. A change that leaves the data as it was, such as a
   space or Format, shows no bar, because nothing can be saved.

@@ -1436,6 +1436,8 @@
   "shell.studio.saveBar.unsaved": "Unsaved changes",
   "shell.studio.discard": "Discard",
   "shell.studio.discardConfirm": "Discard all unsaved changes?",
+  "shell.studio.discarded": "Changes discarded.",
+  "shell.studio.undoDiscard": "Undo discard",
   "shell.studio.leave.title": "Leave without saving?",
   "shell.studio.leave.stay": "Stay",
   "shell.studio.leave.leave": "Leave",
