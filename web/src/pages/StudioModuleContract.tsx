@@ -12,6 +12,7 @@ import { SectionPart } from '../platform/SectionParts'
 import { diffPatch, getAt, setAt } from '../platform/jsonPatch'
 import { layerMarks, markOf } from '../platform/layerMarks'
 import { QuotaRefusedError } from '../platform/quota'
+import { openSavedNotice, useNotice } from '../platform/savedNotice'
 import {
   fetchStudioModuleResource,
   patchStudioResource,
@@ -517,13 +518,13 @@ export function StudioModuleContract({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { generation, reconnecting, lost } = useStudioConnection()
+  const { messageApi, messageHolder } = useNotice()
   const [loaded, setLoaded] = useState<Loaded>()
   const loadedRef = useRef<Loaded>(undefined)
   const [draft, setDraft] = useState<Content>({})
   const [loadFailed, setLoadFailed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [stateOpen, setStateOpen] = useState(false)
   const [transitionOpen, setTransitionOpen] = useState(false)
@@ -599,7 +600,6 @@ export function StudioModuleContract({
 
   function edit(list: string, items: unknown[]) {
     setDraft((current) => setAt(current, list, items) as Content)
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -651,7 +651,8 @@ export function StudioModuleContract({
       if (!resource) {
         return
       }
-      setSaved(true)
+      // Proposed (#4253): transient "Saved." toast replaces the footer label.
+      openSavedNotice(messageApi, t('shell.studio.saved'))
       if (result.file === null) {
         onWritten?.(result.diagnostics, before ? { removedId: before.id } : {})
       } else if (before === null && resource.layer !== null) {
@@ -703,6 +704,21 @@ export function StudioModuleContract({
   return (
     <RelaxContextValue.Provider value={relax}>
       <Flex vertical gap="middle">
+        {messageHolder}
+        {/* Proposed (#4253): page-level conflict and save error alerts sit first above the contract notice and tables. */}
+        {conflict && (
+          <AxisAlert
+            data-testid="studio-conflict"
+            kind="warning"
+            message={t('shell.studio.conflict')}
+            action={
+              <AxisButton role="secondary" onClick={() => void reload()}>
+                {t('shell.studio.reload')}
+              </AxisButton>
+            }
+          />
+        )}
+        {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
         <AxisAlert data-testid="studio-contract-add-only" kind="info" message={t('shell.studio.contract.addOnly')} />
         {view.states.length > 0 && (
           <Suspense fallback={null}>
@@ -909,19 +925,6 @@ export function StudioModuleContract({
             },
           ]}
         />
-        {conflict && (
-          <AxisAlert
-            data-testid="studio-conflict"
-            kind="warning"
-            message={t('shell.studio.conflict')}
-            action={
-              <AxisButton role="secondary" onClick={() => void reload()}>
-                {t('shell.studio.reload')}
-              </AxisButton>
-            }
-          />
-        )}
-        {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
         <AxisActionRow align="center">
           <AxisButton
             role="finish"
@@ -931,7 +934,6 @@ export function StudioModuleContract({
           >
             {t('shell.studio.save')}
           </AxisButton>
-          {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
         </AxisActionRow>
         <AddStateDialog
           open={stateOpen}

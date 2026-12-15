@@ -1,10 +1,11 @@
 import { RedoOutlined, UndoOutlined } from '@ant-design/icons'
-import { message, Modal } from 'antd'
+import { Modal } from 'antd'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
 import { ProblemsButton } from './ProblemsButton'
+import { useNotice } from './savedNotice'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { ShellBarSlot } from './shellBarSlot'
@@ -55,7 +56,7 @@ export function SaveBar({
   const t = useText()
   const { size } = useDesignTokens()
   const [discardOpen, setDiscardOpen] = useState(false)
-  const [messageApi, messageHolder] = message.useMessage()
+  const { messageApi, messageHolder } = useNotice()
   const problemCount = problems?.count ?? 0
   const shown = unsaved || (history?.undoable ?? false) || (history?.redoable ?? false) || problemCount > 0
   useUnsavedChanges(unsaved)

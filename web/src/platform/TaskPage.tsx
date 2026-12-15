@@ -14,6 +14,7 @@ import { RecordLink } from './RecordLink'
 import { RecordList } from './recordList'
 import { RecordNotFound } from './RecordNotFound'
 import { SaveBar } from './SaveBar'
+import { openSavedNotice, useNotice } from './savedNotice'
 import { SectionPart, SectionParts } from './SectionParts'
 import { StatusTag } from './StatusTag'
 import { TermList } from './TermList'
@@ -434,6 +435,7 @@ function OpenTaskForm({
   // The outcome being sent, so every button waits for its answer.
   const [sending, setSending] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const { messageApi, messageHolder } = useNotice()
   const form = useRecordForm(entity, sections, locale, conditions, saving || sending !== null)
   const steps = useFormSteps(task.form, sections, form)
   // The Next button is outside the form, so it names the form it submits.
@@ -515,6 +517,8 @@ function OpenTaskForm({
         const record = await fetchRecord(entity.recordsPath, task.subject.id)
         if (record) {
           start(record)
+          // Proposed (#4253): confirms explicit save with the shared transient "Saved." notice.
+          openSavedNotice(messageApi, t('shell.studio.saved'))
         } else {
           setFormErrors([t('shell.form.loadFailed')])
         }
@@ -565,6 +569,7 @@ function OpenTaskForm({
   )
   return (
     <>
+      {messageHolder}
       {actions}
       <Flex vertical gap="middle">
         {form.formError}

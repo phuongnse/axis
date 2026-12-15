@@ -7,6 +7,7 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { diffPatch, escapePointerSegment, getAt, setAt } from '../platform/jsonPatch'
 import { dataSourceKeyedLists, keyedListsOf, layerMarks } from '../platform/layerMarks'
 import { QuotaRefusedError } from '../platform/quota'
+import { openSavedNotice, useNotice } from '../platform/savedNotice'
 import { SectionParts } from '../platform/SectionParts'
 import { savedRecordIds, seedColumns, seedFieldsOf, seedProblems, type SeedField } from '../platform/seedValues'
 import {
@@ -107,6 +108,7 @@ export function StudioModuleEditor({
   const t = useText()
   const { size } = useDesignTokens()
   const { generation, reconnecting, lost } = useStudioConnection()
+  const { messageApi, messageHolder } = useNotice()
   const [loaded, setLoaded] = useState<Loaded>()
   const loadedRef = useRef<Loaded>(undefined)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -114,7 +116,6 @@ export function StudioModuleEditor({
   const [loadFailed, setLoadFailed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -246,7 +247,6 @@ export function StudioModuleEditor({
   /** Sets the draft's value at the pointer as it is. A seed cell that picks `false` must keep it. */
   function update(pointer: string, value: unknown) {
     setDraft((current) => setAt(current, pointer, value) as Content)
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -296,7 +296,8 @@ export function StudioModuleEditor({
       if (!resource) {
         return
       }
-      setSaved(true)
+      // Proposed (#4253): transient "Saved." toast replaces the footer label.
+      openSavedNotice(messageApi, t('shell.studio.saved'))
       if (result.file === null) {
         onWritten(result.diagnostics, before ? { removedId: before.id } : {})
       } else if (before === null && resource.layer !== null) {
@@ -340,7 +341,6 @@ export function StudioModuleEditor({
         setConflict(true)
         return
       }
-      setSaved(false)
       if (await reload()) {
         onWritten(result.diagnostics, { removedId: layer.id })
       }
@@ -375,7 +375,6 @@ export function StudioModuleEditor({
         setSaveError(result.title !== '' ? result.title : t('shell.studio.saveFailed'))
         return
       }
-      setSaved(false)
       if (await reload()) {
         onWritten(result.diagnostics, result.file === null ? { removedId: layer.id } : {})
       }
@@ -406,6 +405,21 @@ export function StudioModuleEditor({
 
   return (
     <Flex vertical gap="middle" ref={rootRef}>
+      {messageHolder}
+      {/* Proposed (#4253): page-level conflict and save error alerts sit first above the module editor. */}
+      {conflict && (
+        <AxisAlert
+          data-testid="studio-conflict"
+          kind="warning"
+          message={t('shell.studio.conflict')}
+          action={
+            <AxisButton role="secondary" onClick={() => void reload()}>
+              {t('shell.studio.reload')}
+            </AxisButton>
+          }
+        />
+      )}
+      {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
       {loaded.layer !== null && (
         <Flex gap="small" align="center">
           <StatusTag tone="neutral" data-testid="studio-module-layer">
@@ -519,19 +533,6 @@ export function StudioModuleEditor({
           schema={schema}
         />
       )}
-      {conflict && (
-        <AxisAlert
-          data-testid="studio-conflict"
-          kind="warning"
-          message={t('shell.studio.conflict')}
-          action={
-            <AxisButton role="secondary" onClick={() => void reload()}>
-              {t('shell.studio.reload')}
-            </AxisButton>
-          }
-        />
-      )}
-      {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
       <AxisActionRow align="center">
         <AxisButton
           role="finish"
@@ -547,7 +548,6 @@ export function StudioModuleEditor({
         >
           {t('shell.studio.save')}
         </AxisButton>
-        {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
       </AxisActionRow>
       <Modal
         open={resetOpen}

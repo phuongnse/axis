@@ -1,4 +1,4 @@
-import { ConfigProvider, Flex, message, Modal, Tabs } from 'antd'
+import { ConfigProvider, Flex, Modal, Tabs } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import {
   lazy,
@@ -34,6 +34,7 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { SectionParts } from '../platform/SectionParts'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { SaveBar } from '../platform/SaveBar'
+import { openSavedNotice, useNotice } from '../platform/savedNotice'
 import { ProblemsButton } from '../platform/ProblemsButton'
 import { focusElement } from '../platform/focusFirstError'
 import { QuotaRefusedError } from '../platform/quota'
@@ -247,7 +248,7 @@ export function StudioEditor({
   const conflictRef = useRef<HTMLDivElement>(null)
   const saveErrorRef = useRef<HTMLDivElement>(null)
   const jsonViewRef = useRef<JsonViewHandle>(null)
-  const [messageApi, messageHolder] = message.useMessage()
+  const { messageApi, messageHolder } = useNotice()
   const { copy: copyText } = useCopy()
   const dirtyRef = useRef(false)
   const [loaded, setLoaded] = useState<Loaded>()
@@ -262,7 +263,6 @@ export function StudioEditor({
   const [jsonProblems, setJsonProblems] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -322,7 +322,6 @@ export function StudioEditor({
     setJsonText(null)
     setJsonInvalid(false)
     setConflict(false)
-    setSaved(false)
     setSaveError(null)
     setLabelTexts({})
   }
@@ -359,7 +358,6 @@ export function StudioEditor({
     if (item.kind === 'entity') {
       setOrigins(matchOrigins(loaded!.content, snapshot.draft))
     }
-    setSaved(false)
     setSaveError(null)
     messageApi.destroy('studio-removed')
   }
@@ -397,7 +395,6 @@ export function StudioEditor({
     setDraft((current) => setAt(current, pointer, value) as Content)
     setJsonText(null)
     setJsonInvalid(false)
-    setSaved(false)
     setSaveError(null)
     if (removed) {
       const name = isContent(removed.item) && typeof removed.item.name === 'string' ? removed.item.name : null
@@ -418,7 +415,6 @@ export function StudioEditor({
     }
     setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, typingStep(pointer)))
     setLabelTexts((current) => ({ ...current, [key]: texts }))
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -792,7 +788,6 @@ export function StudioEditor({
     messageApi.destroy('studio-removed')
     setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, typingStep('#json')))
     setJsonText(text)
-    setSaved(false)
     setSaveError(null)
     let parsed: unknown
     try {
@@ -894,7 +889,8 @@ export function StudioEditor({
         onTextsWritten(result.diagnostics)
       }
       if (changes.length === 0 && operations.length === 0) {
-        setSaved(true)
+        // Proposed (#4253): transient "Saved." toast replaces the footer label.
+        openSavedNotice(messageApi, t('shell.studio.saved'))
         return
       }
       let version: string
@@ -936,7 +932,7 @@ export function StudioEditor({
       setOrigins(loadedOrigins(final))
       setTouched([])
       setJsonText(null)
-      setSaved(true)
+      openSavedNotice(messageApi, t('shell.studio.saved'))
       onSaved(diagnostics, created)
     } catch (error) {
       if (error instanceof ServerUnreachableError) {
@@ -1138,6 +1134,26 @@ export function StudioEditor({
         <StudioBindingsContext.Provider value={bindings}>
           <Flex vertical gap="small" data-testid="studio-editor" ref={rootRef} onBlur={() => setHistory(endStep)}>
             {messageHolder}
+            {/* Proposed (#4253): page-level conflict and save/delete alerts sit first above the editor tabs. */}
+            {conflict && (
+              <AxisAlert
+                focusRef={conflictRef}
+                data-testid="studio-conflict"
+                kind="warning"
+                message={t('shell.studio.conflict')}
+                action={
+                  <AxisButton role="secondary" onClick={reload}>
+                    {t('shell.studio.reload')}
+                  </AxisButton>
+                }
+              />
+            )}
+            {saveError !== null && (
+              <AxisAlert focusRef={saveErrorRef} data-testid="studio-save-error" kind="error" message={saveError} />
+            )}
+            {deleteFailed && (
+              <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />
+            )}
             <ExpressionCheckContext.Provider value={checkContext}>
               <LabelTextsContext.Provider value={labelContext}>
                 <Tabs
@@ -1288,28 +1304,6 @@ export function StudioEditor({
                 />
               </LabelTextsContext.Provider>
             </ExpressionCheckContext.Provider>
-            {conflict && (
-              <AxisAlert
-                focusRef={conflictRef}
-                data-testid="studio-conflict"
-                kind="warning"
-                message={t('shell.studio.conflict')}
-                action={
-                  <AxisButton role="secondary" onClick={reload}>
-                    {t('shell.studio.reload')}
-                  </AxisButton>
-                }
-              />
-            )}
-            {saveError !== null && (
-              <AxisAlert focusRef={saveErrorRef} data-testid="studio-save-error" kind="error" message={saveError} />
-            )}
-            {deleteFailed && (
-              <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />
-            )}
-            <AxisActionRow align="center">
-              {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
-            </AxisActionRow>
             {questions && (
               <EntityMigrationQuestions
                 questions={questions}

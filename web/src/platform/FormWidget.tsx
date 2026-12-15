@@ -18,6 +18,7 @@ import { recordName } from './recordName'
 import { requiredMark } from './requiredMark'
 import { RecordNotFound } from './RecordNotFound'
 import { SaveBar } from './SaveBar'
+import { openSavedNotice, useNotice } from './savedNotice'
 import { SectionParts } from './SectionParts'
 import { fetchRecord, saveRecord, type RecordItem, type RecordProblem } from './records'
 import { focusElement } from './focusFirstError'
@@ -123,6 +124,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   )
   const [saving, setSaving] = useState(false)
   const [starting, setStarting] = useState(false)
+  const { messageApi, messageHolder } = useNotice()
   const form = useRecordForm(entity, sections, locale, conditions, saving || starting)
   const steps = useFormSteps(widget.form, sections, form)
   const { start: startForm, setFormErrors } = form
@@ -214,6 +216,8 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
     try {
       const result = await saveRecord(entity.recordsPath, recordId, body, formName)
       if (result.ok) {
+        // Proposed (#4253): transient "Saved." toast survives returnTo navigation through `NoticeProvider`.
+        openSavedNotice(messageApi, t('shell.studio.saved'))
         navigate(returnTo, { state: leaveWithoutAsking })
         return
       }
@@ -381,6 +385,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   const name = record ? recordName(entity, record, { locale, text: t }) : null
   return (
     <ConfigProvider locale={antLocaleFor(locale)}>
+      {messageHolder}
       {/* The form is the first part and a saved record's history the last, see docs/reference/form-widget.md#history. */}
       <SectionParts>
         <Flex vertical gap="middle">

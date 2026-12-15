@@ -12,6 +12,7 @@ import { PageActions, PageLayout } from '../platform/PageLayout'
 import { PaneHeader } from '../platform/PaneHeader'
 import { QuotaRefusedError } from '../platform/quota'
 import { SaveBar } from '../platform/SaveBar'
+import { openSavedNotice, useNotice } from '../platform/savedNotice'
 import { focusElement } from '../platform/focusFirstError'
 import { StatusTag } from '../platform/StatusTag'
 import { jobStateTones } from '../platform/statusTones'
@@ -182,6 +183,7 @@ function Workspace({
   const [files, setFiles] = useState<Record<string, FileState>>({})
   const [cursors, setCursors] = useState<Record<string, CodeCursor>>({})
   const [discarding, setDiscarding] = useState<string | null>(null)
+  const { messageApi, messageHolder } = useNotice()
   const [conflicts, setConflicts] = useState<Record<string, true>>({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -341,7 +343,7 @@ function Workspace({
    * it, when a file answered 409 or was in conflict already, nor when it did nothing as a save or the reconnect runs.
    * The first file in conflict is opened. See docs/reference/studio-packages.md#a-packages-files.
    */
-  async function saveAll(): Promise<boolean> {
+  async function saveAll(notify = false): Promise<boolean> {
     if (!canDevelop || saving || reconnecting) {
       return false
     }
@@ -360,6 +362,7 @@ function Workspace({
     setSaveError(null)
     let diagnostics: StudioDiagnostic[] | null = null
     let failed = false
+    let savedAny = false
     let current = ''
     try {
       for (const path of paths) {
@@ -375,6 +378,7 @@ function Workspace({
           setConflicts((before) => ({ ...before, [path]: true }))
           continue
         }
+        savedAny = true
         diagnostics = result.diagnostics
         // The saved text is the one sent, so what was typed while the save ran keeps the dot.
         setFiles((before) => {
@@ -401,6 +405,10 @@ function Workspace({
       onWritten(diagnostics)
     }
     activateConflict()
+    if (notify && savedAny && !failed && conflicted.length === 0) {
+      // Proposed (#4253): confirms explicit package save with the shared transient "Saved." notice.
+      openSavedNotice(messageApi, t('shell.studio.saved'))
+    }
     return !failed && conflicted.length === 0
   }
 
@@ -523,6 +531,7 @@ function Workspace({
           : t('shell.studio.packages.kind')
       }
     >
+      {messageHolder}
       {canDevelop && (
         <PageActions>
           <AxisButtonGroup
@@ -824,7 +833,7 @@ function Workspace({
           })()}
           saveable={saveable}
           busy={saving}
-          onSave={() => void saveAll()}
+          onSave={() => void saveAll(true)}
           onDiscard={() =>
             setFiles((current) =>
               Object.fromEntries(

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { PlatformContext, type Platform } from '../pages/context'
 import { PlatformRoutes } from '../pages/PlatformRoutes'
+import { NoticeProvider } from '../platform/NoticeProvider'
 import type { SiteMetadata } from '../platform/site'
 import { locale, platformSite } from './fixtures'
 
@@ -19,7 +20,9 @@ export function ShellPreview({ site = platformSite }: { site?: SiteMetadata }) {
   }
   return (
     <PlatformContext.Provider value={platform}>
-      <PlatformRoutes />
+      <NoticeProvider>
+        <PlatformRoutes />
+      </NoticeProvider>
     </PlatformContext.Provider>
   )
 }
