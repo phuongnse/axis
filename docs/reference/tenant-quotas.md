@@ -242,7 +242,7 @@ counted or held.
   quota of 0 holds every call. A tenant with no limit is never held. When the platform database cannot be
   read for the check, the call waits one lease, nothing is written, and the worker logs one warning for
   the tenant.
-- **Customer-hosted packages** _(planned for M37)_. The calls to a
+- **Customer-hosted packages.** The calls to a
   [customer-hosted](package-runners.md#customer-hosted-runners) package are neither counted nor held,
   because they use no CPU of Axis.
 - **A run from Studio.** In a cell, the publisher adds the CPU seconds of a [run](studio-packages.md#the-authoring-api)
@@ -260,7 +260,7 @@ counted or held.
   `notices.packagesHeld.subject` and `notices.packagesHeld.body` with the value `limit`, as the
   [emails' notice](#emails-a-day) does.
 - **Usage.** `used` in [the usage route](#usage) is the day's count.
-- **The daily row** _(planned for M37)_. The daily row of the tenant's usage holds the day's CPU seconds.
+- **The daily row** _(planned for M22)_. The daily row of the tenant's usage holds the day's CPU seconds.
 
 ## Usage
 

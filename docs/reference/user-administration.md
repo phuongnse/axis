@@ -288,8 +288,6 @@ switch routes, and lists and revokes the consents through the connected apps rou
 
 ### Application packages
 
-_(planned for M37)_
-
 An administrator turns on the tenant's [application packages](package-runners.md#an-applications-packages)
 and reads whether they are on. The one switch governs both kinds of package, those that Axis runs and the
 [customer-hosted](package-runners.md#customer-hosted-runners) ones. The routes answer to an administrator with a browser session only, as the

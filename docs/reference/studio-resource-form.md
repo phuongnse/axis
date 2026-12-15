@@ -235,7 +235,7 @@ The JSON view is a CodeMirror editor with JSON highlighting and line numbers.
 - **One code editor.** The JSON view is the same editor as a package's files, `CodeEditor`, with its folding, bracket
   matching and closing, indent on input, word completion and the current line, see
   [a package's files](studio-packages.md#a-packages-files).
-- **No box of its own** _(planned for M37)_. In place of a field's border and its own scroll, the JSON view has no
+- **No box of its own** _(planned for M42)_. In place of a field's border and its own scroll, the JSON view has no
   border and is as tall as its text. It keeps a least height and reaches the foot of the page, or the save bar while
   that shows, when its text is shorter, and the page scrolls once, as [scroll areas](actions-and-controls.md#scroll-areas) say.
 - **Its colours are tokens.** Names are `primaryText`, strings `text`, numbers `infoText`, `true`,

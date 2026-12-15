@@ -34,7 +34,7 @@ and installed apart from any application, see [Installation](#installation).
   be the business's own libraries, from a public registry or as
   built files. The adapter maps an operation to a function of the library,
   and the library's code does not change.
-- **Private registries and git commits** _(planned for M37)_. The dependencies
+- **Private registries and git commits** _(planned for M22)_. The dependencies
   may also come from a private registry, or as a commit of a git repository.
 - **Built once.** A package is built once, when it is installed, see
   [Building a package](#building-a-package). Its dependencies are installed from the lock file and
@@ -209,7 +209,7 @@ public class RetryableException : Exception { }
 The operator installs an installation's packages once for the whole installation, in a folder that
 every host reads. An installation's package is trusted code that the operator reviews.
 
-- **Inside a module** _(planned for M37)_. A module installed for the installation can ship a package,
+- **Inside a module** _(planned for M22)_. A module installed for the installation can ship a package,
   such as a built-in module or a partner's module, and the operator reviews that package too.
 - **Per installation.** Packages are installed once for the installation,
   not per tenant. Every tenant sees the same installed packages. An
@@ -315,7 +315,7 @@ A [`build` message](package-runners.md#the-runner-protocol) runs the same checks
   pip reads it: a comment and a blank line are skipped and a line that ends in a backslash continues on the
   next line. An option line such as `--index-url` needs no hash. A line that starts with `-r`, `-c` or `-e`,
   or their long forms, is refused, because it brings in requirements that the check never sees.
-- **Registry credentials** _(planned for M37)_. They are mounted for the build alone, and the runners
+- **Registry credentials** _(planned for M22)_. They are mounted for the build alone, and the runners
   never see them.
 
 The build reads these settings, and a package host reads `PackageBuild:Trivy` and `PackageBuild:Python` too, for a `build` or `test` message. The runner images set `PackageBuild:Enabled` to `false`:
