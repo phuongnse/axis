@@ -110,7 +110,7 @@ resource opens it alone, under its [name](studio-workspace.md#names), with its e
   Description and Status. Every column shows unless Columns hides it, and a
   cell with no value shows the dash. Name is a link. A list does not show the inside of a resource, such as its
   fields or references, a file name, or a count that leads nowhere.
-- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by. Both sort, filter and
+- **Updated and Updated by**. The list ends with Updated, then Updated by. Both sort, filter and
   show in Columns, and the server does that work, as [tables](tables.md#tables) says. The
   [kind list route](studio-resource-form.md#kind-list) gives the two values.
 - **The server builds the rows**. The [kind list route](studio-resource-form.md#kind-list) answers one page with

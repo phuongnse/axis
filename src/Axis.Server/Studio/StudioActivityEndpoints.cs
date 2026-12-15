@@ -134,7 +134,7 @@ internal static class StudioActivityEndpoints
                     item.Status,
                     item.Titles,
                     item.Descriptions,
-                    write is null ? null : names.GetValueOrDefault(write.UserId) ?? write.UserName,
+                    write is null ? null : new StudioWriter(write.UserId, names.GetValueOrDefault(write.UserId) ?? write.UserName),
                     write?.WrittenAt);
             }),
         ];
@@ -286,7 +286,8 @@ internal sealed record StudioResourceActivityResponse(IReadOnlyList<StudioResour
 /// <summary>
 /// One resource of the folder, or of a module when <c>Module</c> is set. <c>Status</c> is <c>new</c>, <c>changed</c> or
 /// <c>published</c>, and null for a scenario. <c>Titles</c> and <c>Descriptions</c> are answered for a module resource only.
-/// <c>ModifiedBy</c> and <c>ModifiedAt</c> are null unless the file still has the version that the recorded write left.
+/// <c>ModifiedBy</c> is the writer as <c>{ id, name }</c>. It and <c>ModifiedAt</c> are null unless the file still has the
+/// version that the recorded write left.
 /// </summary>
 internal sealed record StudioResourceActivityItem(
     string Id,
@@ -294,7 +295,7 @@ internal sealed record StudioResourceActivityItem(
     string? Status,
     IReadOnlyDictionary<string, string>? Titles,
     IReadOnlyDictionary<string, string>? Descriptions,
-    string? ModifiedBy,
+    StudioWriter? ModifiedBy,
     DateTimeOffset? ModifiedAt);
 
 /// <summary>
@@ -312,5 +313,5 @@ internal sealed record StudioActivityEntry(
     string? Status,
     IReadOnlyDictionary<string, string> Titles,
     IReadOnlyDictionary<string, string> Descriptions,
-    string? ModifiedBy,
+    StudioWriter? ModifiedBy,
     DateTimeOffset? ModifiedAt);

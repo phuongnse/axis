@@ -8,7 +8,9 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { optionTexts } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { dialog } from '../test/tableFilter'
 import { StudioKindList } from './StudioKindList'
 import { text } from '../test/texts'
 
@@ -39,11 +41,18 @@ function stubList(reply: (url: string) => Response, kind = 'entity') {
   const fetchMock = vi.fn(async (input: string) =>
     input.startsWith(`/api/studio/apps/${application}/kinds/${kind}/resources`)
       ? reply(input)
-      : new Response(null, { status: 404 }),
+      : input === '/api/me'
+        ? new Response(JSON.stringify({ id: 'someone', displayName: 'Someone', roles: ['author'], users: false }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : new Response(null, { status: 404 }),
   )
   vi.stubGlobal('fetch', fetchMock)
   // The table's own choices of columns are not a request for its rows.
-  return () => fetchMock.mock.calls.map(([input]) => input).filter((input) => !input.startsWith('/api/me/tables/'))
+  return () =>
+    fetchMock.mock.calls
+      .map(([input]) => input)
+      .filter((input) => input !== '/api/me' && !input.startsWith('/api/me/tables/'))
 }
 
 const Location = () => <output data-testid="location">{useLocation().search}</output>
@@ -103,8 +112,8 @@ describe('StudioKindList', () => {
   it.each([
     ['Name', 'name'],
     ['Status', 'status'],
-    ['Last modified by', 'modifiedBy'],
-    ['Last modified at', 'modifiedAt'],
+    ['Updated', 'modifiedAt'],
+    ['Updated by', 'modifiedBy'],
   ])('sorts from the header of %s and sends the sort to the server', async (title, field) => {
     const requested = stubList(() => answer([row('e1', 'Supplier')]))
     renderList()
@@ -114,6 +123,17 @@ describe('StudioKindList', () => {
 
     await vi.waitFor(() => expect(requested()).toContain(`${path}?locale=en&sort=${field}`))
     expect(screen.getByTestId('location')).toHaveTextContent(`sort=${field}`)
+  })
+
+  it('offers Updated and Updated by in the Filter dialog', async () => {
+    stubList(() => answer([row('e1', 'Supplier')]))
+    renderList()
+    await screen.findByText('Supplier')
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
+
+    expect(optionTexts()).toEqual(expect.arrayContaining(['Updated', 'Updated by']))
   })
 
   it('has no sort on the Description header', async () => {
@@ -150,7 +170,7 @@ describe('StudioKindList', () => {
         row('e1', 'Supplier', {
           description: 'Who we buy from.',
           status: 'changed',
-          modifiedBy: 'Linh Nguyen',
+          modifiedBy: { id: 'linh', name: 'Linh Nguyen' },
           modifiedAt: '2026-11-02T09:30:00Z',
         }),
         row('e2', 'Department', { status: 'new' }),
@@ -164,18 +184,16 @@ describe('StudioKindList', () => {
       within(group)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Name', 'Description', 'Status', 'Last modified by', 'Last modified at'])
+    ).toEqual(['Name', 'Description', 'Status', 'Updated', 'Updated by'])
     const link = within(group).getByRole('link', { name: 'Supplier' })
     expect(link).toHaveAttribute('href', studioResourceAddress(application, 'e1'))
     expect(link).toHaveAttribute('data-testid', 'studio-resource-e1')
-    const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(
-      new Date('2026-11-02T09:30:00Z'),
-    )
     const changed = within(link.closest('tr')!)
     expect(changed.getByText('Who we buy from.')).toBeVisible()
     expect(changed.getByText(text('shell.studio.list.status.changed'))).toBeVisible()
-    expect(changed.getByText('Linh Nguyen')).toBeVisible()
-    expect(changed.getByText(time)).toBeVisible()
+    const changedCells = changed.getAllByRole('cell')
+    expect(changedCells[3].querySelector('time')?.getAttribute('datetime')).toBe('2026-11-02T09:30:00Z')
+    expect(changedCells[4]).toHaveTextContent('Linh Nguyen')
     const cells = within(within(group).getByRole('link', { name: 'Department' }).closest('tr')!).getAllByRole('cell')
     expect(cells[1]).toHaveTextContent('—')
     expect(cells[2]).toHaveTextContent(text('shell.studio.list.status.new'))

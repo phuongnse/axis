@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Tests;
+using Axis.Data.Profiles;
 using Axis.Server.Tests;
+using Npgsql;
 
 namespace Axis.Integration.Tests;
 
@@ -97,6 +99,57 @@ public sealed class StudioKindListTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_writer_is_an_id_and_a_name_and_the_sort_and_the_filter_compare_the_name()
+    {
+        using var folder = new TemporaryFolder();
+        StudioReleaseHistoryTests.CopyDirectory(Path.Combine(AppContext.BaseDirectory, "Samples", "purchase-requests"), folder.Path);
+        var connectionString = await _database.CreateDatabaseAsync("studio_kind_list_writer", CancellationToken);
+        await using var factory = StudioReleaseHistoryTests.CreateFactory(connectionString, folder.Path);
+        using var author = factory.CreateClient().SignedInAs("author");
+        foreach (var name in new[] { "auditor", "buyer" })
+        {
+            using var create = RecordApiFixture.Request(
+                HttpMethod.Post,
+                "/api/studio/apps/PurchaseRequests/resources",
+                Host,
+                $$"""{ "id": "{{Guid.NewGuid()}}", "kind": "role", "name": "{{name}}", "formatVersion": 1 }""");
+            using var response = await author.SendAsync(create, CancellationToken);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+
+        // The writer of buyer is another user, and the names are in the profiles, so the id order is the reverse of the name order.
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            "UPDATE axis.resource_writes SET user_id = 'other', user_name = 'Other' WHERE file LIKE '%buyer%'",
+            CancellationToken);
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync(CancellationToken);
+            await UserProfiles.UpsertAsync(connection, "author", "Zoe Author", null, null, CancellationToken);
+            await UserProfiles.UpsertAsync(connection, "other", "Anna Other", null, null, CancellationToken);
+        }
+
+        var ascending = await GetAsync(author, $"{RoleListUrl}?pageSize=100&sort=modifiedBy");
+        var written = Titles(ascending).Where(title => title is "auditor" or "buyer").ToList();
+        Assert.Equal(["buyer", "auditor"], written);
+        Assert.Equal(["auditor", "buyer"], Titles(await GetAsync(author, $"{RoleListUrl}?pageSize=100&sort=-modifiedBy")).Where(title => title is "auditor" or "buyer"));
+        Assert.Equal(["auditor", "buyer"], Titles(await GetAsync(author, $"{RoleListUrl}?pageSize=100&sort=name")).Where(title => title is "auditor" or "buyer"));
+
+        var buyer = Row(ascending, "buyer").GetProperty("modifiedBy");
+        Assert.Equal("other", buyer.GetProperty("id").GetString());
+        Assert.Equal("Anna Other", buyer.GetProperty("name").GetString());
+        var auditor = Row(ascending, "auditor").GetProperty("modifiedBy");
+        Assert.Equal("author", auditor.GetProperty("id").GetString());
+        Assert.Equal("Zoe Author", auditor.GetProperty("name").GetString());
+        Assert.Contains(ascending.GetProperty("items").EnumerateArray(), item => item.GetProperty("modifiedBy").ValueKind == JsonValueKind.Null);
+
+        var filter = Uri.EscapeDataString("""{"all":[{"field":"modifiedBy","op":"contains","value":"Anna"}]}""");
+        var filtered = await GetAsync(author, $"{RoleListUrl}?pageSize=100&filter={filter}");
+        Assert.Equal(["buyer"], Titles(filtered));
+        Assert.Equal(1, filtered.GetProperty("totalCount").GetInt64());
+    }
+
+    [Fact]
     public async Task A_filter_or_a_sort_on_a_column_the_list_does_not_hold_answers_400()
     {
         using var folder = new TemporaryFolder();
@@ -165,6 +218,9 @@ public sealed class StudioKindListTests : IAsyncLifetime
 
     private static List<string> Titles(JsonElement list) =>
         [.. list.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("title").GetString()!)];
+
+    private static JsonElement Row(JsonElement list, string title) =>
+        list.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("title").GetString() == title);
 
     private static async Task AssertRefusedAsync(HttpClient client, string url, string parameter)
     {

@@ -292,10 +292,10 @@ build on the same read through the [kind list route](#kind-list). Like every Stu
   resource save and reset routes record, and undo, accepting an authoring request and creating an
   application do not. The route answers them only while the file still has that version, so a file changed in
   git or by hand shows the dash rather than the wrong person. A module resource's writer is whoever last
-  wrote its layer. A record that fails is logged and never fails the write.
-- **`modifiedBy` as a person** _(planned, #6251)_. `modifiedBy` is `{ id, name }`: the writer's user id, and the
-  writer's current profile name, else the name stored with the write. The field and query keys stay `modifiedAt` and
-  `modifiedBy`, and the Updated and Updated by headers of [tables](tables.md#tables) show them.
+  wrote its layer. A record that fails is logged and never fails the write. `modifiedBy` is the writer as a person,
+  `{ id, name }`: the writer's user id, and the writer's current profile name, else the name stored with the write. The
+  field and query keys stay `modifiedAt` and `modifiedBy`, and the Updated and Updated by headers of
+  [tables](tables.md#tables) show them.
 
 ### Kind list
 
@@ -319,7 +319,7 @@ Each item is `{ id, title, locale, description, module, moduleLabel, status, mod
 - **`module` and `moduleLabel`** are the module's id and the label of the module version the application pins, else the
   id, for a module resource, and null for the folder's own.
 - **`status`, `modifiedBy` and `modifiedAt`** are as in the resource activity.
-- **The list's last two columns** _(planned, #6251)_. The list shows `modifiedAt` and `modifiedBy` under the Updated
+- **The list's last two columns.** The list shows `modifiedAt` and `modifiedBy` under the Updated
   and Updated by headers, in that order, with `modifiedBy` as `{ id, name }` as the resource activity says.
 
 The route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
@@ -329,11 +329,11 @@ which are text, `status`, which is an enum of `new`, `changed` and `published`, 
 
 - **`sort`.** One column. With none, the rows are in name order, ignoring letter case, then by id. A sort on `name`
   ignores letter case, one on `status` orders New, Changed, Published and puts a scenario, which has none, last
-  ascending, and one on `modifiedAt` orders by the full time.
+  ascending, one on `modifiedAt` orders by the full time, and one on `modifiedBy` orders by the writer's name.
 - **`search`.** Keeps the rows whose `name`, `description` or `module` contains the text, ignoring letter case. The
   `module` it compares is the label. Status is a filter and not a search term, because the search compares stored values.
 - **`filter`.** The same groups and operators as the record API. A condition on `modifiedAt` takes a day,
-  `YYYY-MM-DD`, and compares the day of the write in UTC.
+  `YYYY-MM-DD`, and compares the day of the write in UTC. A condition on `modifiedBy` compares the writer's name.
 - **`totalCount`.** How many rows match, before the page is cut. A page past the end is `200` with empty `items` and
   the real `totalCount`.
 

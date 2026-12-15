@@ -2489,8 +2489,6 @@
   "shell.studio.list.name": "Tên",
   "shell.studio.list.description": "Mô tả",
   "shell.studio.list.status": "Trạng thái",
-  "shell.studio.list.modifiedBy": "Người sửa cuối",
-  "shell.studio.list.modifiedAt": "Sửa lúc",
   "shell.studio.list.status.new": "Mới",
   "shell.studio.list.status.changed": "Đã đổi",
   "shell.studio.list.status.published": "Đã phát hành",
