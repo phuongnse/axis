@@ -485,8 +485,9 @@ with "The package runners could not be loaded." under them, and no Add runner. I
   with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
   cell and a `null` last call show `EmptyDash` (`—`).
 - **Updated and Updated by** _(planned, #6251)_. The table ends with Updated, then Updated by, right before the row's
-  Revoke action. Both come from the runner's last change, and Updated by draws the person with `PersonName`. Neither
-  sorts, because the table is small.
+  Revoke action. Both come from the runner's last change. Updated by draws the person with `PersonName`. A package
+  registration's client has no name, so its id shows as plain text, as [the table rule](tables.md#tables) says.
+  Neither sorts, because the table is small.
 - **Empty.** The column headers stay. The table then shows, through `EmptyState`, "No package runners yet. Add a runner
   to run extension packages in the organization's own network."
 - **Revoke action.** Each row has one destructive icon action, `meaning: 'revoke'`, named "Revoke". See

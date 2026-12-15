@@ -160,10 +160,11 @@ be kept right.
   actions, with Updated (`shell.table.updated`: "Updated" and "Cập nhật lúc"). A shared table adds Updated by after
   it (`shell.table.updatedBy`: "Updated by" and "Người cập nhật"). `updatedColumns` in
   `web/src/platform/updatedColumns.tsx` draws both. Updated shows through `EventTime`, and a null shows the table's
-  muted dash. Updated by shows through `PersonName` when the row gives `{ id, name }`, as plain text when it gives
-  only a name, and as the muted dash when null. Both columns have `low` priority, so they move under the row first
-  on a narrow screen. On a growing table both sort, filter as a date and as text, and are searched when the table
-  holds all its rows. Both appear in Columns wherever the table has it.
+  muted dash. Updated by shows through `PersonName` when the row gives `{ id, name }` with a name, as plain text when
+  it gives only a name, and as the muted dash when null. An `id` with a `null` name shows the id as plain text, with
+  no link, because `PersonName` needs a name. `system` shows System. Both columns have `low` priority, so they move
+  under the row first on a narrow screen. On a growing table both sort, filter as a date and as text, and are
+  searched when the table holds all its rows. Both appear in Columns wherever the table has it.
 - **Which tables show them** _(planned, #6251)_. Shared managed rows show both columns. Their rows are records,
   definitions, people, tenants, packages, runners, connected apps or requests that are edited, toggled, approved,
   disabled or revoked over time or by several people, such as the users page and package runners. A person's own
