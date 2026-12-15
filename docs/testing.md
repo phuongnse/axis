@@ -453,9 +453,20 @@ page and clicks Approve plan. The request then reads `working`. The client calls
 `succeeded`, with every scenario `passed`, the module's contract scenarios included. Its `accept_draft` is refused with
 "The authoring request is not ready.", because the request is working and not ready, and the newest revision stays the
 same. The spec stops
-each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. All three AI
+each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. All four AI
 authoring specs hold one exclusive lock, `holdAiSpecLock`, for their whole run, because an agent host serves every
 directory tenant, so these specs run one after the other.
+
+**The AI authoring own-key journey spec** runs on the tenant `ai-own-key`, with its server on the port offset 18. It proves
+that an author's AI request runs on the author's own sealed key, from a plan with a question to a Ready draft. The scripted
+binding gets a `KeyFile` on the server and the agent host, and the agent host gets a P-256 host key that the spec generates,
+so each session runs only on the author's connection. The first test is the denied case: before the author has a connection,
+Ask AI shows the AI connection part and no request form. The host starts first, and the spec waits for `/api/agent-host/key`
+before the author adds the secret `ANTHROPIC_KEY` and an Anthropic connection on the Account page. The scripted plan has a
+question, so the page shows Questions and '1 question to answer'. The author clicks Answer…, the feed shows a Change of plan
+part, and the new plan shows its other groups. The author approves with a publisher running, and the request reaches Ready,
+which needs the host to open the sealed key. The Work part's History shows the plan, the writes, the check and the review, and
+the Review group's Outcome shows the suggestion that the passed review left open. The request stays Ready, not accepted.
 
 **The package run spec** runs on the tenant `packages-run`, on the host `packages-run.localhost`, with its server on the
 port offset 12. The shared publisher of the E2E stack has application packages off and reads no directory tenant, so the

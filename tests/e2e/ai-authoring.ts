@@ -32,15 +32,26 @@ const planChecklist = [
   'Every text the draft adds has each locale the application offers.',
 ]
 
+/** The parts of a plan that `planAnswer` may add to its summary and its one change, as the plan's shape names them. */
+export interface PlanExtras {
+  questions?: { question: string; options: string[]; recommended: number }[]
+  decisions?: { decision: string; reason: string }[]
+  risks?: string[]
+  checks?: string[]
+  details?: string[]
+}
+
 /**
  * The answer of a scripted model that ends planning, shaped as a Messages API response: one `propose_plan` call for `application`
  * with a plan of the plan's shape. Its summary is `summary` and its only change is "Change: <summary>", so a page that shows the
- * summary and the changes finds each text once.
+ * summary and the changes finds each text once. `extra` adds the plan's questions, decisions, risks, checks and details, which
+ * the plan has none of by default.
  */
 export function planAnswer(
   application: string,
   summary: string,
   usage: { input_tokens: number; output_tokens: number },
+  extra: PlanExtras = {},
 ) {
   return {
     content: [
@@ -55,6 +66,7 @@ export function planAnswer(
             summary,
             changes: [`Change: ${summary}`],
             checklist: planChecklist.map((item) => ({ item, how: 'The plan does.' })),
+            ...extra,
           },
         },
       },
@@ -64,17 +76,26 @@ export function planAnswer(
   }
 }
 
+/** The findings and criteria that `reviewAnswer` may give, in the review's shape. */
+export interface ReviewExtras {
+  findings?: { severity: 'blocking' | 'suggestion'; text: string; file: string | null; path: string | null }[]
+  /** The plan's checks, word for word: the review meets each of them. */
+  checks?: string[]
+}
+
 /**
  * The answer of a scripted model that ends a review, shaped as a Messages API response: a text answer in the review's shape, see
- * docs/reference/authoring-requests.md#states. The review passes with no finding. It has no criteria, because the plan of `planAnswer`
- * has no checks, and each item of Axis's checklist is met.
+ * docs/reference/authoring-requests.md#states. By default the review passes with no finding and no criteria, because the plan of
+ * `planAnswer` has no checks, and each item of Axis's checklist is met. `extra` gives findings, and the plan's checks, each of
+ * which the review meets. The review passes while no finding is blocking.
  */
-export function reviewAnswer(usage: { input_tokens: number; output_tokens: number }) {
+export function reviewAnswer(usage: { input_tokens: number; output_tokens: number }, extra: ReviewExtras = {}) {
+  const findings = extra.findings ?? []
   const review = {
-    outcome: 'passed',
+    outcome: findings.some((finding) => finding.severity === 'blocking') ? 'findings' : 'passed',
     summary: 'The draft does the request.',
-    findings: [],
-    criteria: [],
+    findings,
+    criteria: (extra.checks ?? []).map((check) => ({ check, outcome: 'met', note: null })),
     checklist: planChecklist.map((item) => ({ item, outcome: 'met', note: null })),
   }
   return { content: [{ type: 'text', text: JSON.stringify(review) }], stop_reason: 'end_turn', usage }
@@ -169,13 +190,15 @@ export interface AuthoringTenant {
  * a browser that maps the tenant host to the server. `authorRoles` are the author's roles, and `others` maps the names of
  * further accounts to their roles. The server gets the Studio, Ai and Kestrel settings of the AI authoring specs and the
  * publisher role, so an author with that role may publish. `stop()` ends all of it. If a step fails, the steps that started
- * are ended before the error is thrown.
+ * are ended before the error is thrown. `options.server` adds settings to the server's environment after these, such as a
+ * binding's `KeyFile`, which makes the server treat the binding as one that needs the author's own key.
  */
 export async function startAuthoringTenant(
   tenant: string,
   portOffset: number,
   authorRoles: string[],
   others: Record<string, string[]>,
+  options: { server?: Record<string, string> } = {},
 ): Promise<AuthoringTenant> {
   const host = tenantHost(tenant)
   const created = await runAdmin(['tenant', 'create', tenant, '--host', host, '--administrator', `first-admin@${tenant}.test`])
@@ -218,6 +241,7 @@ export async function startAuthoringTenant(
       Ai__DefaultBinding: 'scripted',
       Kestrel__Certificates__Default__Path: path.join(tls.serverDir, 'server.crt'),
       Kestrel__Certificates__Default__KeyPath: path.join(tls.serverDir, 'server.key'),
+      ...options.server,
     })
     proxy = await startTunnelProxy(server.httpsPort)
     browser = await chromium.launch({
