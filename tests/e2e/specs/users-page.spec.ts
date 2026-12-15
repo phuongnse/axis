@@ -30,12 +30,12 @@ test("an administrator opens Users from the app switcher and finds a user by ema
 
   await expect(page).toHaveURL(/\/users$/);
   const main = page.getByRole("main");
-  await expect(
-    main.getByRole("cell", {
-      name: `Administrator User ${text("shell.person.you")}`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  // The name cell also holds Updated and Updated by when the table folds them under the row, so find the row by email.
+  const administratorRow = main
+    .getByRole("row")
+    .filter({ hasText: "administrator@axis.local" });
+  await expect(administratorRow).toHaveCount(1);
+  await expect(administratorRow).toContainText(text("shell.person.you"));
   await expect(
     main.getByRole("cell", { name: "auditor@axis.local", exact: true }),
   ).toBeVisible();
@@ -48,12 +48,7 @@ test("an administrator opens Users from the app switcher and finds a user by ema
   await expect(
     main.getByRole("row").filter({ hasText: "Auditor User" }),
   ).toHaveCount(1);
-  await expect(
-    main.getByRole("cell", {
-      name: `Administrator User ${text("shell.person.you")}`,
-      exact: true,
-    }),
-  ).toHaveCount(0);
+  await expect(administratorRow).toHaveCount(0);
 });
 
 test("a person without the administrator role is told the page is for administrators", async ({
