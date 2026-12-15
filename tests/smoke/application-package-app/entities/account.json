@@ -1,0 +1,12 @@
+{
+  "id": "890cc552-c9a8-4a86-a3b8-eb6026a2ac4a",
+  "kind": "entity",
+  "name": "Account",
+  "formatVersion": 1,
+  "label": { "textKey": "account.label" },
+  "displayField": "number",
+  "fields": [
+    { "name": "number", "type": "text", "required": true, "maxLength": 40, "label": { "textKey": "account.number" } },
+    { "name": "checkDigit", "type": "integer", "label": { "textKey": "account.checkDigit" } }
+  ]
+}

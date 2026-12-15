@@ -22,6 +22,10 @@
 // application tests/smoke/package-probe-app on tenant one. Its operator starts the process that calls the package's probe
 // operation in ownOtherHost mode, where the package's own HTTP client calls an undeclared host. The instance ends failed, its step
 // error names the operation and the package and not the host, and requester, who lacks the fixture's role, is refused the instance.
+// A second test turns application packages on for tenant one, as its administrator, and has author publish the fixture
+// tests/smoke/application-package-app through Studio. The publisher builds the fixture's Python package in application-package-host under
+// gVisor, with the test's Trivy database mounted in. operator's process step calls the package and the record holds the check digit that
+// the test computes itself. A second operation that calls an undeclared host fails its step, and requester is refused that instance.
 // Requires Docker with gVisor registered as runsc, which scripts/setup.sh does, openssl, the .NET SDK, network access for Trivy's
 // vulnerability database, which the builds scan with, and the sample modules in artifacts/modules, which scripts/smoke.sh installs. Run from scripts/smoke.sh.
 //
@@ -130,6 +134,17 @@ const creditorReference = (reference) => {
     remainder = (value < 10 ? remainder * 10 + value : remainder * 100 + value) % 97
   }
   return `RF${String(98 - remainder).padStart(2, '0')}${body}`
+}
+
+// luhnCheckDigit: the Luhn check digit of a string of digits, computed here from the rule and not from the fixture package's code
+// (tests/smoke/application-package-app/packages/check-digits/luhn.py), so the test checks the package's output against its own sum.
+const luhnCheckDigit = (digits) => {
+  const sum = [...digits].reverse().reduce((total, character, index) => {
+    const digit = Number(character)
+    const doubled = index % 2 === 0 ? digit * 2 : digit
+    return total + (doubled > 9 ? doubled - 9 : doubled)
+  }, 0)
+  return (10 - (sum % 10)) % 10
 }
 
 // paymentDueDate: the due date that samples/packages/payment-terms gives a request submitted at `submittedAt`: 30 days later in
@@ -855,6 +870,23 @@ describe('the on-premises installation', () => {
   const admin = (args, { env: extraEnv = {}, input } = {}) =>
     compose(['run', '--rm', '--no-TTY', 'admin', ...args], { env: { ...env, ...extraEnv }, input })
 
+  // psql: runs SQL in tenant `id`'s database as postgres.
+  const psql = (id, sql) =>
+    compose(['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', `axis_${id}`, '-v', 'ON_ERROR_STOP=1', '-tA'], {
+      input: sql,
+    })
+
+  // api: sends a request to tenant one's host through the proxy as the user whose cookie jar it gets.
+  const api = (jar, method, path, body, headers = {}) => {
+    const json = body === undefined ? undefined : JSON.stringify(body)
+    const sent = { ...cookieHeader(jar), 'x-axis-csrf': '1', ...headers }
+    if (json !== undefined) {
+      sent['content-type'] = 'application/json'
+      sent['content-length'] = String(Buffer.byteLength(json))
+    }
+    return tlsRequest(httpsPort, hosts.one, path, { method, headers: sent, body: json })
+  }
+
   before(
     async () => {
       folder = mkdtempSync(join(tmpdir(), 'axis-onprem-'))
@@ -1048,6 +1080,8 @@ describe('the on-premises installation', () => {
       // folders are 0777 and the files 0666.
       const studio = join(folder, 'studio')
       cpSync(join(root, 'samples/apps/leave-requests'), join(studio, 'leave-requests'), { recursive: true })
+      // The fixture whose Python package the author publishes through Studio, see docs/testing.md#smoke-test-fixtures.
+      cpSync(join(root, 'tests/smoke/application-package-app'), join(studio, 'application-package-app'), { recursive: true })
       openToAll(studio)
 
       serverPort = await freePort()
@@ -1061,8 +1095,14 @@ describe('the on-premises installation', () => {
 
       // The override file. JSON is valid YAML, so the test writes it as JSON.
       const refresh = { Tenancy__RefreshInterval: '00:00:02' }
+      // The servers serve the second Studio folder and tenant one's administrator, who turns application packages on.
       const serverOverride = {
-        environment: { ...refresh, SSL_CERT_FILE: '/run/test-ca/ca.crt' },
+        environment: {
+          ...refresh,
+          SSL_CERT_FILE: '/run/test-ca/ca.crt',
+          Studio__Folders__1: '/studio/application-package-app',
+          Users__AdministratorRole: 'tenant-administrator',
+        },
         volumes: [`${certs}:/run/test-ca:ro`],
       }
       // Every host reads the authority certificate that its connection strings name.
@@ -1104,7 +1144,23 @@ describe('the on-premises installation', () => {
               volumes: [`${purchasingTls}:/purchasing-tls:ro`],
               ports: ['127.0.0.1:${AXIS_PURCHASING_PORT}:8443'],
             },
-            publisher: { environment: { ...refresh, SSL_CERT_FILE: '/run/test-ca/ca.crt' }, ...trustOverride },
+            // The publisher builds an application's package in application-package-host, so the test turns Extensions__ApplicationPackages on
+            // before the journey of the application package, as it does on the worker.
+            publisher: {
+              environment: {
+                ...refresh,
+                SSL_CERT_FILE: '/run/test-ca/ca.crt',
+                Studio__Folders__1: '/studio/application-package-app',
+                Extensions__ApplicationPackages: '${AXIS_TEST_APPLICATION_PACKAGES:-false}',
+              },
+              ...trustOverride,
+            },
+            // The build's scan reads Trivy's vulnerability database, which the sandbox has no network to download. The test mounts the
+            // database that it downloaded for its own builds, a folder that UID 1654 can write.
+            [applicationPackageHost]: {
+              environment: { TRIVY_CACHE_DIR: '/trivy-cache', TRIVY_SKIP_DB_UPDATE: 'true' },
+              volumes: [`${cache}:/trivy-cache`],
+            },
             admin: {
               environment: { SSL_CERT_FILE: '/run/test-ca/ca.crt' },
               volumes: [`${certs}:/run/test-ca:ro`, `${join(root, 'tests/smoke/package-probe-app')}:/fixtures/package-probe-app:ro`],
@@ -1136,6 +1192,7 @@ describe('the on-premises installation', () => {
         AXIS_STUDIO_DIR: studio,
         Studio__Folders__0: '/studio/leave-requests',
         Studio__AuthorRole: 'author',
+        Studio__PublisherRole: 'publisher',
       }
       delete env.AXIS_OIDC_CLIENT_SECRET
       assert.ok(statSync(env.AXIS_MODULES_DIR).isDirectory(), 'run scripts/smoke.sh, which installs the sample modules: artifacts/modules is missing')
@@ -1237,9 +1294,14 @@ describe('the on-premises installation', () => {
         admin: adminCall,
         realm: 'one',
         redirectUris: [`https://${hosts.one}/*`],
-        roles: ['employee', 'requester', 'department-manager', 'author', 'publisher', 'operator'],
+        roles: ['employee', 'requester', 'department-manager', 'author', 'publisher', 'operator', 'tenant-administrator'],
       })
-      for (const [username, roles] of Object.entries({ requester: ['employee', 'requester'], author: ['author', 'publisher'], operator: ['operator'] })) {
+      for (const [username, roles] of Object.entries({
+        requester: ['employee', 'requester'],
+        author: ['author', 'publisher'],
+        operator: ['operator'],
+        administrator: ['tenant-administrator'],
+      })) {
         await addAccount({
           admin: adminCall,
           realm: 'one',
@@ -1470,10 +1532,6 @@ describe('the on-premises installation', () => {
           })),
       )
       assert.ok(!snapshot.includes('$snap$'))
-      const psql = (id, sql) =>
-        compose(['exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', `axis_${id}`, '-v', 'ON_ERROR_STOP=1', '-tA'], {
-          input: sql,
-        })
       const queued = {}
       for (const id of Object.keys(hosts)) {
         const insert = psql(
@@ -1613,15 +1671,6 @@ RETURNING id;`,
       // requester submits a request of Operations, whose head is manager-2, and manager-2 approves it.
       const { jar: requesterJar } = await signInViaProxy('requester', realmPassword, {}, '/purchasing')
       const { jar: managerJar } = await signInViaProxy('manager-2', realmPassword, {}, '/purchasing')
-      const api = (jar, method, path, body, headers = {}) => {
-        const json = body === undefined ? undefined : JSON.stringify(body)
-        const sent = { ...cookieHeader(jar), 'x-axis-csrf': '1', ...headers }
-        if (json !== undefined) {
-          sent['content-type'] = 'application/json'
-          sent['content-length'] = String(Buffer.byteLength(json))
-        }
-        return tlsRequest(httpsPort, hosts.one, path, { method, headers: sent, body: json })
-      }
       const appApi = '/api/apps/PurchaseRequests'
       const recordPath = `${appApi}/entities/PurchaseRequest/records`
       const created = await api(requesterJar, 'POST', recordPath, {
@@ -1748,6 +1797,116 @@ RETURNING id;`,
       // requester does not have the operator role, so the inspection is refused.
       const refused = await api(requesterJar, 'GET', detailPath)
       assert.equal(refused.status, 403, `requester inspected the probe: ${refused.body}`)
+    } catch (error) {
+      keepIdentityLog()
+      dumpLogs()
+      throw error
+    }
+  })
+
+  // The journey of an application's own Python package, on the install of the test above. The author publishes the fixture
+  // tests/smoke/application-package-app through Studio, the publisher builds its package in application-package-host under gVisor,
+  // and the operator's process step calls it in the tenant's runner. See docs/reference/package-runners.md#an-applications-packages.
+  test("an application's Python package is published, built under gVisor and called by a process step", { timeout }, async () => {
+    try {
+      // The publisher builds an application's package only with Extensions__ApplicationPackages on, and the override reads it from
+      // the environment that the test above turned on, so Compose recreates the publisher.
+      assert.equal(env.AXIS_TEST_APPLICATION_PACKAGES, 'true')
+      run(['up', '-d', 'publisher'])
+
+      // The tenant's administrator turns application packages on. The on-premises install is not a cell, so no package run time quota
+      // refuses it.
+      const { jar: administratorJar } = await signInViaProxy('administrator', realmPassword)
+      const switchPath = '/api/tenant/application-packages'
+      const turnedOn = await api(administratorJar, 'PUT', switchPath, { on: true })
+      assert.equal(turnedOn.status, 204, `the administrator turns application packages on: ${turnedOn.body}`)
+      const switchRead = await api(administratorJar, 'GET', switchPath)
+      assert.equal(switchRead.status, 200, switchRead.body)
+      assert.deepEqual(JSON.parse(switchRead.body), { on: true })
+
+      // The author publishes the fixture from its Studio folder. The publisher builds the package in the sandbox and stores a release.
+      const { jar: authorJar } = await signInViaProxy('author', realmPassword)
+      const queued = await api(authorJar, 'POST', '/api/studio/apps/ApplicationPackageApp/publish')
+      assert.equal(queued.status, 202, `the author queues the publish: ${queued.body}`)
+      const requestPath = new URL(queued.headers.location, `https://${hosts.one}`).pathname
+      let publish
+      for (let i = 0; i < 600; i++) {
+        if (i > 0) await sleep(1000)
+        const read = await api(authorJar, 'GET', requestPath)
+        assert.equal(read.status, 200, `the author reads the publish request: ${read.body}`)
+        publish = JSON.parse(read.body)
+        if (publish.status === 'succeeded' || publish.status === 'failed') break
+      }
+      assert.equal(publish.status, 'succeeded', `the publish did not succeed: ${JSON.stringify(publish.diagnostics)}\n${JSON.stringify(publish)}`)
+      assert.match(publish.releaseId, /^[0-9a-f-]{36}$/)
+
+      // The release holds the built files of the package.
+      const stored = psql('one', `select path from axis.release_package_files where release_id = '${publish.releaseId}' order by path`)
+      assert.equal(stored.status, 0, stored.stderr)
+      const paths = stored.stdout.trim().split('\n')
+      for (const path of ['packages/check-digits/adapter.py', 'packages/check-digits/luhn.py']) {
+        assert.ok(paths.includes(path), `the release holds no ${path}: ${paths.join(', ')}`)
+      }
+
+      // The operator creates an account and starts the process whose step calls the package. The hosts serve the release after their
+      // next refresh, so the create answers 404 until then.
+      const { jar: operatorJar } = await signInViaProxy('operator', realmPassword)
+      const appApi = '/api/apps/ApplicationPackageApp'
+      const accountsPath = `${appApi}/entities/Account/records`
+      const number = '7992739871'
+      let created
+      for (let i = 0; i < 60; i++) {
+        if (i > 0) await sleep(1000)
+        created = await api(operatorJar, 'POST', accountsPath, { values: { number } })
+        if (created.status !== 404) break
+      }
+      assert.equal(created.status, 201, `the operator creates an account: ${created.body}`)
+      const subjectId = JSON.parse(created.body).id
+      const dump = () =>
+        `${psql('one', 'select * from axis.process_instances').stdout}\n${psql('one', 'select * from axis.package_calls').stdout}`
+      const started = await api(operatorJar, 'POST', `${appApi}/processes/AddCheckDigit/instances`, { subjectId }, { 'idempotency-key': randomUUID() })
+      assert.equal(started.status, 201, `the operator starts AddCheckDigit: ${started.body}`)
+
+      // The runner computes the value in the sandbox, and the record holds it.
+      let account
+      for (let i = 0; i < 180; i++) {
+        if (i > 0) await sleep(1000)
+        const read = await api(operatorJar, 'GET', `${accountsPath}/${subjectId}`)
+        assert.equal(read.status, 200, `the operator reads the account: ${read.body}`)
+        account = JSON.parse(read.body)
+        if (account.values.checkDigit !== null && account.values.checkDigit !== undefined) break
+      }
+      assert.equal(account.values.checkDigit, luhnCheckDigit(number), `the account got no check digit from the package\n${dump()}`)
+      assert.equal(luhnCheckDigit(number), 3, 'the Luhn example of Wikipedia')
+
+      // The package's second operation calls a host that it does not declare. The step fails, and the error names the operation and
+      // the package and not the host. See docs/reference/extension-package-limits.md#in-package-runners.
+      const reachPath = `${appApi}/processes/ReachOtherHost/instances`
+      const reachStart = await api(operatorJar, 'POST', reachPath, { subjectId }, { 'idempotency-key': randomUUID() })
+      assert.equal(reachStart.status, 201, `the operator starts ReachOtherHost: ${reachStart.body}`)
+      const reachDetail = `${reachPath}/${JSON.parse(reachStart.body).id}`
+      let detail
+      for (let i = 0; i < 120; i++) {
+        if (i > 0) await sleep(1000)
+        const read = await api(operatorJar, 'GET', reachDetail)
+        assert.equal(read.status, 200, `the operator inspects ReachOtherHost: ${read.body}`)
+        detail = JSON.parse(read.body)
+        if (detail.state === 'failed' || detail.state === 'completed') break
+      }
+      assert.equal(detail.state, 'failed', `the ReachOtherHost instance did not fail\n${JSON.stringify(detail)}\n${dump()}`)
+      const failures = detail.path.filter((entry) => entry.error)
+      assert.equal(failures.length, 1, `the ReachOtherHost path has ${failures.length} failed steps\n${JSON.stringify(detail)}\n${dump()}`)
+      assert.equal(failures[0].step, 'reach')
+      assert.ok(
+        failures[0].error.includes("'reach'") && failures[0].error.includes("'check-digits'"),
+        `the error does not name the operation and the package: ${failures[0].error}`,
+      )
+      assert.ok(!failures[0].error.includes('other.example.test'), `the error names the host: ${failures[0].error}`)
+
+      // requester does not have the operator role, so the inspection is refused.
+      const { jar: requesterJar } = await signInViaProxy('requester', realmPassword)
+      const refused = await api(requesterJar, 'GET', reachDetail)
+      assert.equal(refused.status, 403, `requester inspected ReachOtherHost: ${refused.body}`)
     } catch (error) {
       keepIdentityLog()
       dumpLogs()

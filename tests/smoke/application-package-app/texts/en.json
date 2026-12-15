@@ -1,0 +1,15 @@
+{
+  "id": "c87a4d07-9a44-40a2-bb0e-94032e3c83ee",
+  "kind": "text",
+  "name": "TextsEn",
+  "formatVersion": 1,
+  "locale": "en",
+  "texts": {
+    "account.label": "Account",
+    "account.number": "Number",
+    "account.checkDigit": "Check digit",
+    "processes.addCheckDigit.title": "Add check digit",
+    "processes.reachOtherHost.title": "Reach other host",
+    "role.operator": "Operator"
+  }
+}

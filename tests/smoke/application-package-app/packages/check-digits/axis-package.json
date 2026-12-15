@@ -1,0 +1,24 @@
+{
+  "id": "check-digits",
+  "version": "1.0.0",
+  "label": "Check digits",
+  "language": "python",
+  "adapter": "adapter.py",
+  "lock": "requirements.txt",
+  "operations": [
+    {
+      "name": "checkDigit",
+      "type": "checkDigit",
+      "idempotent": true,
+      "input": [{ "name": "number", "type": "text", "required": true }],
+      "output": [{ "name": "digit", "type": "integer", "required": true }]
+    },
+    {
+      "name": "reach",
+      "type": "reach",
+      "idempotent": false,
+      "output": [{ "name": "status", "type": "integer" }],
+      "capabilities": { "urls": ["TestUrl"] }
+    }
+  ]
+}

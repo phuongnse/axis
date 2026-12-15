@@ -1,0 +1,20 @@
+{
+  "id": "c232f41d-66f2-46d2-bb48-7ea945cf273b",
+  "kind": "process",
+  "name": "AddCheckDigit",
+  "formatVersion": 1,
+  "title": { "textKey": "processes.addCheckDigit.title" },
+  "entity": "Account",
+  "start": "checkDigit",
+  "steps": [
+    {
+      "name": "checkDigit",
+      "type": "operation",
+      "operation": "check-digits/checkDigit",
+      "input": { "number": "number" },
+      "output": { "digit": "checkDigit" },
+      "next": "done"
+    },
+    { "name": "done", "type": "end" }
+  ]
+}
