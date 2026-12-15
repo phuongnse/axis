@@ -86,7 +86,6 @@ internal static class StudioActivityEndpoints
     {
         var connection = await database.GetConnectionAsync(cancellationToken);
         var released = new Dictionary<string, string>(StringComparer.Ordinal);
-        IReadOnlyDictionary<string, StudioWriteRecords.Write> writes = new Dictionary<string, StudioWriteRecords.Write>();
         var hasRelease = false;
         if (StudioFolder.ReadManifest(folder)?.Id is { } applicationId)
         {
@@ -100,8 +99,6 @@ internal static class StudioActivityEndpoints
                     released[resource.Path] = resource.Content;
                 }
             }
-
-            writes = await StudioWriteRecords.ReadAsync(connection, applicationId, cancellationToken);
         }
 
         var (resources, files) = StudioFolder.ListWithContent(folder);
@@ -112,18 +109,18 @@ internal static class StudioActivityEndpoints
         pending.AddRange(ModuleItems(folder, packages, modules, resources, hasRelease, released, releasedOwn));
 
         // The record names a writer only while the file still has the version that the write left.
-        StudioWriteRecords.Write? WriterOf(Pending item) =>
-            item.WriterFile is not null && writes.TryGetValue(item.WriterFile, out var write) && write.Version == item.WriterVersion
-                ? write
-                : null;
-
-        var names = await UserProfiles.FindDisplayNamesAsync(
-            connection, [.. pending.Select(WriterOf).OfType<StudioWriteRecords.Write>().Select(write => write.UserId)], cancellationToken);
+        var writers = await StudioWriteRecords.WritersAsync(
+            connection,
+            folder,
+            [.. pending.Where(item => item.WriterFile is not null).Select(item => (item.WriterFile!, item.WriterVersion!)).Distinct()],
+            cancellationToken);
         return
         [
             .. pending.Select(item =>
             {
-                var write = WriterOf(item);
+                var written = item.WriterFile is not null && writers.TryGetValue(item.WriterFile, out var hit)
+                    ? ((StudioWriter Writer, DateTimeOffset WrittenAt)?)hit
+                    : null;
                 return new StudioActivityEntry(
                     item.Id,
                     item.Kind,
@@ -134,8 +131,8 @@ internal static class StudioActivityEndpoints
                     item.Status,
                     item.Titles,
                     item.Descriptions,
-                    write is null ? null : new StudioWriter(write.UserId, names.GetValueOrDefault(write.UserId) ?? write.UserName),
-                    write?.WrittenAt);
+                    written?.Writer,
+                    written?.WrittenAt);
             }),
         ];
     }

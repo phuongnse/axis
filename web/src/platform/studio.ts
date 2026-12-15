@@ -615,11 +615,17 @@ export async function fetchStudioNames(application: string, signal?: AbortSignal
   return (await response.json()) as StudioNames
 }
 
-/** One file of an application's package, as `GET .../package-files` lists it. `version` is the SHA-256 of its bytes. */
+/**
+ * One file of an application's package, as `GET .../package-files` lists it. `version` is the SHA-256 of its bytes.
+ * `updatedAt` and `updatedBy` are the file's last Studio write, and `null` unless the file still has the version that the
+ * write left, see docs/reference/studio-packages.md#the-authoring-api.
+ */
 export interface StudioPackageFileItem {
   package: string
   path: string
   version: string
+  updatedAt: string | null
+  updatedBy: StudioWriter | null
 }
 
 /** The path of a package file's route, each segment of the id and the path encoded. */

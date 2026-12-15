@@ -257,8 +257,9 @@ internal static class McpPackageFileTools
         return (new McpPackageTestRun(request, stored.Status, diagnostics.RootElement.Clone(), tests.RootElement.Clone()), null);
     }
 
-    private static StudioPackageFileListResponse Listed(IEnumerable<(string Package, string Path, string Version)> items) =>
-        new([.. items.Select(item => new StudioPackageFileItem(item.Package, item.Path, item.Version))]);
+    // The tool lists each file's package, path and version only, without the writer that the route adds.
+    private static McpPackageFileList Listed(IEnumerable<(string Package, string Path, string Version)> items) =>
+        new([.. items.Select(item => new McpPackageFileItem(item.Package, item.Path, item.Version))]);
 
     // The title of a refused draft write, or null when the write was made. A refusal that no case names is a draft that is not found.
     private static string? Refused(StudioWriteRefusal? refusal) => refusal switch
@@ -270,3 +271,9 @@ internal static class McpPackageFileTools
         _ => StudioRevisionEndpoints.NoDraft,
     };
 }
+
+/// <summary>The package files that <c>list_package_files</c> answers, sorted by file.</summary>
+internal sealed record McpPackageFileList(IReadOnlyList<McpPackageFileItem> Items);
+
+/// <summary>One package file of <c>list_package_files</c>: its package, its path inside the package and its version.</summary>
+internal sealed record McpPackageFileItem(string Package, string Path, string Version);

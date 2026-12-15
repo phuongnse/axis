@@ -14,7 +14,7 @@ export async function giveApplicationRole(page: Page, origin: string, email: str
   const main = page.getByRole('main')
   await main.getByRole('searchbox', { name: text('shell.table.search'), exact: true }).fill(email)
   await page.keyboard.press('Enter')
-  await main.getByRole('row').filter({ hasText: email }).getByRole('link').click()
+  await main.getByRole('row').filter({ hasText: email }).getByRole('link', { name: email, exact: true }).click()
 
   const section = page.getByTestId('user-roles').getByRole('region', { name: application, exact: true })
   const userRole = section.getByTestId('user-role').filter({ hasText: role })

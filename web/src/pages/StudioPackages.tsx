@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { updatedColumns } from '../platform/updatedColumns'
 import { studioPackageAddress } from '../platform/studioAddress'
 import { useText } from '../platform/texts'
 import { useStudioPackages, type PackageRow } from './useStudioPackages'
@@ -9,7 +10,8 @@ import { useStudioPackages, type PackageRow } from './useStudioPackages'
  * The Packages view, `&view=packages`: the standard table of the application's extension packages, one row for each
  * folder under `packages/`, with its label, id, language and version. A package that has no file has no row, because
  * the list route lists files. The Label is a link that opens the package's workspace, `&package=<id>`. A language shows
- * as its name, such as TypeScript, and an unknown one as it is written. The table is a small table: it holds every row
+ * as its name, such as TypeScript, and an unknown one as it is written. The list ends with Updated and Updated by, from the
+ * package's newest file write, and a dash when no file has one. The table is a small table: it holds every row
  * and has no view controls, no header sort and no pager, see docs/reference/studio-packages.md#the-packages-entry.
  */
 export function StudioPackages({ application, folderRevision }: { application: string; folderRevision: number }) {
@@ -54,6 +56,7 @@ export function StudioPackages({ application, folderRevision }: { application: s
       title: t('shell.studio.packages.version'),
       render: (_value, row) => row.version,
     },
+    ...updatedColumns<PackageRow>(t, { updatedAt: (row) => row.updatedAt, updatedBy: (row) => row.updatedBy }),
   ]
 
   return (
