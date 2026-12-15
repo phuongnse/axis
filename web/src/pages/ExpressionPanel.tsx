@@ -1,4 +1,4 @@
-import { Flex, Input, Tabs, Tooltip, Typography } from 'antd'
+import { Flex, Input, Tooltip, Typography } from 'antd'
 import { useContext, useMemo, useState } from 'react'
 import { EmptyState } from '../platform/EmptyState'
 import { StatusTag } from '../platform/StatusTag'
@@ -40,9 +40,9 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The fields, operators and functions that the place of an expression allows, in three tabs with one search over all
- * three. Proposed (#5032): compact two-column grid with search beside the tabs on desktop, click-to-insert tiles, and
- * hover/focus tooltips for full signature, description and examples instead of a separate detail pane.
+ * The fields, operators and functions that the place of an expression allows, with one search over all three.
+ * Proposed (#5032): show Fields, Operators and Functions side by side in three columns instead of tabs, with
+ * click-to-insert rows and hover/focus tooltips for full signatures and examples.
  */
 export function ExpressionPanel({
   scope,
@@ -56,11 +56,10 @@ export function ExpressionPanel({
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
+  const { colour, spacing } = useDesignTokens()
   const narrow = useNarrowWidth()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState<EntryKind>('field')
 
   const entries: PanelEntry[] = useMemo(
     () => [
@@ -107,65 +106,79 @@ export function ExpressionPanel({
   )
 
   const searching = search.trim() !== ''
-  const visibleEntries = useMemo(
-    () => (searching ? rankEntries(entries, search) : entries.filter((entry) => entry.kind === activeTab)),
-    [entries, searching, search, activeTab],
-  )
-
-  const searchInput = (
-    <Input
-      allowClear
-      value={search}
-      onChange={(event) => setSearch(event.target.value)}
-      aria-label={t('shell.studio.expression.search')}
-      placeholder={t('shell.studio.expression.search')}
-      style={narrow ? undefined : { width: 280 }}
-    />
-  )
+  const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
 
   return (
-    <Flex vertical gap={spacing.sm}>
-      {narrow && searchInput}
-      <Tabs
-        activeKey={searching ? undefined : activeTab}
-        onChange={(key) => {
-          setActiveTab(key as EntryKind)
-          if (searching) {
-            setSearch('')
-          }
-        }}
-        tabBarExtraContent={narrow ? undefined : searchInput}
-        items={kinds.map((kind) => ({
-          key: kind,
-          label: t(kindTexts[kind]),
-          children: null,
-        }))}
+    <Flex vertical gap={spacing.md}>
+      <Input
+        allowClear
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={t('shell.studio.expression.search')}
+        placeholder={t('shell.studio.expression.search')}
       />
-      <EntryGrid
-        label={searching ? t('shell.studio.expression.search') : t(kindTexts[activeTab])}
-        entries={visibleEntries}
-        tagged={searching}
-        narrow={narrow}
-        locale={locale}
-        onPick={onPick}
-      />
+      {searching ? (
+        <EntryList
+          label={t('shell.studio.expression.search')}
+          entries={searchResults}
+          tagged
+          columns={narrow ? 1 : 2}
+          locale={locale}
+          onPick={onPick}
+        />
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
+            gap: spacing.md,
+            alignItems: 'start',
+          }}
+        >
+          {kinds.map((kind) => (
+            <section key={kind} style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 12,
+                  lineHeight: '20px',
+                  fontWeight: 600,
+                  color: colour.textMuted,
+                  marginBottom: spacing.xs,
+                }}
+              >
+                {t(kindTexts[kind])}
+              </div>
+              <EntryList
+                label={t(kindTexts[kind])}
+                entries={entries.filter((entry) => entry.kind === kind)}
+                columns={kind === 'operator' ? 2 : 1}
+                compactGrid={kind === 'operator'}
+                locale={locale}
+                onPick={onPick}
+              />
+            </section>
+          ))}
+        </div>
+      )}
     </Flex>
   )
 }
 
-function EntryGrid({
+function EntryList({
   label,
   entries,
   tagged = false,
-  narrow,
+  columns,
+  compactGrid = false,
   locale,
   onPick,
 }: {
   label: string
   entries: PanelEntry[]
-  /** Tags each entry with the word of its tab, for a list that mixes the three. */
+  /** Tags each entry with the word of its group, for a list that mixes the three. */
   tagged?: boolean
-  narrow: boolean
+  columns: 1 | 2
+  compactGrid?: boolean
   locale: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
@@ -185,9 +198,13 @@ function EntryGrid({
         listStyle: 'none',
         margin: 0,
         padding: 0,
-        display: 'grid',
-        gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-        gap: spacing.xs,
+        ...(columns > 1
+          ? {
+              display: 'grid',
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+              gap: spacing.xs,
+            }
+          : undefined),
       }}
     >
       {entries.map((entry, index) => {
@@ -196,10 +213,11 @@ function EntryGrid({
         const focused = key === focusedKey
         const resolvedType = typeLabel(entry.valueType, t)
         const subtitle = entry.kind === 'field' ? entry.label : entry.description
+        const compactOperator = compactGrid && entry.kind === 'operator' && !tagged
         const tooltip = entryTooltip(entry, resolvedType, locale, t)
 
         const tile = (
-          /* Proposed (#5032): compact click-to-insert tile in a 2-column grid, replacing the subtle indented button and detail pane. */
+          /* Proposed (#5032): flush click-to-insert row inside each of the three columns. */
           <button
             type="button"
             aria-label={entry.name}
@@ -211,51 +229,62 @@ function EntryGrid({
             style={{
               display: 'block',
               width: '100%',
-              height: '100%',
-              padding: `${spacing.xs}px ${spacing.sm}px`,
-              border: `1px solid ${hovered ? colour.border : colour.borderSubtle}`,
+              padding: compactOperator ? `6px ${spacing.xs}px` : `${spacing.xs}px ${spacing.xs}px`,
+              border: columns > 1 ? `1px solid ${hovered ? colour.border : colour.borderSubtle}` : 0,
               borderRadius: radius.base,
-              backgroundColor: hovered ? colour.fillSubtle : colour.surface,
+              backgroundColor: hovered ? colour.fillSubtle : columns > 1 ? colour.surface : 'transparent',
               color: colour.text,
               font: 'inherit',
-              textAlign: 'start',
+              textAlign: compactOperator ? 'center' : 'start',
               cursor: 'pointer',
               outline: focused ? `2px solid ${colour.focusRing}` : 'none',
               outlineOffset: -2,
             }}
           >
-            <Flex justify="space-between" align="baseline" gap={spacing.xs}>
-              <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
-                <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>
-                  {entry.name}
-                </code>
-                {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
-              </Flex>
-              {resolvedType && (
-                <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: '20px', flexShrink: 0 }}>
-                  {resolvedType}
-                </Typography.Text>
-              )}
-            </Flex>
-            {subtitle && (
-              <div
-                style={{
-                  fontSize: 12,
-                  lineHeight: '20px',
-                  color: colour.textMuted,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {subtitle}
-              </div>
+            {compactOperator ? (
+              <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>{entry.name}</code>
+            ) : (
+              <>
+                <Flex justify="space-between" align="baseline" gap={spacing.xs} wrap>
+                  <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
+                    <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>
+                      {entry.name}
+                    </code>
+                    {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
+                  </Flex>
+                  {resolvedType && (
+                    <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: '20px', flexShrink: 0 }}>
+                      {resolvedType}
+                    </Typography.Text>
+                  )}
+                </Flex>
+                {subtitle && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      lineHeight: '20px',
+                      color: colour.textMuted,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {subtitle}
+                  </div>
+                )}
+              </>
             )}
           </button>
         )
 
         return (
-          <li key={`${key}:${index}`} style={{ minWidth: 0 }}>
+          <li
+            key={`${key}:${index}`}
+            style={{
+              minWidth: 0,
+              borderBottom: columns === 1 ? `1px solid ${colour.borderSubtle}` : undefined,
+            }}
+          >
             {tooltip ? (
               <Tooltip
                 title={tooltip}

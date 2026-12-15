@@ -103,6 +103,9 @@ export default function ExpressionEditor({
   const unanswered = loaded?.placeKey === placeKey && loaded.scope === null
   // Counts the check answers that came while the scope had no answer, so the scope is asked again.
   const [asks, setAsks] = useState(0)
+  // Proposed (#5032): share the 1-line auto-growing height in both inline and dialog editors.
+  const editorTheme = inDialog ? expressionTheme : boxTheme
+
   const latest = useRef({
     onChange,
     onView,
@@ -115,7 +118,7 @@ export default function ExpressionEditor({
     t,
     draft,
     value,
-    theme: (inDialog ? dialogTheme : boxTheme)(tokens, mode),
+    theme: editorTheme(tokens, mode),
     themeCompartment,
   })
 
@@ -132,7 +135,7 @@ export default function ExpressionEditor({
       t,
       draft,
       value,
-      theme: (inDialog ? dialogTheme : boxTheme)(tokens, mode),
+      theme: (inDialog ? expressionTheme : boxTheme)(tokens, mode),
       themeCompartment,
     }
   })
@@ -240,7 +243,7 @@ export default function ExpressionEditor({
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeCompartment.reconfigure((inDialog ? dialogTheme : boxTheme)(tokens, mode)),
+      effects: themeCompartment.reconfigure((inDialog ? expressionTheme : boxTheme)(tokens, mode)),
     })
   }, [themeCompartment, tokens, mode, inDialog])
 
@@ -431,15 +434,9 @@ const expressionTheme = sharedTheme((tokens, mode) => [
   }),
 ])
 
-// The box in a form leaves room at the end of each line for Expand. The box in the dialog shows at least eight lines,
-// see docs/reference/studio.md#expression-editor.
+// The box in a form leaves room at the end of each line for Expand. In the dialog, it keeps the same 1-line height
+// and grows with its text, see docs/reference/studio.md#expression-editor.
 const boxTheme = sharedTheme((tokens, mode) => [
   expressionTheme(tokens, mode),
   EditorView.theme({ '.cm-line': { paddingRight: `${tokens.size.smallControl + 6}px` } }),
-])
-
-// Proposed (#5032): start the expanded editor at 3 lines and let it grow with its text, instead of 8 empty lines.
-const dialogTheme = sharedTheme((tokens, mode) => [
-  expressionTheme(tokens, mode),
-  EditorView.theme({ '.cm-content': { minHeight: `calc(${3 * 1.4}em + 8px)` } }),
 ])
