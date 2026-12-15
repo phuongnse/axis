@@ -1,5 +1,4 @@
-/** Proposed (#5032): rename `'field'` to `'data'` so the first column covers fields, parameters and 0-parameter context values. */
-export type EntryKind = 'data' | 'operator' | 'function'
+export type EntryKind = 'field' | 'operator' | 'function'
 
 /** One thing the panel lists: what a click inserts, and the words and example that say what it is. */
 export interface PanelEntry {
@@ -9,10 +8,11 @@ export interface PanelEntry {
   cursorInside: boolean
   description: string
   example?: string
-  /** Proposed (#5032): localized field label, raw type, and full call signature for the dialog's master-detail pane. */
+  /** Proposed (#5032): localized field label, raw type, full call signature, and function group for categorized lists. */
   label?: string
   valueType?: string | null
   signature?: string
+  group?: string
 }
 
 /** A call's signature as the panel and completion show it: the name and its parameter names in brackets. */

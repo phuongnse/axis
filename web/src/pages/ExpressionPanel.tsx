@@ -14,23 +14,30 @@ import type { EntryKind, PanelEntry } from './expressionPanelEntries'
 import { rankEntries, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
-const kinds: readonly EntryKind[] = ['data', 'operator', 'function']
-
-/** Proposed (#5032): platform text keys to add/update for the Data column, group help lines, search label and tooltip example label. */
-const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
-  data: {
-    en: 'Fields, parameters and context available here.',
-    vi: 'Các trường, tham số và ngữ cảnh dùng được ở đây.',
-  },
-  operator: { en: 'Compare, join or check values.', vi: 'So sánh, nối hoặc kiểm tra giá trị.' },
-  function: { en: 'Built-in calculations and rules.', vi: 'Phép tính có sẵn và quy tắc.' },
+const kinds: readonly EntryKind[] = ['field', 'operator', 'function']
+const kindTexts: Record<EntryKind, string> = {
+  field: 'shell.studio.expression.fields',
+  operator: 'shell.studio.expression.operators',
+  function: 'shell.studio.expression.functions',
 }
 
-function kindLabel(kind: EntryKind, locale: string, t: (key: string) => string): string {
-  if (kind === 'data') {
-    return uiLabel(locale, 'Data', 'Dữ liệu')
-  }
-  return t(kind === 'operator' ? 'shell.studio.expression.operators' : 'shell.studio.expression.functions')
+/** Proposed (#5032): platform text keys to add for the group help lines, function sub-groups and tooltip example label. */
+const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
+  field: { en: 'Fields and parameters available here.', vi: 'Trường và tham số dùng được ở đây.' },
+  operator: { en: 'Compare, join or check values.', vi: 'So sánh, nối hoặc kiểm tra giá trị.' },
+  function: { en: 'Context, built-in functions and rules.', vi: 'Ngữ cảnh, hàm có sẵn và quy tắc.' },
+}
+
+const functionGroupOrder = ['context', 'date', 'text', 'number', 'logic', 'aggregate', 'rule'] as const
+
+const functionGroupTexts: Record<string, { en: string; vi: string }> = {
+  context: { en: 'Context', vi: 'Ngữ cảnh' },
+  date: { en: 'Date & time', vi: 'Ngày giờ' },
+  text: { en: 'Text', vi: 'Văn bản' },
+  number: { en: 'Number', vi: 'Số' },
+  logic: { en: 'Logic', vi: 'Logic' },
+  aggregate: { en: 'List', vi: 'Danh sách' },
+  rule: { en: 'Rules', vi: 'Quy tắc' },
 }
 
 function uiLabel(locale: string, en: string, vi: string): string {
@@ -52,10 +59,9 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The data (fields, parameters and 0-parameter context values), operators and functions that the place of an
- * expression allows, with one search over all three.
- * Proposed (#5032): show Data, Operators and Functions side by side in three columns with group help lines,
- * consistent two-line click-to-insert rows, and hover/focus tooltips for full signatures and examples.
+ * The fields, operators and functions that the place of an expression allows, with one search over all three.
+ * Proposed (#5032): show Fields, Operators and Functions side by side in three columns with group help lines,
+ * categorized Functions sub-groups (Context first), consistent click-to-insert rows, and hover/focus tooltips.
  */
 export function ExpressionPanel({
   scope,
@@ -74,15 +80,12 @@ export function ExpressionPanel({
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
 
-  const entries: PanelEntry[] = useMemo(() => {
-    const scopeFunctions = scope?.functions ?? []
-    const contextFunctions = scopeFunctions.filter((item) => item.parameters.length === 0)
-    const callableFunctions = scopeFunctions.filter((item) => item.parameters.length > 0)
-    return [
+  const entries: PanelEntry[] = useMemo(
+    () => [
       ...(scope?.fields ?? []).map((field): PanelEntry => {
         const label = (names ? labelText(names, field.labelKey, locale) : undefined) ?? ''
         return {
-          kind: 'data',
+          kind: 'field',
           name: field.name,
           insert: field.name,
           cursorInside: false,
@@ -91,16 +94,6 @@ export function ExpressionPanel({
           description: label,
         }
       }),
-      ...contextFunctions.map((item): PanelEntry => ({
-        kind: 'data',
-        name: `${item.name}()`,
-        insert: `${item.name}()`,
-        cursorInside: false,
-        signature: signatureOf(item.name, item.parameters),
-        valueType: item.result,
-        description: item.description,
-        example: item.example,
-      })),
       ...expressionOperators.map((item): PanelEntry => ({
         kind: 'operator',
         name: item.name,
@@ -109,15 +102,16 @@ export function ExpressionPanel({
         description: t(`shell.studio.expression.op.${item.id}`),
         example: item.example,
       })),
-      ...callableFunctions.map((item): PanelEntry => ({
+      ...(scope?.functions ?? []).map((item): PanelEntry => ({
         kind: 'function',
         name: `${item.name}()`,
         insert: `${item.name}()`,
-        cursorInside: true,
+        cursorInside: item.parameters.length > 0,
         signature: signatureOf(item.name, item.parameters),
         valueType: item.result,
         description: item.description,
         example: item.example,
+        group: item.group,
       })),
       ...rules.map((rule): PanelEntry => ({
         kind: 'function',
@@ -126,13 +120,22 @@ export function ExpressionPanel({
         cursorInside: true,
         signature: rule.label,
         description: '',
+        group: 'rule',
       })),
-    ]
-  }, [scope, rules, names, locale, t])
+    ],
+    [scope, rules, names, locale, t],
+  )
 
   const searching = search.trim() !== ''
   const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
-  const searchLabel = uiLabel(locale, 'Search data, operators and functions', 'Tìm dữ liệu, toán tử và hàm')
+  const functionGroups = useMemo(
+    () =>
+      groupEntries(
+        entries.filter((entry) => entry.kind === 'function'),
+        locale,
+      ),
+    [entries, locale],
+  )
 
   return (
     <Flex vertical gap={spacing.md}>
@@ -140,12 +143,12 @@ export function ExpressionPanel({
         allowClear
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        aria-label={searchLabel}
-        placeholder={searchLabel}
+        aria-label={t('shell.studio.expression.search')}
+        placeholder={t('shell.studio.expression.search')}
       />
       {searching ? (
         <EntryList
-          label={searchLabel}
+          label={t('shell.studio.expression.search')}
           entries={searchResults}
           tagged
           columns={narrow ? 1 : 2}
@@ -162,7 +165,8 @@ export function ExpressionPanel({
           }}
         >
           {kinds.map((kind) => {
-            const title = kindLabel(kind, locale, t)
+            const title = t(kindTexts[kind])
+            const kindEntries = entries.filter((entry) => entry.kind === kind)
             return (
               <section key={kind} style={{ minWidth: 0 }}>
                 {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
@@ -172,19 +176,77 @@ export function ExpressionPanel({
                   </div>
                   <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
                 </div>
-                <EntryList
-                  label={title}
-                  entries={entries.filter((entry) => entry.kind === kind)}
-                  columns={1}
-                  locale={locale}
-                  onPick={onPick}
-                />
+                {kind === 'function' && functionGroups.length > 0 ? (
+                  <GroupedEntryList label={title} groups={functionGroups} locale={locale} onPick={onPick} />
+                ) : (
+                  <EntryList label={title} entries={kindEntries} columns={1} locale={locale} onPick={onPick} />
+                )}
               </section>
             )
           })}
         </div>
       )}
     </Flex>
+  )
+}
+
+function groupEntries(entries: readonly PanelEntry[], locale: string) {
+  const buckets = new Map<string, PanelEntry[]>()
+  for (const entry of entries) {
+    const key = entry.group ?? 'other'
+    const bucket = buckets.get(key)
+    if (bucket) {
+      bucket.push(entry)
+    } else {
+      buckets.set(key, [entry])
+    }
+  }
+  const orderedKeys = [
+    ...functionGroupOrder.filter((key) => buckets.has(key)),
+    ...[...buckets.keys()].filter((key) => !(functionGroupOrder as readonly string[]).includes(key)),
+  ]
+  return orderedKeys.map((key) => {
+    const texts = functionGroupTexts[key]
+    return {
+      key,
+      label: texts ? uiLabel(locale, texts.en, texts.vi) : key,
+      entries: buckets.get(key)!,
+    }
+  })
+}
+
+function GroupedEntryList({
+  label,
+  groups,
+  locale,
+  onPick,
+}: {
+  label: string
+  groups: { key: string; label: string; entries: PanelEntry[] }[]
+  locale: string
+  onPick: (text: string, cursorInside: boolean) => void
+}) {
+  const { colour, spacing } = useDesignTokens()
+  return (
+    <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      {groups.map((group, index) => (
+        <li key={group.key} style={{ marginTop: index > 0 ? spacing.sm : 0 }}>
+          {/* Proposed (#5032): quiet sub-group label inside Functions so Context sits visibly at the top. */}
+          <div
+            style={{
+              fontSize: 12,
+              lineHeight: '18px',
+              fontWeight: 600,
+              color: colour.textMuted,
+              marginBottom: 2,
+            }}
+          >
+            {group.label}
+          </div>
+          <EntryList label={group.label} entries={group.entries} columns={1} locale={locale} onPick={onPick} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -268,7 +330,7 @@ function EntryList({
           >
             <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
               <code style={{ fontFamily: type.codeFontFamily, color: colour.text }}>{entry.name}</code>
-              {tagged && <StatusTag tone="neutral">{kindLabel(entry.kind, locale, t)}</StatusTag>}
+              {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
             </Flex>
             {subtitle && (
               <div
@@ -315,7 +377,7 @@ function EntryList({
 }
 
 function entryTooltip(entry: PanelEntry, resolvedType: string | null, locale: string, t: (key: string) => string) {
-  if (entry.kind === 'data' && !entry.signature && !entry.example) {
+  if (entry.kind === 'field') {
     return null
   }
   const hasExtra = Boolean(entry.signature || entry.example || entry.description)
