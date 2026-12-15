@@ -262,7 +262,7 @@ The development settings, Docker Compose, `scripts/dev.sh` and the E2E server gi
 `localhost` to the tenant `default` on the Compose database, and `preview.localhost` to its preview
 tenant `default-preview` on the `axis_preview` database. The E2E server maps `127.0.0.1` to a tenant on the E2E database and `localhost` to its
 preview tenant, and the E2E run maps `127.0.0.2` to the journey tenant on a server of its own, see
-[the E2E stack](testing.md#the-e2e-stack). The `Platform` connection string is separate, and the readiness
+[the E2E stack](testing-e2e-stack.md#the-e2e-stack). The `Platform` connection string is separate, and the readiness
 check uses it.
 
 Startup fails with an `InvalidOperationException` that names every problem when:

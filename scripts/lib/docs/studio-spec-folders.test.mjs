@@ -86,11 +86,11 @@ describe('Studio spec folders table', () => {
     assert.deepEqual(messages(), [])
   })
 
-  test('reports a missing table on line 1 of the testing doc', () => {
+  test('reports a missing table on line 1 of the E2E stack doc', () => {
     write(testing, '# Testing\n\nNo table.\n')
 
     assert.deepEqual(messages(), [
-      `${testing}:1: needs a table with Specs and Folder columns that lists the specs that start a server over their own Studio folder`,
+      `docs/testing-e2e-stack.md:1: needs a table with Specs and Folder columns that lists the specs that start a server over their own Studio folder`,
     ])
   })
 

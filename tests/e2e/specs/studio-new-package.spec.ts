@@ -217,7 +217,7 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
     ).toBeVisible()
 
     // The build and the test run need a package host and a publisher that builds application packages. The publisher runs
-    // alone under the publishers' lock, and both stop when these steps end, see docs/testing.md.
+    // alone under the publishers' lock, and both stop when these steps end, see docs/testing-e2e-stack.md.
     const output = developerPage.getByTestId('studio-package-output')
     const passed = output.getByTestId('studio-test-result').and(developerPage.locator('[data-outcome="passed"]'))
     const failed = output.getByTestId('studio-test-result').and(developerPage.locator('[data-outcome="failed"]'))

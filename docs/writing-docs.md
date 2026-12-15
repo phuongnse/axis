@@ -336,7 +336,7 @@ agrees.
       that names no issue, the size
       limits, the word limits of AGENTS.md, the scripts that its Commands table names, the [ASVS](reference/asvs.md#requirements) and threat model tables, and the
       [development users](reference/security.md#development-users) table against the development
-      realm, the Studio spec folders table of the [E2E stack](testing.md#the-e2e-stack) against the
+      realm, the Studio spec folders table of the [E2E stack](testing-e2e-stack.md#the-e2e-stack) against the
       specs, and the [repository layout](repository-layout.md#repository-layout) tree against the folders
       and the projects of `Axis.slnx`, and the [skills](#structure): each skill under `.agents/skills/` has
       its link in `.claude/skills/`, nothing else is there, and each `SKILL.md` has a `name` equal to its
