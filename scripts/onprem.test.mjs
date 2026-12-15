@@ -2004,7 +2004,15 @@ RETURNING id;`,
         }
         assert.equal(digitAccount.values.digitSum, digitSum(number), `the account got no digit sum from the runner\n${dump()}\n${runnerLogs()}`)
         assert.equal(digitSum(number), 62, 'the digits of the number add up to 62')
-        const finished = JSON.parse((await api(operatorJar, 'GET', digitDetail)).body)
+        // The result lands on the record first, and the worker ends the instance a moment later, so the test polls for the end.
+        let finished
+        for (let i = 0; i < 60; i++) {
+          if (i > 0) await sleep(1000)
+          const read = await api(operatorJar, 'GET', digitDetail)
+          assert.equal(read.status, 200, `the operator inspects AddDigitSum: ${read.body}`)
+          finished = JSON.parse(read.body)
+          if (finished.state === 'failed' || finished.state === 'completed') break
+        }
         assert.equal(finished.state, 'completed', `the AddDigitSum instance did not complete\n${JSON.stringify(finished)}\n${dump()}\n${runnerLogs()}`)
 
         // The administrator's list shows the runner with the package it registered and the time of its first call.
