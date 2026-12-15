@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import {
+  callClaude,
   chooseHomes,
   claudeArgs,
   groupsOf,
@@ -17,7 +18,9 @@ import {
   readers,
   readFindings,
   readGroups,
+  runAsync,
   shares,
+  UsageLimitError,
 } from './docs-audit.mjs'
 import { docWordCounts } from './lib/docs/helpers.mjs'
 import { splitIssueWords } from './lib/docs/sizes.mjs'
@@ -102,6 +105,53 @@ describe('parseAnswer', () => {
     const text = JSON.stringify({ is_error: true, terminal_reason: 'api_error', result: "You've hit your session limit" })
     assert.throws(() => parseAnswer(text), /session limit/)
   })
+
+  test('fails with one usage-limit error on an answer with status 429, naming the limit and its reset', () => {
+    const text = JSON.stringify({
+      is_error: true,
+      terminal_reason: 'api_error',
+      api_error_status: 429,
+      subtype: 'success',
+      result: "You've hit your weekly limit · resets 10pm (UTC)",
+    })
+    assert.throws(() => parseAnswer(text), (error) => {
+      assert.ok(error instanceof UsageLimitError)
+      assert.equal(error.message, "Claude Code's subscription reached its usage limit (You've hit your weekly limit · resets 10pm (UTC))")
+      return true
+    })
+  })
+
+  test('fails with a plain error, not the usage limit, on an error answer with another status', () => {
+    const text = JSON.stringify({ is_error: true, terminal_reason: 'api_error', api_error_status: 500, result: 'Overloaded' })
+    assert.throws(
+      () => parseAnswer(text),
+      (error) => !(error instanceof UsageLimitError) && /answered with an error.*Overloaded/.test(error.message),
+    )
+  })
+})
+
+describe('callClaude and runAsync', () => {
+  const node = process.execPath
+
+  test('returns the error answer that Claude Code prints with status 1, so parseAnswer names the usage limit', async () => {
+    const answer = JSON.stringify({ is_error: true, api_error_status: 429, result: 'weekly limit' })
+    const text = await callClaude(node, ['-e', `process.stdout.write(${JSON.stringify(answer)}); process.exitCode = 1`])
+    assert.throws(() => parseAnswer(text), UsageLimitError)
+  })
+
+  test('fails with the failure of a call that exits with status 1 and prints no error answer', async () => {
+    await assert.rejects(callClaude(node, ['-e', "process.stderr.write('boom'); process.exitCode = 1"]), /failed:\nboom/)
+  })
+
+  test('fails with the failure of a call that exits with status 1 even when it prints a success-looking answer', async () => {
+    const answer = JSON.stringify({ structured_output: { findings: [] } })
+    await assert.rejects(callClaude(node, ['-e', `process.stdout.write(${JSON.stringify(answer)}); process.exitCode = 1`]), /failed:/)
+  })
+
+  test('closes the child stdin, so a child that reads stdin to its end sees the end at once and prints its output', async () => {
+    const out = await runAsync(node, ['-e', "process.stdin.on('end', () => process.stdout.write('closed')).resume()"], {})
+    assert.equal(out, 'closed')
+  }, { timeout: 2000 })
 })
 
 describe('claudeArgs', () => {
@@ -189,6 +239,39 @@ describe('groupsOf and readGroups', () => {
       },
     )
     assert.deepEqual(calls, ['docs/p0.md', 'docs/p8.md', 'docs/p16.md'])
+  })
+
+  test('stops at a usage-limit answer: no group is asked after it settles, and the step fails with one line', async () => {
+    // Forty pages make five groups: four start at once, and the fifth waits for a free lane that the limit takes away.
+    const forty = Array.from({ length: 40 }, (_, i) => `docs/p${i}.md`)
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const limit = JSON.stringify({
+      is_error: true,
+      terminal_reason: 'api_error',
+      api_error_status: 429,
+      subtype: 'success',
+      result: "You've hit your weekly limit · resets 10pm (UTC)",
+    })
+    const calls = []
+    await assert.rejects(
+      readGroups(groupsOf(forty), async (group) => {
+        calls.push(group[0])
+        if (group[0] === 'docs/p0.md') {
+          await delay(5)
+          return limit
+        }
+        await delay(20)
+        return JSON.stringify({ structured_output: { findings: [] } })
+      }),
+      (error) => {
+        assert.equal(
+          error.message,
+          "Stopped at the Claude subscription's usage limit (You've hit your weekly limit · resets 10pm (UTC)): 1 of 5 groups were not asked.",
+        )
+        return true
+      },
+    )
+    assert.deepEqual(calls, ['docs/p0.md', 'docs/p8.md', 'docs/p16.md', 'docs/p24.md'])
   })
 
   test('never runs more asks at once than readers', async () => {
