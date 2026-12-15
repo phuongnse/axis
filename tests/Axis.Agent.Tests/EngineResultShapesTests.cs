@@ -42,6 +42,20 @@ public sealed class EngineResultShapesTests
     }
 
     [Fact]
+    public void A_review_that_no_model_ran_approves_and_leaves_each_criterion_unverifiable_and_each_checklist_item_not_applicable()
+    {
+        var result = EngineResultShapes.NotReviewed(["A scenario covers it.", "The text has both locales."]);
+
+        Assert.Equal("approve", (string?)result["verdict"]);
+        Assert.Contains("No review ran", (string?)result["summary"], StringComparison.Ordinal);
+        Assert.Empty(result["findings"]!.AsArray());
+        Assert.Equal(["A scenario covers it.", "The text has both locales."], result["criteria"]!.AsArray().Select(entry => (string?)entry!["criterion"]));
+        Assert.All(result["criteria"]!.AsArray(), entry => Assert.Equal("unverifiable", (string?)entry!["status"]));
+        Assert.Equal(PlanShape.ChecklistItems.Count, result["checklist"]!.AsArray().Count);
+        Assert.All(result["checklist"]!.AsArray(), entry => Assert.Equal("not_applicable", (string?)entry!["answer"]));
+    }
+
+    [Fact]
     public void A_plan_maps_its_checks_and_details_and_its_questions_get_a_closes_of_zero()
     {
         var plan = new JsonObject

@@ -110,7 +110,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, and the retry route, after the publisher refused it with a conflict, see [actions](#actions) |
 | `stopped` with `tokenEnded`                              | The agent host's turn, when the author's sign-in ended                                                    |
 | `stopped` with `authorDisabled`                          | The disable route, for each open request of the disabled person, see [disabled users](user-administration.md#disabled-users) |
-| `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key                                               |
+| `stopped` with `noKey`                                   | The agent host's turn, when the author has no usable AI key, except at an outside app's review, which ends with `actionFinished` and a review that no model ran |
 | `stopped` with `keyRefused`                              | The agent host's turn, when the provider refuses the author's key                                         |
 | `partEnded`, `blockerClosed`                             | The agent host's turn, before its sweep, see [parts that ended](#parts-that-ended)                         |
 | `tick`                                                   | Each turn of the agent host                                                                              |
@@ -192,6 +192,7 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`answers`** is `never`: the engine never answers a question for the author.
 - **`reviewAfterFailingChecks`** is `onlyAfterPassing`: the review runs only after the checks pass.
 - **`accept`** is `person`, or `autoWhenPassed` where the application and the request allow it, see [accepting](authoring-requests.md#accepting).
+  An outside app's review that no model ran, `notReviewed`, is sent under `person` even where both allow it, because only the author accepts it.
   The turn that settles an accepted request, and the retry route of a conflicted accept, send `autoWhenPassed`, because the author already accepted and the publisher
   acted: under `person` the engine asks for no `accept` after `changeApproved`.
 - **`fixRounds`** is `Ai:FixRounds`, and **`budgets`** are the budgets of [budgets](authoring-requests.md#budgets).

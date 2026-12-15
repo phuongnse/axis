@@ -154,6 +154,41 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.False(await turn.RunTurnAsync(Tenant, CancellationToken));
     }
 
+    [Fact]
+    public async Task A_studio_requests_review_on_a_binding_that_needs_a_key_ends_no_key_and_fails_the_request_when_its_author_has_none_and_no_model_is_called()
+    {
+        using var client = await _realm.SignInAsync();
+        await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
+        Guid id;
+        {
+            // The first host's binding needs no key, so it runs the request up to its review.
+            var script = ScriptUpToReview();
+            await using var first = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), HostSettings());
+            id = await ReachReviewAsync(client, first.Services.GetRequiredService<EngineTurn>(), first.Services.GetRequiredService<AuthoringRequestStore>());
+        }
+
+        // The second host's binding needs a key, and the author has none: a Studio request stops, unlike an outside app's, see docs/reference/authoring-requests.md#states.
+        var keyFile = Path.Combine(Path.GetTempPath(), $"axis-reviewing-key-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(keyFile, "sk-placeholder-never-sent", CancellationToken);
+        try
+        {
+            var unused = new ScriptedModelAdapter([]);
+            var settings = HostSettings();
+            settings["Ai:Bindings:main:KeyFile"] = keyFile;
+            await using var second = BuildAgent(_realm, unused, new RecordingHandler(_realm.Factory.Server.CreateHandler()), settings);
+
+            Assert.True(await second.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, CancellationToken));
+
+            Assert.Equal("failed", await StateAsync(id));
+            Assert.Equal("noKey", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review'"));
+            Assert.Empty(unused.Calls);
+        }
+        finally
+        {
+            File.Delete(keyFile);
+        }
+    }
+
     public async ValueTask InitializeAsync()
     {
         _engineAddress = await engine.BaseAddressAsync();
