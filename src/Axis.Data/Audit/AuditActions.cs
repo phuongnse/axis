@@ -75,6 +75,21 @@ public static class AuditActions
 
     public const string UserRoleRemoved = "user.roleRemoved";
 
+    /// <summary>
+    /// The actions of an administrator on a person. The users list shows the newest one as Updated and Updated by, see
+    /// <c>docs/reference/user-administration.md#read-routes</c>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> UserAdministration =
+    [
+        UserInvited,
+        UserInvitationResent,
+        UserDisabled,
+        UserEnabled,
+        UserAuthenticatorReset,
+        UserRoleGiven,
+        UserRoleRemoved,
+    ];
+
     public const string ApplicationAutoAcceptChanged = "application.autoAcceptChanged";
 
     public const string AuthoringRequestSent = "authoringRequest.sent";

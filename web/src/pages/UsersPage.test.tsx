@@ -50,6 +50,8 @@ const users: UserList = {
       provider: null,
       status: 'invited',
       lastSignedInAt: null,
+      updatedAt: '2026-10-20T08:00:00Z',
+      updatedBy: { id: 'a1', name: 'Root Administrator' },
     },
     {
       id: 'u2',
@@ -58,6 +60,8 @@ const users: UserList = {
       provider: 'google',
       status: 'active',
       lastSignedInAt: '2026-10-28T09:00:00Z',
+      updatedAt: '2026-10-21T08:00:00Z',
+      updatedBy: { id: 'tenant create', name: null },
     },
     {
       id: 'u3',
@@ -66,6 +70,8 @@ const users: UserList = {
       provider: null,
       status: 'disabled',
       lastSignedInAt: '2026-10-27T09:00:00Z',
+      updatedAt: null,
+      updatedBy: null,
     },
   ],
 }
@@ -300,6 +306,8 @@ describe('UsersPage', () => {
       text('shell.users.signIn'),
       text('shell.users.status'),
       text('shell.users.lastSignedInAt'),
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
     ]) {
       expect(screen.getByRole('columnheader', { name: title })).toBeVisible()
     }
@@ -429,9 +437,14 @@ describe('UsersPage', () => {
 
   it('shows no sidebar when only People is available, and no tenant link when every route refuses', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const fetchMock = stubTenantRoutes({
-      ...Object.fromEntries(tenantPaths.map((path) => [path, () => new Response(null, { status: 403 })])),
-    })
+    // Running every timer never ends while EventTime ticks, so the rows here have no Updated time.
+    const untouched = { ...users, items: users.items.map((item) => ({ ...item, updatedAt: null, updatedBy: null })) }
+    const fetchMock = stubTenantRoutes(
+      {
+        ...Object.fromEntries(tenantPaths.map((path) => [path, () => new Response(null, { status: 403 })])),
+      },
+      () => json(untouched),
+    )
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
@@ -810,6 +823,8 @@ describe('UsersPage', () => {
         text('shell.users.signIn'),
         text('shell.users.status'),
         text('shell.users.lastSignedInAt'),
+        text('shell.table.updated'),
+        text('shell.table.updatedBy'),
       ].sort(),
     )
     // The list is closed again, so the picks below open it as a person does.
@@ -821,6 +836,42 @@ describe('UsersPage', () => {
     expect(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
     await pick(text('shell.table.filterColumn'), 0, text('shell.users.lastSignedInAt'))
     expect(datePicker(dialog())).not.toBeNull()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.table.updatedBy'))
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.table.updated'))
+    expect(datePicker(dialog())).not.toBeNull()
+  })
+
+  it('ends with Updated and Updated by before the row actions and sorts both from the header', async () => {
+    const fetchMock = stubServer(() => json(users))
+    renderPage()
+    const ann = (await screen.findByText('Ann Invited')).closest('tr')!
+
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
+    const updated = headers.indexOf(text('shell.table.updated'))
+    expect(updated).toBeGreaterThan(headers.indexOf(text('shell.users.lastSignedInAt')))
+    expect(headers.slice(updated)).toEqual([
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+      text('shell.table.rowActions'),
+    ])
+    expect(ann.cells[updated].querySelector('time')?.getAttribute('datetime')).toBe(users.items[0].updatedAt)
+    expect(within(ann).getByRole('link', { name: 'Root Administrator' })).toHaveAttribute('href', '/users/a1')
+    const tenantCreate = screen.getByText('Bob Active').closest('tr')!
+    expect(tenantCreate.cells[updated + 1]).toHaveTextContent('tenant create')
+    expect(within(tenantCreate.cells[updated + 1]).queryByRole('link')).toBeNull()
+    expect(screen.getByText('Cid Disabled').closest('tr')!.cells[updated + 1]).toHaveTextContent('—')
+
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.table.updated') }))
+    await vi.waitFor(() => {
+      const query = new URLSearchParams(requested(fetchMock).filter(isList).at(-1)!.split('?')[1])
+      expect(query.get('sort')).toBe('updatedAt')
+    })
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.table.updatedBy') }))
+    await vi.waitFor(() => {
+      const query = new URLSearchParams(requested(fetchMock).filter(isList).at(-1)!.split('?')[1])
+      expect(query.get('sort')).toBe('updatedBy')
+    })
   })
 
   it('sends the filter built in Filter to the server as filter, from page 1', async () => {

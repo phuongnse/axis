@@ -271,13 +271,13 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
   as the [list route](user-administration.md#read-routes) sends it, or "Account"), the status as a
   `StatusTag` (`invited` is `attention`, `active` is `neutral` and `disabled` is `muted`) and the last sign-in. A header sorts by its column. Columns, in the
   toolbar, chooses which columns show.
-- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by, which draws the
-  person with `PersonName`. Both sort and filter, as a date and as text, and appear in Columns, as
+- **Updated and Updated by.** The list ends with Updated, then Updated by, which draws the
+  person with `PersonName`, or the id as plain text when the actor has no profile. Both sort and filter, as a date and as text, and appear in Columns, as
   [the list route](user-administration.md#read-routes) says.
 - **Search.** The table's own Search box, in the toolbar, looks in the name and the email. A search starts
   on Enter or on the search button and goes back to page 1.
 - **Filter.** Filter, in the toolbar, filters by any column: the text of the name, the email and the
-  sign-in, the status (`invited`, `active` or `disabled`) and the day of the last sign-in. An account has no
+  sign-in, the status (`invited`, `active` or `disabled`) the day of the last sign-in, and the day and the actor of the last change. An account has no
   provider, so the filter "is empty" on Sign-in finds the accounts.
 - **Refresh.** Refresh, in the toolbar, loads the list again.
 - **Paging.** The pager says "1–20 of N" and has a page size picker.

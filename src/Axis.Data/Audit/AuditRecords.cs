@@ -31,6 +31,14 @@ public static class AuditRecords
         LIMIT @limit OFFSET @offset
         """;
 
+    private const string LastUserActionsSql =
+        """
+        SELECT DISTINCT ON ("details"->>'userId') "details"->>'userId', "occurred_at", "actor"
+        FROM "axis"."audit_records"
+        WHERE "action" = ANY(@actions) AND "details"->>'userId' = ANY(@users)
+        ORDER BY "details"->>'userId', "occurred_at" DESC, "id" DESC
+        """;
+
     /// <summary>
     /// Appends <paramref name="entry"/> in <paramref name="transaction"/>, so the audit record
     /// commits or rolls back with the caller's transaction and never on its own. Its time is the
@@ -134,6 +142,37 @@ public static class AuditRecords
         command.Parameters.AddWithValue("actor", actor);
         command.Parameters.AddWithValue("endpoint", endpoint);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
+    /// The newest administrator action on each person of <paramref name="userIds"/>, by user id, as the audit records of
+    /// <see cref="AuditActions.UserAdministration"/> name the person in <c>details.userId</c>. A person no administrator
+    /// acted on is not in the result. The newest record wins, and a tie goes to the higher id.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, AuditLastAction>> FindLastUserActionsAsync(
+        NpgsqlConnection connection,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(userIds);
+
+        var actions = new Dictionary<string, AuditLastAction>(StringComparer.Ordinal);
+        if (userIds.Count == 0)
+        {
+            return actions;
+        }
+
+        await using var command = new NpgsqlCommand(LastUserActionsSql, connection);
+        command.Parameters.Add(new NpgsqlParameter("actions", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = AuditActions.UserAdministration.ToArray() });
+        command.Parameters.Add(new NpgsqlParameter("users", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = userIds.ToArray() });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            actions[reader.GetString(0)] = new AuditLastAction(reader.GetFieldValue<DateTimeOffset>(1), reader.GetString(2));
+        }
+
+        return actions;
     }
 
     private static NpgsqlParameter Uuid(string name, Guid? value) =>

@@ -1349,6 +1349,8 @@ const shellUsers: UserList = {
       provider: null,
       status: 'active',
       lastSignedInAt: '2026-11-19T07:45:00Z',
+      updatedAt: '2026-11-12T10:05:00Z',
+      updatedBy: { id: 'e8192a3b-4f50-4162-9d7e-8f9a0b1c2d3e', name: 'Marta Okafor' },
     },
     {
       id: 'c6f70819-2d3e-4f40-9b5c-6d7e8f9a0b1c',
@@ -1357,6 +1359,8 @@ const shellUsers: UserList = {
       provider: 'google',
       status: 'active',
       lastSignedInAt: '2026-11-18T16:20:00Z',
+      updatedAt: '2026-11-15T14:30:00Z',
+      updatedBy: { id: 'tenant create', name: null },
     },
     {
       id: 'd708192a-3e4f-4051-8c6d-7e8f9a0b1c2d',
@@ -1365,6 +1369,8 @@ const shellUsers: UserList = {
       provider: null,
       status: 'invited',
       lastSignedInAt: null,
+      updatedAt: null,
+      updatedBy: null,
     },
   ],
 }
