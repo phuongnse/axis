@@ -31,11 +31,11 @@ import { text } from '../texts'
 import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring journey: an author asks AI for a director's approval above a threshold, a colleague's change meets the
-// author's accept, and the author accepts and publishes. See the AI authoring journey spec in docs/testing.md. The refused
+// author's accept, and the author accepts and publishes. See the AI authoring journey spec in docs/testing-e2e-stack.md. The refused
 // request and the outside MCP client are in the AI authoring refusals spec, on a tenant of their own.
 //
 // The tenant is served on the port offset 10, because offsets 0 to 6, 8 and 9 are taken, and offset 7 is the port of the
-// control plane. The agent host and the publisher are the same as the Ask AI agent spec's, see the comments there. The three
+// control plane. The agent host and the publisher are the same as the Ask AI agent spec's, see the comments there. The four
 // AI authoring specs hold one lock for their whole run, so they never run at once.
 
 // The publisher runs for the checks of the request and for its accept and publish, which take minutes.
@@ -48,7 +48,7 @@ const application = 'AiJourney'
 const request = 'Add a director approval for requests above 1000.'
 const plan =
   'Add the approver kind director to the approval steps, with its labels and a scenario: a request above 1000 needs the line manager and then the director.'
-// The application's text key of the director's label. It is not under the module's `approvals.` prefix, see docs/testing.md.
+// The application's text key of the director's label. It is not under the module's `approvals.` prefix, see docs/testing-e2e-stack.md.
 const directorKey = 'approvalStep.approver.director'
 const scenarioName = 'DirectorApprovesLargeRequests'
 const usage = { input_tokens: 1, output_tokens: 1 }

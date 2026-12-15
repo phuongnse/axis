@@ -10,7 +10,7 @@
 // local proxy that opens its tunnels to the server's https port, so the address and the token's audience are the ones
 // the realm writes. The stack's own client keeps plain http, so `createTenant` and its sign-in work on the http address.
 // The Playwright spec of the Ask AI agent uses the helpers that this file exports for its own tenant, certificate and
-// agent host, see docs/testing.md.
+// agent host, see docs/testing-e2e-stack.md.
 //
 // The hosts run as one self-hosted installation, not as a cell, so every tenant shares one Studio folder. Each case's
 // application gets a name of its own, see applicationName. The server and the agent host run in the Testing

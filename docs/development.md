@@ -256,18 +256,18 @@ runs Playwright in Chromium. It:
 - starts Mailpit with its SMTP and API ports published on 127.0.0.1, and gives Playwright its API address
   as `AXIS_E2E_MAILPIT_URL` and its SMTP port as `AXIS_E2E_MAILPIT_SMTP_PORT`;
 - starts the control plane with its databases `axis_controlplane` and `axis_directory`, which sends its emails
-  to that Mailpit, see [the E2E stack](testing.md#the-e2e-stack);
+  to that Mailpit, see [the E2E stack](testing-e2e-stack.md#the-e2e-stack);
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`
   uses, on `AXIS_E2E_TENANT_HTTPS_PORT` (default 5283) and the ports after it, one offset for each spec. The AI
   authoring specs are the exception: each makes its own certificate for `*.eval.localhost`, see
-  [the E2E stack](testing.md#the-e2e-stack).
+  [the E2E stack](testing-e2e-stack.md#the-e2e-stack).
 
 Arguments go to Playwright, such as `tests/e2e/specs/studio.spec.ts` or `--grep 'publishes'`, and run
 only the matching specs, after the sign-in setup. `AXIS_E2E_SHARD`, such as `1/3`, runs only that
 shard, and with arguments it runs Playwright's own `--shard` of the matching tests. Playwright and the
 services it starts are skipped when NexKit gives a commit to compare with and every file changed
 since it is under `docs/`, `.github/` or `.nexkit/` or is a Markdown file. What the E2E stack holds is
-in [Testing](testing.md). The specs that need no server run in [UI tests](#ui-tests).
+in [The E2E stack](testing-e2e-stack.md). The specs that need no server run in [UI tests](#ui-tests).
 
 ### UI tests
 

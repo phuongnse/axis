@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
@@ -23,22 +22,22 @@ import {
   type Resource,
 } from '../ai-authoring'
 import { csrfHeaders } from '../csrf'
-import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
+import { submitCode, submitPassword } from '../keycloak'
+import { allowAllClients, openMcpSession, registerClient, registerOutsideClient, signInFirstAdmin, signInThroughClient } from '../mcp-client'
 import { platformSecretKey, required } from '../server-settings'
 import { chooseTheme } from '../shell'
-import { setRealmPassword } from '../tenant-realm'
 import { text } from '../texts'
-import { liveTotp, nextTotp } from '../totp'
-import { agentHostSettings, keycloakAdmin, mapPlatformRoles, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
+import { nextTotp } from '../totp'
+import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring refusals: an author asks AI for a request that the approvals contract refuses, and the request ends Failed
 // with no Accept and writes nothing. An outside MCP client proposes a plan, the developer approves it on the request's page, and
 // the client's change passes its checks, but its accept is refused, because the request is not ready. See the AI authoring
-// refusals spec in docs/testing.md.
+// refusals spec in docs/testing-e2e-stack.md.
 //
 // The tenant is served on the port offset 16, because offsets 0 to 6 and 8 to 15 are taken, and offset 7 is the port of the
 // control plane. Its certificate, proxy and browser come from startAuthoringTenant, as the AI authoring journey spec's do.
-// The three AI authoring specs hold one lock for their whole run, so they never run at once.
+// The four AI authoring specs hold one lock for their whole run, so they never run at once.
 
 // The publisher runs for the checks of the requests, which take minutes.
 test.setTimeout(900_000)
@@ -299,44 +298,14 @@ test("an outside MCP client registers once the administrator allows all clients,
 
   try {
     const before = await newestRevision()
-    const keycloak = required('AXIS_E2E_KEYCLOAK_URL', 'the address of Keycloak')
-    const realmUrl = `${keycloak}/realms/${tenant}`
-    // A public client that asks for the code flow and the scope of the MCP server, the registration that the realm allows.
-    const register = () =>
-      fetch(`${realmUrl}/clients-registrations/openid-connect`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_name: clientName,
-          redirect_uris: [clientRedirect],
-          grant_types: ['authorization_code', 'refresh_token'],
-          response_types: ['code'],
-          token_endpoint_auth_method: 'none',
-          scope: 'axis:authoring',
-        }),
-      })
+    const realmUrl = `${required('AXIS_E2E_KEYCLOAK_URL', 'the address of Keycloak')}/realms/${tenant}`
 
     // Under the default `none` the realm refuses the registration.
-    expect((await register()).status).toBe(403)
+    expect((await registerClient(realmUrl, clientName, clientRedirect)).status).toBe(403)
 
     // The tenant administrator that tenant create invited chooses All, and the choice survives a reload in dark mode.
-    const firstAdmin = await setRealmPassword(tenant, `first-admin@${tenant}.test`)
-    const adminPage = await (await newContext()).newPage()
-    await adminPage.goto(`https://${host}/api/auth/sign-in?returnUrl=/`)
-    await submitPassword(adminPage, firstAdmin.username, firstAdmin.password)
-    await addAuthenticator(adminPage)
-    await adminPage.waitForURL(`https://${host}/`)
-    await adminPage.goto(`https://${host}/users`)
-    await adminPage.getByRole('link', { name: text('shell.users.connectedApps.title'), exact: true }).click()
-    // The pattern does not match "Allow list".
-    const all = adminPage.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })
-    await all.check()
-    await adminPage
-      .getByTestId('connected-apps')
-      .getByRole('button', { name: text('shell.users.connectedApps.save'), exact: true })
-      .click()
-    await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
-
+    const adminPage = await signInFirstAdmin(await newContext(), tenant, host)
+    await allowAllClients(adminPage, host)
     await chooseTheme(adminPage, 'shell.theme.dark')
     // The address keeps the view, so the reload shows it again.
     await adminPage.reload()
@@ -345,131 +314,15 @@ test("an outside MCP client registers once the administrator allows all clients,
     await chooseTheme(adminPage, 'shell.theme.light')
 
     // Registration now answers 201. The client's tokens get the developer's roles through the shared stand-in.
-    const registered = await register()
-    expect(registered.status).toBe(201)
-    const clientId = ((await registered.json()) as { client_id: string }).client_id
-    await mapPlatformRoles({
-      admin: await keycloakAdmin({
-        keycloakUrl: keycloak,
-        adminSecret: required('AXIS_E2E_IDENTITY_ADMIN_SECRET', 'the secret of the axis-admin client'),
-      }),
-      realm: tenant,
-      clientId,
-    })
+    const client = await registerOutsideClient(tenant, clientName, clientRedirect)
 
     // The developer signs in through the client with PKCE and allows it, and the client gets a code.
-    const verifier = randomBytes(32).toString('base64url')
-    const query = new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: clientRedirect,
-      response_type: 'code',
-      scope: 'openid axis:authoring',
-      state: 's',
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-    })
-    const personPage = await (await newContext()).newPage()
-    await personPage.goto(`${realmUrl}/protocol/openid-connect/auth?${query}`)
-    await submitPassword(personPage, developer.username, developer.password)
-    const pkceCode = await liveTotp(developer.secret)
-    await submitCode(personPage, pkceCode)
-    // Nothing serves the redirect address, so the page fails to load and the test reads the request.
-    const redirected = personPage.waitForRequest((candidate) => candidate.url().startsWith(clientRedirect))
-    await personPage.getByRole('button', { name: 'Allow', exact: true }).click()
-    const code = new URL((await redirected).url()).searchParams.get('code')
-    expect(code).toBeTruthy()
-
-    const exchanged = await fetch(`${realmUrl}/protocol/openid-connect/token`, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: clientId,
-        code: code!,
-        redirect_uri: clientRedirect,
-        code_verifier: verifier,
-      }),
-    })
-    expect(exchanged.status).toBe(200)
-    const tokens = (await exchanged.json()) as { access_token: string; refresh_token: string }
-    let accessToken = tokens.access_token
-    let refreshToken = tokens.refresh_token
-
-    // The client's calls to /mcp, made from a page on the tenant's origin, because Node's fetch refuses the self-signed
-    // certificate. An access token lives 5 minutes and the checks take longer, so a 401 refreshes the token once.
-    const mcpPage = await (await newContext()).newPage()
-    await mcpPage.goto(`https://${host}/.well-known/oauth-protected-resource/mcp`)
-    let session: string | undefined
-    let nextId = 0
-    const post = (token: string, payload: Record<string, unknown>) =>
-      mcpPage.evaluate(
-        async ({ token, session, payload }) => {
-          const headers: Record<string, string> = {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json, text/event-stream',
-          }
-          if (session) {
-            headers['Mcp-Session-Id'] = session
-            headers['MCP-Protocol-Version'] = '2025-11-25'
-          }
-          const response = await fetch('/mcp', { method: 'POST', headers, body: JSON.stringify(payload) })
-          const text = await response.text()
-          return {
-            status: response.status,
-            session: response.headers.get('Mcp-Session-Id'),
-            body: text.startsWith('{') ? JSON.parse(text) : null,
-          }
-        },
-        { token, session, payload },
-      )
-    const call = async (method: string, params: Record<string, unknown>, notification = false) => {
-      const payload = { jsonrpc: '2.0', method, params, ...(notification ? {} : { id: ++nextId }) }
-      let answer = await post(accessToken, payload)
-      if (answer.status === 401) {
-        const refreshed = await fetch(`${realmUrl}/protocol/openid-connect/token`, {
-          method: 'POST',
-          body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken }),
-        })
-        expect(refreshed.status).toBe(200)
-        const renewed = (await refreshed.json()) as { access_token: string; refresh_token: string }
-        accessToken = renewed.access_token
-        refreshToken = renewed.refresh_token
-        answer = await post(accessToken, payload)
-      }
-      return answer
-    }
-    interface ToolAnswer {
-      isError: boolean
-      text: string
-      // The tool's output, which an error does not have.
-      output: any
-    }
-    const tool = async (name: string, input: Record<string, unknown>): Promise<ToolAnswer> => {
-      const answer = await call('tools/call', { name, arguments: input })
-      expect(answer.status, `${name} answered ${answer.status}`).toBe(200)
-      const result = answer.body.result
-      return { isError: result.isError === true, text: result.content[0].text, output: result.structuredContent }
-    }
-    // A call that must not be refused.
-    const run = async (name: string, input: Record<string, unknown>) => {
-      const answer = await tool(name, input)
-      expect(answer.isError, `${name}: ${answer.text}`).toBe(false)
-      return answer.output
-    }
-
-    const initialized = await call('initialize', {
-      protocolVersion: '2025-11-25',
-      capabilities: {},
-      clientInfo: { name: 'e2e', version: '1' },
-    })
-    expect(initialized.status).toBe(200)
-    expect(initialized.session).toBeTruthy()
-    session = initialized.session!
-    expect((await call('notifications/initialized', {}, true)).status).toBe(202)
+    const { accessToken, refreshToken, code: pkceCode } = await signInThroughClient(await newContext(), client, developer)
+    const session = await openMcpSession(await newContext(), host, client, { accessToken, refreshToken })
 
     // The client proposes a plan. The developer approves it on the request's page, in a browser of their own that signs in to Axis
     // with a code that differs from the one the PKCE step used, because a code cannot be used twice in its period.
-    const proposed = (await run('propose_plan', planAnswer(application, clientPlan, usage).content[0].input)) as {
+    const proposed = (await session.run('propose_plan', planAnswer(application, clientPlan, usage).content[0].input)) as {
       id: string
       address: string
     }
@@ -483,7 +336,7 @@ test("an outside MCP client registers once the administrator allows all clients,
     await developerPage.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
     await expect
       .poll(
-        async () => ((await run('read_request', { application, authoringRequest })) as { state: string }).state,
+        async () => ((await session.run('read_request', { application, authoringRequest })) as { state: string }).state,
         { timeout: 120_000, intervals: [2_000] },
       )
       .toBe('working')
@@ -498,7 +351,7 @@ test("an outside MCP client registers once the administrator allows all clients,
         ),
       ) as ApprovalStep
     ).id
-    const { content: current } = (await run('read_module_resource', {
+    const { content: current } = (await session.run('read_module_resource', {
       application,
       module: 'approvals',
       id: approvalStepId,
@@ -515,8 +368,8 @@ test("an outside MCP client registers once the administrator allows all clients,
           : field,
       ),
     }
-    await run('write_layer', { application, authoringRequest, module: 'approvals', id: approvalStepId, content: layer })
-    const { draft } = (await run('read_request', { application, authoringRequest })) as { draft: string }
+    await session.run('write_layer', { application, authoringRequest, module: 'approvals', id: approvalStepId, content: layer })
+    const { draft } = (await session.run('read_request', { application, authoringRequest })) as { draft: string }
 
     // The ids of the application's texts, read through the resources route.
     const page = await authorContext.newPage()
@@ -530,30 +383,30 @@ test("an outside MCP client registers once the administrator allows all clients,
       await page.close()
     }
     for (const [label, id] of Object.entries(textsIds)) {
-      const { content } = (await run('read_resource', { application, id, draft })) as { content: Record<string, unknown> }
-      await run('write_resource', { application, authoringRequest, content: withText(content, generalDirectorKey, label) })
+      const { content } = (await session.run('read_resource', { application, id, draft })) as { content: Record<string, unknown> }
+      await session.run('write_resource', { application, authoringRequest, content: withText(content, generalDirectorKey, label) })
     }
     // A request from 5000 on needs the general director after the line manager.
-    await run('write_resource', {
+    await session.run('write_resource', {
       application,
       authoringRequest,
       content: largeRequestScenario(clientScenarioName, 'generalDirector', 5000, { large: 6000, small: 500 }),
     })
 
-    const validated = (await run('validate_draft', { application, authoringRequest })) as { diagnostics: { severity: string }[] }
+    const validated = (await session.run('validate_draft', { application, authoringRequest })) as { diagnostics: { severity: string }[] }
     expect(validated.diagnostics.filter((diagnostic) => diagnostic.severity === 'error')).toEqual([])
 
     // run_scenarios stores a test request that the publisher runs, so the publisher runs until the request ends.
     publisher = await startSpecPublisher(applications)
     try {
-      const started = (await run('run_scenarios', { application, authoringRequest })) as { request: string }
+      const started = (await session.run('run_scenarios', { application, authoringRequest })) as { request: string }
       type Run = { status: string; scenarios: { name: string; outcome: string }[] }
       let finished: Run | undefined
       try {
         await expect
           .poll(
             async () => {
-              const read = (await run('run_scenarios', { application, authoringRequest, request: started.request })) as Run
+              const read = (await session.run('run_scenarios', { application, authoringRequest, request: started.request })) as Run
               finished = read
               return read.status
             },
@@ -572,8 +425,8 @@ test("an outside MCP client registers once the administrator allows all clients,
       publisher = undefined
     }
 
-    // The request is working, not ready, so the accept is refused and nothing is written.
-    const accepted = await tool('accept_draft', { application, authoringRequest })
+    // The passing validate_draft ended the change, so the request is checking, not ready. The accept is refused and nothing is written.
+    const accepted = await session.tool('accept_draft', { application, authoringRequest })
     expect(accepted.isError).toBe(true)
     expect(accepted.text).toBe('The authoring request is not ready.')
     expect(await newestRevision()).toBe(before)

@@ -92,12 +92,13 @@
 # with the console host console.localhost, and signs the development operator in to the cell console through that realm.
 # The cell quota journey serves a cell on the offset 4 and signs in an operator account of its own. Both start their cell
 # through tests/e2e/cell.ts. The sign-up journey serves a cell on the offset 13 and starts a control plane of its own, which
-# provisions its tenant in that cell, see docs/testing.md.
+# provisions its tenant in that cell, see docs/testing-e2e-stack.md.
 # The operator's new terms journey serves its tenant on the offset 14, from a directory server with the cell settings.
-# The billing journey serves a cell on the offset 15 and starts a control plane of its own, see docs/testing.md.
+# The billing journey serves a cell on the offset 15 and starts a control plane of its own, see docs/testing-e2e-stack.md.
 # The Ask AI agent spec serves its directory tenant on the offset 9, the AI authoring journey spec on the offset 10 and the AI
-# authoring refusals spec on the offset 16. Each makes its own certificate for `*.eval.localhost` and starts its own agent host
-# and tunnel proxy, and stops them when it ends. The three AI authoring specs hold one lock, see docs/testing.md.
+# authoring refusals spec on the offset 16 and the AI authoring own-key journey spec on the offset 18. Each makes its own
+# certificate for `*.eval.localhost` and starts its own agent host and tunnel proxy, and stops them when it ends. The four AI
+# authoring specs hold one lock, see docs/testing-e2e-stack.md.
 # Before the first container starts, scripts/lib/docker-images.mjs loads the container images that setup saved in
 # ~/.cache/axis-docker, so the run pulls none that the cache holds, see docs/development.md#end-to-end-tests.
 # Playwright and the services it starts are skipped when every path changed since NexKit's commit is in the
