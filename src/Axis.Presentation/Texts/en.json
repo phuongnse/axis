@@ -1433,7 +1433,6 @@
   "shell.studio.redo": "Redo",
   "shell.studio.saved": "Saved.",
   "shell.studio.saveBar.unsaved": "Unsaved changes",
-  "shell.studio.saveBar.noUnsaved": "No unsaved changes",
   "shell.studio.discard": "Discard",
   "shell.studio.discardConfirm": "Discard all unsaved changes?",
   "shell.studio.leave.title": "Leave without saving?",
