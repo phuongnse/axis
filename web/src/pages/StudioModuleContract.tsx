@@ -3,6 +3,7 @@ import { AxisForm } from '../platform/AxisForm'
 import { AxisAlert } from '../platform/AxisAlert'
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AxisActionRow, AxisButton } from '../platform/AxisButton'
+import { ConflictAlert } from '../platform/ConflictAlert'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisField } from '../platform/AxisField'
 import { AxisTable } from '../platform/AxisTable'
@@ -707,15 +708,11 @@ export function StudioModuleContract({
         {messageHolder}
         {/* Proposed (#4253): page-level conflict and save error alerts sit first above the contract notice and tables. */}
         {conflict && (
-          <AxisAlert
+          <ConflictAlert
             data-testid="studio-conflict"
-            kind="warning"
             message={t('shell.studio.conflict')}
-            action={
-              <AxisButton role="secondary" onClick={() => void reload()}>
-                {t('shell.studio.reload')}
-              </AxisButton>
-            }
+            reloadText={t('shell.studio.reload')}
+            onReload={() => void reload()}
           />
         )}
         {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}

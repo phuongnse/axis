@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton, AxisButtonGroup } from '../platform/AxisButton'
+import { ConflictAlert } from '../platform/ConflictAlert'
 import { DialogFooter } from '../platform/DialogFooter'
 import { CodeBlock } from '../platform/CodeBlock'
 import { EmptyState } from '../platform/EmptyState'
@@ -621,16 +622,12 @@ function Workspace({
                     ) : (
                       <>
                         {conflicts[path] && (
-                          <AxisAlert
+                          <ConflictAlert
                             focusRef={conflictRef}
                             data-testid="studio-package-conflict"
-                            kind="warning"
                             message={t('shell.studio.conflict')}
-                            action={
-                              <AxisButton role="secondary" onClick={() => void reload(path)}>
-                                {t('shell.studio.reload')}
-                              </AxisButton>
-                            }
+                            reloadText={t('shell.studio.reload')}
+                            onReload={() => void reload(path)}
                           />
                         )}
                         <Suspense fallback={null}>

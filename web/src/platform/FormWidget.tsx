@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { useLocation, useNavigate } from 'react-router'
 import { antLocaleFor } from './antLocale'
 import { AxisActionRow, AxisButton } from './AxisButton'
+import { ConflictAlert } from './ConflictAlert'
 import { actionText, type AxisAction } from './menuActions'
 import { useCanvasActions } from './canvasActions'
 import { FormCanvasContext } from './formCanvas'
@@ -401,16 +402,12 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
           {conflict && (
-            <AxisAlert
+            <ConflictAlert
               focusRef={conflictRef}
               data-testid="form-conflict"
-              kind="warning"
               message={t('shell.form.conflict')}
-              action={
-                <AxisButton role="secondary" onClick={reload}>
-                  {t('shell.form.reload')}
-                </AxisButton>
-              }
+              reloadText={t('shell.form.reload')}
+              onReload={reload}
             />
           )}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}

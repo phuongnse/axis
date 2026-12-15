@@ -3,6 +3,7 @@ import { AxisAlert } from '../platform/AxisAlert'
 import { StatusTag } from '../platform/StatusTag'
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AxisActionRow, AxisButton } from '../platform/AxisButton'
+import { ConflictAlert } from '../platform/ConflictAlert'
 import { DialogFooter } from '../platform/DialogFooter'
 import { diffPatch, escapePointerSegment, getAt, setAt } from '../platform/jsonPatch'
 import { dataSourceKeyedLists, keyedListsOf, layerMarks } from '../platform/layerMarks'
@@ -408,15 +409,11 @@ export function StudioModuleEditor({
       {messageHolder}
       {/* Proposed (#4253): page-level conflict and save error alerts sit first above the module editor. */}
       {conflict && (
-        <AxisAlert
+        <ConflictAlert
           data-testid="studio-conflict"
-          kind="warning"
           message={t('shell.studio.conflict')}
-          action={
-            <AxisButton role="secondary" onClick={() => void reload()}>
-              {t('shell.studio.reload')}
-            </AxisButton>
-          }
+          reloadText={t('shell.studio.reload')}
+          onReload={() => void reload()}
         />
       )}
       {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}

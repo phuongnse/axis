@@ -30,6 +30,7 @@ import {
 } from '../platform/entityMigrations'
 import { diffPatch, escapePointerSegment, getAt, setAt } from '../platform/jsonPatch'
 import { AxisActionRow, AxisButton } from '../platform/AxisButton'
+import { ConflictAlert } from '../platform/ConflictAlert'
 import { DialogFooter } from '../platform/DialogFooter'
 import { SectionParts } from '../platform/SectionParts'
 import { ContentInsetContext } from '../platform/contentInsetContext'
@@ -1136,16 +1137,12 @@ export function StudioEditor({
             {messageHolder}
             {/* Proposed (#4253): page-level conflict and save/delete alerts sit first above the editor tabs. */}
             {conflict && (
-              <AxisAlert
+              <ConflictAlert
                 focusRef={conflictRef}
                 data-testid="studio-conflict"
-                kind="warning"
                 message={t('shell.studio.conflict')}
-                action={
-                  <AxisButton role="secondary" onClick={reload}>
-                    {t('shell.studio.reload')}
-                  </AxisButton>
-                }
+                reloadText={t('shell.studio.reload')}
+                onReload={reload}
               />
             )}
             {saveError !== null && (
