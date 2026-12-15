@@ -1065,11 +1065,11 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
     .poll(() => pageFrame.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 
+  // Delete is the page's own button. A click by dispatch keeps the frame scrolled, where Playwright would scroll it back.
   await page
-    .getByTestId("studio-save-bar")
-    .getByRole("button", { name: text("shell.studio.discard"), exact: true })
-    .click();
-  const dialog = await waitForDialog(page, text("shell.studio.discardConfirm"));
+    .getByRole("button", { name: text("shell.studio.delete.button"), exact: true })
+    .dispatchEvent("click");
+  const dialog = await waitForDialog(page, text("shell.studio.deleteConfirm"));
 
   const dialogBox = await dialog.boundingBox();
   const screenBox = await screen.boundingBox();

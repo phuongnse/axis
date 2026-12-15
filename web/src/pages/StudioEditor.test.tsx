@@ -3051,7 +3051,7 @@ describe('StudioEditor problems in the JSON view', () => {
       expect(nameBox()).toBeEnabled()
     })
 
-    it('brings the bar for a field edit, Undo restores the field, and a confirmed Discard restores the loaded data', async () => {
+    it('brings the bar for a field edit, Undo restores the field, and Discard puts the loaded data back at once', async () => {
       stubResource(roleItem, roleContent)
       renderResource(roleItem)
       await screen.findByTestId('studio-field-/name')
@@ -3065,12 +3065,41 @@ describe('StudioEditor problems in the JSON view', () => {
 
       await userEvent.type(name, 'y')
       await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
-      const dialog = await screen.findByRole('dialog')
-      expect(dialog).toHaveTextContent(text('shell.studio.discardConfirm'))
-      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.discard') }))
 
-      await waitFor(() => expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(nameBox()).toHaveValue('approver')
+      expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
+    })
+
+    it("brings the discarded draft back with the notice's Undo", async () => {
+      stubResource(roleItem, roleContent)
+      renderResource(roleItem)
+      await screen.findByTestId('studio-field-/name')
+      const name = nameBox()
+
+      await userEvent.type(name, 'y')
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
+      expect(nameBox()).toHaveValue('approver')
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undoDiscard') }))
+
+      expect(nameBox()).toHaveValue('approvery')
+      expect(within(bar()).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    })
+
+    it('brings the discarded draft back with Ctrl+Z', async () => {
+      stubResource(roleItem, roleContent)
+      renderResource(roleItem)
+      await screen.findByTestId('studio-field-/name')
+      const name = nameBox()
+
+      await userEvent.type(name, 'y')
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
+      expect(nameBox()).toHaveValue('approver')
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+      expect(nameBox()).toHaveValue('approvery')
     })
   })
 })

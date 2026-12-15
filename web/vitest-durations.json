@@ -84,7 +84,7 @@
   "src/pages/UserPage.test.tsx": 2,
   "src/pages/UsersPage.test.tsx": 13,
   "src/pages/contractView.test.ts": 1,
-  "src/pages/draftHistory.test.ts": 1,
+  "src/platform/draftHistory.test.ts": 1,
   "src/pages/expressionScope.test.ts": 1,
   "src/pages/formPaletteSupport.test.ts": 1,
   "src/pages/jsonProblems.test.ts": 1,

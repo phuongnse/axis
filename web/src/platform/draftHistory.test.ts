@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fireEvent, renderHook } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import {
   emptyHistory,
   endStep,
@@ -7,6 +8,7 @@ import {
   redoStep,
   removedItem,
   undoStep,
+  useUndoShortcuts,
   type DraftSnapshot,
   type LabelTextDrafts,
 } from './draftHistory'
@@ -151,5 +153,51 @@ describe('removedItem', () => {
     expect(removedItem(before, '/rows/5', undefined)).toBeNull()
     expect(removedItem(before, '/title', undefined)).toBeNull()
     expect(removedItem(before, '/title', 'U')).toBeNull()
+  })
+})
+
+describe('useUndoShortcuts', () => {
+  /** Sets up the shortcuts for `inside`, and returns the two handlers they call. */
+  function setup(inside: (target: EventTarget | null) => boolean = () => true) {
+    const onUndo = vi.fn()
+    const onRedo = vi.fn()
+    renderHook(() => useUndoShortcuts(inside, onUndo, onRedo))
+    return { onUndo, onRedo }
+  }
+
+  it('undoes on Ctrl+Z and redoes on Ctrl+Shift+Z, and takes the key from the browser', () => {
+    const { onUndo, onRedo } = setup()
+
+    expect(fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })).toBe(false)
+    expect(onUndo).toHaveBeenCalledOnce()
+
+    expect(fireEvent.keyDown(document.body, { key: 'Z', ctrlKey: true, shiftKey: true })).toBe(false)
+    expect(onRedo).toHaveBeenCalledOnce()
+  })
+
+  it('leaves Ctrl+Z inside an open dialog to the dialog box, and calls no handler', () => {
+    const { onUndo, onRedo } = setup()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const box = document.createElement('input')
+    dialog.append(box)
+    document.body.append(dialog)
+
+    try {
+      expect(fireEvent.keyDown(box, { key: 'z', ctrlKey: true })).toBe(true)
+      expect(fireEvent.keyDown(box, { key: 'z', ctrlKey: true, shiftKey: true })).toBe(true)
+    } finally {
+      dialog.remove()
+    }
+
+    expect(onUndo).not.toHaveBeenCalled()
+    expect(onRedo).not.toHaveBeenCalled()
+  })
+
+  it('ignores a key on a target that the given area does not hold', () => {
+    const { onUndo } = setup(() => false)
+
+    expect(fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })).toBe(true)
+    expect(onUndo).not.toHaveBeenCalled()
   })
 })
