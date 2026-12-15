@@ -21,7 +21,7 @@ type Resource = LabelTextsValue
 /**
  * The editor of a label, an object whose only property is `textKey`, see
  * docs/reference/studio-resource-form.md#labels. It shows one box in the author's language, a Translations… dialog
- * for every language and a line that names the languages that lack a text. Typing is a change of the draft, so the
+ * for every language and a line when any language lacks a text. Typing is a change of the draft, so the
  * draft names the key once a text is typed, and Save writes the texts before the patch, see
  * docs/reference/studio.md#label-texts. A label with no key, or an empty one, gets a key made from the resource and the
  * path, which is never shown. Other labels that use the key are counted, because writing the texts changes them too.
@@ -106,7 +106,7 @@ function LabelEditor({
 }) {
   const t = useText()
   const { size, spacing } = useDesignTokens()
-  // Room at the end of a multiline box for the `inside` button (`inputLine`) and its `spacing.xs` edge inset.
+  // Room at the end of a multiline box for the `inside` button (`inputLine`), its edge inset and inner gap (`spacing.sm`).
   const insideRoom = size.inputLine + spacing.sm
   const author = useContext(PlatformContext)?.current.locale ?? 'en'
   const draftValue = getAt(value, '/textKey')
