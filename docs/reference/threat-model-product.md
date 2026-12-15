@@ -636,7 +636,7 @@ flowchart LR
     Model -->|answers as tool calls| Adapter
 ```
 
-**Gates** _(planned for M35)_
+**Gates**
 
 ```mermaid
 flowchart LR

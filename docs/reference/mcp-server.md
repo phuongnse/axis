@@ -210,7 +210,7 @@ A tool with an optional draft reads the working folder without it and the person
   the name the tenant's realm registered the app with, null when the realm cannot give it. The request, the engine's `created` document
   in `new` with nothing pending, the author's Plan ready notice and the send's audit record are stored together, see
   [states](authoring-request-engine.md#states). The agent host never picks the request up.
-- **A plan on a request** _(planned for M35)_. With `authoringRequest`, `propose_plan` stores the plan of the person's request
+- **A plan on a request** _(planned for M36)_. With `authoringRequest`, `propose_plan` stores the plan of the person's request
   in `planning`.
 - **Plans first.** No tool makes a draft. An outside app proposes a plan with `propose_plan`, and the first write on the
   approved request makes its draft.
@@ -289,7 +289,7 @@ A call to the server is limited in rate and size, and counts toward no quota.
   [rate limits](headers-and-rate-limits.md#rate-limits).
 - **No quota**. No call counts toward a quota, because the author's own key or the client's
   own model pays, see [a person's own key](model-bindings.md#a-persons-own-key).
-- **A subscription** _(planned for M35)_. A Claude subscription is used only through an outside client, which
+- **A subscription**. A Claude subscription is used only through an outside client, which
   signs in as the person, see [a person's own key](model-bindings.md#a-persons-own-key).
 - **Size.** `POST /mcp` refuses a request body over 1 MiB with `413`, so a tool input is at most 1 MiB.
 - **Output pages.** `diff_draft` answers the diff of a draft in pages of whole entries of at most 1 MiB, as
@@ -300,7 +300,7 @@ A call to the server is limited in rate and size, and counts toward no quota.
   a page is at most 1 MiB. The same input with the page's `cursor` reads the next page, and the last page's
   `cursor` is null. A cursor that the current output did not give, because it is made up or the output changed
   since, answers the tool error "The cursor is not one this output gave."
-- **Output size of the write and run tools** _(planned for M35)_. `write_resource`, `delete_resource`,
+- **Output size of the write and run tools** _(planned for M36)_. `write_resource`, `delete_resource`,
   `write_layer`, `write_package_file`, `delete_package_file`, `run_scenarios`, `test_package` and `accept_draft`
   answer at most 1 MiB, and a larger output is cut into pages that its `cursor` reads.
 
