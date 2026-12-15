@@ -1,6 +1,7 @@
 import { ConfigProvider, Flex, Form } from 'antd'
 import { AxisAlert } from './AxisAlert'
 import { ConflictAlert } from './ConflictAlert'
+import { focusElement } from './focusFirstError'
 import { useNotice } from './noticeContext'
 import { openSavedNotice } from './savedNotice'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -86,7 +87,8 @@ function FooterRow({ children }: { children: ReactNode }) {
  * update send the form's name in `?form=`, so the server enforces the form's `requiredWhen`. On a new
  * record the form fills each empty field the user has not touched from the answer's `defaults`, and
  * does not send a default the user leaves unchanged. An error above the form scrolls into view and
- * takes focus, see docs/reference/form-widget.md#saving.
+ * takes focus, see docs/reference/form-widget.md#saving. After a refused save the save bar counts the problems, and a
+ * click on the count goes to the first one: a stale version's conflict counts as one and focuses its message.
  *
  * The form names the page's heading, see docs/reference/shell.md#page-header: a new record's page is headed "New {entity}",
  * and a saved record's page by its name, with the entity's label under it. The heading keeps the page's title while the
@@ -142,6 +144,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   useUnsavedChanges(canSave && !inCanvas && unsaved)
   const [load, setLoad] = useState<LoadState>(recordId === null ? 'ready' : 'loading')
   const [conflict, setConflict] = useState(false)
+  const conflictRef = useRef<HTMLElement | null>(null)
   // The record as it was last loaded or saved, which the navigate buttons read their values from.
   const [record, setRecord] = useState<RecordItem | null>(null)
   const [started, setStarted] = useState(false)
@@ -407,7 +410,14 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
             <PageName name={fillText(t('shell.form.newRecord'), { entity: label })} line={null} />
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
-          {conflict && <ConflictAlert subject="record" data-testid="form-conflict" onReload={() => void reload()} />}
+          {conflict && (
+            <ConflictAlert
+              subject="record"
+              data-testid="form-conflict"
+              focusRef={conflictRef}
+              onReload={() => void reload()}
+            />
+          )}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}
           {form.formError}
           {steps.progress}
@@ -457,6 +467,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
           history={form.history}
           saveable={!saving && !starting}
           busy={saving || starting}
+          problems={conflict ? { count: 1, onShow: () => focusElement(conflictRef.current) } : steps.problems}
           onDiscard={() => {
             form.discard()
             setConflict(false)

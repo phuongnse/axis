@@ -162,6 +162,8 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
     "Saved record": (state) =>
       state.getByRole("button", { name: "Submit for approval", exact: true }),
     "Saved record with a change": (state) => state.getByTestId("form-save-bar"),
+    "Saved record save failed": (state) =>
+      state.getByTestId("save-bar-problems"),
     "Record not found": (state) => state.getByTestId("record-not-found"),
     Task: (state) =>
       state.getByRole("group", {

@@ -88,6 +88,7 @@ import {
   routes,
   sectionWidgets,
   shellRequestId,
+  shellSaveFailedRoutes,
   ownAiConnectionId,
   shellUserId,
   signUpApplications,
@@ -459,6 +460,19 @@ export const previews: Record<string, readonly PreviewState[]> = {
           <ShellPreview />
         </TypedOnMount>
       ),
+      entry: { pathname: `/sample/request/${shellRequestId}`, state: { from: '/sample/requests' } },
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Saved record save failed',
+      draw: () => (
+        <TypedOnMount selector="#title" text=" (revised)">
+          <ClickOnMount selector='[data-testid="form-save"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </TypedOnMount>
+      ),
+      fixtures: shellSaveFailedRoutes,
       entry: { pathname: `/sample/request/${shellRequestId}`, state: { from: '/sample/requests' } },
       frameHeight: shellFrameHeight,
     },

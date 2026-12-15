@@ -114,7 +114,7 @@ form of its step over the subject record and a button for each outcome.
   [Leave without saving?](studio.md#editor) on every step.
 - **Undo and Discard.** The task's form has Undo and Redo on the save bar. Discard acts at once and shows a notice
   with Undo for ten seconds, as a site's form does, see [saving](form-widget.md#saving).
-- **Problems.** _(planned, #6249)_ The bar shows the task's problems too, see [saving](form-widget.md#saving).
+- **Problems.** The bar shows the task's problems too, see [saving](form-widget.md#saving).
 - **A missing task.** A task that the task API answers `404` for shows under the inbox page's
   heading "This task does not exist, or you cannot open it." ("Công việc này không tồn tại hoặc bạn không có quyền
   mở.", `shell.task.notFound`), and one link, Go to Tasks (`shell.record.goToList`). `RecordNotFound` draws it and

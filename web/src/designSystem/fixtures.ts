@@ -611,6 +611,12 @@ const shellRecord: RecordItem = {
   values: { ...savedRecord.values, urgent: false },
 }
 
+/** The answers only the save-failed shell state uses: the shell request reads as usual, and a save fails on its title. */
+export const shellSaveFailedRoutes: Record<string, FixtureRoute> = {
+  [`${requestsPath}/${shellRequestId}`]: (init) =>
+    init?.method === 'PATCH' ? validationFailed({ '/values/title': ['preview.error.title'] })() : shellRecord,
+}
+
 /** The saved request with no line items, which the empty state of the child collection draws. */
 export const emptyLinesRecord: RecordItem = {
   ...savedRecord,

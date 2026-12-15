@@ -328,7 +328,7 @@ The form sends only what changed, and shows the server's answer where it belongs
   to 100 steps, as Studio's editors do. Typing in one field is one step until the field loses focus. Undo and Redo
   are off while a save runs. Discard acts at once, with no question, and a notice with Undo for ten seconds, see
   [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
-- **Problems on the save bar.** _(planned, #6249)_ The count holds the fields and cells in error, the messages above
+- **Problems on the save bar.** The count holds the fields and cells in error, the messages above
   the form and a conflict. A click opens a wizard's first step with a field in error, and focuses that field. Without
   such a field, it focuses the message above the form. The button and Ctrl+S are in
   [save bar](studio-resource-form.md#save-bar), and "Saved." is in [messages](actions-and-controls.md#messages).

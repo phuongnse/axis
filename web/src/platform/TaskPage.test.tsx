@@ -564,7 +564,8 @@ describe('TaskPage', () => {
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([error])
       expect(error).toHaveFocus()
-      expect(within(error).getByRole('alert')).toHaveTextContent("Must be one of the step's outcomes.")
+      expect(error).toHaveRole('alert')
+      expect(error).toHaveTextContent("Must be one of the step's outcomes.")
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -882,6 +883,35 @@ describe('TaskPage', () => {
       expect(await screen.findByText('Too long.')).toBeInTheDocument()
       expect(screen.getByLabelText('Comments')).toHaveValue('Fine')
       expect(screen.getByTestId('task-save-bar')).toBeInTheDocument()
+    })
+
+    it('counts a 400 on the save bar, and a click focuses the field it names', async () => {
+      stubTaskApi({
+        save: {
+          status: 400,
+          body: {
+            title: 'Invalid.',
+            status: 400,
+            errors: { '/values/decisionComments': ['Too long.'] },
+          },
+        },
+      })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+      expect(await screen.findByText('Too long.')).toBeInTheDocument()
+      // Move the focus off the field first, so the click has to bring it back.
+      await userEvent.click(document.body)
+      expect(screen.getByLabelText('Comments')).not.toHaveFocus()
+
+      await userEvent.click(
+        within(screen.getByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.jsonView.problem'),
+        }),
+      )
+
+      expect(screen.getByLabelText('Comments')).toHaveFocus()
     })
 
     it('shows a 409 that names a key above the form', async () => {
