@@ -9,6 +9,7 @@ import {
   removedItem,
   undoStep,
   useUndoShortcuts,
+  type DraftHistory,
   type DraftSnapshot,
   type LabelTextDrafts,
 } from './draftHistory'
@@ -80,7 +81,7 @@ describe('draftHistory', () => {
   })
 
   it('keeps the last 100 steps', () => {
-    let history = emptyHistory
+    let history: DraftHistory = emptyHistory
     for (let n = 0; n <= historyLimit; n++) {
       history = recordStep(history, snapshot(n), null)
     }
@@ -103,6 +104,20 @@ describe('draftHistory', () => {
     history = recordStep(history, { draft: before.draft, jsonText: null, texts: noTexts }, null)
 
     expect(history.past).toEqual([before])
+  })
+
+  it('drops a repeated record snapshot, and keeps a changed one', () => {
+    const values = { title: 'Buy paper' }
+    const labels = { category: 'Office' }
+    let history = recordStep(emptyHistory, { values, labels }, null)
+    history = recordStep(history, { values, labels }, null)
+    expect(history.past).toHaveLength(1)
+
+    history = recordStep(history, { values: { ...values }, labels }, null)
+    expect(history.past).toHaveLength(2)
+
+    history = recordStep(history, { values: history.past[1].values, labels: { ...labels } }, null)
+    expect(history.past).toHaveLength(3)
   })
 
   it('keeps a step whose draft is unchanged but whose label texts changed', () => {
