@@ -357,7 +357,7 @@ filtered index of the same columns without `application_id`,
 | `open_page` | `text`, null | The declared name of the page the notification opens. Null when the step has no `open` |
 | `open_parameters` | `jsonb`, null | The raw evaluated page parameters, keyed by the parameters' declared names. Null when the step has no `open` |
 | `created_at` | `timestamptz` | The start of the step's transaction, `now()` |
-| `done_at` _(planned for M35)_ | `timestamptz`, null | When the notification was done, null until then, see [In-app notifications](notifications.md#in-app-notifications) |
+| `done_at` _(planned for M36)_ | `timestamptz`, null | When the notification was done, null until then, see [In-app notifications](notifications.md#in-app-notifications) |
 
 `axis.notification_reads` holds one row per notification and user who read it, see
 [In-app notifications](notifications.md#in-app-notifications). It has no foreign key to

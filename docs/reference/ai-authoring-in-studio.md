@@ -24,7 +24,7 @@ request opens its own page.
 - **Notices**. The notices of AI requests open the same address, see
   [tenant notices](notifications.md#tenant-notices).
 - **The panel lists no requests.** The panel has no list.
-- **The bell and the sidebar** _(planned for M35)_. The [bell](notifications.md#the-bell) tells an author when a
+- **The bell and the sidebar**. The [bell](notifications.md#the-bell) tells an author when a
   request of theirs waits for them or ends, and the sidebar's AI requests entry, below, leads to every request.
 - **Notification preferences** _(planned for M43)_. The author's [notification preferences](notifications.md#notification-preferences) decide whether these notices show in the bell and come by email.
 - **Without an AI connection.** While `connected` is `false` in the [AI status](authoring-requests.md#routes)
@@ -114,7 +114,7 @@ A fix round reads as Working too.
 
 - **Blocked** is a part that waits for the parts it is blocked by. The tag alone says
   so, with no icon beside it.
-- **A split request has no state of its own** _(planned for M35, #5840)_. It reads Working while one of its parts has
+- **A split request has no state of its own**. It reads Working while one of its parts has
   not ended. Once all have ended it reads Accepted if one was accepted, else No change needed if one found no change is
   needed, else Dropped.
 - **One tag for every request**. `AuthoringRequestStateTag` draws a request's state, its word
@@ -172,7 +172,7 @@ and no line of its steps' count and time.
 - **Questions and diagnosis.** While AI waits for an answer, the body line reads "AI has a question for you", with
   the question under it and each of its options. While a fix round diagnoses the checks, the body line reads "Finding
   out what failed". Every reader sees both lines.
-- **Findings followed from round to round** _(planned for M35)_. Findings that the review followed from the round
+- **Findings followed from round to round** _(planned for M36)_. Findings that the review followed from the round
   before show with the round's findings, see [what the review found](#what-the-review-found).
 - **The History** shows in the body whenever the request has steps, see [the History](#the-history).
 
@@ -199,7 +199,7 @@ Result, Started and Duration.
 - **Each write.** Each write is a row under its group, with its own Result, Started and Duration.
   It reads "Wrote <resource>", or "Deleted <resource>" for a delete, and names its resource with [`ResourceReference`](shared-widgets.md#which-widget), so the
   name is the only link and the kind is muted.
-- **An outside app's steps** _(planned for M35)_. For an outside app, the plan step reads "Proposed a plan".
+- **An outside app's steps** _(planned for M36)_. For an outside app, the plan step reads "Proposed a plan".
 
 ### The guide
 
@@ -451,7 +451,7 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
   the accept the resource is in the application, so the pointer links to the resource in Studio, as it does on every other
   page. The page gives its diff to `DraftResourcesContext` while the request is not accepted, and
   [`ResourceReference`](shared-widgets.md#which-widget) reads it.
-- **Pointers in a finding and a plan's note** _(planned for M35)_. A finding and a plan's implementation note point to a
+- **Pointers in a finding and a plan's note** _(planned for M36)_. A finding and a plan's implementation note point to a
   resource that only the draft adds as a test result does, once a finding names its resource and a note is more than text.
 
 ### Scenario results
