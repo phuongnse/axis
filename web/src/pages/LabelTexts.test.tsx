@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { computeAccessibleName } from 'dom-accessibility-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
@@ -213,39 +214,16 @@ describe('LabelTexts', () => {
     }
   })
 
-  it('names the one language that has no text', () => {
-    renderLabel({ textKey: 'shop.partial' })
+  it.each(['shop.partial', 'shop.two', 'shop.sparse', 'shop.spaces'])(
+    'shows one general line, with no language named, when a language lacks a text in %s',
+    (textKey) => {
+      renderLabel({ textKey })
 
-    expect(screen.getByTestId('studio-label-not-translated')).toHaveTextContent(
-      text('shell.studio.label.notTranslated', { languages: languageName('vi', 'en') }),
-    )
-  })
-
-  it('names two languages that have no text', () => {
-    renderLabel({ textKey: 'shop.two' })
-
-    expect(screen.getByTestId('studio-label-not-translated')).toHaveTextContent(
-      text('shell.studio.label.notTranslated', {
-        languages: [languageName('vi', 'en'), languageName('de', 'en')].join(' and '),
-      }),
-    )
-  })
-
-  it('counts a text of only spaces as missing', () => {
-    renderLabel({ textKey: 'shop.spaces' })
-
-    expect(screen.getByTestId('studio-label-not-translated')).toHaveTextContent(
-      text('shell.studio.label.notTranslated', { languages: languageName('vi', 'en') }),
-    )
-  })
-
-  it('counts three languages that have no text', () => {
-    renderLabel({ textKey: 'shop.sparse' })
-
-    expect(screen.getByTestId('studio-label-not-translated')).toHaveTextContent(
-      text('shell.studio.label.notTranslatedCount', { count: 3 }),
-    )
-  })
+      expect(screen.getByTestId('studio-label-not-translated').textContent).toBe(
+        text('shell.studio.label.notTranslated'),
+      )
+    },
+  )
 
   it('shows no line when every language has a text', () => {
     renderLabel({ textKey: 'shop.title' })
@@ -258,6 +236,40 @@ describe('LabelTexts', () => {
 
     expect(screen.getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('')
     expect(screen.queryByTestId('studio-label-not-translated')).toBeNull()
+  })
+
+  it('names each Translations… box by its language, with the language help and no placeholder', async () => {
+    renderLabel({ textKey: 'shop.title' })
+
+    const dialog = await openTranslations()
+
+    for (const locale of names.locales) {
+      const box = within(dialog).getByRole('textbox', { name: languageName(locale, 'en') })
+      expect(box).toHaveAccessibleDescription(
+        text('shell.studio.label.languageHelp', { language: languageName(locale, 'en') }),
+      )
+      expect(box).not.toHaveAttribute('placeholder')
+    }
+  })
+
+  it('lists the box language first in Translations…, then the other languages in order', async () => {
+    renderLabel({ textKey: 'shop.title', locale: 'vi' })
+
+    const dialog = await openTranslations()
+
+    expect(
+      within(dialog)
+        .getAllByRole('textbox')
+        .map((box) => computeAccessibleName(box)),
+    ).toEqual(['vi', 'en', 'fr', 'de'].map((locale) => languageName(locale, 'vi')))
+  })
+
+  it('draws Translations… beside the label, not inside its element', async () => {
+    renderLabel({ textKey: 'shop.title' })
+
+    const dialog = await openTranslations()
+
+    expect(screen.getByTestId('studio-label')).not.toContainElement(dialog)
   })
 
   it('shows a disabled empty box before the names load, with no key box', () => {

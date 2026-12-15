@@ -71,14 +71,14 @@ away instead.
   validation's message are text areas that grow from three lines to ten with their text, in the form and in
   Translations. The Translations button sits inside the box's top end corner. While the application's names
   load, such a label shows a disabled box three lines tall.
-- **Each language is a field** _(planned, #6268)_. Translations shows each language as a field, labelled by
+- **Each language is a field**. Translations shows each language as a field, labelled by
   the language's name in the author's language, such as "Vietnamese" for an English author and "Tiếng Việt"
   for a Vietnamese one. Its help reads "The text shown when the application is in {language}." /
   "Văn bản hiển thị khi ứng dụng dùng {language}." Fields sit `spacing-lg` apart, have no placeholder, as
   [UI writing](ui-writing.md#kinds-of-text) says, and grow as the box does.
-- **The box's language first** _(planned, #6268)_. Translations lists the language the box shows first, then
+- **The box's language first**. Translations lists the language the box shows first, then
   the application's other languages in their order.
-- **Not translated** _(planned, #6268)_. Once the box's language has words and any language of the application
+- **Not translated**. Once the box's language has words and any language of the application
   lacks them, a muted help line under the box says "Not translated into every language" / "Chưa dịch đủ các
   ngôn ngữ". `FieldHelp` draws it. The line names and counts no language, so it stays one short line, and
   Translations shows which boxes are empty. An empty optional text, such as a help, says nothing.
