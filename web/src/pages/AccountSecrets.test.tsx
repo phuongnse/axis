@@ -102,11 +102,15 @@ describe('AccountSecrets', () => {
     expect(screen.getByText('GITHUB_TOKEN')).toBeInTheDocument()
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
     expect(headers).toEqual(expect.arrayContaining([text('shell.account.secrets.name')]))
-    expect(headers.indexOf(text('shell.account.secrets.updated'))).toBeGreaterThan(
-      headers.indexOf(text('shell.account.secrets.lastUsed')),
-    )
-    // GITHUB_TOKEN was never used, so its Last used is a dash.
-    expect(within(screen.getByText('GITHUB_TOKEN').closest('tr')!).getByText('—')).toBeInTheDocument()
+    // Updated is the last data column, right before the row actions, and a person's own secret has no Updated by.
+    const updated = headers.indexOf(text('shell.table.updated'))
+    expect(updated).toBeGreaterThan(headers.indexOf(text('shell.account.secrets.lastUsed')))
+    expect(headers[updated + 1]).toBe(text('shell.table.rowActions'))
+    expect(headers).not.toContain(text('shell.table.updatedBy'))
+    // GITHUB_TOKEN was never used, so its Last used is a dash, and its Updated is the time through EventTime.
+    const github = screen.getByText('GITHUB_TOKEN').closest('tr')!
+    expect(within(github).getByText('—')).toBeInTheDocument()
+    expect(github.cells[updated].querySelector('time')?.getAttribute('datetime')).toBe(secrets[0].updatedAt)
   })
 
   it('shows the empty text when the person has no secret', async () => {

@@ -156,7 +156,7 @@ be kept right.
   status tag or the row's icon actions, is as wide as its content and never wraps. The columns of free
   text share the width left in equal parts, and their text wraps. Every cell keeps `spacing-lg` on each side.
   Numbers sit on the right in tabular figures.
-- **Updated and Updated by** _(planned, #6251)_. A table of editable or managed rows ends, right before its row
+- **Updated and Updated by**. A table of editable or managed rows ends, right before its row
   actions, with Updated (`shell.table.updated`: "Updated" and "Cập nhật lúc"). A shared table adds Updated by after
   it (`shell.table.updatedBy`: "Updated by" and "Người cập nhật"). `updatedColumns` in
   `web/src/platform/updatedColumns.tsx` draws both. Updated shows through `EventTime`, and a null shows the table's

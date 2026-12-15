@@ -11,7 +11,6 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { EmptyDash } from '../platform/EmptyValue'
 import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
-import { formatValue } from '../platform/formatValue'
 import {
   addOwnAiConnection,
   aiProviderKinds,
@@ -27,7 +26,7 @@ import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { usePlatform } from './context'
+import { updatedColumns } from '../platform/updatedColumns'
 
 /** The tab's own query names: `tab` is the account page's, `connection` opens the Edit dialog of one connection. */
 const tabName = 'tab'
@@ -64,7 +63,6 @@ function isHttpAddress(value: string): boolean {
  */
 export function AccountAi() {
   const t = useText()
-  const { locale } = usePlatform().current
   const { search } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [connections, setConnections] = useState<OwnAiConnection[] | 'failed'>()
@@ -193,13 +191,7 @@ export function AccountAi() {
               render: (_value, connection) =>
                 connection.lastUsedAt ? <EventTime value={connection.lastUsedAt} /> : <EmptyDash />,
             },
-            {
-              key: 'updatedAt',
-              kind: 'fixed',
-              title: t('shell.account.ai.updated'),
-              render: (_value, connection) =>
-                formatValue({ name: 'updatedAt', type: 'date-time' }, connection.updatedAt, {}, { locale, text: t }),
-            },
+            ...updatedColumns<OwnAiConnection>(t, { updatedAt: (connection) => connection.updatedAt }),
           ]}
           rowActions={{
             configured: 1,

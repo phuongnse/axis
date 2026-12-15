@@ -186,7 +186,7 @@ The save bar holds what acts on the whole draft. While there is something to sav
 [bar slot](shell.md#layout). With nothing to save it is not drawn. At narrow width the bar's actions wrap, as an
 [action row](actions-and-controls.md#buttons) with one action to fold does, so Discard stays a button beside Save.
 
-- **Actions alone.** _(planned, #6249)_ The bar shows only actions, with no status text. Undo and Redo sit on the
+- **Actions alone.** The bar shows only actions, with no status text. Undo and Redo sit on the
   left, where the editor gives them. Discard and Save sit on the right.
 - **While a step can be redone.** The bar stays, with Redo on and no Discard, as nothing is left to discard. Save is
   off.
@@ -207,10 +207,9 @@ The save bar holds what acts on the whole draft. While there is something to sav
   parse or breaks the schema and another tab is open. It is the first seed cell in error, or the conflict or
   save-error message. A form's case is in [saving](form-widget.md#saving). The count follows each correction, and
   it leaves the bar at zero and on Discard.
-- **Ctrl+S.** _(planned, #6249)_ While the bar shows, Ctrl+S (Cmd+S on macOS) anywhere on the page does what Save
-  does, when Save is on and no save runs. The browser's save dialog never opens. A held key's repeats and a key
-  pressed inside an open dialog do nothing. The Save button names the keys to assistive technology, as Undo and
-  Redo do. The "Saved." notice that a save shows is in [messages](actions-and-controls.md#messages).
+- **Ctrl+S.** While the bar shows, Ctrl+S (Cmd+S on macOS) anywhere on the page does what Save does, when Save is
+  on and no save runs. The browser's save dialog never opens. A held key's repeats and a key pressed inside an open
+  dialog do nothing. The Save button names the keys to assistive technology, as Undo and Redo do.
 
 ## Form and JSON
 

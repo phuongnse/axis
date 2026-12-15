@@ -3,9 +3,22 @@ import { Children, createContext, Fragment, isValidElement, useContext, useId, u
 import { TitleRowActions } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { FoldButton } from './FoldButton'
+import { fillText } from './fillText'
 import { HeadingActionSlot } from './headingActionSlot'
 import { SectionHeadingLevel } from './sectionHeadingLevel'
+import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
+
+/** A closed part's summary, drawn beside its heading in `textMuted`, see docs/reference/shell.md#layout ('A part's fold'). */
+function FoldSummary({ summary }: { summary: string }) {
+  const t = useText()
+  const { colour } = useDesignTokens()
+  return (
+    <Typography.Text style={{ color: colour.textMuted }}>
+      {fillText(t('shell.part.foldSummary'), { summary })}
+    </Typography.Text>
+  )
+}
 
 /** Whether the part that reads it draws a `borderSubtle` rule above itself. */
 const RuleAbove = createContext(false)
@@ -102,7 +115,7 @@ type HeadingAndFold =
       /**
        * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
        * at the end of the heading row, named by `title`, and a body that is drawn only while `open`. While closed, `summary`
-       * shows as "· summary" beside the heading, see docs/reference/shell.md#layout ('A part's fold').
+       * shows as its summary text beside the heading, see docs/reference/shell.md#layout ('A part's fold').
        */
       fold?: SectionPartFold
     }
@@ -177,10 +190,7 @@ export function SectionPart({
       {heading?.title}
     </Typography.Title>
   )
-  const summary =
-    fold && !fold.open && fold.summary ? (
-      <Typography.Text style={{ color: colour.textMuted }}>· {fold.summary}</Typography.Text>
-    ) : null
+  const summary = fold && !fold.open && fold.summary ? <FoldSummary summary={fold.summary} /> : null
   // The tags and the folded summary sit beside the heading, outside it, so the region's name is the title alone, as
   // `PageHeading` does.
   const hasTags = heading?.tags !== undefined && heading.tags !== null
