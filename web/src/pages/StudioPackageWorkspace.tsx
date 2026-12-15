@@ -3,6 +3,9 @@ import { Flex, Modal, Tabs } from 'antd'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
+import { ConflictAlert } from '../platform/ConflictAlert'
+import { useNotice } from '../platform/noticeContext'
+import { openSavedNotice } from '../platform/savedNotice'
 import { AxisButton, AxisButtonGroup } from '../platform/AxisButton'
 import { DialogFooter } from '../platform/DialogFooter'
 import { CodeBlock } from '../platform/CodeBlock'
@@ -168,6 +171,7 @@ function Workspace({
   onRefresh: () => void
 }) {
   const t = useText()
+  const notice = useNotice()
   const { generation, lost, reconnecting } = useStudioConnection()
   const tokens = useDesignTokens()
   const { colour, spacing, size } = tokens
@@ -600,15 +604,10 @@ function Workspace({
                     ) : (
                       <>
                         {conflicts[path] && (
-                          <AxisAlert
+                          <ConflictAlert
+                            subject="file"
                             data-testid="studio-package-conflict"
-                            kind="warning"
-                            message={t('shell.studio.conflict')}
-                            action={
-                              <AxisButton role="secondary" onClick={() => void reload(path)}>
-                                {t('shell.studio.reload')}
-                              </AxisButton>
-                            }
+                            onReload={() => void reload(path)}
                           />
                         )}
                         <Suspense fallback={null}>
@@ -793,7 +792,14 @@ function Workspace({
           unsaved={unsavedCount > 0}
           saveable={saveable}
           busy={saving}
-          onSave={() => void saveAll()}
+          // Only the save the author asks for confirms; the save before a build, a test or a run does not.
+          onSave={() =>
+            void saveAll().then((saved) => {
+              if (saved) {
+                openSavedNotice(notice, t)
+              }
+            })
+          }
           onDiscard={() =>
             setFiles((current) =>
               Object.fromEntries(

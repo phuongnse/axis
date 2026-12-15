@@ -1,6 +1,9 @@
 import { Flex, Form, Input, Modal, Select, Typography } from 'antd'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisAlert } from '../platform/AxisAlert'
+import { ConflictAlert } from '../platform/ConflictAlert'
+import { useNotice } from '../platform/noticeContext'
+import { openSavedNotice } from '../platform/savedNotice'
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AxisActionRow, AxisButton } from '../platform/AxisButton'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
@@ -515,6 +518,7 @@ export function StudioModuleContract({
   onManifestStale?: () => void
 }) {
   const t = useText()
+  const notice = useNotice()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { generation, reconnecting, lost } = useStudioConnection()
   const [loaded, setLoaded] = useState<Loaded>()
@@ -523,7 +527,6 @@ export function StudioModuleContract({
   const [loadFailed, setLoadFailed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [stateOpen, setStateOpen] = useState(false)
   const [transitionOpen, setTransitionOpen] = useState(false)
@@ -599,7 +602,6 @@ export function StudioModuleContract({
 
   function edit(list: string, items: unknown[]) {
     setDraft((current) => setAt(current, list, items) as Content)
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -651,7 +653,7 @@ export function StudioModuleContract({
       if (!resource) {
         return
       }
-      setSaved(true)
+      openSavedNotice(notice, t)
       if (result.file === null) {
         onWritten?.(result.diagnostics, before ? { removedId: before.id } : {})
       } else if (before === null && resource.layer !== null) {
@@ -703,6 +705,8 @@ export function StudioModuleContract({
   return (
     <RelaxContextValue.Provider value={relax}>
       <Flex vertical gap="middle">
+        {conflict && <ConflictAlert subject="file" data-testid="studio-conflict" onReload={() => void reload()} />}
+        {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
         <AxisAlert data-testid="studio-contract-add-only" kind="info" message={t('shell.studio.contract.addOnly')} />
         {view.states.length > 0 && (
           <Suspense fallback={null}>
@@ -909,19 +913,6 @@ export function StudioModuleContract({
             },
           ]}
         />
-        {conflict && (
-          <AxisAlert
-            data-testid="studio-conflict"
-            kind="warning"
-            message={t('shell.studio.conflict')}
-            action={
-              <AxisButton role="secondary" onClick={() => void reload()}>
-                {t('shell.studio.reload')}
-              </AxisButton>
-            }
-          />
-        )}
-        {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
         <AxisActionRow align="center">
           <AxisButton
             role="finish"
@@ -931,7 +922,6 @@ export function StudioModuleContract({
           >
             {t('shell.studio.save')}
           </AxisButton>
-          {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
         </AxisActionRow>
         <AddStateDialog
           open={stateOpen}

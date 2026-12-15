@@ -12,6 +12,7 @@ import { expectSmallTable } from '../test/smallTable'
 import { StudioNewPackage } from './StudioNewPackage'
 import { StudioPackages } from './StudioPackages'
 import { text } from '../test/texts'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 const files = '/api/studio/apps/Shop/package-files'
 const fileRoute = (pkg: string, path: string) => `/api/studio/apps/Shop/packages/${pkg}/files/${path}`
@@ -60,11 +61,13 @@ function renderInRouter(content: React.ReactNode) {
     // Without motion a closed dialog leaves the document at once, as jsdom runs no animations.
     <ConfigProvider theme={{ token: { motion: false } }}>
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            {content}
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              {content}
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>
     </ConfigProvider>,
   )
