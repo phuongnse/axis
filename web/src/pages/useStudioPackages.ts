@@ -37,6 +37,9 @@ export interface PackageRow {
   files: string[]
   versions: Record<string, string>
   operations: PackageOperation[]
+  /** Proposed (#5820): newest modification time and actor across the package's files. */
+  updatedAt?: string | null
+  updatedBy?: { id: string; name: string } | string | null
 }
 
 /** The packages of one application, or null when they did not load. `application` says which one they were loaded for. */

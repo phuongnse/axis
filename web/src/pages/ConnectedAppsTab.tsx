@@ -10,6 +10,7 @@ import { AxisTable } from '../platform/AxisTable'
 import { FilledText } from '../platform/FilledText'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import {
   fetchConnectedApps,
   fetchTenantOutsideClients,
@@ -302,6 +303,11 @@ export function ConnectedAppsTab({
                 title: t('shell.users.connectedApps.lastUsedAt'),
                 render: (_value, app) => (app.lastUsedAt ? new Date(app.lastUsedAt).toLocaleString(locale) : null),
               },
+              ...updatedColumns<TenantConnectedApp>({
+                t,
+                at: (app) => app.updatedAt,
+                by: (app) => app.updatedBy,
+              }),
             ]}
           />
         </SectionPart>

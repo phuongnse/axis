@@ -1360,6 +1360,8 @@ const shellUsers: UserList = {
       provider: null,
       status: 'active',
       lastSignedInAt: '2026-11-19T07:45:00Z',
+      updatedAt: '2026-11-19T08:15:00Z',
+      updatedBy: { id: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f', name: 'Alex Morgan' },
     },
     {
       id: 'c6f70819-2d3e-4f40-9b5c-6d7e8f9a0b1c',
@@ -1368,6 +1370,8 @@ const shellUsers: UserList = {
       provider: 'google',
       status: 'active',
       lastSignedInAt: '2026-11-18T16:20:00Z',
+      updatedAt: '2026-11-18T16:25:00Z',
+      updatedBy: { id: shellUserId, name: 'Priya Raman' },
     },
     {
       id: 'd708192a-3e4f-4051-8c6d-7e8f9a0b1c2d',
@@ -1376,6 +1380,8 @@ const shellUsers: UserList = {
       provider: null,
       status: 'invited',
       lastSignedInAt: null,
+      updatedAt: null,
+      updatedBy: null,
     },
   ],
 }
@@ -2015,6 +2021,8 @@ export const packageRunners: PackageRunner[] = [
     ],
     lastCallAt: new Date(Date.now() - 5 * 60_000).toISOString(),
     createdAt: '2026-11-20T09:00:00Z',
+    updatedAt: '2026-11-20T09:00:00Z',
+    updatedBy: { id: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f', name: 'Alex Morgan' },
   },
   {
     id: 'b81e44a7-0c2d-4f93-8a16-5e3d9c7f2b21',
@@ -2023,6 +2031,8 @@ export const packageRunners: PackageRunner[] = [
     packages: [],
     lastCallAt: null,
     createdAt: '2026-12-01T14:30:00Z',
+    updatedAt: '2026-12-01T14:30:00Z',
+    updatedBy: { id: shellUserId, name: 'Priya Raman' },
   },
 ]
 

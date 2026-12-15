@@ -10,6 +10,9 @@ export interface UserListItem {
   status: 'invited' | 'active' | 'disabled'
   /** When the user last signed in, as an ISO 8601 time, or `null` without a sign-in. */
   lastSignedInAt: string | null
+  /** Proposed (#5820): when and by whom this user record was last changed. */
+  updatedAt?: string | null
+  updatedBy?: { id: string; name: string } | string | null
 }
 
 /** One page of the tenant's users. */

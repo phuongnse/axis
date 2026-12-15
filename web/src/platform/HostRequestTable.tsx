@@ -2,6 +2,7 @@ import { AxisTable, type AxisColumn } from './AxisTable'
 import type { CellHostRequestState } from './cell'
 import type { HostTexts } from './HostRequestDialog'
 import { useText } from './texts'
+import { updatedColumns } from './updatedColumns'
 
 interface HostRequestTableProps {
   requests: CellHostRequestState[]
@@ -9,6 +10,8 @@ interface HostRequestTableProps {
   texts: HostTexts
   locale: string
   testId: string
+  /** Render `Updated by` as plain text instead of `PersonName`, for surfaces without `/api/me` or `/users/:id` (Cell Console). */
+  plainActor?: boolean
 }
 
 /**
@@ -17,7 +20,7 @@ interface HostRequestTableProps {
  * docs/reference/shared-widgets.md#which-widget. It is a small table with no view controls, so it shows every host, see
  * docs/reference/tables.md#tables.
  */
-export function HostRequestTable({ requests, texts, locale, testId }: HostRequestTableProps) {
+export function HostRequestTable({ requests, texts, locale, testId, plainActor = false }: HostRequestTableProps) {
   const t = useText()
   const columns: AxisColumn<CellHostRequestState>[] = [
     {
@@ -38,6 +41,12 @@ export function HostRequestTable({ requests, texts, locale, testId }: HostReques
       title: t(`${texts}.hostRequest.expiresAt`),
       render: (_value, row) => (row.state === 'pending' ? new Date(row.expiresAt).toLocaleString(locale) : null),
     },
+    ...updatedColumns<CellHostRequestState>({
+      t,
+      at: (row) => row.updatedAt,
+      by: (row) =>
+        plainActor && typeof row.updatedBy === 'object' && row.updatedBy !== null ? row.updatedBy.name : row.updatedBy,
+    }),
   ]
   return (
     <AxisTable<CellHostRequestState>

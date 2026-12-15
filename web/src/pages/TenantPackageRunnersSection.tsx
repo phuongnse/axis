@@ -15,6 +15,7 @@ import { MessageBlock, SectionPart } from '../platform/SectionParts'
 import { TermList } from '../platform/TermList'
 import type { TenantAnswer } from '../platform/tenantRead'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { useDesignTokens } from '../platform/themeMode'
 import {
   createPackageRunner,
@@ -103,6 +104,11 @@ export function TenantPackageRunnersSection({
       title: t('shell.users.packageRunners.lastCall'),
       render: (_value, runner) => (runner.lastCallAt ? <EventTime value={runner.lastCallAt} /> : null),
     },
+    ...updatedColumns<PackageRunner>({
+      t,
+      at: (runner) => runner.updatedAt,
+      by: (runner) => runner.updatedBy,
+    }),
   ]
 
   return (

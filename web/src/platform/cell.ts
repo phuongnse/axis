@@ -89,6 +89,9 @@ export interface CellTenant {
   newestArchiveAt: string | null
   /** The scheduled purge time of a `deleting` tenant, and `null` for every other. */
   deleteAfter: string | null
+  /** Proposed (#5820): when and by whom this tenant was last changed. */
+  updatedAt?: string | null
+  updatedBy?: string | null
 }
 
 /** One quota of a tenant. `value` is `null` for no limit, and `overridden` is true when the tenant overrides the cell's default. */
@@ -102,6 +105,9 @@ export interface CellHostRequestState {
   host: string
   state: 'pending' | 'verified' | 'expired'
   expiresAt: string
+  /** Proposed (#5820): when and by whom this host request was last changed. */
+  updatedAt?: string | null
+  updatedBy?: { id: string; name: string } | string | null
 }
 
 /**

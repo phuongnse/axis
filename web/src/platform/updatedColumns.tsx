@@ -19,9 +19,16 @@ function actorName(actor: UpdatedByValue): string | null {
  * Builds the `Updated` and `Updated by` columns that end every table holding editable or managed rows before its row
  * actions, see docs/reference/tables.md#tables.
  *
- * Proposed (#5820): shared columns using `EventTime` for `Updated` and `PersonName` (or plain name fallback) for
- * `Updated by`, leaving empty values to `AxisTable`'s muted em dash and dropping under narrow rows with `low` priority.
- * Personal `/account` tables omit `by` to show `Updated` alone.
+ * Proposed (#5820) classification rule for any `<AxisTable>`:
+ * 1. Shared editable/managed rows (`Updated` + `Updated by`, pass `by`): records, definitions, users, tenants,
+ *    packages, runners, connected apps, host requests — any independent row edited, toggled, approved, or revoked by
+ *    more than one actor (or over time by administrators).
+ * 2. Personal configured rows (`Updated` only, omit `by`): independent per-row items owned solely by the signed-in
+ *    person under `/account` (`AccountSecrets`, `AccountAi`).
+ * 3. Exempt (do not add `updatedColumns`): append-only logs/histories/jobs/dead letters & immutable releases/requests;
+ *    immutable enrolled credentials (`AccountPage` authenticators), runtime sessions & workflow tasks/instances
+ *    (`TaskInboxWidget`); read-only rollups/usage/lookup tables; child/sub-part rows tracked under a parent resource's
+ *    version; single-document preference toggle tables (`AccountNotifications`).
  */
 export function updatedColumns<T>({
   t,

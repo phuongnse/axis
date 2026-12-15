@@ -9,6 +9,9 @@ export interface PackageRunner {
   packages: { id: string; version: string }[]
   lastCallAt: string | null
   createdAt: string
+  /** Proposed (#5820): when and by whom this runner was last changed. */
+  updatedAt?: string | null
+  updatedBy?: { id: string; name: string } | string | null
 }
 
 /** What `POST /api/tenant/package-runners` answers once: the client id and the secret, which the server keeps no copy of. */

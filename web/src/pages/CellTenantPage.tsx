@@ -426,6 +426,7 @@ export function CellTenantPage() {
               texts="shell.cell.tenant"
               locale={locale}
               testId="cell-tenant-host-requests"
+              plainActor
             />
           </SectionPart>
         )}

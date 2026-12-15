@@ -18,6 +18,7 @@ import { EmptyDash } from '../platform/EmptyValue'
 import { PageLayout } from '../platform/PageLayout'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { formatQuotaAmount } from '../platform/tenantUsage'
 import { useTableView } from '../platform/useTableView'
@@ -41,6 +42,8 @@ const tenantFields = [
   { name: 'applications', type: 'integer' },
   { name: 'emailsPerDay', type: 'integer' },
   { name: 'newestArchiveAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
+  { name: 'updatedBy', type: 'text' },
 ] as const
 
 /** An archive older than this is stale, see `docs/reference/cell-console.md#views`. The daily run leaves two hours of slack. */
@@ -219,6 +222,12 @@ export function CellTenantsPage() {
         render: archiveCell,
         filter: { kind: 'date' },
       },
+      ...updatedColumns<CellTenant>({
+        t,
+        at: (tenant) => tenant.updatedAt,
+        by: (tenant) => tenant.updatedBy,
+        viewControls: true,
+      }),
     ]
   }, [locale, t])
   const page = typeof tenants === 'object' ? tenants : undefined

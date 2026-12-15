@@ -12,6 +12,7 @@ import { localized } from '../platform/site'
 import { type Term, TermList } from '../platform/TermList'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
 import { fetchTenantApplicationPackages, type TenantApplicationPackages } from '../platform/tenantApplicationPackages'
 import { fetchTenantHosts } from '../platform/tenantHosts'
@@ -56,6 +57,8 @@ const userFields = [
   { name: 'provider', type: 'text' },
   { name: 'status', type: 'enum' },
   { name: 'lastSignedInAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
+  { name: 'updatedBy', type: 'text' },
 ] as const
 
 /** What `GET /api/users` came to: its list, a refusal or a failure to load. */
@@ -273,6 +276,12 @@ function PeopleView({ onAccess, usage }: { onAccess: (kind: Access) => void; usa
         filter: { kind: 'date' },
         render: (_value, row) => (row.lastSignedInAt ? new Date(row.lastSignedInAt).toLocaleString(locale) : null),
       },
+      ...updatedColumns<UserListItem>({
+        t,
+        at: (row) => row.updatedAt,
+        by: (row) => row.updatedBy,
+        viewControls: true,
+      }),
     ]
   }, [locale, t])
 

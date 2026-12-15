@@ -3,6 +3,7 @@ import { AxisAlert } from '../platform/AxisAlert'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { studioPackageAddress } from '../platform/studioAddress'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { useStudioPackages, type PackageRow } from './useStudioPackages'
 
 /**
@@ -54,6 +55,11 @@ export function StudioPackages({ application, folderRevision }: { application: s
       title: t('shell.studio.packages.version'),
       render: (_value, row) => row.version,
     },
+    ...updatedColumns<PackageRow>({
+      t,
+      at: (row) => row.updatedAt,
+      by: (row) => row.updatedBy,
+    }),
   ]
 
   return (
