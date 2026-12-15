@@ -3,7 +3,7 @@
   "specs/account-password.spec.ts": 4,
   "specs/account-sessions.spec.ts": 7,
   "specs/ai-authoring-journey.spec.ts": 155,
-  "specs/ai-authoring-own-key-journey.spec.ts": 400,
+  "specs/ai-authoring-own-key-journey.spec.ts": 600,
   "specs/ai-authoring-refusals.spec.ts": 251,
   "specs/approvals-application-journey.spec.ts": 56,
   "specs/approvals-data-business.spec.ts": 61,

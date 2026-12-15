@@ -199,12 +199,13 @@ directory tenant, so these specs run one after the other.
 that an author's AI request runs on the author's own sealed key, from a plan with a question to a Ready draft. The scripted
 binding gets a `KeyFile` on the server and the agent host, and the agent host gets a P-256 host key that the spec generates,
 so each session runs only on the author's connection. The first test is the denied case: before the author has a connection,
-Ask AI shows the AI connection part and no request form. The host starts first, and the spec waits for `/api/agent-host/key`
+Ask AI shows the AI connection part and no request form. The second test connects the author's key and runs the request to
+Ready. The host starts first, and the spec waits for `/api/agent-host/key`
 before the author adds the secret `ANTHROPIC_KEY` and an Anthropic connection on the Account page. The scripted plan has a
 question, so the page shows Questions and '1 question to answer'. The author clicks Answer…, the feed shows a Change of plan
 part, and the new plan shows its other groups. The author approves with a publisher running, and the request reaches Ready,
 which needs the host to open the sealed key. The Work part's History shows the plan, the writes, the check and the review, and
-the Review group's Outcome shows the suggestion that the passed review left open. The request stays Ready, not accepted. The last test is an outside app's request. The first administrator allows all clients in
+the Review group's Outcome shows the suggestion that the passed review left open. The third test previews the Ready draft into the preview tenant `ai-own-key-preview`. `startAuthoringTenant` makes that tenant before the server starts, so Preview the draft shows. With a publisher running, the preview succeeds, and its link goes to the Approvals site on the preview host. The scenario's header counts its added lines, and its line diff shows an added line. The ApprovalStep block holds `chiefFinancialOfficer`. The author accepts the draft, and the page reads Accepted. The bell's 'Draft ready to accept' row has no Needs action tag, and its click opens the request. The fourth test is an outside app's request. The first administrator allows all clients in
 Connected apps, and the client `Journey helper` registers. The author signs in through the client with PKCE. The client calls
 `propose_plan`, and the author approves the plan on the request's page. The client then writes the approver kind
 `generalDirector` to `ApprovalStep`, both texts and a scenario through its request. `validate_draft` reports no error, which

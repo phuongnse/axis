@@ -27,19 +27,20 @@ import {
 import { allowAllClients, openMcpSession, registerOutsideClient, signInFirstAdmin, signInThroughClient } from '../mcp-client'
 import { pickOption } from '../select'
 import { platformSecretKey, required } from '../server-settings'
-import { text } from '../texts'
+import { escapeRegExp, text, textPattern } from '../texts'
+import { waitForDialog } from '../dialogs'
 import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring own-key journey: an author runs an AI request on their own sealed key, from a plan with a question to a Ready
-// draft. See the AI authoring own-key journey spec in docs/testing-e2e-stack.md and docs/reference/model-bindings.md#a-persons-own-key.
-// The request stays Ready and is not accepted, for the tests that follow it. The last test is an outside app's request: the app
-// proposes a plan, writes through its request and validates, and a new agent host checks and reviews it on the author's key to
-// Ready. The outside client steps come from tests/e2e/mcp-client.ts.
+// draft. Then the author previews the draft, reads its line diff, accepts it and finds the notice in the bell. The last test is an
+// outside app's request: the app proposes a plan, writes through its request and validates, and a new agent host checks and
+// reviews it on the author's key to Ready. The outside client steps come from tests/e2e/mcp-client.ts. See the AI authoring
+// own-key journey spec in docs/testing-e2e-stack.md and docs/reference/model-bindings.md#a-persons-own-key.
 //
 // The tenant is served on the port offset 18, because offsets 1 to 5 and 8 to 17 are taken, and offset 7 is the port of the
 // control plane. The server and the agent host both get a KeyFile for the scripted binding, so the binding needs the author's
-// own key, and the agent host gets a host key that the spec generates. The four AI authoring specs hold one lock for their
-// whole run, so they never run at once.
+// own key, and the agent host gets a host key that the spec generates. The preview tenant `<tenant>-preview` is made before the
+// server starts, so Preview the draft shows. The four AI authoring specs hold one lock for their whole run, so they never run at once.
 
 // The publisher runs for the checks of the request, which take minutes.
 test.setTimeout(900_000)
@@ -47,7 +48,11 @@ test.describe.configure({ mode: 'serial' })
 
 const tenant = 'ai-own-key'
 const host = tenantHost(tenant)
+// The host of the preview tenant `${tenant}-preview`, which Preview the draft publishes into.
+const previewHost = tenantHost(`${tenant}-preview`)
 const application = 'AiOwnKey'
+// The path of the application's Approvals site, which is the application's name in kebab case.
+const sitePath = 'ai-own-key'
 const request = 'Add a chief financial officer approval for requests above 5000.'
 const firstSummary = 'Add an approval step for requests above 5000.'
 const question = 'Who approves the large requests?'
@@ -89,7 +94,7 @@ let publisher: Awaited<ReturnType<typeof startSpecPublisher>> | undefined
 let authorContext: BrowserContext | undefined
 // The lock of the AI authoring specs, held for the whole run, see holdAiSpecLock.
 let aiLock: { release(): Promise<void> } | undefined
-// The address of the ready request. The tests after the journey open it again.
+// The address of the ready request. The preview and accept test opens it again.
 let readyRequestUrl: string
 
 test.beforeAll(async () => {
@@ -108,6 +113,7 @@ test.beforeAll(async () => {
   // The author publishes, so the author has the publisher role too, see the Studio__PublisherRole setting of startAuthoringTenant.
   authoring = await startAuthoringTenant(tenant, 18, ['author', 'publisher'], {}, {
     server: { Ai__Bindings__scripted__KeyFile: bindingKey },
+    previewHost,
   })
   browser = authoring.browser
   author = authoring.author
@@ -358,12 +364,92 @@ test('an author connects their own key, answers the plan of AI and the request r
   }
 })
 
-test('the ready request stays Ready and is not accepted, for the tests that follow it', async () => {
+test('the author previews the ready draft, reads its line diff, accepts it and finds its notice in the bell, no longer needing action', async () => {
   const page = await authorContext!.newPage()
+  const api = `/api/studio/apps/${application}`
+  const requestId = new URL(readyRequestUrl).searchParams.get('request')!
+  const state = page.getByTestId('studio-ai-request-state')
   try {
     await page.goto(readyRequestUrl)
-    await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
+    await expect(state).toHaveText(text('shell.studio.aiRequest.state.ready'))
     await expect(page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true })).toBeVisible()
+
+    // The preview and the accept are the publisher's work, so one publisher runs from just before Preview until the accept ends.
+    publisher = await startSpecPublisher(authoring!.applications)
+    try {
+      await page.getByRole('button', { name: text('shell.studio.aiRequest.previewDraft'), exact: true }).click()
+      const result = page.getByTestId('studio-ai-request-result')
+      const preview = result.getByTestId('studio-request-status')
+      try {
+        await expect(preview).toHaveAttribute('data-status', /^(succeeded|failed)$/, { timeout: 300_000 })
+        expect(await preview.getAttribute('data-status')).toBe('succeeded')
+      } catch (error) {
+        await test.info().attach('publisher-output', { body: publisher.output(), contentType: 'text/plain' })
+        throw error
+      }
+      // The link is read, not opened: the browser maps only the main host, see docs/testing-e2e-stack.md. The site's path is the
+      // application's name in kebab case, not the template's `approvals`.
+      await expect(result.getByTestId('studio-preview-link')).toHaveAttribute('href', `https://${previewHost}/${sitePath}`)
+
+      // The scenario's header counts its added lines, and its line diff marks an added line with its name. The layer block
+      // holds the new approver kind. A block is found by its fold button, see expectReadyDiff in the journey spec.
+      const block = (name: string) =>
+        page.getByTestId('studio-changes-file').filter({
+          has: page.getByRole('button', { name: text('shell.studio.changes.hideDiffName', { name }), exact: true }),
+        })
+      const scenario = block(scenarioName)
+      await expect(scenario).toHaveCount(1)
+      await expect(
+        scenario.getByTestId('studio-changes-header').getByText(textPattern('shell.studio.changes.linesAdded.many')),
+      ).toHaveCount(1)
+      // The editor draws only the lines in view, and the block is the page's last one. Its header is scrolled to, so the
+      // editor's first lines, where the scenario's name is, are in view too.
+      await scenario.getByTestId('studio-changes-header').scrollIntoViewIfNeeded()
+      await expect(scenario.locator('.cm-changedLine').filter({ hasText: scenarioName }).first()).toBeVisible()
+      const step = block('ApprovalStep')
+      await expect(step).toHaveCount(1)
+      await expect(step.getByRole('textbox')).toContainText('"chiefFinancialOfficer"')
+
+      // The reload drops the preview's status, so the accept's status is the only one on the page while the accept runs.
+      await page.goto(readyRequestUrl)
+      await expect(state).toHaveText(text('shell.studio.aiRequest.state.ready'))
+      const sent = page.waitForResponse(
+        (response) => response.request().method() === 'POST' && response.url().endsWith('/accept'),
+      )
+      await page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true }).click()
+      const answer = await sent
+      expect(answer.status()).toBe(202)
+      const acceptId = ((await answer.json()) as { id: string }).id
+
+      const accept = page.getByTestId('studio-request-status')
+      try {
+        await expect(accept).toHaveAttribute('data-status', /^(succeeded|failed)$/, { timeout: 300_000 })
+        expect(await accept.getAttribute('data-status')).toBe('succeeded')
+      } catch (error) {
+        // The cause is in what the publisher printed and in the accept's request.
+        const accepted = await readText(page, `${api}/requests/${acceptId}`)
+        await test.info().attach('publisher-output', { body: publisher.output(), contentType: 'text/plain' })
+        await test.info().attach('accept-request', { body: accepted, contentType: 'application/json' })
+        throw error
+      }
+      await expect(state).toHaveText(text('shell.studio.aiRequest.state.accepted'))
+    } finally {
+      await publisher.stop()
+      publisher = undefined
+    }
+
+    // The notice is done, because the request left Ready. It lists as a row with no Needs action tag, and its row opens the request.
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: new RegExp(`^${escapeRegExp(text('shell.notifications.label'))}`) })
+      .click()
+    const dialog = await waitForDialog(page, text('shell.notifications.label'))
+    const row = dialog.getByRole('button', { name: text('notices.authoringDraftReady.subject'), exact: true })
+    await expect(row).toHaveCount(1)
+    await expect(row).not.toContainText(text('shell.notifications.needsAction'))
+    await row.click()
+    await expect.poll(() => new URL(page.url()).searchParams.get('request')).toBe(requestId)
+    await expect(state).toHaveText(text('shell.studio.aiRequest.state.accepted'))
   } finally {
     await page.close()
   }
