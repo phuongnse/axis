@@ -24,8 +24,8 @@ const listFields = [
   { name: 'name', type: 'text' },
   { name: 'description', type: 'text' },
   { name: 'status', type: 'enum' },
-  { name: 'modifiedBy', type: 'text' },
   { name: 'modifiedAt', type: 'date' },
+  { name: 'modifiedBy', type: 'text' },
 ] as const
 
 const statuses = ['new', 'changed', 'published'] as const
@@ -34,8 +34,8 @@ const statuses = ['new', 'changed', 'published'] as const
  * A kind's list in Studio: one table of the application's own resources of the kind and the module resources of the
  * modules it pins, paged on the server, see docs/reference/studio.md#kind-lists-and-module-resources. A row shows the
  * name, a link that opens the resource, with a neutral tag of the module's label for a module resource, then the
- * description, the status and who changed it last and when. The table has Search, Filter, Columns, Refresh, a sort on Name,
- * Status, Last modified by and Last modified at, and a pager with a page size, all kept in the address, see
+ * description, the status and when it was updated last and by whom (`Updated` and `Updated by`). The table has Search, Filter, Columns, Refresh, a sort on Name,
+ * Status, Updated and Updated by, and a pager with a page size, all kept in the address, see
  * docs/reference/tables.md#tables. The server builds the rows in the UI locale, see
  * docs/reference/studio-resource-form.md#kind-list. The list loads again after a write (`folderRevision`), a reconnect and
  * Refresh. A failed load shows one error above the table.
