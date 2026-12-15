@@ -1,8 +1,8 @@
+import { SearchOutlined } from '@ant-design/icons'
 import { Flex, Input, Tooltip } from 'antd'
 import { useContext, useMemo, useState } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
-import { StatusTag } from '../platform/StatusTag'
 import type { ExpressionScope, StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
 import { useText } from '../platform/texts'
@@ -14,7 +14,7 @@ import type { EntryKind, PanelEntry } from './expressionPanelEntries'
 import { displayType, rankEntries, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
-const kinds: readonly EntryKind[] = ['data', 'operator', 'function']
+const columnKinds = ['data', 'function'] as const satisfies readonly EntryKind[]
 
 /** Proposed (#5032): platform text keys to add/update for the Data column, column help lines, sub-groups, search and tooltip example label. */
 const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
@@ -68,10 +68,10 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The data (fields, parameters and event payload), operators and functions that the place of an expression allows,
- * with one search over all entries.
- * Proposed (#5032): show Data, Operators and Functions side by side as a calm, categorized 3-column reference with
- * clean expression types (`text`, `decimal`, `integer`), straight-edged flush rows, and hover/focus tooltips.
+ * The operators/values strip, data (fields, parameters and event payload) and functions that the place of an
+ * expression allows, with one in-place search over all three.
+ * Proposed (#5032): show a compact operator & value strip above Search and two spacious columns (Data | Functions)
+ * so operators never force scrolling and descriptions have room, keeping the same structure during search.
  */
 export function ExpressionPanel({
   scope,
@@ -140,40 +140,58 @@ export function ExpressionPanel({
   )
 
   const searching = search.trim() !== ''
-  const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
+  const operatorEntries = useMemo(() => {
+    const all = entries.filter((entry) => entry.kind === 'operator')
+    return searching ? rankEntries(all, search) : all
+  }, [entries, searching, search])
+  const columnEntries = useMemo(() => {
+    const byKind = {
+      data: entries.filter((entry) => entry.kind === 'data'),
+      function: entries.filter((entry) => entry.kind === 'function'),
+    }
+    return searching
+      ? {
+          data: rankEntries(byKind.data, search),
+          function: rankEntries(byKind.function, search),
+        }
+      : byKind
+  }, [entries, searching, search])
+
+  const totalMatches = operatorEntries.length + columnEntries.data.length + columnEntries.function.length
   const searchLabel = uiLabel(locale, 'Search data, operators and functions', 'Tìm dữ liệu, toán tử và hàm')
 
   return (
     <Flex vertical gap={spacing.md}>
+      <OperatorStrip
+        label={kindLabel('operator', locale, t)}
+        entries={operatorEntries}
+        locale={locale}
+        onPick={onPick}
+      />
       <Input
         allowClear
+        prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
         aria-label={searchLabel}
         placeholder={searchLabel}
       />
-      {searching ? (
-        <EntryList
-          label={searchLabel}
-          entries={searchResults}
-          tagged
-          columns={narrow ? 1 : 2}
-          locale={locale}
-          onPick={onPick}
-        />
+      {searching && totalMatches === 0 ? (
+        <EmptyState text={t('shell.studio.expression.noMatch')} />
       ) : (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
-            gap: spacing.md,
+            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+            gap: spacing.lg,
             alignItems: 'start',
           }}
         >
-          {kinds.map((kind) => {
+          {columnKinds.map((kind) => {
             const title = kindLabel(kind, locale, t)
-            const kindEntries = entries.filter((entry) => entry.kind === kind)
-            const groups = groupEntries(kind, kindEntries, locale)
+            const list = columnEntries[kind]
+            const groups = groupEntries(kind, list, locale)
+            const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
             return (
               <section key={kind} style={{ minWidth: 0 }}>
                 {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
@@ -183,10 +201,12 @@ export function ExpressionPanel({
                   </div>
                   <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
                 </div>
-                {groups.length === 0 ? (
-                  <EntryList label={title} entries={[]} columns={1} locale={locale} onPick={onPick} />
-                ) : (
+                {list.length === 0 ? (
+                  <EmptyState text={t('shell.studio.expression.noMatch')} />
+                ) : showSubGroups ? (
                   <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
+                ) : (
+                  <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
                 )}
               </section>
             )
@@ -194,6 +214,89 @@ export function ExpressionPanel({
         </div>
       )}
     </Flex>
+  )
+}
+
+function OperatorStrip({
+  label,
+  entries,
+  locale,
+  onPick,
+}: {
+  label: string
+  entries: readonly PanelEntry[]
+  locale: string
+  onPick: (text: string, cursorInside: boolean) => void
+}) {
+  const { colour, radius, spacing, type } = useDesignTokens()
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+
+  if (entries.length === 0) {
+    return null
+  }
+
+  const groups = groupEntries('operator', entries, locale)
+
+  return (
+    /* Proposed (#5032): compact 1–2 line Operator & Value chip bar directly under the expression box for zero-scroll access. */
+    <div role="region" aria-label={label}>
+      <Flex wrap style={{ columnGap: spacing.md, rowGap: spacing.xs }} align="center">
+        {groups.map((group) => (
+          <Flex key={group.key} wrap gap={4} align="center" role="group" aria-label={group.label}>
+            {group.entries.map((entry) => {
+              const key = entryKey(entry)
+              const hovered = key === hoveredKey
+              const focused = key === focusedKey
+              const tooltip = entryTooltip(entry, locale)
+              const button = (
+                <button
+                  type="button"
+                  aria-label={entry.name}
+                  onMouseEnter={() => setHoveredKey(key)}
+                  onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(':focus-visible')) {
+                      setFocusedKey(key)
+                    }
+                  }}
+                  onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
+                  onClick={() => onPick(entry.insert, entry.cursorInside)}
+                  style={{
+                    padding: `2px ${spacing.xs}px`,
+                    border: `1px solid ${colour.border}`,
+                    borderRadius: radius.base,
+                    backgroundColor: hovered ? colour.fillSubtle : colour.surface,
+                    color: colour.text,
+                    fontFamily: type.codeFontFamily,
+                    fontSize: 13,
+                    lineHeight: '20px',
+                    cursor: 'pointer',
+                    outline: focused ? `2px solid ${colour.focusRing}` : 'none',
+                    outlineOffset: 1,
+                  }}
+                >
+                  {entry.name}
+                </button>
+              )
+              return tooltip ? (
+                <Tooltip
+                  key={key}
+                  title={tooltip}
+                  trigger={['hover', 'focus']}
+                  placement="top"
+                  styles={{ root: { maxWidth: 360 } }}
+                >
+                  {button}
+                </Tooltip>
+              ) : (
+                <span key={key}>{button}</span>
+              )
+            })}
+          </Flex>
+        ))}
+      </Flex>
+    </div>
   )
 }
 
@@ -237,7 +340,7 @@ function GroupedEntryList({
     <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {groups.map((group, index) => (
         <li key={group.key} style={{ marginTop: index > 0 ? spacing.sm : 0 }}>
-          {/* Proposed (#5032): quiet sub-group label shared across Data, Operators and Functions. */}
+          {/* Proposed (#5032): quiet sub-group label shared across Data and Functions. */}
           <div
             style={{
               fontSize: 12,
@@ -249,7 +352,7 @@ function GroupedEntryList({
           >
             {group.label}
           </div>
-          <EntryList label={group.label} entries={group.entries} columns={1} locale={locale} onPick={onPick} />
+          <EntryList label={group.label} entries={group.entries} locale={locale} onPick={onPick} />
         </li>
       ))}
     </ul>
@@ -259,16 +362,11 @@ function GroupedEntryList({
 function EntryList({
   label,
   entries,
-  tagged = false,
-  columns,
   locale,
   onPick,
 }: {
   label: string
   entries: PanelEntry[]
-  /** Tags each entry with the word of its group, for a list that mixes the three. */
-  tagged?: boolean
-  columns: 1 | 2
   locale: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
@@ -288,13 +386,6 @@ function EntryList({
         listStyle: 'none',
         margin: 0,
         padding: 0,
-        ...(columns > 1
-          ? {
-              display: 'grid',
-              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              columnGap: spacing.md,
-            }
-          : undefined),
       }}
     >
       {entries.map((entry, index) => {
@@ -336,20 +427,17 @@ function EntryList({
             }}
           >
             <Flex justify="space-between" align="baseline" gap={spacing.xs} style={{ minWidth: 0 }}>
-              <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
-                <code
-                  style={{
-                    fontFamily: type.codeFontFamily,
-                    color: colour.text,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {entry.name}
-                </code>
-                {tagged && <StatusTag tone="neutral">{kindLabel(entry.kind, locale, t)}</StatusTag>}
-              </Flex>
+              <code
+                style={{
+                  fontFamily: type.codeFontFamily,
+                  color: colour.text,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {entry.name}
+              </code>
               {typeText && (
                 <code
                   style={{
