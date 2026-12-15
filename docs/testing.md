@@ -466,7 +466,9 @@ before the author adds the secret `ANTHROPIC_KEY` and an Anthropic connection on
 question, so the page shows Questions and '1 question to answer'. The author clicks Answer…, the feed shows a Change of plan
 part, and the new plan shows its other groups. The author approves with a publisher running, and the request reaches Ready,
 which needs the host to open the sealed key. The Work part's History shows the plan, the writes, the check and the review, and
-the Review group's Outcome shows the suggestion that the passed review left open. The request stays Ready, not accepted.
+the Review group's Outcome shows the suggestion that the passed review left open. The last test previews the draft into
+`ai-own-key-preview`, checks its link and line diff, and accepts it. The bell's 'Draft ready to accept' row, with no Needs
+action tag, opens the request.
 
 **The package run spec** runs on the tenant `packages-run`, on the host `packages-run.localhost`, with its server on the
 port offset 12. The shared publisher of the E2E stack has application packages off and reads no directory tenant, so the

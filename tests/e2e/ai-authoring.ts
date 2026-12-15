@@ -191,14 +191,16 @@ export interface AuthoringTenant {
  * further accounts to their roles. The server gets the Studio, Ai and Kestrel settings of the AI authoring specs and the
  * publisher role, so an author with that role may publish. `stop()` ends all of it. If a step fails, the steps that started
  * are ended before the error is thrown. `options.server` adds settings to the server's environment after these, such as a
- * binding's `KeyFile`, which makes the server treat the binding as one that needs the author's own key.
+ * binding's `KeyFile`, which makes the server treat the binding as one that needs the author's own key. `options.previewHost` makes
+ * the preview tenant `<tenant>-preview` on that host, before the server starts, because the server reads the tenant directory only
+ * at its start. Preview the draft needs that tenant, see docs/reference/ai-authoring-in-studio.md#preview-the-draft.
  */
 export async function startAuthoringTenant(
   tenant: string,
   portOffset: number,
   authorRoles: string[],
   others: Record<string, string[]>,
-  options: { server?: Record<string, string> } = {},
+  options: { server?: Record<string, string>; previewHost?: string } = {},
 ): Promise<AuthoringTenant> {
   const host = tenantHost(tenant)
   const created = await runAdmin(['tenant', 'create', tenant, '--host', host, '--administrator', `first-admin@${tenant}.test`])
@@ -217,6 +219,18 @@ export async function startAuthoringTenant(
   const accounts: Record<string, AuthoringAccount> = {}
   for (const [name, roles] of Object.entries(others)) {
     accounts[name] = await addAuthoringAccount({ admin, realm: tenant, roles, username: `${name}@${tenant}.test` })
+  }
+  if (options.previewHost !== undefined) {
+    const preview = await runAdmin([
+      'tenant',
+      'create',
+      `${tenant}-preview`,
+      '--preview-of',
+      tenant,
+      '--host',
+      options.previewHost,
+    ])
+    expect(preview.status, `${preview.stdout}\n${preview.stderr}`).toBe(0)
   }
 
   // The tenant's own certificate for `*.eval.localhost`: OpenSSL in the agent host refuses the run's `*.localhost` wildcard, see tenantDomain.

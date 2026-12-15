@@ -272,7 +272,8 @@ same file, which reads the tenant directory with a cell's settings and runs the 
 and browser, through `startCell` of `tests/e2e/cell.ts`, see [the E2E stack](testing.md#the-e2e-stack).
 The four AI authoring specs, the Ask AI agent spec, the AI authoring journey spec, the AI authoring refusals spec and the AI
 authoring own-key journey spec, each start a publisher too, with the server's Studio settings, for the scenarios of their
-requests' checks and of their accepts. A publisher claims the work of every directory tenant, so `startPublisher` holds a PostgreSQL advisory lock for the publisher's
+requests' checks, of their previews and of their accepts. The own-key journey's preview goes to its preview tenant,
+`ai-own-key-preview`, which the publisher serves. A publisher claims the work of every directory tenant, so `startPublisher` holds a PostgreSQL advisory lock for the publisher's
 whole life. The AI authoring specs' publishers take it alone, and the cell specs' publishers share it. All four AI authoring
 specs also hold the AI authoring lock for their whole run, see [testing](testing.md#the-e2e-stack).
 
