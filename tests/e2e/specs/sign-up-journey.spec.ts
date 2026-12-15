@@ -12,7 +12,7 @@ import { acceptInvitation, addRequestType, signUpAndConfirm } from '../trial-ten
 // cell, and the cell creates the tenant through the provisioning API. The person then accepts the invitation, gives
 // themselves the Approvals roles and submits a request. The trial's end is moved into the past with SQL, so the tenant
 // turns read-only, a save is refused and the administrator downloads an export. The spec starts its own control plane,
-// because the shared one has no cell, see docs/testing.md. The tests share the cell, the control plane and the person's
+// because the shared one has no cell, see docs/testing-e2e-stack.md. The tests share the cell, the control plane and the person's
 // state, so they run in order.
 test.describe.configure({ mode: 'serial' })
 

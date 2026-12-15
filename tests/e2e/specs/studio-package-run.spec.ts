@@ -25,7 +25,7 @@ import { text } from '../texts'
 // A developer saves a named run input, reloads and finds it in Saved input. Then the developer runs the TypeScript
 // starter's `echo` and reads Succeeded, the output and the package host's log. The spec starts its own package host and
 // its own publisher with application packages on, because the shared E2E stack has neither, see the package run spec in
-// docs/testing.md.
+// docs/testing-e2e-stack.md.
 
 // Each test waits for a build that runs `npm ci` and for the publishers' lock, so the tests take minutes.
 test.setTimeout(360_000)
