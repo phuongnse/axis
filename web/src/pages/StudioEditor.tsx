@@ -34,6 +34,8 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { SectionParts } from '../platform/SectionParts'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { SaveBar } from '../platform/SaveBar'
+import { ProblemsButton } from '../platform/ProblemsButton'
+import { focusElement } from '../platform/focusFirstError'
 import { QuotaRefusedError } from '../platform/quota'
 import { savedRecordIds, seedColumns, seedFieldsOf, seedProblems, type SeedField } from '../platform/seedValues'
 import {
@@ -237,11 +239,13 @@ export function StudioEditor({
 }) {
   const t = useText()
   const tokens = useDesignTokens()
-  const { size, colour } = tokens
+  const { size } = tokens
   const inset = useContext(ContentInsetContext)
   const names = useContext(StudioNamesContext) ?? null
   const { generation, reconnecting, lost } = useStudioConnection()
   const rootRef = useRef<HTMLDivElement>(null)
+  const conflictRef = useRef<HTMLDivElement>(null)
+  const saveErrorRef = useRef<HTMLDivElement>(null)
   const jsonViewRef = useRef<JsonViewHandle>(null)
   const [messageApi, messageHolder] = message.useMessage()
   const { copy: copyText } = useCopy()
@@ -1144,17 +1148,7 @@ export function StudioEditor({
                     tab === 'json' ? (
                       // A group of actions is all text or all icons, see docs/reference/actions-and-controls.md#buttons.
                       <AxisActionRow align="center">
-                        {jsonProblems > 0 && (
-                          <AxisButton
-                            role="subtle"
-                            style={{ color: colour.dangerText }}
-                            onClick={() => jsonViewRef.current?.nextProblem()}
-                          >
-                            {jsonProblems === 1
-                              ? t('shell.studio.jsonView.problem')
-                              : t('shell.studio.jsonView.problems').replace('{count}', String(jsonProblems))}
-                          </AxisButton>
-                        )}
+                        <ProblemsButton count={jsonProblems} onClick={() => jsonViewRef.current?.nextProblem()} />
                         <AxisButton role="subtle" onClick={() => jsonViewRef.current?.openFind()}>
                           {t('shell.studio.json.find')}
                         </AxisButton>
@@ -1295,18 +1289,24 @@ export function StudioEditor({
               </LabelTextsContext.Provider>
             </ExpressionCheckContext.Provider>
             {conflict && (
-              <AxisAlert
-                data-testid="studio-conflict"
-                kind="warning"
-                message={t('shell.studio.conflict')}
-                action={
-                  <AxisButton role="secondary" onClick={reload}>
-                    {t('shell.studio.reload')}
-                  </AxisButton>
-                }
-              />
+              <div ref={conflictRef} tabIndex={-1}>
+                <AxisAlert
+                  data-testid="studio-conflict"
+                  kind="warning"
+                  message={t('shell.studio.conflict')}
+                  action={
+                    <AxisButton role="secondary" onClick={reload}>
+                      {t('shell.studio.reload')}
+                    </AxisButton>
+                  }
+                />
+              </div>
             )}
-            {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
+            {saveError !== null && (
+              <div ref={saveErrorRef} tabIndex={-1}>
+                <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />
+              </div>
+            )}
             {deleteFailed && (
               <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />
             )}
@@ -1367,6 +1367,31 @@ export function StudioEditor({
                 onUndo: undo,
                 onRedo: redo,
               }}
+              problems={(() => {
+                const jsonBlocked = tab !== 'json' && jsonInvalid ? Math.max(jsonProblems, 1) : 0
+                const count = jsonBlocked + problems.size + (conflict ? 1 : 0) + (saveError !== null ? 1 : 0)
+                if (count === 0) {
+                  return undefined
+                }
+                return {
+                  count,
+                  onFirst: () => {
+                    if (jsonBlocked > 0) {
+                      pendingProblem.current = 'json'
+                      openTab('json')
+                      showPendingProblem()
+                    } else if (problems.size > 0) {
+                      pendingProblem.current = 'seed'
+                      openTab('form')
+                      showPendingProblem()
+                    } else if (conflict) {
+                      focusElement(conflictRef.current)
+                    } else if (saveError !== null) {
+                      focusElement(saveErrorRef.current)
+                    }
+                  },
+                }
+              })()}
               saveable={unsaved && !conflict && !saving && !reconnecting}
               busy={saving}
               onDiscard={discard}

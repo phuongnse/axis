@@ -12,6 +12,7 @@ import { PageActions, PageLayout } from '../platform/PageLayout'
 import { PaneHeader } from '../platform/PaneHeader'
 import { QuotaRefusedError } from '../platform/quota'
 import { SaveBar } from '../platform/SaveBar'
+import { focusElement } from '../platform/focusFirstError'
 import { StatusTag } from '../platform/StatusTag'
 import { jobStateTones } from '../platform/statusTones'
 import { studioFileAddress } from '../platform/studioAddress'
@@ -172,6 +173,9 @@ function Workspace({
   const tokens = useDesignTokens()
   const { colour, spacing, size } = tokens
   const editorColumn = useRef<HTMLDivElement>(null)
+  const saveErrorRef = useRef<HTMLDivElement>(null)
+  const conflictRef = useRef<HTMLDivElement>(null)
+  const [conflictFocus, setConflictFocus] = useState(0)
   const requested = useRef(new Set<string>())
   const [open, setOpen] = useState<string[]>([])
   const [active, setActive] = useState<string | null>(null)
@@ -181,6 +185,12 @@ function Workspace({
   const [conflicts, setConflicts] = useState<Record<string, true>>({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (conflictFocus > 0) {
+      focusElement(conflictRef.current)
+    }
+  }, [conflictFocus, active])
   // The last build or test, which the one follower below keeps up to date, and the last package test, for the Tests tab.
   const [job, setJob] = useState<StudioRequest | null>(null)
   const [testRun, setTestRun] = useState<StudioRequest | null>(null)
@@ -548,7 +558,11 @@ function Workspace({
       {!canDevelop && (
         <AxisAlert data-testid="studio-package-read-only" kind="info" message={t('shell.studio.packages.readOnly')} />
       )}
-      {saveError !== null && <AxisAlert data-testid="studio-package-save-error" kind="error" message={saveError} />}
+      {saveError !== null && (
+        <div ref={saveErrorRef} tabIndex={-1}>
+          <AxisAlert data-testid="studio-package-save-error" kind="error" message={saveError} />
+        </div>
+      )}
       <div
         style={{ display: 'grid', gridTemplateColumns: `${explorerWidth}px minmax(0, 1fr)`, borderTop: rule }}
         data-testid="studio-package-workspace"
@@ -607,16 +621,18 @@ function Workspace({
                     ) : (
                       <>
                         {conflicts[path] && (
-                          <AxisAlert
-                            data-testid="studio-package-conflict"
-                            kind="warning"
-                            message={t('shell.studio.conflict')}
-                            action={
-                              <AxisButton role="secondary" onClick={() => void reload(path)}>
-                                {t('shell.studio.reload')}
-                              </AxisButton>
-                            }
-                          />
+                          <div ref={conflictRef} tabIndex={-1}>
+                            <AxisAlert
+                              data-testid="studio-package-conflict"
+                              kind="warning"
+                              message={t('shell.studio.conflict')}
+                              action={
+                                <AxisButton role="secondary" onClick={() => void reload(path)}>
+                                  {t('shell.studio.reload')}
+                                </AxisButton>
+                              }
+                            />
+                          </div>
                         )}
                         <Suspense fallback={null}>
                           <CodeEditor
@@ -798,6 +814,24 @@ function Workspace({
           data-testid="studio-package-save-bar"
           saveTestId="studio-package-save"
           unsaved={unsavedCount > 0}
+          problems={(() => {
+            const conflictedPaths = open.filter((path) => conflicts[path])
+            const count = (saveError !== null ? 1 : 0) + conflictedPaths.length
+            if (count === 0) {
+              return undefined
+            }
+            return {
+              count,
+              onFirst: () => {
+                if (saveError !== null) {
+                  focusElement(saveErrorRef.current)
+                } else if (conflictedPaths.length > 0) {
+                  setActive(conflictedPaths[0])
+                  setConflictFocus((n) => n + 1)
+                }
+              },
+            }
+          })()}
           saveable={saveable}
           busy={saving}
           onSave={() => void saveAll()}

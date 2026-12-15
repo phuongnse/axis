@@ -4,6 +4,17 @@ import { useCallback, useEffect, useState, type RefObject } from 'react'
 const focusable = 'input:not([type=hidden]), textarea, [role=combobox], button'
 
 /**
+ * Scrolls `element` into the centre of the viewport and gives it focus, when it is mounted.
+ *
+ * Proposed (#4253): shared focus helper for jumping from a save bar's problem count to an error or alert.
+ */
+export function focusElement(element: HTMLElement | null | undefined): void {
+  if (!element) return
+  element.scrollIntoView?.({ block: 'center' })
+  element.focus({ preventScroll: true })
+}
+
+/**
  * Focuses the first enabled box marked `aria-invalid="true"` in `root`, and scrolls it into view. Returns whether it
  * found one, and leaves the focus where it was when there is none. A screen that holds its fields calls it after a
  * refused action, see docs/reference/actions-and-controls.md#fields.
@@ -13,8 +24,7 @@ export function focusFirstError(root: ParentNode | null | undefined): boolean {
     (element) => !element.matches(':disabled'),
   )
   if (box === undefined) return false
-  box.scrollIntoView?.({ block: 'center' })
-  box.focus({ preventScroll: true })
+  focusElement(box)
   return true
 }
 

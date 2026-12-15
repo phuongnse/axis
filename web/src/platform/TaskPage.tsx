@@ -589,6 +589,17 @@ function OpenTaskForm({
         <SaveBar
           unsaved={unsaved}
           history={form.history}
+          problems={
+            form.problems.count > 0
+              ? {
+                  count: form.problems.count,
+                  onFirst: () => {
+                    steps.openFirstWith(form.problems.fieldNames)
+                    form.problems.focusFirst()
+                  },
+                }
+              : undefined
+          }
           saveable={!saving && sending === null}
           busy={saving || sending !== null}
           onDiscard={form.discard}

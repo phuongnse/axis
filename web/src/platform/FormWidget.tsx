@@ -20,6 +20,7 @@ import { RecordNotFound } from './RecordNotFound'
 import { SaveBar } from './SaveBar'
 import { SectionParts } from './SectionParts'
 import { fetchRecord, saveRecord, type RecordItem, type RecordProblem } from './records'
+import { focusElement } from './focusFirstError'
 import type { EntityWidgetMetadata, NavigateAction, StartProcessAction } from './site'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -130,6 +131,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   useUnsavedChanges(canSave && !inCanvas && unsaved)
   const [load, setLoad] = useState<LoadState>(recordId === null ? 'ready' : 'loading')
   const [conflict, setConflict] = useState(false)
+  const conflictRef = useRef<HTMLDivElement>(null)
   // The record as it was last loaded or saved, which the navigate buttons read their values from.
   const [record, setRecord] = useState<RecordItem | null>(null)
   const [started, setStarted] = useState(false)
@@ -394,16 +396,18 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
           {conflict && (
-            <AxisAlert
-              data-testid="form-conflict"
-              kind="warning"
-              message={t('shell.form.conflict')}
-              action={
-                <AxisButton role="secondary" onClick={reload}>
-                  {t('shell.form.reload')}
-                </AxisButton>
-              }
-            />
+            <div ref={conflictRef} tabIndex={-1}>
+              <AxisAlert
+                data-testid="form-conflict"
+                kind="warning"
+                message={t('shell.form.conflict')}
+                action={
+                  <AxisButton role="secondary" onClick={reload}>
+                    {t('shell.form.reload')}
+                  </AxisButton>
+                }
+              />
+            </div>
           )}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}
           {form.formError}
@@ -452,6 +456,19 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
         <SaveBar
           unsaved={unsaved}
           history={form.history}
+          problems={
+            conflict
+              ? { count: 1, onFirst: () => focusElement(conflictRef.current) }
+              : form.problems.count > 0
+                ? {
+                    count: form.problems.count,
+                    onFirst: () => {
+                      steps.openFirstWith(form.problems.fieldNames)
+                      form.problems.focusFirst()
+                    },
+                  }
+                : undefined
+          }
           saveable={!saving && !starting}
           busy={saving || starting}
           onDiscard={() => {

@@ -412,6 +412,17 @@ export const invalidFormRoutes: Record<string, () => unknown> = {
   }),
 }
 
+/** The answers only the shell's failed save state uses: saving the edited shell record fails on two fields. */
+export const shellSaveFailedRoutes: Record<string, FixtureRoute> = {
+  [`${requestsPath}/${shellRequestId}?form=RequestForm`]: (init) =>
+    init?.method === 'PATCH'
+      ? validationFailed({
+          '/values/title': ['preview.error.title'],
+          '/values/amount': ['preview.error.field'],
+        })()
+      : shellRecord,
+}
+
 /** The answers only the columns state uses: no state, and a save that fails on three fields. */
 export const columnsFormRoutes: Record<string, () => unknown> = {
   [formStatePath('ColumnsRequestForm')]: noStateAnswer,

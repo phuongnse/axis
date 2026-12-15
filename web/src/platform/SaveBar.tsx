@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
+import { ProblemsButton } from './ProblemsButton'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { ShellBarSlot } from './shellBarSlot'
@@ -19,13 +20,15 @@ const discardMessageKey = 'save-bar-discarded'
  * docs/reference/actions-and-controls.md#buttons. It draws Undo and Redo only when the editor gives `history`.
  *
  * Proposed (#4253): drops "Unsaved changes" and "No unsaved changes" so the bar holds actions alone; stays visible
- * while there is something to save or `history` can undo or redo; and when `history` is given, Discard acts at once
- * without a confirmation dialog and offers Undo (both on the bar and in a 10-second notice), confirming only when
- * no `history` can bring the changes back.
+ * while there is something to save, `history` can undo or redo, or `problems` are shown; when `history` is given,
+ * Discard acts at once without a confirmation dialog and offers Undo (both on the bar and in a 10-second notice),
+ * confirming only when no `history` can bring the changes back; and shows a failed save's or stopped save's problem
+ * count in `dangerText` as a button that goes to the first problem.
  */
 export function SaveBar({
   unsaved,
   history,
+  problems,
   saveable,
   busy,
   onDiscard,
@@ -37,6 +40,8 @@ export function SaveBar({
   unsaved: boolean
   /** Undo and Redo, which the editor gives together. Without it the bar draws neither. */
   history?: { undoable: boolean; redoable: boolean; onUndo: () => void; onRedo: () => void }
+  /** Proposed (#4253): problems stopping or left by a save; clicking goes to the first one. */
+  problems?: { count: number; onFirst: () => void }
   /** Whether Save is on, which the editor decides. */
   saveable: boolean
   /** A save runs. */
@@ -50,7 +55,8 @@ export function SaveBar({
   const { size } = useDesignTokens()
   const [discardOpen, setDiscardOpen] = useState(false)
   const [messageApi, messageHolder] = message.useMessage()
-  const shown = unsaved || (history?.undoable ?? false) || (history?.redoable ?? false)
+  const problemCount = problems?.count ?? 0
+  const shown = unsaved || (history?.undoable ?? false) || (history?.redoable ?? false) || problemCount > 0
   useUnsavedChanges(unsaved)
 
   useEffect(() => {
@@ -79,6 +85,8 @@ export function SaveBar({
     })
   }
 
+  const hasProblems = problems !== undefined && problemCount > 0
+
   return (
     <>
       {messageHolder}
@@ -86,32 +94,39 @@ export function SaveBar({
         <ActionBar
           data-testid={testId}
           start={
-            history && (
+            history || hasProblems ? (
               <>
-                <AxisButton
-                  role="subtle"
-                  nameKey="shell.studio.undo"
-                  icon={<UndoOutlined />}
-                  aria-keyshortcuts="Control+Z Meta+Z"
-                  disabled={!history.undoable || busy}
-                  onClick={() => {
-                    messageApi.destroy(discardMessageKey)
-                    history.onUndo()
-                  }}
-                />
-                <AxisButton
-                  role="subtle"
-                  nameKey="shell.studio.redo"
-                  icon={<RedoOutlined />}
-                  aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
-                  disabled={!history.redoable || busy}
-                  onClick={() => {
-                    messageApi.destroy(discardMessageKey)
-                    history.onRedo()
-                  }}
-                />
+                {history && (
+                  <>
+                    <AxisButton
+                      role="subtle"
+                      nameKey="shell.studio.undo"
+                      icon={<UndoOutlined />}
+                      aria-keyshortcuts="Control+Z Meta+Z"
+                      disabled={!history.undoable || busy}
+                      onClick={() => {
+                        messageApi.destroy(discardMessageKey)
+                        history.onUndo()
+                      }}
+                    />
+                    <AxisButton
+                      role="subtle"
+                      nameKey="shell.studio.redo"
+                      icon={<RedoOutlined />}
+                      aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
+                      disabled={!history.redoable || busy}
+                      onClick={() => {
+                        messageApi.destroy(discardMessageKey)
+                        history.onRedo()
+                      }}
+                    />
+                  </>
+                )}
+                {hasProblems && (
+                  <ProblemsButton count={problemCount} data-testid="save-bar-problems" onClick={problems.onFirst} />
+                )}
               </>
-            )
+            ) : undefined
           }
           fold={
             unsaved

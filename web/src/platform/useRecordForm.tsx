@@ -10,7 +10,7 @@ import { NotSet } from './EmptyValue'
 import { FieldInput } from './FieldInput'
 import { FileInput, FileLink } from './FileInput'
 import { FormCanvasContext } from './formCanvas'
-import { focusFirstError } from './focusFirstError'
+import { focusElement, focusFirstError } from './focusFirstError'
 import { fetchFormState, type FormStateAnswer } from './formState'
 import { formatValue, moneyCurrency } from './formatValue'
 import { placeProblemErrors } from './problemErrors'
@@ -797,8 +797,7 @@ export function useRecordForm(
     if (formErrors.length === 0) {
       return
     }
-    formErrorRef.current?.scrollIntoView?.({ block: 'center' })
-    formErrorRef.current?.focus({ preventScroll: true })
+    focusElement(formErrorRef.current)
   }, [formErrors])
 
   // A refused save or Next focuses the first field in error, unless an error above the form took the focus.
@@ -809,6 +808,35 @@ export function useRecordForm(
     }
     focusFirstError(fieldsRoot.current)
   }, [refusals])
+
+  // Proposed (#4253): counts failed-save problems across visible fields, child-collection cells, and form-level
+  // alerts so `SaveBar` can show their count and jump back to the first one on click.
+  const errorFieldNames = shown
+    .filter(
+      ({ field }) =>
+        !hiddenOf(field) &&
+        ((fieldErrors[field.name]?.length ?? 0) > 0 || Object.keys(cellErrors[field.name] ?? {}).length > 0),
+    )
+    .map(({ field }) => field.name)
+
+  const fieldProblemCount = shown.reduce((total, { field }) => {
+    if (hiddenOf(field)) {
+      return total
+    }
+    const own = (fieldErrors[field.name]?.length ?? 0) > 0 ? 1 : 0
+    const cells = Object.values(cellErrors[field.name] ?? {}).filter((messages) => messages.length > 0).length
+    return total + own + cells
+  }, 0)
+
+  const problemCount = fieldProblemCount + (formErrors.length > 0 ? 1 : 0)
+
+  const focusProblem = () => {
+    if (formErrorRef.current !== null) {
+      focusElement(formErrorRef.current)
+      return
+    }
+    setRefusals((count) => count + 1)
+  }
 
   const formErrorFocused = useCallback(() => formErrorRef.current?.contains(document.activeElement) === true, [])
 
@@ -871,6 +899,11 @@ export function useRecordForm(
       redoable: historyState.future.length > 0,
       onUndo: undo,
       onRedo: redo,
+    },
+    problems: {
+      count: problemCount,
+      fieldNames: errorFieldNames,
+      focusFirst: focusProblem,
     },
     version: snapshot.version,
     showProblem,
