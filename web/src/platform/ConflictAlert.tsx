@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
 import { useText } from './texts'
@@ -11,10 +11,13 @@ import { useText } from './texts'
 export function ConflictAlert({
   subject,
   onReload,
+  focusRef,
   'data-testid': testId,
 }: {
   subject: 'record' | 'file'
   onReload: () => void
+  /** Holds the alert's element, so a caller can focus it, see docs/reference/studio-resource-form.md#save-bar. */
+  focusRef?: RefObject<HTMLElement | null>
   'data-testid'?: string
 }): ReactNode {
   const t = useText()
@@ -22,6 +25,7 @@ export function ConflictAlert({
   return (
     <AxisAlert
       data-testid={testId}
+      focusRef={focusRef}
       kind="warning"
       message={t(record ? 'shell.form.conflict' : 'shell.studio.conflict')}
       action={

@@ -19,6 +19,21 @@ export function focusFirstError(root: ParentNode | null | undefined): boolean {
 }
 
 /**
+ * Scrolls `element` into view, centred, and focuses it. It names a message or a box that a save answer or a count
+ * points at, see docs/reference/studio-resource-form.md#save-bar. An element that cannot take the focus, such as an
+ * alert's box, gets `tabindex="-1"` first. It returns whether the element has the focus.
+ */
+export function focusElement(element: HTMLElement | null | undefined): boolean {
+  if (element === null || element === undefined) return false
+  if (!element.matches(focusable) && !element.hasAttribute('tabindex')) {
+    element.setAttribute('tabindex', '-1')
+  }
+  element.scrollIntoView?.({ block: 'center' })
+  element.focus({ preventScroll: true })
+  return element.ownerDocument.activeElement === element
+}
+
+/**
  * Focuses the first box in `root` that is neither disabled nor read-only, and returns whether one took the focus. A
  * screen that opens a part of what it edits calls it, so the person can type at once, see
  * docs/reference/shell.md#layout.

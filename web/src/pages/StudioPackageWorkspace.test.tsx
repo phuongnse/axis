@@ -483,6 +483,24 @@ describe('StudioPackageWorkspace', () => {
       expect(screen.getByTestId('studio-package-save')).toBeDisabled()
     })
 
+    it('counts the file in conflict on the save bar, and a click opens it at its notice from another tab', async () => {
+      stubPackage({ 'src/b.ts': () => json({ title: 'Changed.' }, 409) })
+      renderWorkspace(true)
+      await editTwoFiles()
+      await userEvent.keyboard('{Control>}s{/Control}')
+      await screen.findByTestId('studio-package-conflict')
+      await userEvent.click(screen.getByRole('tab', { name: /adapter\.py/ }))
+
+      await userEvent.click(
+        within(screen.getByTestId('studio-package-save-bar')).getByRole('button', {
+          name: text('shell.studio.jsonView.problem'),
+        }),
+      )
+
+      expect(screen.getByRole('tab', { name: /b\.ts/ })).toHaveAttribute('aria-selected', 'true')
+      await waitFor(() => expect(screen.getByTestId('studio-package-conflict')).toHaveFocus())
+    })
+
     it('reads a conflicting file again on Reload and drops the notice and the unsaved text', async () => {
       stubPackage({ 'src/b.ts': () => json({ title: 'Changed.' }, 409) })
       renderWorkspace(true)

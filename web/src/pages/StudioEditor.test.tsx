@@ -259,6 +259,25 @@ describe('StudioEditor for a seed', () => {
     ).toBeNull()
   })
 
+  it('counts a new row with an empty required cell on the save bar, and a click focuses that cell', async () => {
+    stub(seedContent('Order', []))
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.seed.addRecord') }))
+    const bar = screen.getByTestId('studio-save-bar')
+    await userEvent.click(within(bar).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'code' })).toHaveFocus())
+
+    await userEvent.click(within(bar).getByRole('button', { name: text('shell.studio.discard') }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('studio-save-bar')).queryByRole('button', {
+          name: text('shell.studio.jsonView.problem'),
+        }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
   it('saves a patch that keeps a child collection and an unknown key of the record', async () => {
     const original = { code: 'X1', size: 3, lines: [{ item: 'pen' }], note: 'kept' }
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: original }]))
@@ -1769,6 +1788,26 @@ describe('StudioEditor for a page', () => {
       expect(comesFirst(conflict)).toBe(true)
     })
 
+    it('counts the conflict on the save bar, and a click focuses the conflict message', async () => {
+      // A page with a title and a named widget is valid, so the JSON breaks no schema and the count is the conflict alone.
+      const { fetchMock } = stubResource(pageItem, {
+        ...pageContent,
+        title: { textKey: 'pages.home.title' },
+        widgets: [{ type: 'taskInbox', name: 'Inbox' }],
+      })
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? json({ title: 'Conflict.' }, 409) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+      await screen.findByTestId('studio-conflict')
+      await userEvent.click(within(screen.getByTestId('studio-save-bar')).getByTestId('save-bar-problems'))
+
+      await waitFor(() => expect(screen.getByTestId('studio-conflict')).toHaveFocus())
+    })
+
     it('shows a failed save before the editor content', async () => {
       const { fetchMock } = stubResource(pageItem, pageContent)
       const base = fetchMock.getMockImplementation()!
@@ -2068,7 +2107,9 @@ describe('StudioEditor for a page', () => {
       await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
       await editJson('{')
       expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
-      expect(await screen.findByRole('button', { name: text('shell.studio.jsonView.problem') })).toBeInTheDocument()
+      expect(
+        await within(screen.getByRole('tablist')).findByRole('button', { name: text('shell.studio.jsonView.problem') }),
+      ).toBeInTheDocument()
 
       await userEvent.click(undoButton())
       expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
@@ -2898,15 +2939,22 @@ describe('StudioEditor problems in the JSON view', () => {
     return found.sort((a, b) => a.from - b.from)
   }
 
-  const problemButton = (name: string) => screen.findByRole('button', { name })
+  /**
+   * The JSON view's own count, which is in the tab row. The save bar draws the same count with the same name, so a lookup
+   * is kept to the tab row, see docs/reference/studio-resource-form.md#save-bar.
+   */
+  const problemButton = (name: string) => within(screen.getByRole('tablist')).findByRole('button', { name })
 
-  /** No problem button is on screen, whether it counts one problem in words or several by number. */
+  /** No problem button is in the tab row, whether it counts one problem in words or several by number. */
   const noProblemButton = () => {
-    expect(screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problem') })).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problems') }),
-    ).not.toBeInTheDocument()
+    const tabs = within(screen.getByRole('tablist'))
+    expect(tabs.queryByRole('button', { name: textPattern('shell.studio.jsonView.problem') })).not.toBeInTheDocument()
+    expect(tabs.queryByRole('button', { name: textPattern('shell.studio.jsonView.problems') })).not.toBeInTheDocument()
   }
+
+  /** The JSON view's count, in the tab row, with its number of problems. */
+  const problemCount = (count: number) =>
+    within(screen.getByRole('tablist')).getByRole('button', { name: text('shell.studio.jsonView.problems', { count }) })
 
   it('draws the JSON tools all as text, each named by its text', async () => {
     await openJsonTab()
@@ -2919,7 +2967,7 @@ describe('StudioEditor problems in the JSON view', () => {
       text('shell.studio.json.format'),
       text('shell.copy.copy'),
     ]) {
-      const button = screen.getByRole('button', { name })
+      const button = within(screen.getByRole('tablist')).getByRole('button', { name })
       expect(button.textContent).toBe(name)
       expect(button.querySelector('.anticon')).toBeNull()
     }
@@ -2985,10 +3033,10 @@ describe('StudioEditor problems in the JSON view', () => {
     expect(second.message).toBe(text('shell.studio.jsonView.schema.const', { value: 1 }))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
+    await userEvent.click(problemCount(2))
     expect(view.state.selection.main).toMatchObject({ from: second.from, to: second.to })
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
+    await userEvent.click(problemCount(2))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
   })
 
@@ -3007,6 +3055,20 @@ describe('StudioEditor problems in the JSON view', () => {
   describe('and the save bar', () => {
     const bar = () => screen.getByTestId('studio-save-bar')
     const nameBox = () => within(screen.getByTestId('studio-field-/name')).getByRole('textbox')
+
+    it('counts the JSON problem on the bar, and a click from the Form tab opens the JSON view at it', async () => {
+      await openJsonTab()
+      await editJson('{')
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
+
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+
+      expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true')
+      const view = await jsonView()
+      await waitFor(() => expect(marked(view)).toHaveLength(1))
+      const [problem] = marked(view)
+      await waitFor(() => expect(view.state.selection.main).toMatchObject({ from: problem.from, to: problem.to }))
+    })
 
     it('shows the bar for JSON that does not parse, with Undo, Discard and Save on', async () => {
       await openJsonTab()

@@ -94,7 +94,9 @@ them there.
 - **Saving.** One save bar, or Ctrl+S (Cmd+S on macOS), saves every changed file, one after another. Each save uses
   the version check of [versions](authoring.md#versions), and a save over a stale version answers `409`, as it does for
   a resource. That file keeps its text and its dot, and its tab shows the notice with Reload, while the other files
-  still save. A quota refusal shows as it does for a resource.
+  still save. A quota refusal shows as it does for a resource. The save bar counts each file in conflict and a failed
+  save, and a click opens the first conflicted file at its message, or focuses the failed save's message, see
+  [save bar](studio-resource-form.md#save-bar).
 - **Saved.** Ctrl+S is the save bar's key, see [save bar](studio-resource-form.md#save-bar). A save
   the author asks for shows the "Saved." notice of [messages](actions-and-controls.md#messages). The save before a
   build, a test or a run shows none. Discard keeps its question, because the workspace keeps no history.
