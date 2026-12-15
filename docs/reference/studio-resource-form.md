@@ -200,7 +200,7 @@ The save bar holds what acts on the whole draft. While there is something to sav
 - **Its place**. The bar draws in the shell's bar slot, as wide as the content and touching the sidebar, in Studio and
   on a site's form, see [layout](shell.md#layout) and [saving](form-widget.md#saving).
 - **Undo and Redo**. They show as icons, only where the editor gives them, so a package's workspace has none.
-- **Record forms.** _(planned, #6249)_ A site's form and a task's form give Undo and Redo too, see
+- **Record forms.** A site's form and a task's form give Undo and Redo too, see
   [saving](form-widget.md#saving).
 - **Discard**. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
 - **Problems.** _(planned, #6249)_ When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"

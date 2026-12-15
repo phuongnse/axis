@@ -10,6 +10,16 @@ import { NotSet } from './EmptyValue'
 import { FieldInput } from './FieldInput'
 import { FileInput, FileLink } from './FileInput'
 import { FormCanvasContext } from './formCanvas'
+import {
+  emptyHistory,
+  endStep,
+  recordStep,
+  redoStep,
+  typingStep,
+  undoStep,
+  useUndoShortcuts,
+  type DraftHistory,
+} from './draftHistory'
 import { focusFirstError } from './focusFirstError'
 import { fetchFormState, type FormStateAnswer } from './formState'
 import { formatValue, moneyCurrency } from './formatValue'
@@ -42,6 +52,12 @@ interface Snapshot {
   initial: Record<string, FieldValue>
   labels: Record<string, FieldLabel>
   version: number
+}
+
+/** The values and the reference labels at one moment, which the form's Undo and Redo put back. */
+interface RecordDraft {
+  values: Record<string, FieldValue>
+  labels: Record<string, FieldLabel>
 }
 
 /** A field the form shows, whether it is shown without letting it be changed, and its width in twelfths of the row. */
@@ -184,12 +200,23 @@ function sameValue(field: FieldMetadata, a: FieldValue | undefined, b: FieldValu
  * A task's conditions have no `recordId`, so the hook asks when the task's subject record starts.
  * For a new record it fills each empty, untouched field from the answer's `defaults`, as both the
  * starting and the current value, so an unchanged default is not sent.
+ *
+ * With `editing`, it keeps a history of the values and the reference labels, which the form's save bar offers as
+ * Undo and Redo, see docs/reference/form-widget.md#saving. The history holds up to 100 steps. Typing in one field is
+ * one step until the field loses focus, and a choice, a picked or cleared reference and a change to a child
+ * collection's rows are one step each. `start` clears the history, and `discard` records one step, so a Discard can
+ * be undone. `history` reports the steps that exist, and Undo and Redo do nothing while `editing.busy`, as a save,
+ * a process start or a task outcome runs. Undo and Redo clear the save errors on the fields they change, and with
+ * `conditions` they touch those fields and ask the form state endpoint again. Ctrl+Z and Ctrl+Shift+Z (Cmd on
+ * macOS) work while the focus is in the form's fields or the shell bar slot. Without `editing` the form takes no
+ * keys, as on a designer's canvas, where Studio's own Undo runs.
  */
 export function useRecordForm(
   entity: EntityMetadata,
   sections: readonly Section[],
   locale: string,
   conditions?: FormConditions,
+  editing?: { busy: boolean },
 ) {
   const t = useText()
   const canvas = useContext(FormCanvasContext)
@@ -199,6 +226,7 @@ export function useRecordForm(
   const [values, setValues] = useState<Record<string, FieldValue>>(snapshot.initial)
   // The label of each reference, which follows the record picked in the lookup.
   const [labels, setLabels] = useState<Record<string, FieldLabel>>(snapshot.labels)
+  const [history, setHistory] = useState<DraftHistory<RecordDraft>>(emptyHistory)
   // The name of the reference field whose lookup is open.
   const [lookup, setLookup] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
@@ -242,6 +270,7 @@ export function useRecordForm(
       setSnapshot(next)
       setValues(next.initial)
       setLabels(next.labels)
+      setHistory(emptyHistory)
       clearErrors()
       if (asking) {
         // An answer for the record that was open before is no answer for this one.
@@ -255,7 +284,9 @@ export function useRecordForm(
   )
 
   // Puts every value back as the form started: the saved record, or a new record with its defaults filled.
+  // It records the values it leaves as one step, so Undo brings them back.
   const discard = useCallback(() => {
+    setHistory((previous) => recordStep(previous, { values, labels }, null))
     setValues(snapshot.initial)
     setLabels(snapshot.labels)
     clearErrors()
@@ -264,7 +295,7 @@ export function useRecordForm(
       setTouched(new Set())
       ask(0)
     }
-  }, [snapshot, clearErrors, asking, ask])
+  }, [snapshot, values, labels, clearErrors, asking, ask])
 
   const stateOf = (name: string) => answer?.fields[name]
   // A field the form or the answer locks is shown but never sent.
@@ -387,6 +418,7 @@ export function useRecordForm(
 
   // A save's message under the field goes as the person changes it. The answer may show it again.
   const set = (name: string, value: FieldValue) => {
+    setHistory((previous) => recordStep(previous, { values, labels }, typingStep(name)))
     setValues((previous) => ({ ...previous, [name]: value }))
     setFieldErrors((previous) => {
       if (!Object.hasOwn(previous, name)) {
@@ -398,6 +430,51 @@ export function useRecordForm(
     })
     touch(name, delayOf(entity.fields.find((field) => field.name === name)?.type))
   }
+
+  // Steps through the history. It restores the values and labels, drops the save errors on the fields that change, and
+  // with `conditions` touches them and asks again. It does nothing while a save, a start or an outcome runs.
+  const step = (move: typeof undoStep<RecordDraft>) => {
+    const result = editing?.busy ? null : move(history, { values, labels })
+    if (!result) {
+      return
+    }
+    const { history: next, snapshot: restored } = result
+    const names = Object.keys({ ...values, ...restored.values }).filter(
+      (name) => values[name] !== restored.values[name],
+    )
+    setHistory(next)
+    setValues(restored.values)
+    setLabels(restored.labels)
+    const without = <T,>(previous: Record<string, T>) => {
+      if (!names.some((name) => Object.hasOwn(previous, name))) {
+        return previous
+      }
+      const rest = { ...previous }
+      for (const name of names) {
+        delete rest[name]
+      }
+      return rest
+    }
+    setFieldErrors(without)
+    setCellErrors(without)
+    if (asking) {
+      setTouched((previous) => new Set([...previous, ...names]))
+      ask(0)
+    }
+  }
+  const undo = () => step(undoStep)
+  const redo = () => step(redoStep)
+
+  // Ctrl+Z and Ctrl+Shift+Z work while the focus is in the form's fields or on the bar, never in a dialog and never
+  // without `editing`.
+  useUndoShortcuts(
+    (target) =>
+      editing !== undefined &&
+      ((target instanceof Node && fieldsRoot.current?.contains(target) === true) ||
+        (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null)),
+    undo,
+    redo,
+  )
 
   // Leaving a field touches it, so its messages show. A field that is touched already asked.
   const leave = (name: string) => {
@@ -709,7 +786,7 @@ export function useRecordForm(
       return canvas ? <Fragment key={index}>{canvas.section(index, content)}</Fragment> : content
     })
     return (
-      <div ref={fieldsRoot}>
+      <div ref={fieldsRoot} onBlur={() => setHistory(endStep)}>
         {nodes.some((node) => node !== null) && (
           // The boundary keeps a rule off the first group, whatever comes before the form, see docs/reference/form-widget.md#form-widget.
           <PartBoundary>
@@ -827,5 +904,7 @@ export function useRecordForm(
     // docs/reference/form-widget.md#saving.
     formErrorFocused,
     setFormErrors,
+    // Undo and Redo report the real history while a save runs and do nothing then, so the bar does not hide.
+    history: { undoable: history.past.length > 0, redoable: history.future.length > 0, onUndo: undo, onRedo: redo },
   }
 }
