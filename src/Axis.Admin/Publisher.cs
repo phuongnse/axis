@@ -594,7 +594,8 @@ internal sealed class Publisher(
                 settings.Modules,
                 diagnostics,
                 testLimit,
-                stopping);
+                stopping,
+                settings.ApplicationPackages);
             await StopRenewalAsync(renewing, renewal);
             await FinishAsync(tenant.Id, connections, request, new ReleaseRun(tested.Succeeded, null), diagnostics, audit: false, tested.Scenarios.ToJsonString());
             return;
@@ -954,7 +955,7 @@ internal sealed class Publisher(
         var ownScenarios = ApplicationLoader.Load(files).Scenarios.Select(scenario => scenario.Name).ToList();
         if (ownScenarios.Count > 0
             && !await activation.TestStepAsync(
-                tenant.Id, scenarioServer, files, JsonSerializer.Serialize(ownScenarios), settings.Packages, settings.Modules, diagnostics, scenarioResults, testLimit, CancellationToken.None))
+                tenant.Id, scenarioServer, files, JsonSerializer.Serialize(ownScenarios), settings.Packages, settings.Modules, diagnostics, scenarioResults, testLimit, CancellationToken.None, settings.ApplicationPackages))
         {
             return false;
         }

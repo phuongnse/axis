@@ -224,6 +224,7 @@ internal sealed class TenantReleaseActivation(
     /// reaches it fails with <c>AXC0219</c>, and one that <paramref name="stopping"/> ends fails with <c>AXC0220</c>. In both
     /// cases the running scenario, or the one about to start, is stored as failed and its database is dropped, and the scenarios
     /// that follow do not run.
+    /// <paramref name="applicationPackages"/> is <c>Extensions:ApplicationPackages</c>, so the compile agrees with the one that stores the release.
     /// </summary>
     public async Task<ScenarioTestRun> TestAsync(
         string id,
@@ -235,17 +236,20 @@ internal sealed class TenantReleaseActivation(
         ModuleCatalog modules,
         List<Diagnostic> diagnostics,
         TimeSpan limit,
-        CancellationToken stopping)
+        CancellationToken stopping,
+        bool applicationPackages = false)
     {
         var results = new JsonArray();
         var succeeded = await Step(id, "version", () => CheckVersionAsync(schemaVersion))
-            && await TestStepAsync(id, scenarioServer, files, scenarioNames, packages, modules, diagnostics, results, limit, stopping);
+            && await TestStepAsync(id, scenarioServer, files, scenarioNames, packages, modules, diagnostics, results, limit, stopping, applicationPackages);
         return new ScenarioTestRun(succeeded, results);
     }
 
     /// <summary>
     /// Runs the <c>test</c> step alone for the tenant <paramref name="id"/>, as <see cref="TestAsync"/> describes it, and adds each
-    /// outcome to <paramref name="results"/>. An accept calls it with the applied files, after its other steps. Returns whether the step passed.
+    /// outcome to <paramref name="results"/>. An accept calls it with the applied files, after its other steps.
+    /// <paramref name="applicationPackages"/> is <c>Extensions:ApplicationPackages</c>, so the compile agrees with the one that stores the release.
+    /// Returns whether the step passed.
     /// </summary>
     public Task<bool> TestStepAsync(
         string id,
@@ -257,7 +261,8 @@ internal sealed class TenantReleaseActivation(
         List<Diagnostic> diagnostics,
         JsonArray results,
         TimeSpan limit,
-        CancellationToken stopping) =>
+        CancellationToken stopping,
+        bool applicationPackages = false) =>
         Step(id, "test", async () =>
         {
             if (scenarioServer is null)
@@ -273,7 +278,7 @@ internal sealed class TenantReleaseActivation(
                 throw new InvalidOperationException("The snapshot cannot be read.");
             }
 
-            var compiled = ApplicationCompiler.CompileFiles(files, packages.Versions, modules.Modules);
+            var compiled = ApplicationCompiler.CompileFiles(files, packages.Versions, modules.Modules, applicationPackages: applicationPackages);
             diagnostics.AddRange(compiled.Diagnostics);
             WriteWarnings(id, compiled.Diagnostics);
             if (compiled.HasErrors || compiled.Model is null)
