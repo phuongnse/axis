@@ -116,8 +116,9 @@ erDiagram
 - **Package runners.** A row of `axis.package_runners` holds `id` (`uuid`, the primary key), `name`,
   `client_id` (`text`, unique, the client of the runner in the tenant's realm), `packages` (`jsonb`, an array of
   `{ "id", "version" }`, empty until a runner registers), `created_at` (`timestamptz`), `last_call_at`
-  (`timestamptz`, nullable) and `revoked_at` (`timestamptz`, nullable). The secret is never stored. The routes write
-  the row and `revoked_at`, see [package runners](user-administration.md#package-runners).
+  (`timestamptz`, nullable), `revoked_at` (`timestamptz`, nullable), `updated_at` (`timestamptz`, nullable) and
+  `updated_by` (`text`, nullable, the administrator's user id or the runner's own client id). The secret is never
+  stored. The routes write the row, `revoked_at`, `updated_at` and `updated_by`, see [package runners](user-administration.md#package-runners).
 - **Given roles.** A row of `axis.given_roles` holds `id` (`uuid`, the primary key), `user_id`,
   `application_id` (null for a platform role) and `role` (for a platform role, its kind, such as
   `operator`), with a unique index on those three that counts nulls as equal. A session reads its

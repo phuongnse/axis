@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
-import type { CellHostRequestState } from '../platform/cell'
 import { HostRequestDialog } from '../platform/HostRequestDialog'
 import { HostRequestTable } from '../platform/HostRequestTable'
 import { SectionPart } from '../platform/SectionParts'
-import { fetchTenantHosts, requestTenantHost } from '../platform/tenantHosts'
+import { fetchTenantHosts, requestTenantHost, type TenantHostRequestState } from '../platform/tenantHosts'
 import type { TenantAnswer } from '../platform/tenantRead'
 import { useText } from '../platform/texts'
 import { usePlatform } from './context'
@@ -23,12 +22,12 @@ export function TenantHostsSection({
   initial,
   onSaved,
 }: {
-  initial: TenantAnswer<CellHostRequestState[]>
-  onSaved?: (hosts: CellHostRequestState[]) => void
+  initial: TenantAnswer<TenantHostRequestState[]>
+  onSaved?: (hosts: TenantHostRequestState[]) => void
 }) {
   const t = useText()
   const { locale } = usePlatform().current
-  const [hosts, setHosts] = useState<CellHostRequestState[] | null>(initial.kind === 'ok' ? initial.value : null)
+  const [hosts, setHosts] = useState<TenantHostRequestState[] | null>(initial.kind === 'ok' ? initial.value : null)
   const [adding, setAdding] = useState(false)
 
   /** Reads the list again. Only an answer replaces the list, so a failed read never clears it. */
@@ -71,7 +70,7 @@ export function TenantHostsSection({
         </AxisButton>
       }
     >
-      <HostRequestTable requests={hosts} texts="shell.users.hosts" locale={locale} testId="tenant-hosts" />
+      <HostRequestTable updated requests={hosts} texts="shell.users.hosts" locale={locale} testId="tenant-hosts" />
       {adding && (
         <HostRequestDialog
           texts="shell.users.hosts"

@@ -315,7 +315,7 @@ A tenant administrator asks for a host of the tenant's own, with the same reques
 | Route                    | What it does                                                                 |
 | ------------------------ | ---------------------------------------------------------------------------- |
 | `POST /api/tenant/hosts` | Asks for a host with `{ "host" }`, as the [hosts route](#hosts) does         |
-| `GET /api/tenant/hosts`  | Lists the newest request of each host as `{ host, state, expiresAt }`        |
+| `GET /api/tenant/hosts`  | Lists the newest request of each host as `{ host, state, expiresAt, updatedAt, updatedBy }` |
 
 - **Who.** A person who holds the [administrator role](user-administration.md#the-administrator-role).
   The users page's [Hosts section](platform-pages.md#export-data-and-usage) draws them.
@@ -327,10 +327,12 @@ A tenant administrator asks for a host of the tenant's own, with the same reques
 - **Answer.** As the operator route answers, with the same `201` for a new request and `200` with the
   same token for a repeat, and the same token, `txt` and `cname` records and `expiresAt`. The request
   row's `actor` is the administrator.
-- **Updated** _(planned, #6251)_. The list also gives `updatedAt`, which is the request time, or the verify or expiry
-  time when that is later. It gives `updatedBy` as `{ id, name }` of whoever asked.
+- **Updated.** The list also gives `updatedAt`, which is the request time of a pending request, the verify time of a
+  verified one and `expiresAt` of an expired one. It gives `updatedBy` as `{ id, name }` of whoever asked, with the name
+  from the tenant's profiles. A request that an operator made has no profile in the tenant, so its `name` is `null`.
+  The `hostRequests` of `GET /api/cell/tenants/{id}` carry neither.
 - **List.** `{ items }`, sorted by host, with the newest request of each host as
-  `{ host, state, expiresAt }` and no token. A pending request past `expiresAt` shows as `expired`, as
+  `{ host, state, expiresAt, updatedAt, updatedBy }` and no token. A pending request past `expiresAt` shows as `expired`, as
   in the [cell console](cell-console.md).
 - **When.** While the tenant is `active`, the `POST` and the `GET` work. While it is `readOnly`, the
   `POST` is refused with the read-only `403` and the `GET` still answers.

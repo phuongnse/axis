@@ -98,19 +98,41 @@ internal static class CellHostRequests
 
     // The token stays out of the select. A request whose expiry has passed is not pending, as in RequestAsync, see docs/reference/tenant-lifecycle.md#hosts.
     internal static async Task<List<CellHostRequestStateResponse>> ReadAsync(
+        PlatformDbContext platform, string tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        [.. (await ReadNewestAsync(platform, tenantId, now, cancellationToken))
+            .Select(row => new CellHostRequestStateResponse(row.Host, row.State, row.ExpiresAt))];
+
+    // The newest request of each host, sorted by host, with the time and the actor of the request. The cell console's answer never takes the
+    // actor, see docs/reference/tenant-lifecycle.md#hosts-by-a-tenant-administrator.
+    internal static async Task<List<NewestHostRequest>> ReadNewestAsync(
         PlatformDbContext platform, string tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var rows = await platform.TenantHostRequests.AsNoTracking()
             .Where(row => row.TenantId == tenantId)
-            .Select(row => new { row.Host, row.State, row.RequestedAt, row.ExpiresAt })
+            .Select(row => new { row.Host, row.State, row.RequestedAt, row.ExpiresAt, row.CheckedAt, row.Actor })
             .ToListAsync(cancellationToken);
         return [.. rows
             .GroupBy(row => row.Host, StringComparer.Ordinal)
             .Select(group => group.MaxBy(row => row.RequestedAt)!)
             .OrderBy(row => row.Host, StringComparer.Ordinal)
-            .Select(row => new CellHostRequestStateResponse(
-                row.Host, row.State == "pending" && row.ExpiresAt <= now ? "expired" : row.State, row.ExpiresAt))];
+            .Select(row => new NewestHostRequest(
+                row.Host,
+                row.State == "pending" && row.ExpiresAt <= now ? "expired" : row.State,
+                row.ExpiresAt,
+                row.RequestedAt,
+                row.CheckedAt,
+                row.Actor))];
     }
+
+    // The last change of a request: an expired one changed when it expired, a verified one when the check verified it (the publisher claims a
+    // request by setting checked_at and verifies it in the same round, and never checks a verified request again), and a pending one when it was requested.
+    internal static DateTimeOffset UpdatedAt(NewestHostRequest request) =>
+        request.State switch
+        {
+            "expired" => request.ExpiresAt,
+            "verified" => request.CheckedAt ?? request.RequestedAt,
+            _ => request.RequestedAt,
+        };
 
     private static CellHostResponse HostResponse(TenantHostRequestRow request, CellOptions cell) =>
         new(
@@ -139,3 +161,7 @@ internal static class CellHostRequests
         && label[^1] != '-'
         && label.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 }
+
+/// <summary>The newest request for one host of a tenant's own, with its shown state, as <see cref="CellHostRequests.ReadNewestAsync"/> reads it. It holds no token.</summary>
+internal sealed record NewestHostRequest(
+    string Host, string State, DateTimeOffset ExpiresAt, DateTimeOffset RequestedAt, DateTimeOffset? CheckedAt, string Actor);

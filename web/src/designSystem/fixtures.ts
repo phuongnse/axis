@@ -2010,6 +2010,8 @@ export const packageRunners: PackageRunner[] = [
     ],
     lastCallAt: new Date(Date.now() - 5 * 60_000).toISOString(),
     createdAt: '2026-11-20T09:00:00Z',
+    updatedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    updatedBy: { id: 'axis-runner-a3c1f0d27b464e0a9c551d7e2b8f6a10', name: null },
   },
   {
     id: 'b81e44a7-0c2d-4f93-8a16-5e3d9c7f2b21',
@@ -2018,6 +2020,8 @@ export const packageRunners: PackageRunner[] = [
     packages: [],
     lastCallAt: null,
     createdAt: '2026-12-01T14:30:00Z',
+    updatedAt: '2026-12-01T14:30:00Z',
+    updatedBy: { id: 'u-admin', name: 'Linh Tran' },
   },
 ]
 

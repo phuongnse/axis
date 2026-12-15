@@ -51,6 +51,10 @@ export interface TenantConnectedApp {
   name: string | null
   lastUsedAt: string | null
   people: TenantConnectedAppPerson[]
+  /** The newest consent to the client. */
+  updatedAt: string
+  /** The person who gave that consent. */
+  updatedBy: { id: string; name: string }
 }
 
 /** Reads the clients with consent. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */

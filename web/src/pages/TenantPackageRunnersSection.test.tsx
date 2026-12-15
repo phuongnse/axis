@@ -7,7 +7,7 @@ import { assignLocation } from '../platform/navigation'
 import { TextProvider } from '../platform/TextProvider'
 import type { PackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantAnswer } from '../platform/tenantRead'
-import { isSecondaryText } from '../test/antd'
+import { isSecondaryText, isSortableHeader } from '../test/antd'
 import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -40,6 +40,9 @@ const edge = {
   ],
   lastCallAt: '2026-12-05T10:00:00Z',
   createdAt: '2026-12-01T10:00:00Z',
+  // A package registration: the runner's own client, which has no name.
+  updatedAt: '2026-12-05T09:59:00Z',
+  updatedBy: { id: 'axis-runner-1', name: null },
 }
 const idle = {
   id: 'runner-2',
@@ -48,6 +51,8 @@ const idle = {
   packages: [],
   lastCallAt: null,
   createdAt: '2026-12-02T10:00:00Z',
+  updatedAt: '2026-12-02T10:00:00Z',
+  updatedBy: { id: 'u-admin', name: 'Linh Tran' },
 }
 const created = { id: 'runner-3', clientId: 'axis-runner-3', clientSecret: 'one-time-secret-value' }
 
@@ -139,6 +144,36 @@ describe('TenantPackageRunnersSection', () => {
     expect(isSecondaryText(within(edgeRow).getByText('0.4.1'))).toBe(true)
     const idleRow = within(section).getByText('Idle runner').closest('tr')!
     expect(within(idleRow).getAllByText('—')).toHaveLength(2)
+  })
+
+  it('ends with Updated and Updated by before the row actions, with no sorter', async () => {
+    stubServer([json({ items: [] })])
+    renderSection({
+      kind: 'ok',
+      value: [edge, idle, { ...idle, id: 'runner-4', name: 'Old runner', updatedAt: null, updatedBy: null }],
+    })
+
+    const section = await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
+    const headers = within(section).getAllByRole('columnheader')
+    const names = headers.map((header) => header.textContent)
+    const updated = names.indexOf(text('shell.table.updated'))
+    expect(names.slice(updated - 1)).toEqual([
+      text('shell.users.packageRunners.lastCall'),
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+      text('shell.table.rowActions'),
+    ])
+    expect(headers.filter(isSortableHeader)).toHaveLength(0)
+
+    const edgeRow = within(section).getByText('Edge in Hanoi').closest('tr')!
+    expect(edgeRow.cells[updated].querySelector('time')?.getAttribute('datetime')).toBe(edge.updatedAt)
+    expect(edgeRow.cells[updated + 1]).toHaveTextContent('axis-runner-1')
+    expect(within(edgeRow.cells[updated + 1]).queryByRole('link')).toBeNull()
+    const idleRow = within(section).getByText('Idle runner').closest('tr')!
+    expect(idleRow.cells[updated + 1]).toHaveTextContent('Linh Tran')
+    const oldRow = within(section).getByText('Old runner').closest('tr')!
+    expect(oldRow.cells[updated]).toHaveTextContent('—')
+    expect(oldRow.cells[updated + 1]).toHaveTextContent('—')
   })
 
   it('shows the empty text when the tenant has no runner', async () => {

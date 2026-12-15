@@ -291,6 +291,11 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
             Assert.Equal("Pat Example", person.GetProperty("displayName").GetString());
             Assert.Equal("pat@example.test", person.GetProperty("email").GetString());
             Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(consentedAt), person.GetProperty("consentedAt").GetDateTimeOffset());
+
+            // Updated is the newest consent, and Updated by is the person who gave it.
+            Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(consentedAt), item.GetProperty("updatedAt").GetDateTimeOffset());
+            Assert.Equal(userId, item.GetProperty("updatedBy").GetProperty("id").GetString());
+            Assert.Equal("Pat Example", item.GetProperty("updatedBy").GetProperty("name").GetString());
         }
         finally
         {

@@ -420,7 +420,7 @@ be loaded." under it, and no Add a host. Its texts are `shell.users.hosts.*`, an
 - **List.** A table lists each host that the tenant asked for, sorted by host, with its state: Pending with the date the
   request expires, Verified or Expired. An empty list says that no host has been added yet. The cell console's Tenant
   view draws the same table as `HostRequestTable`, see [which widget](shared-widgets.md#which-widget).
-- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by, as the
+- **Updated and Updated by**. The list ends with Updated, then Updated by, as the
   [tenant lifecycle](tenant-lifecycle.md#hosts-by-a-tenant-administrator) says. Neither sorts, because the table is small.
 - **Custom hosts**. One part, titled Custom hosts, has a help line that never names the tenant, the
   cell or the customer. The "Add a host…" button, with role `main`, sits in the part's `action` and opens the `HostRequestDialog`
@@ -488,7 +488,7 @@ with "The package runners could not be loaded." under them, and no Add runner. I
 - **Columns.** Name shows as plain text, because a runner has no page of its own. Packages shows each package's `id`,
   with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
   cell and a `null` last call show `EmptyDash` (`—`).
-- **Updated and Updated by** _(planned, #6251)_. The table ends with Updated, then Updated by, right before the row's
+- **Updated and Updated by**. The table ends with Updated, then Updated by, right before the row's
   Revoke action. Both come from the runner's last change. Updated by draws the person with `PersonName`. A package
   registration's client has no name, so its id shows as plain text, as [the table rule](tables.md#tables) says.
   Neither sorts, because the table is small.
@@ -553,7 +553,7 @@ choice, and "Apps with consent" still loads. Its texts are `shell.users.connecte
   that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
   consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
   loaded." in place of the rows, and the switch above still works.
-- **Updated and Updated by** _(planned, #6251)_. Updated is the newest consent of the client's people, and Updated
+- **Updated and Updated by**. Updated is the newest consent of the client's people, and Updated
   by is that person, drawn with `PersonName`. Neither sorts, because the table is small.
 - **Revoke**. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
 - **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the

@@ -15,12 +15,11 @@ import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
 import { fetchTenantApplicationPackages, type TenantApplicationPackages } from '../platform/tenantApplicationPackages'
-import { fetchTenantHosts } from '../platform/tenantHosts'
+import { fetchTenantHosts, type TenantHostRequestState } from '../platform/tenantHosts'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { fetchPackageRunners, type PackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantAnswer, TenantRead } from '../platform/tenantRead'
 import { fetchTenantUsage, formatQuotaAmount, type TenantUsage } from '../platform/tenantUsage'
-import type { CellHostRequestState } from '../platform/cell'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
@@ -67,7 +66,7 @@ type Access = UserListResult['kind'] | 'failed'
 /** What the page read from the six tenant routes, each stored as soon as its answer arrives. */
 interface TenantReads {
   usage?: TenantRead<TenantUsage>
-  hosts?: TenantRead<CellHostRequestState[]>
+  hosts?: TenantRead<TenantHostRequestState[]>
   aiAuthoring?: TenantRead<TenantAiAuthoring>
   applicationPackages?: TenantRead<TenantApplicationPackages>
   packageRunners?: TenantRead<PackageRunner[]>

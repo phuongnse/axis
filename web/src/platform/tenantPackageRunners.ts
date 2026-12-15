@@ -1,5 +1,6 @@
 import { apiFetch } from './api'
 import { readTenantRoute, type TenantRead } from './tenantRead'
+import type { UpdatedActor } from './updatedColumns'
 
 /** A customer-hosted runner as `GET /api/tenant/package-runners` serves it, see docs/reference/user-administration.md#package-runners. */
 export interface PackageRunner {
@@ -9,6 +10,10 @@ export interface PackageRunner {
   packages: { id: string; version: string }[]
   lastCallAt: string | null
   createdAt: string
+  /** When the runner last changed, or `null` for a runner stored before the column existed. */
+  updatedAt: string | null
+  /** Who changed it: a person as `{ id, name }`, or the runner's own client id with a `null` name after a registration. */
+  updatedBy: UpdatedActor
 }
 
 /** What `POST /api/tenant/package-runners` answers once: the client id and the secret, which the server keeps no copy of. */

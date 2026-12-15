@@ -3,6 +3,7 @@ import { fileNameOf } from './exports'
 import { assignLocation } from './navigation'
 import type { StatusTone } from './statusTones'
 import type { TenantQuotaUse, TenantUsageDay } from './tenantUsage'
+import type { UpdatedActor } from './updatedColumns'
 
 /** The signed-in platform operator, as served by `GET /api/cell/session`. */
 export interface CellSession {
@@ -102,6 +103,9 @@ export interface CellHostRequestState {
   host: string
   state: 'pending' | 'verified' | 'expired'
   expiresAt: string
+  /** When the request last changed and who asked. The tenant's host route answers them, and the cell console's route does not yet. */
+  updatedAt?: string | null
+  updatedBy?: UpdatedActor
 }
 
 /**

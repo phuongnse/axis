@@ -2,9 +2,11 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
+import type { CellHostRequest } from '../platform/cell'
+import type { TenantHostRequestState } from '../platform/tenantHosts'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantAnswer } from '../platform/tenantRead'
+import { isSortableHeader } from '../test/antd'
 import { expectSmallTable } from '../test/smallTable'
 import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -25,6 +27,13 @@ const platform: Platform = {
 
 const expiresAt = '2026-12-01T10:00:00Z'
 const expiry = new Date(expiresAt).toLocaleString('en')
+
+const requestedAt = '2026-11-24T10:00:00Z'
+
+/** A host request as `GET /api/tenant/hosts` serves it, asked for by the administrator Linh Tran. */
+function host(name: string, state: TenantHostRequestState['state']): TenantHostRequestState {
+  return { host: name, state, expiresAt, updatedAt: requestedAt, updatedBy: { id: 'admin', name: 'Linh Tran' } }
+}
 
 const added: CellHostRequest = {
   host: 'portal.example.com',
@@ -48,13 +57,18 @@ function stubServer(list: Response | (() => Response), post: Response = json(add
   return fetchMock
 }
 
+/** The reads of the list. The shared PersonName reads `/api/me` too, which these leave out. */
+function listReads(fetchMock: ReturnType<typeof stubServer>) {
+  return fetchMock.mock.calls.filter(([input, init]) => input === '/api/tenant/hosts' && !init?.method)
+}
+
 function posts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
 }
 
 function renderSection(
-  initial: TenantAnswer<CellHostRequestState[]> = { kind: 'ok', value: [] },
-  onSaved?: (hosts: CellHostRequestState[]) => void,
+  initial: TenantAnswer<TenantHostRequestState[]> = { kind: 'ok', value: [] },
+  onSaved?: (hosts: TenantHostRequestState[]) => void,
 ) {
   return render(
     <PlatformContext.Provider value={platform}>
@@ -72,16 +86,17 @@ afterEach(() => {
 
 describe('TenantHostsSection', () => {
   it('lists each host with its state, and the expiry of a pending one', async () => {
-    const items: CellHostRequestState[] = [
-      { host: 'a.example.com', state: 'pending', expiresAt },
-      { host: 'b.example.com', state: 'verified', expiresAt },
-      { host: 'c.example.com', state: 'expired', expiresAt },
+    const items: TenantHostRequestState[] = [
+      host('a.example.com', 'pending'),
+      host('b.example.com', 'verified'),
+      host('c.example.com', 'expired'),
     ]
     const fetchMock = stubServer(json({ items: [] }))
     renderSection({ kind: 'ok', value: items })
 
     const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
-    expect(fetchMock).not.toHaveBeenCalled()
+    // The people in Updated by make the shared PersonName read /api/me on its own, but nothing reads the list.
+    expect(listReads(fetchMock)).toHaveLength(0)
     expect(
       within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 }),
     ).toBeVisible()
@@ -97,9 +112,35 @@ describe('TenantHostsSection', () => {
     expect(within(rows[3]).queryByText(expiry)).toBeNull()
   })
 
+  it('ends with Updated and Updated by, with no sorter, and shows when and by whom each host was asked for', async () => {
+    stubServer(json({ items: [] }))
+    renderSection({
+      kind: 'ok',
+      value: [
+        host('a.example.com', 'pending'),
+        { ...host('b.example.com', 'verified'), updatedBy: { id: 'op-1', name: null } },
+      ],
+    })
+
+    const table = await screen.findByTestId('tenant-hosts')
+    const headers = within(table).getAllByRole('columnheader')
+    expect(headers.map((header) => header.textContent)).toEqual([
+      text('shell.users.hosts.hostRequest.host'),
+      text('shell.users.hosts.hostRequest.state'),
+      text('shell.users.hosts.hostRequest.expiresAt'),
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+    ])
+    expect(headers.filter(isSortableHeader)).toHaveLength(0)
+    const [, first, second] = within(table).getAllByRole<HTMLTableRowElement>('row')
+    expect(first.cells[3].querySelector('time')?.getAttribute('datetime')).toBe(requestedAt)
+    expect(first.cells[4]).toHaveTextContent('Linh Tran')
+    expect(second.cells[4]).toHaveTextContent('op-1')
+  })
+
   it('puts Add a host… on the heading row, and the hosts table has no view controls', async () => {
     stubServer(json({ items: [] }))
-    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'pending', expiresAt }] })
+    renderSection({ kind: 'ok', value: [host('a.example.com', 'pending')] })
 
     const section = await screen.findByRole('region', { name: text('shell.users.hosts.sectionTitle') })
     const heading = within(section).getByRole('heading', { name: text('shell.users.hosts.sectionTitle'), level: 2 })
@@ -122,7 +163,7 @@ describe('TenantHostsSection', () => {
   })
 
   it('adds a host, shows the TXT and CNAME records and the expiry, and loads the list again', async () => {
-    let listed: CellHostRequestState[] = []
+    let listed: TenantHostRequestState[] = []
     const fetchMock = stubServer(() => json({ items: listed }))
     const user = userEvent.setup()
     const onSaved = vi.fn()
@@ -134,7 +175,7 @@ describe('TenantHostsSection', () => {
       within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') }),
       ' portal.example.com ',
     )
-    listed = [{ host: 'portal.example.com', state: 'pending', expiresAt }]
+    listed = [host('portal.example.com', 'pending')]
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
 
     const records = await screen.findByTestId('tenant-hosts-records')
@@ -197,10 +238,11 @@ describe('TenantHostsSection', () => {
 
   it('renders from an ok answer with no GET on mount', async () => {
     const fetchMock = stubServer(json({ items: [] }))
-    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'verified', expiresAt }] })
+    renderSection({ kind: 'ok', value: [host('a.example.com', 'verified')] })
 
     expect(await screen.findByText('a.example.com')).toBeVisible()
-    expect(fetchMock.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(0)
+    // The person in Updated by makes the shared PersonName read /api/me, but nothing reads the list.
+    expect(listReads(fetchMock)).toHaveLength(0)
   })
 
   it('shows the load error under the heading, with no Add a host, for a failed answer', async () => {
@@ -218,7 +260,7 @@ describe('TenantHostsSection', () => {
   it('keeps the list on screen when the reload after adding a host fails', async () => {
     const fetchMock = stubServer(() => new Response(null, { status: 500 }))
     const user = userEvent.setup()
-    renderSection({ kind: 'ok', value: [{ host: 'a.example.com', state: 'verified', expiresAt }] })
+    renderSection({ kind: 'ok', value: [host('a.example.com', 'verified')] })
 
     await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
     const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
@@ -229,7 +271,7 @@ describe('TenantHostsSection', () => {
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
 
     expect(await screen.findByTestId('tenant-hosts-records')).toBeVisible()
-    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(1))
+    await waitFor(() => expect(listReads(fetchMock)).toHaveLength(1))
     expect(screen.getByText('a.example.com')).toBeVisible()
     expect(screen.queryByTestId('tenant-hosts-load-failed')).toBeNull()
   })

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
+using Axis.Data.Profiles;
 using Axis.Data.Storage;
 using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
@@ -27,6 +28,9 @@ namespace Axis.Server.CellApi;
 /// <c>POST /api/tenant/package-runners</c> makes the runner's secret, creates the runner's confidential client in the tenant's realm and
 /// then stores the runner and its audit record in one transaction. The secret is in the answer only. A failure at the identity provider is a
 /// <c>502</c> with a fixed title and stores nothing. When the store fails after the client was made, the client is deleted again.
+/// </para>
+/// <para>
+/// <c>GET /api/tenant/package-runners</c> also answers each runner's <c>updatedAt</c> and <c>updatedBy</c>, with the name from the profile.
 /// </para>
 /// <para>
 /// <c>POST /api/tenant/package-runners/{id}/revoke</c> stores the revoke time and the audit record in one transaction, and then deletes the
@@ -55,6 +59,9 @@ internal static partial class TenantPackageRunnersEndpoints
 
         var connection = await httpContext.RequestServices.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
         var runners = await PackageRunners.ListActiveAsync(connection, cancellationToken);
+
+        // A runner's own client id has no profile, so it comes back with a null name.
+        var names = await UserProfiles.FindDisplayNamesAsync(connection, [.. runners.Select(runner => runner.UpdatedBy).OfType<string>()], cancellationToken);
         return Results.Ok(new PackageRunnersResponse(
             [
                 .. runners.Select(runner => new PackageRunnerItem(
@@ -63,7 +70,9 @@ internal static partial class TenantPackageRunnersEndpoints
                     runner.ClientId,
                     [.. runner.Packages.Select(package => new PackageRunnerPackageItem(package.Id, package.Version))],
                     runner.LastCallAt,
-                    runner.CreatedAt)),
+                    runner.CreatedAt,
+                    runner.UpdatedAt,
+                    runner.UpdatedBy is { } updatedBy ? new UpdatedActorItem(updatedBy, names.GetValueOrDefault(updatedBy)) : null)),
             ]));
     }
 
@@ -119,7 +128,7 @@ internal static partial class TenantPackageRunnersEndpoints
         {
             var connection = await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            await PackageRunners.InsertAsync(transaction, id, name, clientId, cancellationToken);
+            await PackageRunners.InsertAsync(transaction, id, name, clientId, open.CallerId, cancellationToken);
             await AuditRecords.AppendAsync(
                 transaction,
                 new AuditEntry(open.CallerId, AuditActions.PackageRunnerCreated, null, null, null, null, Details(id, clientId)),
@@ -162,7 +171,7 @@ internal static partial class TenantPackageRunnersEndpoints
         // The revoke and its record commit before the client goes, so a failed delete never leaves a revoke without a record.
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
         {
-            if (await PackageRunners.RevokeAsync(transaction, runnerId, cancellationToken))
+            if (await PackageRunners.RevokeAsync(transaction, runnerId, open.CallerId, cancellationToken))
             {
                 await AuditRecords.AppendAsync(
                     transaction,
@@ -237,14 +246,20 @@ internal sealed record PackageRunnerRequest(string? Name);
 /// <summary>The answer of <c>GET /api/tenant/package-runners</c>.</summary>
 internal sealed record PackageRunnersResponse(IReadOnlyList<PackageRunnerItem> Items);
 
-/// <summary>A runner that is not revoked. <c>LastCallAt</c> is <c>null</c> before the runner's first take of a call.</summary>
+/// <summary>
+/// A runner that is not revoked. <c>LastCallAt</c> is <c>null</c> before the runner's first take of a call. <c>UpdatedAt</c> and
+/// <c>UpdatedBy</c> are <c>null</c> for a runner stored before they existed, see <c>docs/reference/tables.md#tables</c>. <c>UpdatedBy</c> has
+/// no name after a package registration, because the runner's client id has no profile.
+/// </summary>
 internal sealed record PackageRunnerItem(
     Guid Id,
     string Name,
     string ClientId,
     IReadOnlyList<PackageRunnerPackageItem> Packages,
     DateTimeOffset? LastCallAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    UpdatedActorItem? UpdatedBy);
 
 /// <summary>A package a runner registered.</summary>
 internal sealed record PackageRunnerPackageItem(string Id, string Version);

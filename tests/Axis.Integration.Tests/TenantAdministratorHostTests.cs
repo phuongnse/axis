@@ -60,6 +60,33 @@ public sealed class TenantAdministratorHostTests(PostgreSqlFixture database, Key
         Assert.Equal("pending", item.GetProperty("state").GetString());
         Assert.Equal(again.GetProperty("expiresAt").GetDateTimeOffset(), item.GetProperty("expiresAt").GetDateTimeOffset());
         Assert.False(item.TryGetProperty("token", out _));
+
+        // A pending request changed when it was asked for, by the administrator, who has no profile name here.
+        Assert.Equal(await RequestedAtAsync("shop.acme.test"), item.GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.Equal("admin", item.GetProperty("updatedBy").GetProperty("id").GetString());
+        Assert.True(item.GetProperty("updatedBy").TryGetProperty("name", out _));
+    }
+
+    [Fact]
+    public async Task The_list_gives_a_verified_request_its_check_time_and_an_expired_one_its_expiry_as_updatedAt()
+    {
+        await using var factory = await StartAsync();
+        using var client = factory.CreateClient().SignedInAs("admin");
+        using var first = await PostAsync(client, """{"host":"verified.acme.test"}""");
+        using var second = await PostAsync(client, """{"host":"expired.acme.test"}""");
+        await ExecuteAsync("UPDATE platform.tenant_host_requests SET state = 'verified', checked_at = requested_at + interval '2 hours' WHERE host = 'verified.acme.test'");
+        await ExecuteAsync("UPDATE platform.tenant_host_requests SET state = 'expired', checked_at = requested_at + interval '1 day' WHERE host = 'expired.acme.test'");
+
+        using var list = await GetAsync(client);
+
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var items = (await list.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("items").EnumerateArray().ToDictionary(
+            item => item.GetProperty("host").GetString()!);
+        Assert.Equal(
+            (await RequestedAtAsync("verified.acme.test")).AddHours(2), items["verified.acme.test"].GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.Equal(
+            items["expired.acme.test"].GetProperty("expiresAt").GetDateTimeOffset(), items["expired.acme.test"].GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.Equal("admin", items["verified.acme.test"].GetProperty("updatedBy").GetProperty("id").GetString());
     }
 
     [Fact]
@@ -151,6 +178,15 @@ public sealed class TenantAdministratorHostTests(PostgreSqlFixture database, Key
         }
 
         return actors;
+    }
+
+    private async Task<DateTimeOffset> RequestedAtAsync(string host)
+    {
+        await using var connection = new NpgsqlConnection(_platform);
+        await connection.OpenAsync(CancellationToken);
+        await using var command = new NpgsqlCommand("SELECT requested_at FROM platform.tenant_host_requests WHERE host = @host", connection);
+        command.Parameters.AddWithValue("host", host);
+        return new DateTimeOffset((DateTime)(await command.ExecuteScalarAsync(CancellationToken))!);
     }
 
     private async Task ExecuteAsync(string sql)
