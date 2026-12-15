@@ -33,6 +33,8 @@ package's workspace as `&view=packages&package=<id>`.
   A Vitest test checks the placeholders and the manifest against its schema. A server test compiles each
   starter in an application with application packages on, and expects no diagnostic under `packages/<id>/`.
 - **Opening one.** A row opens the package's files, see [a package's files](#a-packages-files).
+- **Updated and Updated by** _(planned, #6251)_. The list ends with both, right before the row's actions. Each is
+  taken from the package's newest file write, as the authoring API's last-write bullet says.
 
 ## A package's files
 
@@ -174,6 +176,10 @@ path names one as `packages/<package>/<path>`.
 | `GET /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ package, path, version, content }` and the version as an `ETag`, `content` being the file's text                                                                                                              |
 | `PUT /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ version, diagnostics }` and an `ETag`, both for a create and for a replace. The body is `{ content }` as `application/json`, with `If-None-Match: *` to create or `If-Match` of the file's version to replace |
 | `DELETE /api/studio/apps/{application}/packages/{package}/files/{**path}` | `200` with `{ diagnostics }`. It needs `If-Match` of the file's version                                                                                                                                                     |
+
+- **A file's last write** _(planned, #6251)_. Each `package-files` item also has `updatedAt` and `updatedBy`, the last
+  as `{ id, name }`, from Studio's write record of the file. They are given only while the file still has that version, as the
+  [resource activity](studio-resource-form.md#resource-activity) reads it.
 
 Studio's package workspace needs these routes besides, see [a package's files](#a-packages-files). Each has the
 developer role and the switch as a write has, and answers `403` otherwise.

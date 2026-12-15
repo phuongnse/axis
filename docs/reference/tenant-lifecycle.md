@@ -133,6 +133,11 @@ over the schema role.
 | `POST /api/cell/jobs/{id}/run-again` | Runs a failed job again through a new job, see [running a failed job again](#jobs). It answers `202` with the new job and a `Location` header, `404` for an unknown id, then `400` without a valid `Idempotency-Key`, and `409` for a job that cannot be run again. |
 | `GET /api/cell/jobs/{id}` | Answers a job as the `202` does, with its `steps`, each `{ name, state, error }`, and the `error` of a failed job. An unknown id answers `404`. |
 
+- **Updated in the cell** _(planned, #6251)_. Each tenant item, and each `hostRequests` entry, has `updatedAt` and
+  `updatedBy`. `updatedBy` is the kind of actor that made the last change: `operator`, `tenant-administrator` or
+  `system`, or `null` before any change. It never names a person, so no tenant user's name or email reaches the cell.
+  `sort` and `filter` on `GET /api/cell/tenants` also take `updatedAt` as a date and `updatedBy` as text, compared by
+  its kind code, not the word the console shows.
 - **A tenant's application.** The create job records the tenant's application on its row in
   `platform.tenants`, and the tenant reads answer it as `application`. It is the template id, such as
   `approvals`, for a tenant created from a template. For a tenant created without an `application` it is
@@ -322,6 +327,8 @@ A tenant administrator asks for a host of the tenant's own, with the same reques
 - **Answer.** As the operator route answers, with the same `201` for a new request and `200` with the
   same token for a repeat, and the same token, `txt` and `cname` records and `expiresAt`. The request
   row's `actor` is the administrator.
+- **Updated** _(planned, #6251)_. The list also gives `updatedAt`, which is the request time, or the verify or expiry
+  time when that is later. It gives `updatedBy` as `{ id, name }` of whoever asked.
 - **List.** `{ items }`, sorted by host, with the newest request of each host as
   `{ host, state, expiresAt }` and no token. A pending request past `expiresAt` shows as `expired`, as
   in the [cell console](cell-console.md).

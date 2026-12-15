@@ -90,7 +90,11 @@ Four routes read users, their roles and the tenant's usage. When the identity pr
   | `provider`       | `null` for an account, otherwise the alias of the user's first federated identity                                           |
   | `status`         | `disabled` when the realm user is disabled, `invited` when the user has no `axis.user_profiles` row, and `active` otherwise |
   | `lastSignedInAt` | From the `axis.user_profiles` row, and `null` without it                                                                    |
+  | `updatedAt` | When an administrator last invited, resent the invitation to, disabled, enabled, reset the authenticator of, or gave or removed a role from the user, and `null` before any _(planned, #6251)_ |
+  | `updatedBy` | `{ id, name }` of that administrator, where `name` is their display name or `null` without a profile, and `null` before any _(planned, #6251)_ |
 
+- **Sorting by the last change** _(planned, #6251)_. `sort` and `filter` also take `updatedAt` as a date and
+  `updatedBy` as text, compared by name. The list answers both fields with each item, as the table above says.
 - **The roles route.** `GET /api/users/{id}/roles` answers `{ displayName, email, given, applications, platformRoles }` to an
   administrator.
   - `displayName` and `email` are as in the list route, and `email` is `null` when the person has none.
@@ -231,6 +235,9 @@ switch routes, and lists and revokes the consents through the connected apps rou
 | `GET /api/tenant/connected-apps`  | None                                                                   | `200` with `{ "items": [{ "clientId", "name", "lastUsedAt", "people": [{ "userId", "displayName", "email", "consentedAt" }] }] }` |
 | `POST /api/tenant/connected-apps/{clientId}/revoke` | None                                                               | `204`                                                                             |
 
+- **Updated and Updated by** _(planned, #6251)_. Each client's `updatedAt` is the newest `consentedAt` of its people,
+  and `updatedBy` is `{ id, name }` of that person, from `userId` and `displayName`. The connected apps answer carries
+  both with each item.
 - **The order of the checks.** A request is checked in this order: a signed-in user (`401`),
   `Users:AdministratorRole` (`403`), then a tenant with a row in the tenant directory that is not a preview tenant and has
   realm details (`404`), and for `PUT` the body (`400`). The routes work on any host whose tenant has such a row, and the
@@ -338,6 +345,9 @@ command routes do.
 - **The runner's requests.** From the stored revoke on, the runner's requests answer `401`, see
   [customer-hosted runners](package-runners.md#customer-hosted-runners).
 - **Last call.** `lastCallAt` is the time of the runner's last take of a call. It is `null` before the first.
+- **Updated and Updated by** _(planned, #6251)_. The list also answers `updatedAt` and `updatedBy`. Creating a runner
+  sets both to the administrator, with `updatedBy` as `{ id, name }`. A package registration sets them to the
+  runner's client, as `{ id: clientId, name: null }`.
 - **Audit.** A create and a revoke each write an audit record, see [audit](#audit).
 
 ## Accounts

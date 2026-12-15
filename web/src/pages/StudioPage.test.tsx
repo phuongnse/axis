@@ -1776,7 +1776,9 @@ describe('StudioPage leaving unsaved changes', () => {
     // Done closed the panel, so the address holds no field.
     expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress)
     expect(await reopenedMaxLength()).toHaveValue('250')
-    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+    expect(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+    ).toBeInTheDocument()
   })
 
   it('moves on when the author picks Leave', async () => {
@@ -1826,7 +1828,9 @@ describe('StudioPage leaving unsaved changes', () => {
     await stay()
 
     expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress)
-    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+    expect(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+    ).toBeInTheDocument()
   })
 
   it('does not ask before a link while nothing is unsaved', async () => {

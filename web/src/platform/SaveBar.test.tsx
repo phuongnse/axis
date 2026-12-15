@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -79,20 +79,29 @@ describe('SaveBar', () => {
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
   })
 
-  it('reads "Unsaved changes" with Discard while there is a change to save', () => {
+  it('shows Discard and Save with no status text while there is a change to save', () => {
     renderBar()
 
     const bar = screen.getByTestId('studio-save-bar')
-    expect(bar).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+    expect(bar).not.toHaveTextContent(text('shell.studio.saveBar.unsaved'))
     expect(within(bar).getByRole('button', { name: text('shell.studio.discard') })).toBeEnabled()
     expect(within(bar).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
-  it('reads "No unsaved changes" with Redo on, no Discard and Save off while a step can be redone', () => {
+  it('names the keys of Save to assistive technology', () => {
+    renderBar()
+
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Control+S Meta+S',
+    )
+  })
+
+  it('shows Redo with no status text and no Discard, with Save off while a step can be redone', () => {
     renderBar({ unsaved: false, undoable: false, redoable: true, saveable: false })
 
     const bar = screen.getByTestId('studio-save-bar')
-    expect(bar).toHaveTextContent(text('shell.studio.saveBar.noUnsaved'))
+    expect(bar).not.toHaveTextContent(text('shell.studio.saveBar.unsaved'))
     expect(within(bar).getByRole('button', { name: text('shell.studio.redo') })).toBeEnabled()
     expect(within(bar).getByRole('button', { name: text('shell.studio.undo') })).toBeDisabled()
     expect(within(bar).queryByRole('button', { name: text('shell.studio.discard') })).not.toBeInTheDocument()
@@ -187,5 +196,86 @@ describe('SaveBar', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.discard') }))
 
     expect(onDiscard).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Ctrl+S and Cmd+S while the bar shows', () => {
+  it('saves once on Ctrl+S and stops the browser save dialog', () => {
+    const { onSave } = renderBar()
+
+    const proceeds = fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })
+
+    expect(proceeds).toBe(false)
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  it('saves once on Cmd+S and stops the browser save dialog', () => {
+    const { onSave } = renderBar()
+
+    const proceeds = fireEvent.keyDown(document.body, { key: 's', metaKey: true })
+
+    expect(proceeds).toBe(false)
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  it('leaves S without Ctrl or Cmd to the page', () => {
+    const { onSave } = renderBar()
+
+    expect(fireEvent.keyDown(document.body, { key: 's' })).toBe(true)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('stops the browser dialog on a held key but does not save again', () => {
+    const { onSave } = renderBar()
+
+    const proceeds = fireEvent.keyDown(document.body, { key: 's', ctrlKey: true, repeat: true })
+
+    expect(proceeds).toBe(false)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('stops the browser dialog inside an open dialog but does not save', async () => {
+    const { onSave } = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+    const dialog = await screen.findByRole('dialog')
+
+    const proceeds = fireEvent.keyDown(dialog, { key: 's', ctrlKey: true })
+
+    expect(proceeds).toBe(false)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('saves again once the Discard dialog is cancelled, as a closed dialog stays in the page', async () => {
+    const { onSave } = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })
+
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  it('stops the browser dialog with Save off but does not save', () => {
+    const { onSave } = renderBar({ saveable: false })
+
+    expect(fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })).toBe(false)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('stops the browser dialog while a save runs but does not save', () => {
+    const { onSave } = renderBar({ busy: true })
+
+    expect(fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })).toBe(false)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('leaves the browser keys alone when the bar is not drawn', () => {
+    const { onSave } = renderBar({ unsaved: false, history: undefined, saveable: true })
+
+    expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
+    expect(fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })).toBe(true)
+    expect(onSave).not.toHaveBeenCalled()
   })
 })

@@ -187,6 +187,9 @@ Every record has four system fields, which answer beside `id` and `version` and 
   [system fields](resource-files.md#system-fields).
 - **Who reads them.** A user who may read the record reads them, with no `fields` entry needed, because they
   are not fields of the entity. A create response for a user with no `read` grant has none.
+- **The person's name** _(planned, #6251)_. `labels.updatedBy` gives the display name of the actor of the last
+  change, from the actor's user profile, else the name an older write stored. It is left out when the actor has no
+  profile, and for `system`. `updatedBy` itself stays the id as text.
 - **Why not `values`.** A field named like them would clash with a declared field, and a client that reads
   `values` and sends it back would send them.
 

@@ -392,7 +392,7 @@ describe('StudioPackageWorkspace', () => {
   }
 
   describe('saving', () => {
-    it('saves every changed file with the version it was read at on Ctrl+S, and clears each dot', async () => {
+    it('saves every changed file through the save bar on Ctrl+S, each with the version it was read at, and clears each dot', async () => {
       const puts = stubPackage()
       const onWritten = renderWorkspace(true)
       await editTwoFiles()

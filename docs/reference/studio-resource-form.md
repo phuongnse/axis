@@ -65,10 +65,23 @@ away instead.
 - **Translations….** The translate icon sits inside the box at its end, so the box keeps the width and
   height of every field. It opens every language of the label in a medium dialog, where Done keeps the
   texts and Cancel puts them back. The text resources' table translates many labels at once.
-- **Not translated.** Once a text has words in the author's language, a muted line under the box says
-  which languages lack it, so an empty optional text such as a help says nothing. It names up to two, as
-  "Not translated into Vietnamese", and counts more, as "Not translated into 3 languages", so it stays one
-  short line, and Translations lists them all.
+- **A short text is one line.** A label, a title, a notification's subject and a field's help stay one line
+  high, also in the entity designer's 320 px side panel.
+- **A text of a sentence or more grows** _(planned, #6268)_. A description, a notification's body and a
+  validation's message are text areas that grow from three lines to ten with their text, in the form and in
+  Translations. The Translations button sits inside the box's top end corner. While the application's names
+  load, such a label shows a disabled box three lines tall.
+- **Each language is a field** _(planned, #6268)_. Translations shows each language as a field, labelled by
+  the language's name in the author's language, such as "Vietnamese" for an English author and "Tiếng Việt"
+  for a Vietnamese one. Its help reads "The text shown when the application is in {language}." /
+  "Văn bản hiển thị khi ứng dụng dùng {language}." Fields sit `spacing-lg` apart, have no placeholder, as
+  [UI writing](ui-writing.md#kinds-of-text) says, and grow as the box does.
+- **The box's language first** _(planned, #6268)_. Translations lists the language the box shows first, then
+  the application's other languages in their order.
+- **Not translated** _(planned, #6268)_. Once the box's language has words and any language of the application
+  lacks them, a muted help line under the box says "Not translated into every language" / "Chưa dịch đủ các
+  ngôn ngữ". `FieldHelp` draws it. The line names and counts no language, so it stays one short line, and
+  Translations shows which boxes are empty. An empty optional text, such as a help, says nothing.
 - **The key is Studio's own.** Studio makes it from the resource and the path, and never shows it.
 - **One Save.** The texts are part of the resource's one Save and its history, so Undo steps through a
   label's texts too. Save writes the label's texts first, so a resource never names a key with no text.
@@ -173,7 +186,7 @@ The save bar holds what acts on the whole draft. While there is something to sav
 [bar slot](shell.md#layout). With nothing to save it is not drawn. At narrow width the bar's actions wrap, as an
 [action row](actions-and-controls.md#buttons) with one action to fold does, so Discard stays a button beside Save.
 
-- **Actions alone.** _(planned, #6249)_ The bar shows only actions, with no status text. Undo and Redo sit on the
+- **Actions alone.** The bar shows only actions, with no status text. Undo and Redo sit on the
   left, where the editor gives them. Discard and Save sit on the right.
 - **While a step can be redone.** The bar stays, with Redo on and no Discard, as nothing is left to discard. Save is
   off.
@@ -194,10 +207,9 @@ The save bar holds what acts on the whole draft. While there is something to sav
   parse or breaks the schema and another tab is open. It is the first seed cell in error, or the conflict or
   save-error message. A form's case is in [saving](form-widget.md#saving). The count follows each correction, and
   it leaves the bar at zero and on Discard.
-- **Ctrl+S.** _(planned, #6249)_ While the bar shows, Ctrl+S (Cmd+S on macOS) anywhere on the page does what Save
-  does, when Save is on and no save runs. The browser's save dialog never opens. A held key's repeats and a key
-  pressed inside an open dialog do nothing. The Save button names the keys to assistive technology, as Undo and
-  Redo do. The "Saved." notice that a save shows is in [messages](actions-and-controls.md#messages).
+- **Ctrl+S.** While the bar shows, Ctrl+S (Cmd+S on macOS) anywhere on the page does what Save does, when Save is
+  on and no save runs. The browser's save dialog never opens. A held key's repeats and a key pressed inside an open
+  dialog do nothing. The Save button names the keys to assistive technology, as Undo and Redo do.
 
 ## Form and JSON
 
@@ -278,8 +290,10 @@ build on the same read through the [kind list route](#kind-list). Like every Stu
   resource save and reset routes record, and undo, accepting an authoring request and creating an
   application do not. The route answers them only while the file still has that version, so a file changed in
   git or by hand shows the dash rather than the wrong person. A module resource's writer is whoever last
-  wrote its layer. `modifiedBy` is the user's current profile name, else the name stored with the write.
-  A record that fails is logged and never fails the write.
+  wrote its layer. A record that fails is logged and never fails the write.
+- **`modifiedBy` as a person** _(planned, #6251)_. `modifiedBy` is `{ id, name }`: the writer's user id, and the
+  writer's current profile name, else the name stored with the write. The field and query keys stay `modifiedAt` and
+  `modifiedBy`, and the Updated and Updated by headers of [tables](tables.md#tables) show them.
 
 ### Kind list
 
@@ -303,6 +317,8 @@ Each item is `{ id, title, locale, description, module, moduleLabel, status, mod
 - **`module` and `moduleLabel`** are the module's id and the label of the module version the application pins, else the
   id, for a module resource, and null for the folder's own.
 - **`status`, `modifiedBy` and `modifiedAt`** are as in the resource activity.
+- **The list's last two columns** _(planned, #6251)_. The list shows `modifiedAt` and `modifiedBy` under the Updated
+  and Updated by headers, in that order, with `modifiedBy` as `{ id, name }` as the resource activity says.
 
 The route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
 [paging and sorting](record-api.md#paging-and-sorting) defines them, through the

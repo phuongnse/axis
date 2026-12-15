@@ -107,9 +107,12 @@ resource opens it alone, under its [name](studio-workspace.md#names), with its e
 
 - **One list for every kind**. A kind's list is the
   [standard table](tables.md#tables), with the same columns for every kind: Name,
-  Description, Status, Last modified by and Last modified at. Every column shows unless Columns hides it, and a
+  Description and Status. Every column shows unless Columns hides it, and a
   cell with no value shows the dash. Name is a link. A list does not show the inside of a resource, such as its
   fields or references, a file name, or a count that leads nowhere.
+- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by. Both sort, filter and
+  show in Columns, and the server does that work, as [tables](tables.md#tables) says. The
+  [kind list route](studio-resource-form.md#kind-list) gives the two values.
 - **The server builds the rows**. The [kind list route](studio-resource-form.md#kind-list) answers one page with
   its names in the UI locale. A failed load shows one error above the table.
 - **A module's resources**. The resources of the modules that the application uses are in the same list. Each is
@@ -119,7 +122,7 @@ resource opens it alone, under its [name](studio-workspace.md#names), with its e
 - **Status**. New, Changed or Published, as the [resource activity](studio-resource-form.md#resource-activity) reads
   it, and none for a scenario. The whole list loads at once, so the cell never says it is loading.
 - **Its controls**. Search, Filter, Columns, Refresh, a pager that says "1–20 of 45" with page sizes of 10, 20, 50
-  and 100, and a sort on Name, Status, Last modified by and Last modified at, all kept in the address and done on the
+  and 100, and a sort on Name and Status, all kept in the address and done on the
   server. With no sort the rows are in name order. Description does not sort, because it is long text. Search looks in
   the name, the description and the module, and Status is a filter, not a search term. The module, a tag and not a
   column, is not a filter.
@@ -377,6 +380,13 @@ resource, and Undo steps through it.
   edited, and stays.
 - **Texts held by a side panel**. Texts typed in a side panel are written into the draft only by the
   panel's main action, such as Done or Add field. Cancel drops them, so a cancelled new item leaves no text behind.
+- **Multiline** _(planned, #6268)_. `LabelTexts` takes `multiline` for a text of a sentence or more, drawn as
+  [labels](studio-resource-form.md#labels) says. The entity designer passes it for `/description` and a
+  validation's `message`. The page, scenario, connector and identity provider editors pass it for
+  `/description`, and `NotifyFields` for `/body`. `SchemaForm` passes it for a property whose dotted path is
+  `description` or `message`, or ends with `.description` or `.message`, such as a start condition's message.
+- **The dialog beside the box** _(planned, #6268)_. The Translations dialog is drawn beside the label, not
+  inside its element.
 
 ## Expression editor
 

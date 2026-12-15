@@ -120,6 +120,10 @@ tenant button of the Tenants view and the actions of the Tenant view.
     its quota, with a dash while a count is missing, see [the tenant list](tenant-lifecycle.md#routes);
   - the time of the newest daily archive, marked with an Overdue `StatusTag` in `attention` when it is more than
     26 hours old, with a dash for a tenant that has no archive.
+- **Updated and Updated by** _(planned, #6251)_. The Tenants view ends with Updated, then Updated by. Both sort, filter
+  and appear in Columns. Updated by shows the kind of actor as the localized word Operator, Tenant administrator or
+  System, as plain text. It never goes through `PersonName`, because the console has no `GET /api/me` and no user
+  pages. The fields are in [the tenant list](tenant-lifecycle.md#routes).
 - **Tenant.** One tenant's status and hosts, its quotas with the rows that override the cell's
   defaults, its usage, and its 50 newest jobs, as the jobs part below says. An id that is neither a tenant nor a purged tenant shows the not-found page.
   The view is headed by the tenant's id, with its status as a `StatusTag` in the tones of the Tenants view and Tenant as
@@ -133,6 +137,10 @@ tenant button of the Tenants view and the actions of the Tenant view.
   - **Host verification.** Each host that the operator or a tenant administrator asked for, from the
     [tenant read](tenant-lifecycle.md#routes)'s `hostRequests`: pending with the date its request expires, verified or
     expired. The table has no view controls, so it has no Filter, see [tables](tables.md#tables).
+    - **Updated and Updated by** _(planned, #6251)_. The table ends with Updated, then Updated by, drawn with
+      `HostRequestTable`'s `plainActor`. Updated by shows the kind of actor as the localized word Operator, Tenant
+      administrator or System, as plain text and never through `PersonName`, as the Tenants view says. The fields are in
+      [the tenant read](tenant-lifecycle.md#routes).
   - **Quotas.** The quotas of the tenant read, with the rows that override the cell's defaults. The
     table has no view controls, so it has no Filter, see [tables](tables.md#tables).
   - **The tenant's jobs.** The 50 newest jobs of the tenant are a small table, with no view controls,

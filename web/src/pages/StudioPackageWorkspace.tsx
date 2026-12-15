@@ -469,30 +469,23 @@ function Workspace({
       return before?.line === cursor.line && before.column === cursor.column ? current : { ...current, [path]: cursor }
     })
 
-  // The latest saveAll and start, so the key listener below is set up once. Ctrl+Shift+B only builds, as Run tests has no key.
-  const latest = useRef(saveAll)
+  // The latest start, so the key listener below is set up once. Ctrl+Shift+B only builds, as Run tests has no key. Ctrl+S
+  // is the save bar's key, see docs/reference/studio-resource-form.md#save-bar.
   const latestBuild = useRef(() => start('build'))
   useEffect(() => {
-    latest.current = saveAll
     latestBuild.current = () => start('build')
   })
-  // With the developer role Ctrl+S, or Cmd+S, saves every changed file anywhere on the page and Ctrl+Shift+B builds, and
-  // the browser's own actions stay shut. Without it the browser keeps its keys, see
-  // docs/reference/studio-packages.md#a-packages-files.
+  // With the developer role Ctrl+Shift+B builds, and the browser's own build key stays shut. Without it the browser keeps
+  // its keys, see docs/reference/studio-packages.md#a-packages-files.
   useEffect(() => {
     if (!canDevelop) {
       return
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || !event.shiftKey) {
         return
       }
-      const key = event.key.toLowerCase()
-      if (key === 's' && !event.shiftKey) {
-        event.preventDefault()
-        event.stopPropagation()
-        void latest.current()
-      } else if (key === 'b' && event.shiftKey) {
+      if (event.key.toLowerCase() === 'b') {
         event.preventDefault()
         event.stopPropagation()
         void latestBuild.current()
