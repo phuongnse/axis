@@ -22,8 +22,10 @@
 // application tests/smoke/package-probe-app on tenant one. Its operator starts the process that calls the package's probe
 // operation in ownOtherHost mode, where the package's own HTTP client calls an undeclared host. The instance ends failed, its step
 // error names the operation and the package and not the host, and requester, who lacks the fixture's role, is refused the instance.
-// A second test turns application packages on for tenant one, as its administrator, and has author publish the fixture
-// tests/smoke/application-package-app through Studio. The publisher builds the fixture's Python package in application-package-host under
+// A second test turns application packages on for tenant one, as its administrator. It then starts the engine and runs the agent host
+// with an anthropic binding with no key file, against a stand-in model that it serves on its own address in the Compose network. author
+// sends an authoring request on the fixture tests/smoke/application-package-app, approves its plan, sees it reach ready with its compile
+// check, scenario check and review passed, and drops it. author then publishes the fixture through Studio. The publisher builds the fixture's Python package in application-package-host under
 // gVisor, with the test's Trivy database mounted in. operator's process step calls the package and the record holds the check digit that
 // the test computes itself. A second operation that calls an undeclared host fails its step, and requester is refused that instance.
 // The fixture also holds a customer-hosted package, whose manifest the release stores and pins with no file built. The tenant's administrator
@@ -43,7 +45,7 @@
 // `platform key wrap` in the admin image, and Compose mounts the key file on every service that reads the key.
 // The identity provider imports a copy of the development realm that adds the https redirect addresses of the tenants.
 // The production server refuses an identity provider over plain http. The proxy serves the identity host over https, and
-// only the server, the worker, the admin tool and the publisher in this test trust the certificate authority, through SSL_CERT_FILE.
+// only the server, the worker, the agent host, the admin tool and the publisher in this test trust the certificate authority, through SSL_CERT_FILE.
 // The publisher updates a tenant's realm after it activates a release.
 // The identity provider starts with an admin client, which `tenant create` signs in as to create each tenant's realm.
 // A new realm has no accounts, no redirect address and no roles mapper, so the test adds them to realm one through the
@@ -55,11 +57,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { connect as tlsConnect } from 'node:tls'
 import { fileURLToPath } from 'node:url'
+import { mapPlatformRoles } from './lib/ai-eval-stack.mjs'
+import { serveStandIn } from './lib/ai-eval-standin.mjs'
 import { runDocker } from './lib/docker-build.mjs'
 import { listedImage } from './lib/docker-images.mjs'
 import { freePort, startOnFreePorts } from './lib/free-ports.mjs'
@@ -722,7 +726,7 @@ describe('the on-premises installation', () => {
   }
 
   const dumpLogs = () => {
-    for (const service of ['server', 'server-2', 'proxy', 'identity', 'worker', 'agent', 'package-host-dotnet', 'package-host-node', 'package-host-python', applicationPackageHost, 'publisher', 'purchasing']) {
+    for (const service of ['server', 'server-2', 'proxy', 'identity', 'worker', 'agent', 'engine', 'package-host-dotnet', 'package-host-node', 'package-host-python', applicationPackageHost, 'publisher', 'purchasing']) {
       console.log(`--- docker compose logs ${service}`)
       console.log(compose(['--profile', 'application-packages', 'logs', '--no-color', service]).stdout)
     }
@@ -839,6 +843,33 @@ describe('the on-premises installation', () => {
       headers['content-length'] = String(Buffer.byteLength(json))
     }
     return tlsRequest(httpsPort, identityHost, path, { method, headers, body: json })
+  }
+
+  // realmAdmin: signs the admin client in to the identity provider's master realm, and returns the admin call that checks each answer's
+  // status against the statuses it is given. A token lives for a minute, so each caller asks for its own.
+  const realmAdmin = async () => {
+    const tokenResponse = await keycloak(`https://${identityHost}/realms/master/protocol/openid-connect/token`, new Map(), {
+      method: 'POST',
+      form: { grant_type: 'client_credentials', client_id: 'axis-admin', client_secret: adminClientSecret },
+    })
+    assert.equal(tokenResponse.status, 200, `the admin token: ${tokenResponse.body}`)
+    const adminToken = JSON.parse(tokenResponse.body).access_token
+    return async (method, path, body, ...statuses) => {
+      const response = await keycloakAdmin(method, path, adminToken, body)
+      assert.ok(statuses.includes(response.status), `${method} ${path} answered ${response.status}: ${response.body}`)
+      return response
+    }
+  }
+
+  // hostAddressIn: this machine's IPv4 address inside a subnet such as 172.31.250.0/24, which is the address of the Compose network's
+  // bridge here. Containers reach this machine there, and the stand-in model listens on it alone. Undefined when none matches.
+  const hostAddressIn = (subnet) => {
+    const [base, bits] = subnet.split('/')
+    const toNumber = (address) => address.split('.').reduce((value, part) => value * 256 + Number(part), 0)
+    const mask = Number(bits) === 0 ? 0 : (~0 << (32 - Number(bits))) >>> 0
+    return Object.values(networkInterfaces())
+      .flat()
+      .find((entry) => entry?.family === 'IPv4' && ((toNumber(entry.address) & mask) >>> 0) === ((toNumber(base) & mask) >>> 0))?.address
   }
 
   // signInViaProxy: signs a user of tenant one's realm in through the proxy over HTTPS and returns the cookie jar
@@ -1105,6 +1136,9 @@ describe('the on-premises installation', () => {
       cpSync(join(root, 'samples/apps/leave-requests'), join(studio, 'leave-requests'), { recursive: true })
       // The fixture whose Python package the author publishes through Studio, see docs/testing.md#smoke-test-fixtures.
       cpSync(join(root, 'tests/smoke/application-package-app'), join(studio, 'application-package-app'), { recursive: true })
+      // Drafts and revisions live in a git repository for each folder, see docs/reference/revisions-and-drafts.md#the-repository.
+      // The host makes the folder, so it is 0777 and the servers and the publisher, UID 1654, can write in it.
+      mkdirSync(join(studio, '.revisions'))
       openToAll(studio)
 
       serverPort = await freePort()
@@ -1124,6 +1158,8 @@ describe('the on-premises installation', () => {
           ...refresh,
           SSL_CERT_FILE: '/run/test-ca/ca.crt',
           Studio__Folders__1: '/studio/application-package-app',
+          Studio__DeveloperRole: 'developer',
+          Studio__RevisionsPath: '/studio/.revisions',
           Users__AdministratorRole: 'tenant-administrator',
         },
         volumes: [`${certs}:/run/test-ca:ro`],
@@ -1174,6 +1210,7 @@ describe('the on-premises installation', () => {
                 ...refresh,
                 SSL_CERT_FILE: '/run/test-ca/ca.crt',
                 Studio__Folders__1: '/studio/application-package-app',
+                Studio__RevisionsPath: '/studio/.revisions',
                 Extensions__ApplicationPackages: '${AXIS_TEST_APPLICATION_PACKAGES:-false}',
               },
               ...trustOverride,
@@ -1183,6 +1220,20 @@ describe('the on-premises installation', () => {
             [applicationPackageHost]: {
               environment: { TRIVY_CACHE_DIR: '/trivy-cache', TRIVY_SKIP_DB_UPDATE: 'true' },
               volumes: [`${trivyCache}:/trivy-cache`],
+            },
+            // The agent host stays idle until the second test sets the binding. It trusts the test authority, which its connection string
+            // also names, and reaches the tenant's host at the proxy.
+            agent: {
+              environment: {
+                ...refresh,
+                SSL_CERT_FILE: '/run/test-ca/ca.crt',
+                Ai__DefaultBinding: '${AXIS_TEST_AI_BINDING:-}',
+                Ai__Bindings__standin__Kind: 'anthropic',
+                Ai__Bindings__standin__Model: 'standin',
+                Ai__Bindings__standin__Endpoint: '${AXIS_TEST_STANDIN_URL:-}',
+              },
+              volumes: [`${certs}:/run/test-ca:ro`],
+              extra_hosts: [`${hosts.one}:${'${AXIS_PROXY_ADDRESS:-172.31.250.10}'}`],
             },
             admin: {
               environment: { SSL_CERT_FILE: '/run/test-ca/ca.crt' },
@@ -1216,6 +1267,8 @@ describe('the on-premises installation', () => {
         Studio__Folders__0: '/studio/leave-requests',
         Studio__AuthorRole: 'author',
         Studio__PublisherRole: 'publisher',
+        // The servers only check that the setting has a value. The agent host's own override sets the binding.
+        Ai__DefaultBinding: 'standin',
       }
       delete env.AXIS_OIDC_CLIENT_SECRET
       assert.ok(statSync(env.AXIS_MODULES_DIR).isDirectory(), 'run scripts/smoke.sh, which installs the sample modules: artifacts/modules is missing')
@@ -1228,6 +1281,8 @@ describe('the on-premises installation', () => {
     // The built packages and Trivy's database belong to UID 1654, which the host user cannot delete, so the image's own
     // shell deletes them first.
     if (built) removeAsImageUser(`axis-package-host:${version}`, built)
+    // The servers write the revisions' repositories as UID 1654, so the image's own shell empties them first.
+    if (folder) removeAsImageUser(`axis-package-host:${version}`, join(folder, 'studio', '.revisions'))
     if (folder) rmSync(folder, { recursive: true, force: true })
   })
 
@@ -1301,27 +1356,17 @@ describe('the on-premises installation', () => {
       // API, as the axis-admin client, so that requester and author can sign in there. The authenticators are the ones
       // of the development users, so the sign-in still computes their codes. This comes before the activation, because the
       // activation copies the redirect addresses and mappers of the axis client to the client of each site.
-      const tokenResponse = await keycloak(`https://${identityHost}/realms/master/protocol/openid-connect/token`, new Map(), {
-        method: 'POST',
-        form: { grant_type: 'client_credentials', client_id: 'axis-admin', client_secret: adminClientSecret },
-      })
-      assert.equal(tokenResponse.status, 200, `the admin token: ${tokenResponse.body}`)
-      const adminToken = JSON.parse(tokenResponse.body).access_token
-      const adminCall = async (method, path, body, ...statuses) => {
-        const response = await keycloakAdmin(method, path, adminToken, body)
-        assert.ok(statuses.includes(response.status), `${method} ${path} answered ${response.status}: ${response.body}`)
-        return response
-      }
+      const adminCall = await realmAdmin()
 
       const platformClient = await preparePlatformClient({
         admin: adminCall,
         realm: 'one',
         redirectUris: [`https://${hosts.one}/*`],
-        roles: ['employee', 'requester', 'department-manager', 'author', 'publisher', 'operator', 'tenant-administrator'],
+        roles: ['employee', 'requester', 'department-manager', 'author', 'publisher', 'developer', 'operator', 'tenant-administrator'],
       })
       for (const [username, roles] of Object.entries({
         requester: ['employee', 'requester'],
-        author: ['author', 'publisher'],
+        author: ['author', 'publisher', 'developer'],
         operator: ['operator'],
         administrator: ['tenant-administrator'],
       })) {
@@ -1838,6 +1883,81 @@ RETURNING id;`,
       const switchRead = await api(administratorJar, 'GET', switchPath)
       assert.equal(switchRead.status, 200, switchRead.body)
       assert.deepEqual(JSON.parse(switchRead.body), { on: true })
+
+      // Before the publish, the author sends an authoring request on the fixture. NexKit's engine starts, and the agent host runs with an
+      // anthropic binding with no key file, which points at a stand-in model served here. The stand-in listens on this machine's address in
+      // the Compose network, where the containers reach it. The author approves the plan, the request reaches `ready` and the author drops it.
+      // See docs/reference/authoring-requests.md#the-agent-host.
+      run(['up', '-d', 'engine'])
+      const subnet = docker(['network', 'inspect', `${project}_default`, '-f', '{{range .IPAM.Config}}{{.Subnet}}{{end}}']).stdout.trim()
+      const standInHost = hostAddressIn(subnet)
+      assert.ok(standInHost, `this machine has no IPv4 address in the subnet ${subnet} of the Compose network`)
+      const standIn = await serveStandIn({ host: standInHost })
+      try {
+        env.AXIS_TEST_AI_BINDING = 'standin'
+        env.AXIS_TEST_STANDIN_URL = standIn.url
+        await up(['agent'], async () => {
+          agentPort = await freePort()
+          env.AXIS_AGENT_HEALTH_PORT = String(agentPort)
+        })
+        const agentReady = await waitFor(() => request(agentPort, 'localhost', '/health/ready'), 200, 60)
+        assert.equal(agentReady.status, 200, 'the agent host never answered /health/ready with 200')
+        // The agent acts as the author through the tenant's MCP server, so its client needs the platform roles in its tokens.
+        await mapPlatformRoles({ admin: await realmAdmin(), realm: 'one', clientId: 'axis-agent' })
+
+        // The sign-in starts on a platform page, so the session keeps the platform client's token that the agent's exchange needs.
+        const { jar: studioJar } = await signInViaProxy('author', realmPassword, {}, '/studio')
+        const connection = await api(studioJar, 'GET', '/api/studio/ai')
+        assert.equal(connection.status, 200, connection.body)
+        assert.equal(JSON.parse(connection.body).connected, true, `the author's AI is not connected: ${connection.body}`)
+
+        const failure = (read) => `${JSON.stringify(read?.steps)}\n--- the stand-in's log\n${standIn.log.join('\n')}`
+        // The send calls the engine before it stores anything, and answers 503 while the engine does not answer yet.
+        const requests = '/api/studio/apps/ApplicationPackageApp/authoring-requests'
+        let sent
+        for (let i = 0; i < 60; i++) {
+          if (i > 0) await sleep(1000)
+          sent = await api(studioJar, 'POST', requests, { text: 'Keep the application as it is.' })
+          if (sent.status !== 503) break
+        }
+        assert.equal(sent.status, 202, `the author sends the request: ${sent.body}`)
+        const base = `${requests}/${JSON.parse(sent.body).id}`
+        const readRequest = async () => {
+          const read = await api(studioJar, 'GET', base)
+          assert.equal(read.status, 200, `the author reads the request: ${read.body}`)
+          return JSON.parse(read.body)
+        }
+        let authoring
+        for (let i = 0; i < 600; i++) {
+          if (i > 0) await sleep(1000)
+          authoring = await readRequest()
+          if (authoring.state !== 'planning') break
+        }
+        assert.equal(authoring.state, 'awaitingApproval', `the plan did not wait for approval: ${failure(authoring)}`)
+        const approved = await api(studioJar, 'POST', `${base}/approve`)
+        assert.equal(approved.status, 200, `the author approves the plan: ${approved.body}`)
+        for (let i = 0; i < 900; i++) {
+          if (i > 0) await sleep(1000)
+          authoring = await readRequest()
+          if (['ready', 'failed', 'dropped', 'noChange'].includes(authoring.state)) break
+        }
+        assert.equal(authoring.state, 'ready', `the request did not reach ready: ${failure(authoring)}`)
+        const lastStep = (kind) => authoring.steps.findLast((step) => step.kind === kind)
+        const check = lastStep('check')
+        assert.equal(check?.checks?.compile?.outcome, 'passed', `the compile check did not pass: ${failure(authoring)}`)
+        assert.equal(check?.checks?.scenarios?.outcome, 'passed', `the scenario check did not pass: ${failure(authoring)}`)
+        const review = lastStep('review')
+        // The step stores the review of docs/reference/authoring-requests.md#states in its `checks`, and its own outcome says the same.
+        assert.equal(review?.outcome, 'passed', `the review step did not pass: ${failure(authoring)}`)
+        assert.equal((review.checks?.review ?? review.checks)?.outcome, 'passed', `the review did not pass: ${failure(authoring)}`)
+
+        // The test drops the request, so the publish below runs on the folder as it is.
+        const dropped = await api(studioJar, 'POST', `${base}/drop`)
+        assert.equal(dropped.status, 200, `the author drops the request: ${dropped.body}`)
+        assert.equal(JSON.parse(dropped.body).state, 'dropped')
+      } finally {
+        await standIn.close()
+      }
 
       // The author publishes the fixture from its Studio folder. The publisher builds the package in the sandbox and stores a release.
       const { jar: authorJar } = await signInViaProxy('author', realmPassword)

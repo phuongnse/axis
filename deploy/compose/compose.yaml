@@ -113,7 +113,7 @@ x-server: &server
     # No value: this passes through from the shell, and only the servers read it.
     Ai__DefaultBinding:
   # The servers share the internal network `engine` with NexKit's engine, which Studio's routes call through Ai__EngineUrl, the default
-  # http://engine:8080. No route calls it yet.
+  # http://engine:8080. Studio's authoring request routes call it.
   networks:
     default:
       aliases:
@@ -276,7 +276,7 @@ services:
   # It gets no extension or module folder, and never the schema connection string. It gets no host key file: an operator who turns AI
   # authoring on wraps the PEM with `platform key wrap --purpose agent-host-key` and mounts it in their own override, see
   # docs/reference/installation-on-premises.md#on-premises.
-  # It shares the internal network `engine` with NexKit's engine, which it does not call yet.
+  # It shares the internal network `engine` with NexKit's engine, which it calls for each request it runs.
   agent:
     image: ${AXIS_IMAGE_PREFIX:-}axis-agent:${AXIS_VERSION:?Set AXIS_VERSION}
     restart: unless-stopped
