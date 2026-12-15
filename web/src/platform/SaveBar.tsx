@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
+import { ProblemsButton } from './ProblemsButton'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { ShellBarSlot } from './shellBarSlot'
@@ -24,7 +25,9 @@ const discardNoticeKey = 'save-bar-discarded'
  * docs/reference/actions-and-controls.md#undo-rather-than-confirm. The notice lives in the bar's own holder, which stays
  * drawn while the bar is hidden, so the notice outlives the bar's hiding. Discard is in the destructive tone, see
  * docs/reference/studio-resource-form.md#save-bar. While it shows, it alone owns Ctrl+S and Cmd+S, which do what Save does,
- * see docs/reference/studio-resource-form.md#save-bar. `data-testid` names the bar and `saveTestId` its Save button.
+ * see docs/reference/studio-resource-form.md#save-bar. While there are problems, it also stays shown, even with nothing
+ * unsaved, and draws the count after Undo and Redo as a `ProblemsButton`. A click on the count goes to the first problem,
+ * which the editor decides. `data-testid` names the bar and `saveTestId` its Save button.
  */
 export function SaveBar({
   unsaved,
@@ -33,6 +36,7 @@ export function SaveBar({
   busy,
   onDiscard,
   onSave,
+  problems,
   'data-testid': testId,
   saveTestId,
 }: {
@@ -46,6 +50,8 @@ export function SaveBar({
   busy: boolean
   onDiscard: () => void
   onSave: () => void
+  /** The problems to count and the click that goes to the first one. Zero, or none, draws no count. */
+  problems?: { count: number; onShow: () => void }
   'data-testid'?: string
   saveTestId?: string
 }): ReactNode {
@@ -55,7 +61,9 @@ export function SaveBar({
   const [discardOpen, setDiscardOpen] = useState(false)
   // A Discard with `history` leaves the bar drawn with Undo, until something is unsaved again.
   const [discarded, setDiscarded] = useState(false)
-  const shown = unsaved || (history?.redoable ?? false) || (discarded && (history?.undoable ?? false))
+  const problemCount = problems?.count ?? 0
+  const shown =
+    unsaved || (history?.redoable ?? false) || (discarded && (history?.undoable ?? false)) || problemCount > 0
   useUnsavedChanges(unsaved)
 
   // Something unsaved again, such as an edit or Undo, ends the bar's stay after a Discard and closes its notice. The
@@ -130,26 +138,35 @@ export function SaveBar({
             <ActionBar
               data-testid={testId}
               start={
-                history && (
+                history || problemCount > 0 ? (
                   <>
-                    <AxisButton
-                      role="subtle"
-                      nameKey="shell.studio.undo"
-                      icon={<UndoOutlined />}
-                      aria-keyshortcuts="Control+Z Meta+Z"
-                      disabled={!history.undoable || busy}
-                      onClick={history.onUndo}
-                    />
-                    <AxisButton
-                      role="subtle"
-                      nameKey="shell.studio.redo"
-                      icon={<RedoOutlined />}
-                      aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
-                      disabled={!history.redoable || busy}
-                      onClick={history.onRedo}
+                    {history && (
+                      <>
+                        <AxisButton
+                          role="subtle"
+                          nameKey="shell.studio.undo"
+                          icon={<UndoOutlined />}
+                          aria-keyshortcuts="Control+Z Meta+Z"
+                          disabled={!history.undoable || busy}
+                          onClick={history.onUndo}
+                        />
+                        <AxisButton
+                          role="subtle"
+                          nameKey="shell.studio.redo"
+                          icon={<RedoOutlined />}
+                          aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
+                          disabled={!history.redoable || busy}
+                          onClick={history.onRedo}
+                        />
+                      </>
+                    )}
+                    <ProblemsButton
+                      count={problemCount}
+                      onClick={() => problems?.onShow()}
+                      data-testid="save-bar-problems"
                     />
                   </>
-                )
+                ) : undefined
               }
               fold={
                 unsaved

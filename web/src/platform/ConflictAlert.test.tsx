@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,11 +8,11 @@ import { ConflictAlert } from './ConflictAlert'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 
-function renderAlert(subject: 'record' | 'file', onReload = vi.fn()) {
+function renderAlert(subject: 'record' | 'file', onReload = vi.fn(), focusRef?: RefObject<HTMLElement | null>) {
   render(
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <ConflictAlert subject={subject} data-testid="conflict" onReload={onReload} />
+        <ConflictAlert subject={subject} data-testid="conflict" focusRef={focusRef} onReload={onReload} />
       </TextProvider>
     </ThemeModeProvider>,
   )
@@ -36,5 +37,12 @@ describe('ConflictAlert', () => {
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.reload') }))
 
     expect(onReload).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds its alert element in focusRef, so a caller can focus it', () => {
+    const focusRef = { current: null as HTMLElement | null }
+    renderAlert('file', vi.fn(), focusRef)
+
+    expect(focusRef.current).toBe(screen.getByTestId('conflict'))
   })
 })

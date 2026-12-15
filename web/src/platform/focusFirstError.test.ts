@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { focusFirstBox, focusFirstError, useFocusFirstError } from './focusFirstError'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { focusElement, focusFirstBox, focusFirstError, useFocusFirstError } from './focusFirstError'
 
 /** A root of inputs, each marked `aria-invalid` when `invalid` is set, and disabled when `disabled` is set. */
 function boxes(...inputs: { id: string; invalid?: boolean; disabled?: boolean }[]) {
@@ -102,5 +102,40 @@ describe('useFocusFirstError', () => {
     act(() => result.current())
 
     expect(document.activeElement).toBe(root.querySelector('#plain'))
+  })
+})
+
+describe('focusElement', () => {
+  it('scrolls an alert-like div into view, centred, gives it a tabindex and focuses it', () => {
+    const root = boxes()
+    const alert = document.createElement('div')
+    alert.textContent = 'Someone else changed this file.'
+    alert.scrollIntoView = vi.fn()
+    root.append(alert)
+
+    expect(focusElement(alert)).toBe(true)
+
+    expect(alert).toHaveAttribute('tabindex', '-1')
+    expect(alert.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+    expect(document.activeElement).toBe(alert)
+  })
+
+  it('keeps the tabindex an element has and gives none to a button that can take the focus', () => {
+    const root = boxes()
+    const kept = document.createElement('div')
+    kept.setAttribute('tabindex', '0')
+    const button = document.createElement('button')
+    root.append(kept, button)
+
+    expect(focusElement(kept)).toBe(true)
+    expect(kept).toHaveAttribute('tabindex', '0')
+    expect(focusElement(button)).toBe(true)
+    expect(button).not.toHaveAttribute('tabindex')
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('does nothing and says so for no element', () => {
+    expect(focusElement(null)).toBe(false)
+    expect(focusElement(undefined)).toBe(false)
   })
 })

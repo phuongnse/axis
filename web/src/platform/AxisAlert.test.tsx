@@ -75,3 +75,12 @@ describe.each(['light', 'dark'] as const)('the icon colour in %s mode', (mode) =
     }
   })
 })
+
+describe('AxisAlert focusRef', () => {
+  it('holds the alert element, so a caller can focus it', () => {
+    const focusRef = { current: null as HTMLElement | null }
+    render(<AxisAlert kind="error" message="Kept" focusRef={focusRef} />)
+
+    expect(focusRef.current).toBe(screen.getByRole('alert'))
+  })
+})

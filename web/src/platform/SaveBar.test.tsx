@@ -336,3 +336,60 @@ describe('Ctrl+S and Cmd+S while the bar shows', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 })
+
+describe('problems on the bar', () => {
+  const problemButton = (name: string) => within(screen.getByTestId('studio-save-bar')).getByRole('button', { name })
+
+  it('shows "1 problem" and "3 problems" after Undo and Redo, before Discard and Save', () => {
+    const onShow = vi.fn()
+    const { rerender } = renderBar({ problems: { count: 1, onShow } })
+
+    const oneProblem = problemButton(text('shell.studio.jsonView.problem'))
+    const undo = within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.undo') })
+    expect(undo.compareDocumentPosition(oneProblem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      oneProblem.compareDocumentPosition(problemButton(text('shell.studio.discard'))) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    rerender({ problems: { count: 3, onShow } })
+    expect(problemButton(text('shell.studio.jsonView.problems', { count: 3 }))).toBeInTheDocument()
+  })
+
+  it('stays shown with nothing unsaved while a count is above zero, with no Discard', () => {
+    renderBar({ unsaved: false, saveable: false, problems: { count: 3, onShow: vi.fn() } })
+
+    expect(screen.getByTestId('studio-save-bar')).toBeInTheDocument()
+    expect(problemButton(text('shell.studio.jsonView.problems', { count: 3 }))).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).queryByRole('button', { name: text('shell.studio.discard') }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.save') }),
+    ).toBeDisabled()
+  })
+
+  it('is not shown with nothing unsaved and a count of zero', () => {
+    renderBar({ unsaved: false, history: undefined, problems: { count: 0, onShow: vi.fn() } })
+
+    expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
+  })
+
+  it('draws the count without history', () => {
+    renderBar({ history: undefined, problems: { count: 1, onShow: vi.fn() } })
+
+    expect(problemButton(text('shell.studio.jsonView.problem'))).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).queryByRole('button', { name: text('shell.studio.undo') }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('calls onShow on a click on the count', async () => {
+    const onShow = vi.fn()
+    renderBar({ problems: { count: 1, onShow } })
+
+    await userEvent.click(screen.getByTestId('save-bar-problems'))
+
+    expect(onShow).toHaveBeenCalledTimes(1)
+  })
+})

@@ -642,7 +642,9 @@ describe('StudioPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
     await editJson('{ "name": ')
 
-    expect(await screen.findByRole('button', { name: text('shell.studio.jsonView.problem') })).toBeInTheDocument()
+    expect(
+      await within(screen.getByRole('tablist')).findByRole('button', { name: text('shell.studio.jsonView.problem') }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0)

@@ -203,7 +203,7 @@ The save bar holds what acts on the whole draft. While there is something to sav
 - **Record forms.** A site's form and a task's form give Undo and Redo too, see
   [saving](form-widget.md#saving).
 - **Discard**. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
-- **Problems.** _(planned, #6249)_ When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"
+- **Problems.** When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"
   or "3 problems", as a subtle button in `dangerText` after Undo and Redo. It is the same button as the JSON view's
   Problems. A click goes to the first problem. That is the JSON view at its first problem, when the JSON does not
   parse or breaks the schema and another tab is open. It is the first seed cell in error, or the conflict or
