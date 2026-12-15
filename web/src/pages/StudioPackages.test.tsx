@@ -26,18 +26,36 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-/** Stubs the list of two packages, `tools` with a manifest and `broken` with a manifest that is not JSON, and their reads. */
+/**
+ * Stubs the list of two packages, `tools` with a manifest and two writes and `broken` with a manifest that is not JSON and no
+ * write, and their reads.
+ */
 function stubPackages() {
   const fetchMock = vi.fn(async (input: string): Promise<Response> => {
     if (input === files) {
       return json({
         items: [
-          { package: 'broken', path: 'axis-package.json', version: 'v1' },
-          { package: 'broken', path: 'index.js', version: 'v2' },
-          { package: 'tools', path: 'adapter.py', version: 'v3' },
-          { package: 'tools', path: 'axis-package.json', version: 'v4' },
+          { package: 'broken', path: 'axis-package.json', version: 'v1', updatedAt: null, updatedBy: null },
+          { package: 'broken', path: 'index.js', version: 'v2', updatedAt: null, updatedBy: null },
+          {
+            package: 'tools',
+            path: 'adapter.py',
+            version: 'v3',
+            updatedAt: '2026-11-03T08:00:00Z',
+            updatedBy: { id: 'ada', name: 'Ada Lovelace' },
+          },
+          {
+            package: 'tools',
+            path: 'axis-package.json',
+            version: 'v4',
+            updatedAt: '2026-11-02T09:30:00Z',
+            updatedBy: { id: 'linh', name: 'Linh Nguyen' },
+          },
         ],
       })
+    }
+    if (input === '/api/me') {
+      return json({ id: 'someone', displayName: 'Someone', roles: ['author'], users: false })
     }
     if (input === fileRoute('broken', 'axis-package.json')) {
       return json({ package: 'broken', path: 'axis-package.json', version: 'v1', content: '{ not json' })
@@ -79,23 +97,41 @@ describe('StudioPackages', () => {
     renderInRouter(<StudioPackages application="Shop" folderRevision={0} />)
 
     const table = await screen.findByTestId('studio-packages')
-    const tools = (await within(table).findByTestId('studio-package-tools')).closest('tr')!
     expect(
-      within(tools)
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Purchasing tools', 'tools', 'Python', '1.2.0'])
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual([
+      text('shell.studio.packages.label'),
+      text('shell.studio.id'),
+      text('shell.studio.packages.language'),
+      text('shell.studio.packages.version'),
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+    ])
+    const tools = (await within(table).findByTestId('studio-package-tools')).closest('tr')!
+    const toolsCells = within(tools).getAllByRole('cell')
+    expect(toolsCells.slice(0, 4).map((cell) => cell.textContent)).toEqual([
+      'Purchasing tools',
+      'tools',
+      'Python',
+      '1.2.0',
+    ])
+    // Updated and Updated by come from the newest write of the package's files, and are the last cells.
+    expect(toolsCells).toHaveLength(6)
+    expect(toolsCells[4].querySelector('time')?.getAttribute('datetime')).toBe('2026-11-03T08:00:00Z')
+    expect(toolsCells[5]).toHaveTextContent('Ada Lovelace')
     expect(within(tools).getByRole('link', { name: 'Purchasing tools' })).toHaveAttribute(
       'href',
       '/studio?app=Shop&view=packages&package=tools',
     )
-    // A manifest that is not JSON still gives a row, with the id as the label.
+    // A manifest that is not JSON still gives a row, with the id as the label, and a package with no write shows the dash.
     const broken = within(table).getByTestId('studio-package-broken').closest('tr')!
     expect(
       within(broken)
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['broken', 'broken', '—', '—'])
+    ).toEqual(['broken', 'broken', '—', '—', '—', '—'])
     expect(within(table).getAllByTestId(/^studio-package-/)).toHaveLength(2)
   })
 

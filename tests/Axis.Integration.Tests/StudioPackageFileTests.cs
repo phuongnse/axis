@@ -506,6 +506,77 @@ public sealed class StudioPackageFileTests(PostgreSqlFixture database) : IClassF
     }
 
     [Fact]
+    public async Task The_list_gives_the_last_studio_writer_after_a_create_a_replace_and_a_move()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        using var revisions = new TemporaryFolder();
+        await using var factory = await CreateFactoryAsync(folder.Path, revisions.Path, switchOn: true);
+        using var client = factory.CreateClient().SignedInAs("developer");
+        byte[] first = [.. "print('v1')\n"u8];
+
+        using var create = await SendAsync(client, HttpMethod.Put, FileUrl, """{"content":"print('v1')\n"}""", ("If-None-Match", "*"));
+        Assert.Equal(HttpStatusCode.OK, create.StatusCode);
+        AssertWriter(Assert.Single(await ListAsync(client)));
+
+        using var replace = await SendAsync(client, HttpMethod.Put, FileUrl, """{"content":"print('v2')\n"}""", ("If-Match", $"\"{Version(first)}\""));
+        Assert.Equal(HttpStatusCode.OK, replace.StatusCode);
+        var replaced = Assert.Single(await ListAsync(client));
+        AssertWriter(replaced);
+        Assert.Equal(Version([.. "print('v2')\n"u8]), replaced.GetProperty("version").GetString());
+
+        using var move = await SendAsync(
+            client, HttpMethod.Post, MoveUrl, MoveBody(("adapter.py", "lib/adapter.py", replaced.GetProperty("version").GetString()!)));
+        Assert.Equal(HttpStatusCode.OK, move.StatusCode);
+        var moved = Assert.Single(await ListAsync(client));
+        Assert.Equal("lib/adapter.py", moved.GetProperty("path").GetString());
+        AssertWriter(moved);
+    }
+
+    [Fact]
+    public async Task The_list_gives_no_writer_after_a_change_outside_studio_or_a_delete_followed_by_the_same_bytes_written_outside_studio()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        using var revisions = new TemporaryFolder();
+        await using var factory = await CreateFactoryAsync(folder.Path, revisions.Path, switchOn: true);
+        using var client = factory.CreateClient().SignedInAs("developer");
+        var adapter = Path.Combine(folder.Path, "packages", "x", "adapter.py");
+        byte[] first = [.. "print('v1')\n"u8];
+
+        using var create = await SendAsync(client, HttpMethod.Put, FileUrl, """{"content":"print('v1')\n"}""", ("If-None-Match", "*"));
+        Assert.Equal(HttpStatusCode.OK, create.StatusCode);
+        AssertWriter(Assert.Single(await ListAsync(client)));
+
+        File.WriteAllBytes(adapter, [.. "print('outside')\n"u8]);
+        AssertNoWriter(Assert.Single(await ListAsync(client)));
+
+        // Putting the written bytes back is the version that the record holds, so the writer shows again.
+        File.WriteAllBytes(adapter, first);
+        AssertWriter(Assert.Single(await ListAsync(client)));
+
+        using var delete = await SendAsync(client, HttpMethod.Delete, FileUrl, null, ("If-Match", $"\"{Version(first)}\""));
+        Assert.Equal(HttpStatusCode.OK, delete.StatusCode);
+        Assert.Empty(await ListAsync(client));
+        File.WriteAllBytes(adapter, first);
+        AssertNoWriter(Assert.Single(await ListAsync(client)));
+    }
+
+    [Fact]
+    public async Task The_list_answers_403_without_the_author_role_and_401_without_a_session()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        using var revisions = new TemporaryFolder();
+        await using var factory = await CreateFactoryAsync(folder.Path, revisions.Path, switchOn: true);
+        using var outsider = factory.CreateClient().SignedInAs("outsider");
+        using var anonymous = factory.CreateClient();
+
+        using var denied = await outsider.GetAsync(new Uri($"{Url}/package-files", UriKind.Relative), CancellationToken);
+        using var unsigned = await anonymous.GetAsync(new Uri($"{Url}/package-files", UriKind.Relative), CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);
+    }
+
+    [Fact]
     public async Task A_developer_moves_two_package_files_as_one_revision_and_one_undo_puts_both_back()
     {
         using var folder = StudioPublishTests.NewFolder();
@@ -701,6 +772,26 @@ public sealed class StudioPackageFileTests(PostgreSqlFixture database) : IClassF
             .Select(file => $"{Path.GetRelativePath(folder, file)} {Version(File.ReadAllBytes(file))}")
             .Order(StringComparer.Ordinal)];
 
+    private static async Task<List<JsonElement>> ListAsync(HttpClient client)
+    {
+        using var response = await client.GetAsync(new Uri($"{Url}/package-files", UriKind.Relative), CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await ReadAsync(response)).GetProperty("items").EnumerateArray()];
+    }
+
+    private static void AssertWriter(JsonElement item)
+    {
+        Assert.Equal("developer", item.GetProperty("updatedBy").GetProperty("id").GetString());
+        Assert.Equal("Developer User", item.GetProperty("updatedBy").GetProperty("name").GetString());
+        Assert.NotEqual(default, item.GetProperty("updatedAt").GetDateTimeOffset());
+    }
+
+    private static void AssertNoWriter(JsonElement item)
+    {
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("updatedBy").ValueKind);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("updatedAt").ValueKind);
+    }
+
     private static async Task<string> CreateDraftAsync(WebApplicationFactory<Program> factory, string folder, string revisions, string userId)
     {
         var drafts = StudioDrafts.For(revisions, folder, userId, userId, factory.Services.GetRequiredService<IStudioWriteLock>())!;
@@ -748,13 +839,16 @@ public sealed class StudioPackageFileTests(PostgreSqlFixture database) : IClassF
     private async Task<WebApplicationFactory<Program>> CreateFactoryAsync(string folder, string revisions, bool switchOn)
     {
         var platform = await database.CreateDatabaseAsync("studio_package_files", CancellationToken);
+
+        // The write records and the list read the tenant's tables, which this host does not activate to migrate.
+        await DataDatabaseFixture.MigrateTenantAsync(platform, CancellationToken);
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
             builder.UseTestPlatform(platform);
             builder.UseSetting("Tenants:default:Hosts:0", "localhost");
-            builder.UseSetting("Tenants:default:ConnectionString", PostgreSqlServer.RuntimeConnectionString(database.ConnectionString));
-            builder.UseSetting("Tenants:default:SchemaConnectionString", database.ConnectionString);
+            builder.UseSetting("Tenants:default:ConnectionString", PostgreSqlServer.RuntimeConnectionString(platform));
+            builder.UseSetting("Tenants:default:SchemaConnectionString", platform);
             builder.UseSetting("Extensions:Path", SamplePackages.Path);
             builder.UseSetting("Modules:Path", SampleModules.Path);
             builder.UseSetting("Studio:Folders:0", folder);

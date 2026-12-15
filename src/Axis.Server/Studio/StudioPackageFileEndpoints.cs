@@ -16,7 +16,10 @@ namespace Axis.Server.Studio;
 /// <summary>
 /// The routes of an application's package files, the files under <c>packages/</c> of its working folder, see
 /// <c>docs/reference/studio-packages.md#the-authoring-api</c>. <c>GET /api/studio/apps/{application}/package-files</c> answers
-/// <c>{ items: [{ package, path, version }] }</c>, sorted by file. <c>GET .../packages/{package}/files/{**path}</c> answers
+/// <c>{ items: [{ package, path, version, updatedAt, updatedBy }] }</c>, sorted by file. <c>updatedAt</c> and
+/// <c>updatedBy</c> (<c>{ id, name }</c>) are the file's last Studio write, and null unless the file still has the version
+/// that the write left, see <see cref="StudioWriteRecords"/>. A create, a replace or a move in the working folder records its writer,
+/// a delete forgets the file's record and a draft write records nothing. <c>GET .../packages/{package}/files/{**path}</c> answers
 /// <c>{ package, path, version, content }</c> with the version as a quoted <c>ETag</c>. Both need the author role only.
 /// <c>PUT</c> on that path takes <c>{ content }</c>, with <c>If-Match</c> to replace or <c>If-None-Match: *</c> to create, writes the
 /// UTF-8 bytes of <c>content</c> as given and answers <c>{ version, diagnostics }</c>. <c>DELETE</c> removes the file when
@@ -65,7 +68,7 @@ internal static class StudioPackageFileEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        string application, string? draft, HttpContext httpContext, StudioOptions options, IStudioWriteLock writeLock)
+        string application, string? draft, HttpContext httpContext, StudioOptions options, IStudioWriteLock writeLock, TenantDatabase database)
     {
         var (folder, refusal) = await StudioEndpoints.FindFolderAsync(application, httpContext, options);
         if (folder is null)
@@ -82,11 +85,34 @@ internal static class StudioPackageFileEndpoints
 
             var listed = await drafts.ListPackageFilesAsync(draft, httpContext.RequestAborted);
             return Refused(listed.Refusal) ?? Results.Ok(new StudioPackageFileListResponse(
-                [.. listed.Value!.Select(item => new StudioPackageFileItem(item.Package, item.Path, item.Version))]));
+                await ItemsAsync(folder, listed.Value!, database, httpContext.RequestAborted)));
         }
 
         return Results.Ok(new StudioPackageFileListResponse(
-            [.. StudioPackageFiles.List(folder).Select(item => new StudioPackageFileItem(item.Package, item.Path, item.Version))]));
+            await ItemsAsync(folder, StudioPackageFiles.List(folder), database, httpContext.RequestAborted)));
+    }
+
+    // The list items of the files, each with its last Studio writer while the file has the version that the write left. A draft's
+    // unchanged file has the working folder's version and keeps its writer, a file changed in the draft names none.
+    private static async Task<IReadOnlyList<StudioPackageFileItem>> ItemsAsync(
+        string folder, IReadOnlyList<(string Package, string Path, string Version)> files, TenantDatabase database, CancellationToken cancellationToken)
+    {
+        var connection = await database.GetConnectionAsync(cancellationToken);
+        var writers = await StudioWriteRecords.WritersAsync(
+            connection,
+            folder,
+            [.. files.Select(item => (StudioPackageFiles.File(item.Package, item.Path)!, item.Version))],
+            cancellationToken);
+        return
+        [
+            .. files.Select(item =>
+            {
+                var written = writers.TryGetValue(StudioPackageFiles.File(item.Package, item.Path)!, out var hit)
+                    ? ((StudioWriter Writer, DateTimeOffset WrittenAt)?)hit
+                    : null;
+                return new StudioPackageFileItem(item.Package, item.Path, item.Version, written?.WrittenAt, written?.Writer);
+            }),
+        ];
     }
 
     private static async Task<IResult> GetAsync(
@@ -220,6 +246,7 @@ internal static class StudioPackageFileEndpoints
             return refused;
         }
 
+        await StudioWriteRecords.RecordAsync(httpContext, folder, [(file, outcome.Version!)]);
         httpContext.Response.Headers.ETag = $"\"{outcome.Version}\"";
         return Results.Ok(new StudioPatchResponse(outcome.Version!, StudioDiagnostics.Compile(folder, packages, modules)));
     }
@@ -281,6 +308,7 @@ internal static class StudioPackageFileEndpoints
             return refused;
         }
 
+        await StudioWriteRecords.ForgetAsync(httpContext, folder, [file]);
         return Results.Ok(new StudioDeleteResponse(StudioDiagnostics.Compile(folder, packages, modules)));
     }
 
@@ -389,6 +417,11 @@ internal static class StudioPackageFileEndpoints
             return refused;
         }
 
+        // A move keeps each file's bytes, so its version is the moved file's. The new path is credited to the mover and a path that
+        // nothing moves onto loses its record.
+        var targets = mapped.Select(move => move.To).ToHashSet(StringComparer.Ordinal);
+        await StudioWriteRecords.RecordAsync(httpContext, folder, [.. mapped.Select(move => (move.To, StudioWrites.Unquote(move.Version)))]);
+        await StudioWriteRecords.ForgetAsync(httpContext, folder, [.. mapped.Select(move => move.From).Where(from => !targets.Contains(from))]);
         return Results.Ok(new StudioDeleteResponse(StudioDiagnostics.Compile(folder, packages, modules)));
     }
 
@@ -470,8 +503,11 @@ internal static class StudioPackageFileEndpoints
 /// <summary>The package files of a Studio folder, sorted by file.</summary>
 internal sealed record StudioPackageFileListResponse(IReadOnlyList<StudioPackageFileItem> Items);
 
-/// <summary>One package file in the list: its package, its path inside the package and the SHA-256 of its bytes as lower-case hex.</summary>
-internal sealed record StudioPackageFileItem(string Package, string Path, string Version);
+/// <summary>
+/// One package file in the list: its package, its path inside the package and the SHA-256 of its bytes as lower-case hex. <c>UpdatedAt</c>
+/// and <c>UpdatedBy</c> are the last Studio write, and null unless the file still has the version that the write left.
+/// </summary>
+internal sealed record StudioPackageFileItem(string Package, string Path, string Version, DateTimeOffset? UpdatedAt, StudioWriter? UpdatedBy);
 
 /// <summary>One package file with its text, read as UTF-8, and its version.</summary>
 internal sealed record StudioPackageFileResponse(string Package, string Path, string Version, string Content);
