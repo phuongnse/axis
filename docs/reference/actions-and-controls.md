@@ -327,10 +327,10 @@ person reads it before the content it is about.
   `SectionPart`'s message.
 - **An AI request's step.** The Result step puts the accept's status or its conflict first in its body, above the
   checks and the review.
-- **A Studio editor's save messages** _(planned, #6249)_. A resource's editor, a module's editor and a module
+- **A Studio editor's save messages.** A resource's editor, a module's editor and a module
   contract's page put a stale version's conflict, with Reload, a failed save and a failed delete first, above
   their content, as a package's workspace does.
-- **A save's confirmation** _(planned, #6249)_. A save that a person asks for and that succeeds shows "Saved." as a
+- **A save's confirmation.** A save that a person asks for and that succeeds shows "Saved." as a
   success notice for three seconds. It never stays on screen as a label. A new save replaces the notice rather
   than stacking another. The notice outlives the move a save makes, such as a site's form going back to its table.
   A save that Axis makes by itself, such as a package's save before a build, a test or a run, shows none.

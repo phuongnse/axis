@@ -1,5 +1,8 @@
 import { ConfigProvider, Flex, Form } from 'antd'
 import { AxisAlert } from './AxisAlert'
+import { ConflictAlert } from './ConflictAlert'
+import { useNotice } from './noticeContext'
+import { openSavedNotice } from './savedNotice'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { antLocaleFor } from './antLocale'
@@ -90,6 +93,7 @@ function FooterRow({ children }: { children: ReactNode }) {
  */
 export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale }: FormWidgetProps) {
   const t = useText()
+  const notice = useNotice()
   const { spacing } = useDesignTokens()
   const navigate = useNavigate()
   const location = useLocation()
@@ -212,6 +216,8 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
     try {
       const result = await saveRecord(entity.recordsPath, recordId, body, formName)
       if (result.ok) {
+        // The notice outlives the move back to the table, see docs/reference/actions-and-controls.md#messages.
+        openSavedNotice(notice, t)
         navigate(returnTo, { state: leaveWithoutAsking })
         return
       }
@@ -393,18 +399,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
             <PageName name={fillText(t('shell.form.newRecord'), { entity: label })} line={null} />
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
-          {conflict && (
-            <AxisAlert
-              data-testid="form-conflict"
-              kind="warning"
-              message={t('shell.form.conflict')}
-              action={
-                <AxisButton role="secondary" onClick={reload}>
-                  {t('shell.form.reload')}
-                </AxisButton>
-              }
-            />
-          )}
+          {conflict && <ConflictAlert subject="record" data-testid="form-conflict" onReload={() => void reload()} />}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}
           {form.formError}
           {steps.progress}

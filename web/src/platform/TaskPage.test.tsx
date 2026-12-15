@@ -13,6 +13,7 @@ import { platformCatalog, text, type TextKey } from '../test/texts'
 import { formItem } from '../test/antd'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
+import { NoticeProvider } from './NoticeProvider'
 
 vi.mock('./navigation')
 
@@ -298,8 +299,10 @@ function taskPage(outerCatalogs: TextCatalog[] = catalogs, recordPages: Record<s
 function renderPage(outerCatalogs: TextCatalog[] = catalogs, recordPages: Record<string, string> | null = null) {
   return render(
     <MemoryRouter initialEntries={[`/e2e/tasks/${taskId}`]}>
-      {taskPage(outerCatalogs, recordPages)}
-      <CurrentPath />
+      <NoticeProvider>
+        {taskPage(outerCatalogs, recordPages)}
+        <CurrentPath />
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -774,6 +777,32 @@ describe('TaskPage', () => {
           .getAllByRole('button')
           .map((button) => button.textContent),
       ).toEqual(['Approve', 'Return', 'Reject'])
+    })
+
+    it('shows "Saved." after a Save that succeeds', async () => {
+      stubTaskApi({ subjects: [subject, afterSave] })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+
+      expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+    })
+
+    it('shows no "Saved." when the save is refused', async () => {
+      stubTaskApi({
+        save: {
+          status: 400,
+          body: { title: 'Invalid.', status: 400, errors: { '/values/decisionComments': ['Too long.'] } },
+        },
+      })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+
+      expect(await screen.findByText('Too long.')).toBeInTheDocument()
+      expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
     })
 
     it('sends the saved record version with a later outcome', async () => {

@@ -13,6 +13,7 @@ import { followLink, renderGuarded } from '../test/leaveGuard'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { text, textPattern } from '../test/texts'
 import { StudioModuleEditor } from './StudioModuleEditor'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -82,7 +83,13 @@ function renderEditor(
       </TextProvider>
     </ThemeModeProvider>
   )
-  const router = mount ? mount(ui) : render(<MemoryRouter>{ui}</MemoryRouter>) && undefined
+  const router = mount
+    ? mount(ui)
+    : render(
+        <MemoryRouter>
+          <NoticeProvider>{ui}</NoticeProvider>
+        </MemoryRouter>,
+      ) && undefined
   return { fetchMock, onWritten, router }
 }
 
@@ -222,6 +229,29 @@ describe('StudioModuleEditor', () => {
 
     expect(await screen.findByTestId('studio-conflict')).toBeInTheDocument()
     expect(screen.getByTestId('studio-save')).toBeDisabled()
+  })
+
+  it('shows the conflict and the failed save before the designer', async () => {
+    renderEditor((_url, init) => (init?.method === 'PUT' ? problem(409) : read(layer)))
+    await rename()
+    await userEvent.click(screen.getByTestId('studio-save'))
+
+    const conflict = await screen.findByTestId('studio-conflict')
+    expect(
+      conflict.compareDocumentPosition(screen.getByTestId('studio-entity-designer')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(within(conflict).getByRole('button', { name: text('shell.studio.reload') })).toBeVisible()
+  })
+
+  it('shows the failed save before the designer', async () => {
+    renderEditor((_url, init) => (init?.method === 'PUT' ? problem(400, 'Refused.') : read(null)))
+    await rename()
+    await userEvent.click(screen.getByTestId('studio-save'))
+
+    const failed = await screen.findByTestId('studio-save-error')
+    expect(
+      failed.compareDocumentPosition(screen.getByTestId('studio-entity-designer')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('shows the problem title when the save route refuses the edit', async () => {

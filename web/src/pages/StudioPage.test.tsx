@@ -38,6 +38,7 @@ import {
 } from '../test/antd'
 import { cancelEntityField, doneEntityField, openEntityField } from '../test/entityFields'
 import { platformCatalog, text, textPattern } from '../test/texts'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
 
@@ -375,8 +376,10 @@ function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
           <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim }}>
             <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
               <MemoryRouter initialEntries={[entry]}>
-                <StudioPage />
-                <Location />
+                <NoticeProvider>
+                  <StudioPage />
+                  <Location />
+                </NoticeProvider>
               </MemoryRouter>
             </ShellAsideContext.Provider>
           </ShellSidebarContext.Provider>
@@ -411,10 +414,12 @@ function renderGuardedPage(entries: string[]) {
                 <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim: () => () => {} }}>
                   <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
                     <UnsavedChangesGuard>
-                      <StudioPage />
-                      <Location />
-                      <Link to="/">Home</Link>
-                      <LeaveWithoutSaving />
+                      <NoticeProvider>
+                        <StudioPage />
+                        <Location />
+                        <Link to="/">Home</Link>
+                        <LeaveWithoutSaving />
+                      </NoticeProvider>
                     </UnsavedChangesGuard>
                   </ShellAsideContext.Provider>
                 </ShellSidebarContext.Provider>
