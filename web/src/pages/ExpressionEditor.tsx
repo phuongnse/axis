@@ -8,6 +8,7 @@ import { Flex, Modal, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
+import { DialogFooter } from '../platform/DialogFooter'
 import {
   checkStudioExpression,
   fetchStudioExpressionScope,
@@ -88,6 +89,8 @@ export default function ExpressionEditor({
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const dialogView = useRef<EditorView | null>(null)
   const [expanded, setExpanded] = useState(false)
+  /** Proposed (#5032): edit a local draft in the dialog so Cancel discards and Apply commits. */
+  const [dialogDraft, setDialogDraft] = useState(value)
   const [themeCompartment] = useState(() => new Compartment())
   const [result, setResult] = useState<Result>({ type: null, error: null, reading: null })
   const [checking, setChecking] = useState(true)
@@ -279,15 +282,19 @@ export default function ExpressionEditor({
           <AxisButton
             role="subtle"
             size="small"
+            data-testid="studio-expression-expand"
             nameKey="shell.studio.expression.expand"
             icon={<ExpandAltOutlined />}
             style={{ position: 'absolute', top: 3, right: 3 }}
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              setDialogDraft(value)
+              setExpanded(true)
+            }}
           />,
           frame,
         )}
       {call !== null && (
-        <div data-testid="studio-expression-signature">
+        <div data-testid="studio-expression-signature" style={{ marginTop: 4 }}>
           <Typography.Text>
             {call.fn.name}(
             {call.fn.parameters.map((parameter, index) => (
@@ -302,7 +309,7 @@ export default function ExpressionEditor({
         </div>
       )}
       {result.error !== null ? (
-        <div data-testid="studio-expression-error">
+        <div data-testid="studio-expression-error" style={{ marginTop: 4 }}>
           <Typography.Text type="danger">{result.error.message}</Typography.Text>{' '}
           <Typography.Text type="secondary">
             <small>{result.error.code}</small>
@@ -311,15 +318,21 @@ export default function ExpressionEditor({
       ) : (
         <>
           {result.reading !== null && (
-            <div data-testid="studio-expression-reading">
+            <div data-testid="studio-expression-reading" style={{ marginTop: 4 }}>
               <Typography.Text type="secondary">{t('shell.studio.expression.inWords')}</Typography.Text>{' '}
               <ExpressionReading reading={result.reading} names={names} locale={locale} />
             </div>
           )}
           {/* The reading replaces what the place gives, unless the place takes any type, so the type shows under it. */}
           {line !== null && (result.reading === null || !scope?.type) && (
-            <div>
-              <Typography.Text data-testid="studio-expression-type">{line}</Typography.Text>
+            <div style={{ marginTop: 4 }}>
+              <Typography.Text
+                data-testid="studio-expression-type"
+                type="secondary"
+                style={{ fontSize: 12, lineHeight: '20px' }}
+              >
+                {line}
+              </Typography.Text>
             </div>
           )}
         </>
@@ -329,7 +342,17 @@ export default function ExpressionEditor({
           open
           width={tokens.size.dialog.large}
           title={name}
-          footer={null}
+          footer={
+            <DialogFooter
+              finishText={locale.startsWith('vi') ? 'Áp dụng' : 'Apply'}
+              cancelText={t('shell.studio.cancel')}
+              onFinish={() => {
+                onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
+                setExpanded(false)
+              }}
+              onCancel={() => setExpanded(false)}
+            />
+          }
           onCancel={() => setExpanded(false)}
           destroyOnHidden
         >
@@ -339,28 +362,30 @@ export default function ExpressionEditor({
               resourceId={resourceId}
               path={path}
               name={name}
-              value={value}
+              value={dialogDraft}
               required={required}
               draft={draft}
               options={options}
               names={names}
               inDialog
               onView={(view) => (dialogView.current = view)}
-              onChange={onChange}
+              onChange={(_, next) => setDialogDraft(next ?? '')}
             />
-            <ExpressionPanel
-              scope={scope}
-              rules={options().filter((option) => option.type === 'rule')}
-              names={names}
-              onPick={(text, cursorInside) => {
-                const view = dialogView.current
-                if (view) {
-                  const { from, to } = view.state.selection.main
-                  insertAt(view, from, to, text, cursorInside)
-                  view.focus()
-                }
-              }}
-            />
+            <div style={{ borderTop: `1px solid ${tokens.colour.borderSubtle}`, paddingTop: tokens.spacing.md }}>
+              <ExpressionPanel
+                scope={scope}
+                rules={options().filter((option) => option.type === 'rule')}
+                names={names}
+                onPick={(text, cursorInside) => {
+                  const view = dialogView.current
+                  if (view) {
+                    const { from, to } = view.state.selection.main
+                    insertAt(view, from, to, text, cursorInside)
+                    view.focus()
+                  }
+                }}
+              />
+            </div>
           </Flex>
         </Modal>
       )}
@@ -413,8 +438,8 @@ const boxTheme = sharedTheme((tokens, mode) => [
   EditorView.theme({ '.cm-line': { paddingRight: `${tokens.size.smallControl + 6}px` } }),
 ])
 
-// Eight lines at CodeMirror's line height of 1.4, plus the 4px of padding above and below the content.
+// Proposed (#5032): start the expanded editor at 3 lines and let it grow with its text, instead of 8 empty lines.
 const dialogTheme = sharedTheme((tokens, mode) => [
   expressionTheme(tokens, mode),
-  EditorView.theme({ '.cm-content': { minHeight: `calc(${8 * 1.4}em + 8px)` } }),
+  EditorView.theme({ '.cm-content': { minHeight: `calc(${3 * 1.4}em + 8px)` } }),
 ])

@@ -1045,6 +1045,16 @@ function expressionEntityResource(): StudioResource {
           label: { textKey: 'request.amountWithTax' },
           expression: 'amount * 1.1',
         },
+        {
+          name: 'neededBy',
+          type: 'date',
+          label: { textKey: 'request.neededBy' },
+        },
+        {
+          name: 'urgent',
+          type: 'boolean',
+          label: { textKey: 'request.urgent' },
+        },
       ],
       validations: [
         {
@@ -1070,6 +1080,8 @@ function expressionNames(): StudioNames {
             fields: [
               ...entity.fields,
               { name: 'amountWithTax', type: 'decimal', target: null, values: null, unique: false },
+              { name: 'neededBy', type: 'date', target: null, values: null, unique: false },
+              { name: 'urgent', type: 'boolean', target: null, values: null, unique: false },
             ],
           }
         : entity,
@@ -1077,6 +1089,8 @@ function expressionNames(): StudioNames {
     texts: [
       ...own.texts,
       { key: 'request.amountWithTax', texts: { [locale]: 'Amount with tax' }, usedBy: 1 },
+      { key: 'request.neededBy', texts: { [locale]: 'Needed by' }, usedBy: 1 },
+      { key: 'request.urgent', texts: { [locale]: 'Urgent' }, usedBy: 1 },
       { key: 'request.amountPositive', texts: { [locale]: 'The amount must be more than zero.' }, usedBy: 1 },
     ],
   }
@@ -1122,12 +1136,106 @@ const expressionChecks: Partial<Record<string, ExpressionCheck>> = {
 const expressionFields: ExpressionScope['fields'] = [
   { name: 'title', labelKey: 'request.title', type: 'text' },
   { name: 'amount', labelKey: 'request.amount', type: 'decimal' },
+  { name: 'neededBy', labelKey: 'request.neededBy', type: 'date' },
+  { name: 'urgent', labelKey: 'request.urgent', type: 'boolean' },
+]
+
+/** The functions `POST /api/studio/apps/{application}/expressions/scope` answers for these places, matching ExpressionFunctions.cs. */
+const expressionFunctions: ExpressionScope['functions'] = [
+  {
+    name: 'length',
+    parameters: ['text'],
+    result: 'integer',
+    group: 'text',
+    example: 'length(title)',
+    description: 'Counts the characters in a text.',
+  },
+  {
+    name: 'contains',
+    parameters: ['text', 'text'],
+    result: 'boolean',
+    group: 'text',
+    example: "contains(title, 'PR-')",
+    description: 'Tells whether a text holds another text, matching letter case.',
+  },
+  {
+    name: 'startsWith',
+    parameters: ['text', 'text'],
+    result: 'boolean',
+    group: 'text',
+    example: "startsWith(title, 'PR-')",
+    description: 'Tells whether a text starts with another text, matching letter case.',
+  },
+  {
+    name: 'abs',
+    parameters: ['n'],
+    result: 'n',
+    group: 'number',
+    example: 'abs(balance)',
+    description: 'Gives the absolute value of a number.',
+  },
+  {
+    name: 'round',
+    parameters: ['decimal', 'integer'],
+    result: 'decimal',
+    group: 'number',
+    example: 'round(amount, 2)',
+    description: 'Rounds a number to the given number of digits after the decimal point.',
+  },
+  {
+    name: 'addDays',
+    parameters: ['date', 'integer'],
+    result: 'date',
+    group: 'date',
+    example: 'addDays(orderDate, 30)',
+    description: 'Adds a number of days to a date. A negative number goes back.',
+  },
+  {
+    name: 'daysBetween',
+    parameters: ['date', 'date'],
+    result: 'integer',
+    group: 'date',
+    example: 'daysBetween(orderDate, dueDate)',
+    description: 'Counts the days from the first date to the second.',
+  },
+  {
+    name: 'today',
+    parameters: [],
+    result: 'date',
+    group: 'date',
+    example: 'today()',
+    description: "Gives today's date in the application's time zone.",
+  },
+  {
+    name: 'coalesce',
+    parameters: ['a', 'b', '…'],
+    result: 'a',
+    group: 'logic',
+    example: 'coalesce(nickname, name)',
+    description: 'Gives the first value that is not empty.',
+  },
+  {
+    name: 'if',
+    parameters: ['condition', 'then', 'else'],
+    result: 'then',
+    group: 'logic',
+    example: 'if(urgent, 1, 3)',
+    description: 'Gives the then value when the condition is true, and the else value otherwise.',
+  },
+  {
+    name: 'currentUser',
+    parameters: [],
+    result: 'text',
+    group: 'context',
+    example: 'currentUser()',
+    description: 'Gives the id of the signed-in user.',
+  },
 ]
 
 /** The scope of the computed field, which gives a decimal, and of the validation, which gives yes or no. */
 const expressionScopes: Partial<Record<string, ExpressionScope>> = {
-  '/fields/2/expression': { type: 'decimal', fields: expressionFields, functions: [] },
-  '/validations/0/expression': { type: 'boolean', fields: expressionFields, functions: [] },
+  '/fields/2/expression': { type: 'decimal', fields: expressionFields, functions: expressionFunctions },
+  '/validations/0/expression': { type: 'boolean', fields: expressionFields, functions: expressionFunctions },
 }
 
 /**
