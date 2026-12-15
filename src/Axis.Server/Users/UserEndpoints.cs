@@ -1,5 +1,6 @@
 using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
+using Axis.Data.Audit;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
 using Axis.Hosting.Problems;
@@ -34,9 +35,11 @@ namespace Axis.Server.Users;
 /// <para>
 /// <c>GET /api/users</c> lists the users of the tenant's realm to an administrator, as
 /// <c>{ "items": [...], "page", "pageSize", "totalCount" }</c>, see <c>docs/reference/user-administration.md#read-routes</c>. It reads every
-/// user through the realm's users client and joins <c>axis.user_profiles</c> for the status and the last sign-in. It reads the record API's
+/// user through the realm's users client and joins <c>axis.user_profiles</c> for the status and the last sign-in. It also reads the newest
+/// administrator action on each user from <c>axis.audit_records</c> for <c>updatedAt</c> and <c>updatedBy</c>, and <c>updatedBy</c> is sorted and
+/// filtered by the shown name, or by the id without a name. It reads the record API's
 /// <c>page</c>, <c>pageSize</c>, <c>sort</c>, <c>search</c> and <c>filter</c> through <see cref="ListQuery{T}"/>, over the declared fields
-/// <c>displayName</c>, <c>email</c>, <c>provider</c>, <c>status</c> and <c>lastSignedInAt</c>, and a search looks in <c>displayName</c> and
+/// <c>displayName</c>, <c>email</c>, <c>provider</c>, <c>status</c>, <c>lastSignedInAt</c>, <c>updatedAt</c> and <c>updatedBy</c>, and a search looks in <c>displayName</c> and
 /// <c>email</c>. An invalid parameter, and a sort or filter on another field, is a 400 that names the parameter. Without <c>sort</c> the
 /// items are ordered by display name. A request is checked in order: signed-in user (401), administrator role (403), a tenant with a users
 /// client (404), the parameters (400). A failure at the identity provider is a 502 with a fixed title, and the log names the step
@@ -72,6 +75,12 @@ internal static partial class UserEndpoints
             ListColumnKind.Date,
             item => item.LastSignedInAt is { } at ? DateOnly.FromDateTime(at.UtcDateTime) : (DateOnly?)null,
             Order: item => item.LastSignedInAt),
+        new(
+            "updatedAt",
+            ListColumnKind.Date,
+            item => item.UpdatedAt is { } at ? DateOnly.FromDateTime(at.UtcDateTime) : (DateOnly?)null,
+            Order: item => item.UpdatedAt),
+        new("updatedBy", ListColumnKind.Text, item => item.UpdatedBy is { } by ? by.Name ?? by.Id : null),
     ];
 
     private static async Task<IResult> ListUsersAsync(
@@ -120,6 +129,8 @@ internal static partial class UserEndpoints
 
         var connection = await database.GetConnectionAsync(cancellationToken);
         var signIns = await UserProfiles.FindLastSignInsAsync(connection, [.. listed.Select(realmUser => realmUser.Id)], cancellationToken);
+        var actions = await AuditRecords.FindLastUserActionsAsync(connection, [.. listed.Select(realmUser => realmUser.Id)], cancellationToken);
+        var actorNames = await UserProfiles.FindDisplayNamesAsync(connection, [.. actions.Values.Select(action => action.Actor)], cancellationToken);
         var items = listed
             .Select(realmUser => new UserListItem(
                 realmUser.Id,
@@ -127,7 +138,9 @@ internal static partial class UserEndpoints
                 realmUser.Email,
                 realmUser.ProviderAlias,
                 Status(realmUser.Enabled, signIns.ContainsKey(realmUser.Id)),
-                signIns.TryGetValue(realmUser.Id, out var signedInAt) ? signedInAt : null))
+                signIns.TryGetValue(realmUser.Id, out var signedInAt) ? signedInAt : null,
+                actions.TryGetValue(realmUser.Id, out var action) ? action.OccurredAt : null,
+                actions.TryGetValue(realmUser.Id, out action) ? new UpdatedActorItem(action.Actor, actorNames.GetValueOrDefault(action.Actor)) : null))
             .OrderBy(item => item.DisplayName, StringComparer.InvariantCulture)
             .ToList();
         return Results.Ok(query.Apply(items));
@@ -308,8 +321,18 @@ internal sealed record GivableApplication(Guid Id, string Name, IReadOnlyList<st
 /// <summary>
 /// A realm user of the list. <c>Provider</c> is <c>null</c> for an account, otherwise the alias of the user's federated
 /// identity. <c>Status</c> is <c>invited</c>, <c>active</c> or <c>disabled</c>. <c>LastSignedInAt</c> is <c>null</c> without a profile.
+/// <c>UpdatedAt</c> and <c>UpdatedBy</c> are the time and actor of the newest administrator action on the person, and <c>null</c> when
+/// there is none, see <c>docs/reference/user-administration.md#read-routes</c>.
 /// </summary>
-internal sealed record UserListItem(string Id, string DisplayName, string? Email, string? Provider, string Status, DateTimeOffset? LastSignedInAt);
+internal sealed record UserListItem(
+    string Id,
+    string DisplayName,
+    string? Email,
+    string? Provider,
+    string Status,
+    DateTimeOffset? LastSignedInAt,
+    DateTimeOffset? UpdatedAt,
+    UpdatedActorItem? UpdatedBy);
 
 /// <summary>
 /// The signed-in user's id, display name and role names. <c>Roles</c> are the tenant-wide and platform roles.

@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import type { UpdatedActor } from './updatedColumns'
 
 /** One user of the tenant, as served by `GET /api/users`. */
 export interface UserListItem {
@@ -10,6 +11,10 @@ export interface UserListItem {
   status: 'invited' | 'active' | 'disabled'
   /** When the user last signed in, as an ISO 8601 time, or `null` without a sign-in. */
   lastSignedInAt: string | null
+  /** When an administrator last acted on the person (invite, resend, disable, enable, reset or a role), or `null` when none did. */
+  updatedAt: string | null
+  /** The administrator of that action, with a `null` name when they have no profile, or `null` when none acted. */
+  updatedBy: Exclude<UpdatedActor, string> | null
 }
 
 /** One page of the tenant's users. */
