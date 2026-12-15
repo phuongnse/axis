@@ -1,6 +1,7 @@
 import type { AxisColumn } from './AxisTable'
 import { EventTime } from './EventTime'
 import { PersonName } from './PersonName'
+import { localDay } from './tableFilterModel'
 
 /** Who last updated a row: a person identity rendered through `PersonName`, a plain display name, or `null`. */
 export type UpdatedByValue = string | { id: string; name: string } | null | undefined
@@ -9,7 +10,9 @@ function actorName(actor: UpdatedByValue): string | null {
   if (!actor) {
     return null
   }
-  return typeof actor === 'string' ? (actor.trim() === '' ? null : actor) : actor.name
+  const raw = typeof actor === 'string' ? actor : actor.name
+  const trimmed = raw.trim()
+  return trimmed === '' ? null : trimmed
 }
 
 /**
@@ -53,7 +56,7 @@ export function updatedColumns<T>({
             ...(clientSide ? { sortValue: (row: T) => at(row) ?? null } : {}),
             filter: {
               kind: 'date' as const,
-              ...(clientSide ? { value: (row: T) => at(row) ?? null } : {}),
+              ...(clientSide ? { value: (row: T) => localDay(at(row) ?? null) } : {}),
             },
           }
         : {}),
@@ -68,10 +71,11 @@ export function updatedColumns<T>({
       title: t('shell.table.updatedBy'),
       render: (_value, row) => {
         const actor = by(row)
-        if (!actor) {
+        const name = actorName(actor)
+        if (name === null || !actor) {
           return null
         }
-        return typeof actor === 'string' ? actor : <PersonName id={actor.id} name={actor.name} />
+        return typeof actor === 'string' ? name : <PersonName id={actor.id} name={name} />
       },
       ...(viewControls
         ? {
