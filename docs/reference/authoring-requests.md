@@ -234,7 +234,7 @@ an accept, which [accepting](#accepting) describes.
   It needs no `ready` request. It then stores a `publish` request with the target `preview`, the draft's files as its
   snapshot and the draft in `draft_id`, and answers `202` with it and a `Location`, as `POST .../preview` does. A refused
   preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
-- **New answer fields** _(planned for M35)_. A request answers `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
+- **New answer fields** _(planned for M36)_. A request answers `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
 - **A split's parts and links.** The read route answers a split request's `parts`, its parts in the plan's order, and a
   part's `partOf`, the split request it belongs to, `blockedBy`, the parts it needs, and `blocking`, the parts that need
   it. Each is `{ id, title, state }`, with the part's current state as [the states](#states) give it. The split's plan fixes
@@ -405,14 +405,14 @@ the checks, an independent review and fix rounds.
   The route stops the requests first, before it disables the person. When the engine cannot be reached, the route answers `503` and
   changes nothing else: the person stays enabled with their sessions and gets no audit record, so a second disable runs the whole command, see
   [disabled users](user-administration.md#disabled-users).
-- **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
+- **The frame**. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),
   Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it. A split request ends
   when its parts end.
 - **Requesting changes.** A `ready` request goes into another round (`fixing`) when its author requests
   changes, see [routes](#routes). The next step works in the same draft and sees every
   `changeRequest` comment, oldest first.
-- **Requesting changes and the review** _(planned for M35)_. The next working step also sees the open findings of the review.
+- **Requesting changes and the review** _(planned for M36)_. The next working step also sees the open findings of the review.
 - **The plan's shape**. The plan is an object, and `title` is stored beside it:
 
   ```
@@ -459,7 +459,7 @@ the checks, an independent review and fix rounds.
   An answer that does not fit the shape, such as an unknown property, a wrong severity or the wrong number of criteria or
   checklist entries, is `unfinished`. The review runs with Axis's instructions and checklist, on the read-only tools of
   [reviewing reads only](#states), for every request.
-- **Open findings when rounds run out** _(planned for M35)_. When the fix rounds run out, the blocking findings stay in
+- **Open findings when rounds run out** _(planned for M36)_. When the fix rounds run out, the blocking findings stay in
   `open`, and the request moves to `ready` instead of `failed`.
 - **Outside apps.** A request that an outside MCP client proposes follows the frame, and the
   app makes the change, as [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md) gives the
@@ -479,7 +479,7 @@ the checks, an independent review and fix rounds.
     with Axis's instructions, its checklist and the read-only tools. The app never reviews its own change. When the
     author has not connected their AI, the step makes no model call, stores the outcome `notReviewed` and moves the
     request to `ready`. The page says that no review ran, and only the author accepts the request on its page.
-  - **Fixing** _(planned for M35)_. A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
+  - **Fixing**. A failed check or a review with findings moves the request to `fixing` and starts a round, which adds 1 to `round`. The
     app reads the results through `read_request` and fixes.
   - **Claims.** The agent host lists and claims no `planning`, `working` or `fixing` state of an outside app's request.
   - **Budgets**. The fix rounds and `Ai:RequestTimeout` apply. The token budget applies, and `tokens` count only the
@@ -588,7 +588,7 @@ only [publishing](authoring-publishing.md#publishing) does.
   not, such as the agent host's, gets a tool error that names the address, and the agent host's accept step records that
   as `refused`. Every other refusal is a plain tool error, such as a caller who is not the author of
   the request, or a request that is not `ready`.
-- **Outside apps** _(planned for M35)_. `accept_draft` from an outside app works under the rules of a Studio request:
+- **Outside apps**. `accept_draft` from an outside app works under the rules of a Studio request:
   the application allows auto-accept, the request asked for it when its plan was proposed, and the newest check and
   review passed. A `notReviewed` review never passes. The agent host's turn carries out the engine's `accept` for an
   outside app's `ready` request as for any other.

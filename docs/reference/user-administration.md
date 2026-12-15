@@ -207,7 +207,7 @@ administrator with a browser session only, as the command routes do.
 - **Off.** A send of an [authoring request](authoring-requests.md#routes) answers `403` before the application is
   looked up. `studioAi` is false for every person, so Studio hides the request panel. Requests already sent go on until
   they end, and the other authoring request routes stay open.
-- **On** _(planned for M35)_. An author who has a usable AI connection can send requests, see
+- **On**. An author who has a usable AI connection can send requests, see
   [a person's own key](model-bindings.md#a-persons-own-key).
 - **Outside clients.** The setting does not change outside MCP clients. They keep their own switch, see
   [outside MCP clients](#outside-mcp-clients).

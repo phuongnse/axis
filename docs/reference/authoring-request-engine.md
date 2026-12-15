@@ -158,7 +158,7 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
 | `createParts`                   | The approve route, in the commit of `planApproved`: it stores each part as a request with its first document and its own token, and finishes the action with the part ids, see [routes](authoring-requests.md#routes). No turn of the agent host claims it |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`. After the author's retry of a conflict the request stays `working`, and the agent host's turn carries out `cancel` |
-| `needPerson`, `show` _(planned for M35)_ | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers. The notice of each move is already stored by the move's commit, from the state before and after, not from these actions |
+| `needPerson`, `show` | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers. The notice of each move is already stored by the move's commit, from the state before and after, not from these actions |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
 
@@ -225,7 +225,7 @@ and its `words` and `workspace` are what [reaches the model](authoring-requests.
 
 The engine does what Axis's own loop never did.
 
-- **Shown to the author** _(planned for M35)_. [AI authoring in Studio](ai-authoring-in-studio.md) shows each addition of this section to the author.
+- **Shown to the author**. [AI authoring in Studio](ai-authoring-in-studio.md) shows each addition of this section to the author.
 - **A plan that finds no change.** The plan says why in `noChange` and waits for the author's approval, as every plan does,
   because `planApproval` is `person`.
 - **Questions while the change is made.** The engine's `needPerson` action asks the author, with `questions.stage` `implement` or `fix`
@@ -233,12 +233,12 @@ The engine does what Axis's own loop never did.
   an option for each question, may add a note, and answers through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`
   and stores an `answer` step. The agent host never answers for the author.
 - **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft. The read route answers `diagnosing` while the fix session has checks to diagnose.
-- **Findings followed from round to round** _(planned for M35)_. A finding of one review is checked again by the next.
+- **Findings followed from round to round** _(planned for M36)_. A finding of one review is checked again by the next.
 - **Criteria the review could not verify.** They are `skipped` in [the review's shape](authoring-requests.md#states).
 - **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
   for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
   is `limited`. The read route answers the reset as `pausedUntil`.
-- **A stop by the host** _(planned for M35)_. The agent host sends `stopped` for `noKey` or `keyRefused`, and the
+- **A stop by the host**. The agent host sends `stopped` for `noKey` or `keyRefused`, and the
   request ends `failed` with that outcome, see [key failures](authoring-requests.md#states) and
   [refused keys](authoring-requests.md#states). The disable route sends it
   for `authorDisabled`, see [disabled authors](authoring-requests.md#states).
