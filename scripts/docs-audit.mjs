@@ -92,13 +92,24 @@ export function pagesFor(files, run) {
   return files.filter((file) => audited.test(file)).sort().filter((_, i) => i % shares === run % shares)
 }
 
+/** Raised when the Claude subscription has reached its usage limit, which Claude Code answers as an error with status 429. */
+export class UsageLimitError extends Error {
+  constructor(result) {
+    super(`Claude Code's subscription reached its usage limit (${result})`)
+    this.name = 'UsageLimitError'
+    this.result = result
+  }
+}
+
 /** Returns Claude Code's structured output from its JSON answer, or else the JSON in its result. */
 function outputOf(text) {
   const answer = JSON.parse(text)
+  const result = String(answer.result ?? '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 300)
+  if (answer.is_error && answer.api_error_status === 429) throw new UsageLimitError(result)
   if (answer.is_error) {
-    throw new Error(
-      `Claude Code answered with an error (${answer.terminal_reason ?? answer.subtype}): ${String(answer.result ?? '').slice(0, 300)}`,
-    )
+    throw new Error(`Claude Code answered with an error (${answer.terminal_reason ?? answer.subtype}): ${result}`)
   }
   return answer.structured_output ?? (typeof answer.result === 'string' ? resultJson(answer) : answer.result)
 }
@@ -329,9 +340,10 @@ function run(command, args, options = {}) {
   return result.stdout
 }
 
-function runAsync(command, args, options) {
+// The child's stdin is closed, so Claude Code does not wait for input that never comes. A failed call carries its stdout.
+export function runAsync(command, args, options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, options)
+    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
     child.stdout.setEncoding('utf8')
@@ -345,9 +357,31 @@ function runAsync(command, args, options) {
     child.on('error', (error) => reject(new Error(`${command}: ${error.message}`)))
     child.on('close', (status) => {
       if (status === 0) resolve(stdout)
-      else reject(new Error(failure(command, args, stdout, stderr)))
+      else reject(Object.assign(new Error(failure(command, args, stdout, stderr)), { stdout }))
     })
   })
+}
+
+function isErrorAnswer(text) {
+  try {
+    return JSON.parse(text)?.is_error === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Runs Claude Code and returns its answer. Claude Code exits with status 1 when its answer is an error, and prints
+ * that answer on stdout, so such a failed call returns the answer and parseAnswer or parseHomes names the error.
+ * Any other failed call is thrown as it was, so a failed exit never passes on a success-looking answer.
+ */
+export async function callClaude(command, args) {
+  try {
+    return await runAsync(command, args, { cwd: root })
+  } catch (error) {
+    if (error.stdout && isErrorAnswer(error.stdout)) return error.stdout
+    throw error
+  }
 }
 
 function trackedPages() {
@@ -408,30 +442,40 @@ export function groupsOf(pages) {
   return groups
 }
 
-/** Asks once per group, at most `readers` at a time, and returns the findings of all groups in order. */
+/**
+ * Asks once per group, at most `readers` at a time, and returns the findings of all groups in order. At the usage
+ * limit no further group is asked: the step fails with one line that names the limit and the groups not asked.
+ */
 export async function readGroups(groups, ask) {
   const results = new Array(groups.length)
   let next = 0
+  let limit = null
   const lanes = Array.from({ length: Math.min(readers, groups.length) }, async () => {
-    while (next < groups.length) {
+    while (next < groups.length && !limit) {
       const i = next++
       try {
         results[i] = { findings: parseAnswer(await ask(groups[i])) }
       } catch (error) {
+        if (error instanceof UsageLimitError) limit = error
         results[i] = { error: `${groups[i][0]}…: ${error.message}` }
       }
     }
   })
   await Promise.all(lanes)
+  if (limit) {
+    const asked = results.filter((r) => r !== undefined).length
+    throw new Error(
+      `Stopped at the Claude subscription's usage limit (${limit.result}): ${groups.length - asked} of ${groups.length} groups were not asked.`,
+    )
+  }
   const failed = results.filter((r) => r.error)
   if (failed.length) throw new Error(failed.map((r) => r.error).join('\n'))
   return results.flatMap((r) => r.findings)
 }
 
 async function read(runNumber) {
-  return readGroups(groupsOf(pagesFor(trackedPages(), runNumber)), (pages) =>
-    runAsync(process.env.CLAUDE ?? 'claude', claudeArgs(pages), { cwd: root }),
-  )
+  const claude = process.env.CLAUDE ?? 'claude'
+  return readGroups(groupsOf(pagesFor(trackedPages(), runNumber)), (pages) => callClaude(claude, claudeArgs(pages)))
 }
 
 /**
@@ -481,7 +525,7 @@ async function main([command, ...args]) {
   } else if (command === 'read') {
     console.log(JSON.stringify(await read(Number(args[0])), null, 2))
   } else if (command === 'homes') {
-    const ask = (list) => runAsync(process.env.CLAUDE ?? 'claude', homesArgs(list), { cwd: root })
+    const ask = (list) => callClaude(process.env.CLAUDE ?? 'claude', homesArgs(list))
     console.log(JSON.stringify(await chooseHomes(readList(args[0]), ask), null, 2))
   } else if (command === 'file') {
     console.log(`Opened ${file(args[0], args[1])} issues.`)
