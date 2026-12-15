@@ -12,7 +12,7 @@ is in [Studio workspace](studio-workspace.md), and what each editor and designer
 The form puts a resource's root properties in sections, so that an author reads them in groups that
 each say what they hold. Each section is a part with no panel, with its
 heading in `heading5` and a line that says what it holds. The sections sit one above another, with a rule
-before every one but the first, as [layout](shell.md#layout) says. An Overview block's heading has no line. The application's
+before every one but the first, as [layout](shell.md#layout) says. The application's
 Settings, for example, has General (name, title, description and time zone), Modules, Packages and File
 storage. Its [auto-accept switch](ai-authoring-in-studio.md#auto-accept) is the last part, after File storage,
 with no heading. A property that no section names goes to a last section with no heading.
@@ -149,6 +149,8 @@ before a rename or a delete. A kind nothing can use, the application, has no suc
 is shown by its own editor, and deleting it breaks nothing it uses, so it has no list of its own, see
 [D141](../decisions/d141-the-reference-index-and-what-uses-a-resource.md). Changing the editor's tab clears every
 table's search, filter, sort, page and page size from the address, so one tab's view never filters another's table.
+
+- **One part** _(planned, #6255)_. The tab holds one part, Used by, with its line, and the table sits in it.
 
 The tab is the [standard table](tables.md#tables), flat, with search and Filter on each column: Name as
 text, and Kind and How it is used as choices of those in the rows:
