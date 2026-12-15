@@ -69,7 +69,7 @@ export function SidePanel({
   onEnded?: () => void
   children: ReactNode
 } & Closing) {
-  const { spacing } = useDesignTokens()
+  const { colour, spacing } = useDesignTokens()
   const { width, min, max, set } = useSidePanelWidth()
   const narrow = useNarrowWidth()
   const panel = useRef<HTMLElement>(null)
@@ -118,7 +118,7 @@ export function SidePanel({
                   </Typography.Title>
                   {status}
                 </Flex>
-                {line !== undefined && <Typography.Text type="secondary">{line}</Typography.Text>}
+                {line !== undefined && <Typography.Text style={{ color: colour.textMuted }}>{line}</Typography.Text>}
               </Flex>
               {onClose !== undefined && (
                 <AxisButton

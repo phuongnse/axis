@@ -179,7 +179,7 @@ export function SectionPart({
   const headingBlock = (
     <div style={{ minWidth: 0 }}>
       {titleRow}
-      {heading?.line ? <Typography.Text type="secondary">{heading.line}</Typography.Text> : null}
+      {heading?.line ? <Typography.Text style={{ color: colour.textMuted }}>{heading.line}</Typography.Text> : null}
     </div>
   )
   // Negative side margins reach the edges of the content area, see docs/reference/shell.md#layout. Inside a boundary the
@@ -237,7 +237,7 @@ export function SectionPart({
         >
           {headingBlock}
           {fold ? (
-            <Flex align="center" gap={spacing.xs} style={{ flexShrink: 0 }}>
+            <Flex align="center" gap={hasAction ? spacing.xs : 0} style={{ flexShrink: 0 }}>
               {actionsSlot}
               <FoldButton
                 open={fold.open}

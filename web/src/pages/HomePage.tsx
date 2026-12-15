@@ -235,7 +235,6 @@ function Applications({ sites, locale }: { sites: SiteListItem[] | 'failed'; loc
 export function HomePage() {
   const { current, site } = usePlatform()
   const { locale } = current
-  const { spacing } = useDesignTokens()
   const [loaded, setLoaded] = useState<Loaded>()
   const { pathname, search } = useLocation()
   // The card is the one the address asked for when the page opened.
@@ -275,12 +274,12 @@ export function HomePage() {
   }
 
   return (
-    <Flex vertical gap={spacing.lg}>
+    <>
       <TileFocusStyle />
       <SectionParts>
         <Applications sites={loaded.sites} locale={locale} />
         {loaded.user !== 'failed' && <Tools user={loaded.user} />}
       </SectionParts>
-    </Flex>
+    </>
   )
 }

@@ -180,25 +180,29 @@ export function InviteUserModal({
           </AxisForm>
           {sections.length > 0 && (
             <AxisFieldGroup title={t('shell.users.invite.roles')} help={t('shell.users.invite.roles.help')}>
-              {sections.map((section) => (
-                <AxisFieldGroup key={section.key} title={section.title} help="">
-                  <Flex vertical gap="small">
-                    {section.roles.map((role) => {
-                      const change: RoleChange =
-                        section.applicationId === undefined ? { role } : { applicationId: section.applicationId, role }
-                      return (
-                        <Checkbox
-                          key={role}
-                          checked={chosen.some((existing) => sameRole(existing, change))}
-                          onChange={(event) => toggle(change, event.target.checked)}
-                        >
-                          {role}
-                        </Checkbox>
-                      )
-                    })}
-                  </Flex>
-                </AxisFieldGroup>
-              ))}
+              <Flex vertical gap="middle">
+                {sections.map((section) => (
+                  <AxisFieldGroup key={section.key} title={section.title} help="">
+                    <Flex vertical gap="small">
+                      {section.roles.map((role) => {
+                        const change: RoleChange =
+                          section.applicationId === undefined
+                            ? { role }
+                            : { applicationId: section.applicationId, role }
+                        return (
+                          <Checkbox
+                            key={role}
+                            checked={chosen.some((existing) => sameRole(existing, change))}
+                            onChange={(event) => toggle(change, event.target.checked)}
+                          >
+                            {role}
+                          </Checkbox>
+                        )
+                      })}
+                    </Flex>
+                  </AxisFieldGroup>
+                ))}
+              </Flex>
             </AxisFieldGroup>
           )}
         </Flex>
