@@ -7,6 +7,7 @@
   "grants": [
     { "name": "accountAccess", "entity": "Account", "actions": ["create", "read"] },
     { "name": "addCheckDigit", "process": "AddCheckDigit", "actions": ["start", "inspect"] },
+    { "name": "addDigitSum", "process": "AddDigitSum", "actions": ["start", "inspect"] },
     { "name": "reachOtherHost", "process": "ReachOtherHost", "actions": ["start", "inspect"] }
   ]
 }
