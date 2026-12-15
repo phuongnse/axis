@@ -442,7 +442,13 @@ function SchemaNode({
     grouped = true
     input = (
       <div data-testid={`studio-group-${pointer}`} style={groupStyle}>
-        <LabelTexts pointer={pointer} value={value} onChange={onChange} invalid={problem !== undefined} />
+        <LabelTexts
+          pointer={pointer}
+          value={value}
+          onChange={onChange}
+          invalid={problem !== undefined}
+          multiline={path === 'description' || path.endsWith('.description')}
+        />
       </div>
     )
   } else if (isObject && named) {
