@@ -451,6 +451,10 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
       {canSave && steps.last && !inCanvas && (
         <SaveBar
           unsaved={unsaved}
+          changes={form.changes((name) => {
+            steps.openFirstWith([name])
+            form.focusField(name)
+          })}
           saveable={!saving && !starting}
           busy={saving || starting}
           onDiscard={() => {

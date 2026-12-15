@@ -798,6 +798,16 @@ function Workspace({
           data-testid="studio-package-save-bar"
           saveTestId="studio-package-save"
           unsaved={unsavedCount > 0}
+          changes={Object.keys(files)
+            .filter(isUnsaved)
+            .sort((left, right) => left.localeCompare(right))
+            .map((path) => ({
+              key: path,
+              label: path,
+              before: t('shell.studio.saveBar.saved'),
+              after: t('shell.studio.saveBar.modified'),
+              onGoTo: () => openFile(path),
+            }))}
           saveable={saveable}
           busy={saving}
           onSave={() => void saveAll()}

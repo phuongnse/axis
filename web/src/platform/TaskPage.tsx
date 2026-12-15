@@ -588,6 +588,14 @@ function OpenTaskForm({
       {steps.last && (
         <SaveBar
           unsaved={unsaved}
+          changes={
+            ready === true
+              ? form.changes((name) => {
+                  steps.openFirstWith([name])
+                  form.focusField(name)
+                })
+              : []
+          }
           saveable={!saving && sending === null}
           busy={saving || sending !== null}
           onDiscard={form.discard}

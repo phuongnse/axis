@@ -463,6 +463,20 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
+      caption: 'Saved record changes list',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="save-bar-changes"]'>
+          <ClickOnMount selector="#urgent">
+            <TypedOnMount selector="#title" text=" (revised)">
+              <ShellPreview />
+            </TypedOnMount>
+          </ClickOnMount>
+        </ClickOnMount>
+      ),
+      entry: { pathname: `/sample/request/${shellRequestId}`, state: { from: '/sample/requests' } },
+      frameHeight: shellFrameHeight,
+    },
+    {
       caption: 'Record not found',
       draw: () => <ShellPreview />,
       entry: { pathname: `/sample/request/${missingRequestId}`, state: { from: '/sample/requests' } },
@@ -743,6 +757,18 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
     },
     {
+      caption: 'Entity with changes',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}`,
+      wrap: (shell: ReactNode) => (
+        <ClickOnMount selector='[data-testid="save-bar-changes"]'>
+          <TypedOnMount selector='[data-testid="studio-field-/label"] input' text=" (revised)">
+            {shell}
+          </TypedOnMount>
+        </ClickOnMount>
+      ),
+    },
+    {
       caption: 'Entity with expressions',
       fixtures: studioFixtures.withExpressions,
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
@@ -839,18 +865,29 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&kind=entity&filter=${encodeURIComponent(JSON.stringify(filterDialogFilter))}`,
       click: '[data-testid="axis-table-filter"]',
     },
-  ].map(({ click, ...state }) => ({
-    ...state,
-    draw: () =>
-      click === undefined ? (
-        <ShellPreview />
-      ) : (
-        <ClickOnMount selector={click}>
-          <ShellPreview />
-        </ClickOnMount>
-      ),
-    frameHeight: 640,
-  })),
+  ].map(
+    ({
+      click,
+      wrap,
+      ...state
+    }: {
+      caption: string
+      fixtures: Record<string, FixtureRoute>
+      entry: string
+      click?: string
+      wrap?: (shell: ReactNode) => ReactNode
+    }) => ({
+      ...state,
+      draw: () => {
+        const base = <ShellPreview />
+        if (wrap !== undefined) {
+          return wrap(base)
+        }
+        return click === undefined ? base : <ClickOnMount selector={click}>{base}</ClickOnMount>
+      },
+      frameHeight: 640,
+    }),
+  ),
   studioPageDesign: studioDesignerStates(typicalPageId),
   studioFormDesign: studioDesignerStates(typicalFormId),
   studioProcessDesign: studioDesignerStates(typicalProcessId),

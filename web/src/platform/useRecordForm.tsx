@@ -31,8 +31,10 @@ import { OpenRecordButton, RecordLink } from './RecordLink'
 import { ReferenceLookup } from './ReferenceLookup'
 import { ReferencesInput } from './ReferencesInput'
 import { requiredMark } from './requiredMark'
+import type { SaveBarChange } from './SaveBar'
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
 import type { EntityMetadata, FieldMetadata, FormMetadata } from './site'
+import { fillText } from './fillText'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { setOwn } from './ownProperty'
@@ -169,6 +171,49 @@ function sameValue(field: FieldMetadata, a: FieldValue | undefined, b: FieldValu
 }
 
 /**
+ * Formats a form field's value as a detail shows a value, without interactive links so it sits cleanly inside a
+ * change-list button row.
+ */
+function formatChangeValue(
+  field: FieldMetadata,
+  value: FieldValue | undefined,
+  label: FieldLabel | undefined,
+  rowValues: Record<string, FieldValue>,
+  locale: string,
+  t: (key: string) => string,
+): ReactNode {
+  if (field.type === 'references') {
+    const ids = Array.isArray(value) ? (value as string[]) : []
+    if (ids.length === 0) {
+      return <NotSet />
+    }
+    const raw = Array.isArray(label) ? (label as (string | null)[]) : []
+    return ids.map((id, index) => raw[index] ?? id).join(', ')
+  }
+  if (field.type === 'reference') {
+    if (typeof value !== 'string' || value === '') {
+      return <NotSet />
+    }
+    return typeof label === 'string' && label !== '' ? label : value
+  }
+  if (field.type === 'file') {
+    return isFileValue(value) ? value.name : <NotSet />
+  }
+  if (field.type === 'child-collection') {
+    const rows = rowsOf(value)
+    if (rows.length === 0) {
+      return <NotSet />
+    }
+    return rows.length === 1 ? t('shell.value.item') : fillText(t('shell.value.items'), { count: rows.length })
+  }
+  if (value === null || value === undefined || value === '') {
+    return <NotSet />
+  }
+  const labelsMap = label === undefined ? {} : { [field.name]: label }
+  return formatValue(field, value as RecordValue, labelsMap, { locale, text: t }, rowValues)
+}
+
+/**
  * The inputs of a record form, shared by the form widget and the task page. It holds the values
  * the form started from and the edited ones, renders the sections with their inputs and reference
  * lookups, tells which editable fields changed, and puts a problem's messages on the shown fields
@@ -210,6 +255,9 @@ export function useRecordForm(
   const fieldsRoot = useRef<HTMLDivElement>(null)
   // Counts the refusals that ask for the focus, so each one focuses again, even when the errors are the same.
   const [refusals, setRefusals] = useState(0)
+  // Proposed (#4253): field waiting to be scrolled and focused after a jump from the save bar's changes list.
+  const pendingFocus = useRef<string | null>(null)
+  const [focusTick, setFocusTick] = useState(0)
   const asking = conditions !== undefined
   // The fields the user has changed or left.
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
@@ -273,20 +321,42 @@ export function useRecordForm(
 
   // A read-only field is shown but never sent, so a hand edit of its input changes nothing. A field
   // the answer hides is not sent either.
+  const changedFields = () =>
+    shown
+      .filter((entry) => !lockedOf(entry) && !hiddenOf(entry.field))
+      .map(({ field }) => field)
+      .filter(
+        (field) =>
+          !field.computed &&
+          !field.sequence &&
+          !field.creator &&
+          !sameValue(field, values[field.name], snapshot.initial[field.name]),
+      )
+
   const changed = (): Record<string, FieldValue> =>
-    Object.fromEntries(
-      shown
-        .filter((entry) => !lockedOf(entry) && !hiddenOf(entry.field))
-        .map(({ field }) => field)
-        .filter(
-          (field) =>
-            !field.computed &&
-            !field.sequence &&
-            !field.creator &&
-            !sameValue(field, values[field.name], snapshot.initial[field.name]),
-        )
-        .map((field) => [field.name, values[field.name]]),
-    )
+    Object.fromEntries(changedFields().map((field) => [field.name, values[field.name]]))
+
+  const focusField = useCallback((name: string) => {
+    pendingFocus.current = name
+    setFocusTick((tick) => tick + 1)
+  }, [])
+
+  /** Proposed (#4253): each changed field in words for the save bar's changes list. */
+  const changes = (onGoTo?: (name: string) => void): SaveBarChange[] =>
+    changedFields().map((field) => ({
+      key: field.name,
+      label: labelOf(field),
+      before: formatChangeValue(
+        field,
+        snapshot.initial[field.name],
+        snapshot.labels[field.name],
+        snapshot.initial,
+        locale,
+        t,
+      ),
+      after: formatChangeValue(field, values[field.name], labels[field.name], values, locale, t),
+      onGoTo: onGoTo ? () => onGoTo(field.name) : () => focusField(field.name),
+    }))
 
   // Whether the form or the answer locks the shown field of that name.
   const locked = (name: string) => {
@@ -763,6 +833,27 @@ export function useRecordForm(
     focusFirstError(fieldsRoot.current)
   }, [refusals])
 
+  // Proposed (#4253): scrolls to and focuses the field chosen in the save bar's changes list.
+  useEffect(() => {
+    const name = pendingFocus.current
+    if (name === null || !fieldsRoot.current) {
+      return
+    }
+    const column = fieldsRoot.current.querySelector<HTMLElement>(`[data-testid="field-column-${CSS.escape(name)}"]`)
+    if (!column) {
+      return
+    }
+    pendingFocus.current = null
+    column.scrollIntoView?.({ block: 'center' })
+    const direct = column.querySelector<HTMLElement>(`#${CSS.escape(name)}`)
+    const target =
+      direct ??
+      column.querySelector<HTMLElement>(
+        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )
+    target?.focus?.({ preventScroll: true })
+  }, [focusTick, shown])
+
   const formErrorFocused = useCallback(() => formErrorRef.current?.contains(document.activeElement) === true, [])
 
   // The newest body is read when the timer fires. A write in an effect keeps the render pure.
@@ -819,6 +910,8 @@ export function useRecordForm(
     start,
     discard,
     changed,
+    changes,
+    focusField,
     version: snapshot.version,
     showProblem,
     clearErrors,

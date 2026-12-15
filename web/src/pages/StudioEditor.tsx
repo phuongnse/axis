@@ -95,6 +95,7 @@ import { StudioAutoAccept } from './StudioAutoAccept'
 import type { FormUse, ResourceAddressOf } from './StudioFormUsedOn'
 import { fieldElement } from './studioFieldElement'
 import { StudioUsedBy } from './StudioUsedBy'
+import { studioSaveBarChanges } from './studioSaveBarChanges'
 import { TextTable, type TextColumn } from './TextTable'
 import { triggerSchema } from './triggerSchema'
 
@@ -249,6 +250,7 @@ export function StudioEditor({
   ref?: Ref<StudioEditorHandle>
 }) {
   const t = useText()
+  const locale = useContext(ConfigProvider.ConfigContext).locale?.locale ?? 'en'
   const tokens = useDesignTokens()
   const { size, colour } = tokens
   const inset = useContext(ContentInsetContext)
@@ -763,6 +765,71 @@ export function StudioEditor({
   }, [names, draft, labelTexts, writtenTexts])
   const unsaved = patch.length > 0 || changedTexts.length > 0 || jsonInvalid
 
+  /** Proposed (#4253): jumps to a changed path from the save bar's changes list. */
+  const [pendingJumpPath, setPendingJumpPath] = useState<string | null>(null)
+  const [jumpTick, setJumpTick] = useState(0)
+
+  function goToChangePath(targetPath: string) {
+    if (targetPath === '') {
+      openTab('form')
+      return
+    }
+    setPendingJumpPath(targetPath)
+    setJumpTick((tick) => tick + 1)
+    if (tab !== 'form') {
+      openTab('form')
+    }
+  }
+
+  function goToJsonError() {
+    pendingProblem.current = 'json'
+    openTab('json')
+    showPendingProblem()
+  }
+
+  useEffect(() => {
+    if (pendingJumpPath === null || !isLoaded || !formReady || !rootRef.current || tab !== 'form' || !formDrawn) {
+      return
+    }
+    const targetPath = pendingJumpPath
+    setPendingJumpPath(null)
+    const field = fieldElement(rootRef.current, targetPath)
+    if (
+      field === undefined ||
+      isJsonOnlyField(field) ||
+      (item.kind === 'entity' && takenValidationName(draft, targetPath))
+    ) {
+      pendingLine.current = jsonText === null ? (jsonLineOf(draft, targetPath) ?? null) : null
+      openTab('json')
+      return
+    }
+    pendingField.current = field
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per explicit jump request once Form is drawn.
+  }, [jumpTick, pendingJumpPath, isLoaded, formReady, tab, formDrawn])
+
+  const changes = useMemo(
+    () =>
+      loaded
+        ? studioSaveBarChanges({
+            kind: item.kind,
+            before: loaded.content,
+            after: draft,
+            patch,
+            changedTexts,
+            knownTexts: (key) => writtenTexts[key] ?? (names ? textsOf(names, key) : {}),
+            labelTexts,
+            names: names ?? undefined,
+            locale,
+            jsonInvalid,
+            t,
+            onGoToPath: goToChangePath,
+            onGoToJson: goToJsonError,
+          })
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigation callbacks stay current on each render.
+    [loaded, item.kind, draft, patch, changedTexts, writtenTexts, labelTexts, names, locale, jsonInvalid, t],
+  )
+
   useEffect(() => {
     dirtyRef.current = unsaved
   }, [unsaved])
@@ -795,8 +862,13 @@ export function StudioEditor({
 
   useEffect(() => {
     if (tab === 'form' && pendingField.current) {
-      pendingField.current.scrollIntoView?.({ block: 'center' })
+      const target = pendingField.current
       pendingField.current = null
+      target.scrollIntoView?.({ block: 'center' })
+      const input = target.querySelector<HTMLElement>(
+        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )
+      input?.focus?.({ preventScroll: true })
     }
   })
 
@@ -1412,6 +1484,7 @@ export function StudioEditor({
             </Modal>
             <SaveBar
               unsaved={unsaved}
+              changes={changes}
               history={{
                 undoable: history.past.length > 0,
                 redoable: history.future.length > 0,
