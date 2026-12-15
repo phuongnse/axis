@@ -10,9 +10,9 @@
 // `requester-approves-own-small-request`, because a fixed answers file cannot: each new application has a fresh manifest id.
 //
 // `serveStandIn` serves the stand-in on a given address and resolves its URL, its log and a way to close it. With `packageFiles`,
-// the working step writes the given package's files with `write_package_file`, in order, and then ends its turn. Without package
-// files, the working step is the manifest path above. The package mode is for the authoring request of the on-premises smoke test,
-// see scripts/onprem.test.mjs and #6245. Its plan and review answers stay as they are in both modes.
+// the working step writes the given package's files with `write_package_file`, in order, and then ends its turn. That writes a
+// package through an authoring request. Without package files, the working step is the manifest path above. Its plan and review
+// answers stay as they are in both modes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
