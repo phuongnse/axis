@@ -71,6 +71,28 @@ describe('openSavedNotice', () => {
     expect(await screen.findAllByText(text('shell.studio.saved'))).toHaveLength(1)
   })
 
+  it('gives a save that comes within three seconds of an earlier one its own three seconds', async () => {
+    renderSave()
+    const save = screen.getByRole('button', { name: text('shell.studio.save') })
+
+    await userEvent.click(save)
+    await screen.findByText(text('shell.studio.saved'))
+    act(() => {
+      vi.advanceTimersByTime(2500)
+    })
+    await userEvent.click(save)
+
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(screen.getByText(text('shell.studio.saved'))).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1500)
+    })
+    await waitFor(() => expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument())
+  })
+
   it('draws nothing without a holder', async () => {
     renderSave(false)
 

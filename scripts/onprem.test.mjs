@@ -24,10 +24,12 @@
 // error names the operation and the package and not the host, and requester, who lacks the fixture's role, is refused the instance.
 // A second test turns application packages on for tenant one, as its administrator. It then starts the engine and runs the agent host
 // with an anthropic binding with no key file, against a stand-in model that it serves on its own address in the Compose network. author
-// sends an authoring request on the fixture tests/smoke/application-package-app, approves its plan, sees it reach ready with its compile
-// check, scenario check and review passed, and drops it. author then publishes the fixture through Studio. The publisher builds the fixture's Python package in application-package-host under
-// gVisor, with the test's Trivy database mounted in. operator's process step calls the package and the record holds the check digit that
-// the test computes itself. A second operation that calls an undeclared host fails its step, and requester is refused that instance.
+// sends an authoring request on the fixture tests/smoke/application-package-app. The Studio copy of the fixture leaves out its Python
+// package, and the stand-in writes that package's files into the request. author approves the plan and sees the request reach ready, with
+// its compile, package, scenario and review checks passed. author then accepts the request and publishes the fixture through Studio. The
+// publisher builds the accepted Python package in application-package-host under gVisor, with the test's Trivy database mounted in.
+// operator's process step calls the package and the record holds the check digit that the test computes itself. A second operation that
+// calls an undeclared host fails its step, and requester is refused that instance.
 // The fixture also holds a customer-hosted package, whose manifest the release stores and pins with no file built. The tenant's administrator
 // creates a package runner, the test builds the customer's own copy of the package, and a container of axis-package-host-python started with
 // `connect` registers it and takes the call that waited for it. The instance completes and the record holds the digit sum.
@@ -1134,8 +1136,11 @@ describe('the on-premises installation', () => {
       // folders are 0777 and the files 0666.
       const studio = join(folder, 'studio')
       cpSync(join(root, 'samples/apps/leave-requests'), join(studio, 'leave-requests'), { recursive: true })
-      // The fixture whose Python package the author publishes through Studio, see docs/testing.md#smoke-test-fixtures.
-      cpSync(join(root, 'tests/smoke/application-package-app'), join(studio, 'application-package-app'), { recursive: true })
+      // The fixture whose Python package the author publishes through Studio, see docs/testing.md#smoke-test-fixtures. The copy leaves out
+      // packages/check-digits: the authoring request writes that package, and the author's accept puts it into this folder.
+      const fixture = join(root, 'tests/smoke/application-package-app')
+      const leftOut = join(fixture, 'packages', 'check-digits')
+      cpSync(fixture, join(studio, 'application-package-app'), { recursive: true, filter: (source) => source !== leftOut && !source.startsWith(leftOut + sep) })
       // Drafts and revisions live in a git repository for each folder, see docs/reference/revisions-and-drafts.md#the-repository.
       // The host makes the folder, so it is 0777 and the servers and the publisher, UID 1654, can write in it.
       mkdirSync(join(studio, '.revisions'))
@@ -1283,6 +1288,8 @@ describe('the on-premises installation', () => {
     if (built) removeAsImageUser(`axis-package-host:${version}`, built)
     // The servers write the revisions' repositories as UID 1654, so the image's own shell empties them first.
     if (folder) removeAsImageUser(`axis-package-host:${version}`, join(folder, 'studio', '.revisions'))
+    // The accept writes the package's files into the Studio folder as UID 1654, so the image's own shell empties that folder first.
+    if (folder) removeAsImageUser(`axis-package-host:${version}`, join(folder, 'studio', 'application-package-app', 'packages'))
     if (folder) rmSync(folder, { recursive: true, force: true })
   })
 
@@ -1884,15 +1891,21 @@ RETURNING id;`,
       assert.equal(switchRead.status, 200, switchRead.body)
       assert.deepEqual(JSON.parse(switchRead.body), { on: true })
 
-      // Before the publish, the author sends an authoring request on the fixture. NexKit's engine starts, and the agent host runs with an
-      // anthropic binding with no key file, which points at a stand-in model served here. The stand-in listens on this machine's address in
-      // the Compose network, where the containers reach it. The author approves the plan, the request reaches `ready` and the author drops it.
+      // Before the publish, the author sends an authoring request on the fixture, whose Studio copy has no Python package. NexKit's engine
+      // starts, and the agent host runs with an anthropic binding with no key file, which points at a stand-in model served here. The
+      // stand-in listens on this machine's address in the Compose network, where the containers reach it. It writes the package's files
+      // into the request. The author approves the plan, the request reaches `ready` and the author accepts it.
       // See docs/reference/authoring-requests.md#the-agent-host.
       run(['up', '-d', 'engine'])
       const subnet = docker(['network', 'inspect', `${project}_default`, '-f', '{{range .IPAM.Config}}{{.Subnet}}{{end}}']).stdout.trim()
       const standInHost = hostAddressIn(subnet)
       assert.ok(standInHost, `this machine has no IPv4 address in the subnet ${subnet} of the Compose network`)
-      const standIn = await serveStandIn({ host: standInHost })
+      // The package's files, which the stand-in writes into the request in this order.
+      const packageFolder = join(root, 'tests/smoke/application-package-app/packages/check-digits')
+      const packageFiles = readdirSync(packageFolder)
+        .sort()
+        .map((path) => ({ path, content: readFileSync(join(packageFolder, path), 'utf8') }))
+      const standIn = await serveStandIn({ host: standInHost, packageFiles: { package: 'check-digits', files: packageFiles } })
       try {
         env.AXIS_TEST_AI_BINDING = 'standin'
         env.AXIS_TEST_STANDIN_URL = standIn.url
@@ -1912,12 +1925,18 @@ RETURNING id;`,
         assert.equal(JSON.parse(connection.body).connected, true, `the author's AI is not connected: ${connection.body}`)
 
         const failure = (read) => `${JSON.stringify(read?.steps)}\n--- the stand-in's log\n${standIn.log.join('\n')}`
+        // The Studio copy holds no package until the author accepts the request.
+        assert.equal(
+          existsSync(join(folder, 'studio', 'application-package-app', 'packages', 'check-digits')),
+          false,
+          'the Studio copy holds the package before the request',
+        )
         // The send calls the engine before it stores anything, and answers 503 while the engine does not answer yet.
         const requests = '/api/studio/apps/ApplicationPackageApp/authoring-requests'
         let sent
         for (let i = 0; i < 60; i++) {
           if (i > 0) await sleep(1000)
-          sent = await api(studioJar, 'POST', requests, { text: 'Keep the application as it is.' })
+          sent = await api(studioJar, 'POST', requests, { text: 'Write the Python package check-digits over the Luhn check digit library, with its tests.' })
           if (sent.status !== 503) break
         }
         assert.equal(sent.status, 202, `the author sends the request: ${sent.body}`)
@@ -1950,11 +1969,44 @@ RETURNING id;`,
         // The step stores the review of docs/reference/authoring-requests.md#states in its `checks`, and its own outcome says the same.
         assert.equal(review?.outcome, 'passed', `the review step did not pass: ${failure(authoring)}`)
         assert.equal((review.checks?.review ?? review.checks)?.outcome, 'passed', `the review did not pass: ${failure(authoring)}`)
+        // The package check tests the package that the request wrote, and lists each of the package's tests.
+        const packages = check?.checks?.packages
+        assert.equal(packages?.outcome, 'passed', `the package check did not pass: ${failure(authoring)}`)
+        assert.deepEqual(
+          packages.items.map(({ package: name, status }) => ({ package: name, status })),
+          [{ package: 'check-digits', status: 'succeeded' }],
+          `the package check did not test check-digits: ${failure(authoring)}`,
+        )
+        const tests = packages.items[0].tests
+        assert.ok(tests.length >= 2, `the package's tests are not listed: ${JSON.stringify(tests)}`)
+        for (const entry of tests) assert.equal(entry.outcome, 'passed', `the package test ${entry.name} did not pass: ${JSON.stringify(entry)}`)
 
-        // The test drops the request, so the publish below runs on the folder as it is.
-        const dropped = await api(studioJar, 'POST', `${base}/drop`)
-        assert.equal(dropped.status, 200, `the author drops the request: ${dropped.body}`)
-        assert.equal(JSON.parse(dropped.body).state, 'dropped')
+        // The author accepts the request. The accept stores a publish request that the publisher runs, and the publisher moves the
+        // request to accepted when the accept succeeds.
+        const accepted = await api(studioJar, 'POST', `${base}/accept`)
+        assert.equal(accepted.status, 202, `the author accepts the request: ${accepted.body}`)
+        const acceptPath = new URL(accepted.headers.location, `https://${hosts.one}`).pathname
+        let acceptRun
+        for (let i = 0; i < 600; i++) {
+          if (i > 0) await sleep(1000)
+          const read = await api(studioJar, 'GET', acceptPath)
+          assert.equal(read.status, 200, `the author reads the accept: ${read.body}`)
+          acceptRun = JSON.parse(read.body)
+          if (acceptRun.status === 'succeeded' || acceptRun.status === 'failed') break
+        }
+        assert.equal(acceptRun.status, 'succeeded', `the accept did not succeed: ${JSON.stringify(acceptRun.diagnostics)}\n${JSON.stringify(acceptRun)}`)
+        let settled
+        for (let i = 0; i < 60; i++) {
+          if (i > 0) await sleep(1000)
+          settled = await readRequest()
+          if (settled.state === 'accepted') break
+        }
+        assert.equal(settled.state, 'accepted', `the request is not accepted: ${failure(settled)}`)
+        // The accept writes the package's files into the Studio folder, as the request wrote them.
+        for (const entry of packageFiles) {
+          const written = readFileSync(join(folder, 'studio', 'application-package-app', 'packages', 'check-digits', entry.path), 'utf8')
+          assert.equal(written, entry.content, `the Studio folder's ${entry.path} differs from the file the request wrote`)
+        }
       } finally {
         await standIn.close()
       }
