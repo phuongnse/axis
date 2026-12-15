@@ -30,11 +30,9 @@ test("an administrator opens Users from the app switcher and finds a user by ema
 
   await expect(page).toHaveURL(/\/users$/);
   const main = page.getByRole("main");
+  // The name cell can hold the Updated lines that fold under the row, so the person is found by their link.
   await expect(
-    main.getByRole("cell", {
-      name: `Administrator User ${text("shell.person.you")}`,
-      exact: true,
-    }),
+    main.getByRole("link", { name: "Administrator User", exact: true }),
   ).toBeVisible();
   await expect(
     main.getByRole("cell", { name: "auditor@axis.local", exact: true }),
@@ -49,10 +47,7 @@ test("an administrator opens Users from the app switcher and finds a user by ema
     main.getByRole("row").filter({ hasText: "Auditor User" }),
   ).toHaveCount(1);
   await expect(
-    main.getByRole("cell", {
-      name: `Administrator User ${text("shell.person.you")}`,
-      exact: true,
-    }),
+    main.getByRole("link", { name: "Administrator User", exact: true }),
   ).toHaveCount(0);
 });
 
