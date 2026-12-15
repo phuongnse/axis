@@ -16,6 +16,34 @@ export interface PanelEntry {
   group?: string
 }
 
+const concreteTypes = new Set([
+  'text',
+  'integer',
+  'decimal',
+  'boolean',
+  'date',
+  'date-time',
+  'enum',
+  'reference',
+  'file',
+  'list',
+])
+
+/**
+ * Normalizes a function result or field type for display: keeps concrete Axis types, maps generic numeric `'n'` to
+ * `'number'`, and hides type-variable placeholders (`'a'`, `'then'`, `'item'`) that would look cryptic on a row.
+ * Proposed (#5032): show clean type names (`decimal`, `integer`, `number`, etc.) without cryptic generic placeholders.
+ */
+export function displayType(type: string | null | undefined): string | null {
+  if (!type) {
+    return null
+  }
+  if (concreteTypes.has(type)) {
+    return type
+  }
+  return type === 'n' ? 'number' : null
+}
+
 /** A call's signature as the panel and completion show it: the name and its parameter names in brackets. */
 export function signatureOf(name: string, parameters: readonly string[]): string {
   return `${name}(${parameters.join(', ')})`

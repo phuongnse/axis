@@ -11,7 +11,7 @@ import { useNarrowWidth } from '../platform/useNarrowWidth'
 import { PlatformContext } from './context'
 import { expressionOperators } from './expressionOperators'
 import type { EntryKind, PanelEntry } from './expressionPanelEntries'
-import { rankEntries, signatureOf } from './expressionPanelEntries'
+import { displayType, rankEntries, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
 const kinds: readonly EntryKind[] = ['data', 'operator', 'function']
@@ -71,7 +71,7 @@ function entryKey(entry: PanelEntry): string {
  * The data (fields, parameters and event payload), operators and functions that the place of an expression allows,
  * with one search over all entries.
  * Proposed (#5032): show Data, Operators and Functions side by side as a calm, categorized 3-column reference with
- * raw expression types (`text`, `decimal`, `→ integer`), straight-edged flush rows, and hover/focus tooltips.
+ * clean expression types (`text`, `decimal`, `integer`), straight-edged flush rows, and hover/focus tooltips.
  */
 export function ExpressionPanel({
   scope,
@@ -303,8 +303,8 @@ function EntryList({
         const focused = key === focusedKey
         const subtitle = entry.description
         const tooltip = entryTooltip(entry, locale)
-        /* Proposed (#5032): show the raw expression type (`decimal`, `text`, etc.) on Data rows and `→ returnType` on Functions rows. */
-        const typeText = entry.valueType ? (entry.kind === 'function' ? `→ ${entry.valueType}` : entry.valueType) : null
+        /* Proposed (#5032): show the clean expression type right-aligned without a leading arrow on the row. */
+        const typeText = displayType(entry.valueType)
 
         const tile = (
           /* Proposed (#5032): straight-edged flush click-to-insert row in IBM Plex Mono 400; focus ring only on `:focus-visible`. */
@@ -416,13 +416,14 @@ function entryTooltip(entry: PanelEntry, locale: string) {
   if (!hasExtra) {
     return null
   }
+  const returnType = displayType(entry.valueType)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {entry.signature && (
         <div style={{ fontWeight: 600 }}>
           <code>
             {entry.signature}
-            {entry.valueType ? ` → ${entry.valueType}` : ''}
+            {returnType ? ` → ${returnType}` : ''}
           </code>
         </div>
       )}

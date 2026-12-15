@@ -4,7 +4,7 @@ import type { ExpressionScope, StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
 import { expressionTokens, isOpenString, type ExpressionToken } from './expressionLanguage'
 import { expressionOperators, type ExpressionOperator } from './expressionOperators'
-import { signatureOf } from './expressionPanelEntries'
+import { displayType, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
 /** Where the cursor stands, as far as the text before it says. */
@@ -356,7 +356,8 @@ function ruleCompletion(option: ScopeOption, _sources: CompletionSources): Compl
     option.label.replace(/\(\)$/, ''),
     (option.parameters ?? []).map((parameter) => parameter.name),
   )
-  const typedSignature = option.valueType ? `${signature} → ${option.valueType}` : signature
+  const returnType = displayType(option.valueType)
+  const typedSignature = returnType ? `${signature} → ${returnType}` : signature
   return {
     label: option.label,
     type: 'function',
@@ -368,7 +369,8 @@ function ruleCompletion(option: ScopeOption, _sources: CompletionSources): Compl
 
 function functionCompletion(item: ExpressionScope['functions'][number]): Completion {
   const signature = signatureOf(item.name, item.parameters)
-  const typedSignature = `${signature} → ${item.result}`
+  const returnType = displayType(item.result)
+  const typedSignature = returnType ? `${signature} → ${returnType}` : signature
   const label = `${item.name}()`
   return {
     label,
