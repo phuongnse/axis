@@ -35,7 +35,7 @@ import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stac
 // request and the outside MCP client are in the AI authoring refusals spec, on a tenant of their own.
 //
 // The tenant is served on the port offset 10, because offsets 0 to 6, 8 and 9 are taken, and offset 7 is the port of the
-// control plane. The agent host and the publisher are the same as the Ask AI agent spec's, see the comments there. The three
+// control plane. The agent host and the publisher are the same as the Ask AI agent spec's, see the comments there. The four
 // AI authoring specs hold one lock for their whole run, so they never run at once.
 
 // The publisher runs for the checks of the request and for its accept and publish, which take minutes.

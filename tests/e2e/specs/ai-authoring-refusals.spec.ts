@@ -38,7 +38,7 @@ import { agentHostSettings, keycloakAdmin, mapPlatformRoles, tenantHost } from '
 //
 // The tenant is served on the port offset 16, because offsets 0 to 6 and 8 to 15 are taken, and offset 7 is the port of the
 // control plane. Its certificate, proxy and browser come from startAuthoringTenant, as the AI authoring journey spec's do.
-// The three AI authoring specs hold one lock for their whole run, so they never run at once.
+// The four AI authoring specs hold one lock for their whole run, so they never run at once.
 
 // The publisher runs for the checks of the requests, which take minutes.
 test.setTimeout(900_000)
