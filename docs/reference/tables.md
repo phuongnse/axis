@@ -156,6 +156,21 @@ be kept right.
   status tag or the row's icon actions, is as wide as its content and never wraps. The columns of free
   text share the width left in equal parts, and their text wraps. Every cell keeps `spacing-lg` on each side.
   Numbers sit on the right in tabular figures.
+- **Updated and Updated by** _(planned, #6251)_. A table of editable or managed rows ends, right before its row
+  actions, with Updated (`shell.table.updated`: "Updated" and "Cập nhật lúc"). A shared table adds Updated by after
+  it (`shell.table.updatedBy`: "Updated by" and "Người cập nhật"). `updatedColumns` in
+  `web/src/platform/updatedColumns.tsx` draws both. Updated shows through `EventTime`, and a null shows the table's
+  muted dash. Updated by shows through `PersonName` when the row gives `{ id, name }`, as plain text when it gives
+  only a name, and as the muted dash when null. Both columns have `low` priority, so they move under the row first
+  on a narrow screen. On a growing table both sort, filter as a date and as text, and are searched when the table
+  holds all its rows. Both appear in Columns wherever the table has it.
+- **Which tables show them** _(planned, #6251)_. Shared managed rows show both columns. Their rows are records,
+  definitions, people, tenants, packages, runners, connected apps or requests that are edited, toggled, approved,
+  disabled or revoked over time or by several people, such as the users page and package runners. A person's own
+  rows under `/account` show Updated alone, as Secrets and AI do. No column appears for append-only logs, histories,
+  jobs and dead letters, releases and other snapshots, enrolled authenticators and sessions, runtime views such as
+  the task inbox, read-only rollups, lookups and matrices, child parts whose parent's save tracks the change, or
+  toggles of one preference document, such as Notifications.
 - **A table with no free text shares the width left**. When every data column that stays
   in the row is fixed, the width left is shared so those columns are of equal width. A column whose content
   needs more than the equal share keeps its own width. The other columns share what is left equally, and a
