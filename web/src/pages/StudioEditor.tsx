@@ -1289,23 +1289,20 @@ export function StudioEditor({
               </LabelTextsContext.Provider>
             </ExpressionCheckContext.Provider>
             {conflict && (
-              <div ref={conflictRef} tabIndex={-1}>
-                <AxisAlert
-                  data-testid="studio-conflict"
-                  kind="warning"
-                  message={t('shell.studio.conflict')}
-                  action={
-                    <AxisButton role="secondary" onClick={reload}>
-                      {t('shell.studio.reload')}
-                    </AxisButton>
-                  }
-                />
-              </div>
+              <AxisAlert
+                focusRef={conflictRef}
+                data-testid="studio-conflict"
+                kind="warning"
+                message={t('shell.studio.conflict')}
+                action={
+                  <AxisButton role="secondary" onClick={reload}>
+                    {t('shell.studio.reload')}
+                  </AxisButton>
+                }
+              />
             )}
             {saveError !== null && (
-              <div ref={saveErrorRef} tabIndex={-1}>
-                <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />
-              </div>
+              <AxisAlert focusRef={saveErrorRef} data-testid="studio-save-error" kind="error" message={saveError} />
             )}
             {deleteFailed && (
               <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />

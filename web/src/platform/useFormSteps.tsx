@@ -114,5 +114,18 @@ export function useFormSteps(
     recordForm.fields
   )
 
-  return { active, last, first: position <= 0, progress, fields, next, back, openFirstWith, checking }
+  // Proposed (#4253): packages `recordForm.problems` with `openFirstWith` so `FormWidget` and `TaskPage` pass the
+  // same jump handler to `SaveBar`.
+  const problems =
+    recordForm.problems.count > 0
+      ? {
+          count: recordForm.problems.count,
+          onFirst: () => {
+            openFirstWith(recordForm.problems.fieldNames)
+            recordForm.problems.focusFirst()
+          },
+        }
+      : undefined
+
+  return { active, last, first: position <= 0, progress, fields, next, back, openFirstWith, checking, problems }
 }

@@ -396,18 +396,17 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
           {conflict && (
-            <div ref={conflictRef} tabIndex={-1}>
-              <AxisAlert
-                data-testid="form-conflict"
-                kind="warning"
-                message={t('shell.form.conflict')}
-                action={
-                  <AxisButton role="secondary" onClick={reload}>
-                    {t('shell.form.reload')}
-                  </AxisButton>
-                }
-              />
-            </div>
+            <AxisAlert
+              focusRef={conflictRef}
+              data-testid="form-conflict"
+              kind="warning"
+              message={t('shell.form.conflict')}
+              action={
+                <AxisButton role="secondary" onClick={reload}>
+                  {t('shell.form.reload')}
+                </AxisButton>
+              }
+            />
           )}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}
           {form.formError}
@@ -456,19 +455,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
         <SaveBar
           unsaved={unsaved}
           history={form.history}
-          problems={
-            conflict
-              ? { count: 1, onFirst: () => focusElement(conflictRef.current) }
-              : form.problems.count > 0
-                ? {
-                    count: form.problems.count,
-                    onFirst: () => {
-                      steps.openFirstWith(form.problems.fieldNames)
-                      form.problems.focusFirst()
-                    },
-                  }
-                : undefined
-          }
+          problems={conflict ? { count: 1, onFirst: () => focusElement(conflictRef.current) } : steps.problems}
           saveable={!saving && !starting}
           busy={saving || starting}
           onDiscard={() => {

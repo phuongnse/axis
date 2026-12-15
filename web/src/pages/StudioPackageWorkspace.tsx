@@ -559,9 +559,7 @@ function Workspace({
         <AxisAlert data-testid="studio-package-read-only" kind="info" message={t('shell.studio.packages.readOnly')} />
       )}
       {saveError !== null && (
-        <div ref={saveErrorRef} tabIndex={-1}>
-          <AxisAlert data-testid="studio-package-save-error" kind="error" message={saveError} />
-        </div>
+        <AxisAlert focusRef={saveErrorRef} data-testid="studio-package-save-error" kind="error" message={saveError} />
       )}
       <div
         style={{ display: 'grid', gridTemplateColumns: `${explorerWidth}px minmax(0, 1fr)`, borderTop: rule }}
@@ -621,18 +619,17 @@ function Workspace({
                     ) : (
                       <>
                         {conflicts[path] && (
-                          <div ref={conflictRef} tabIndex={-1}>
-                            <AxisAlert
-                              data-testid="studio-package-conflict"
-                              kind="warning"
-                              message={t('shell.studio.conflict')}
-                              action={
-                                <AxisButton role="secondary" onClick={() => void reload(path)}>
-                                  {t('shell.studio.reload')}
-                                </AxisButton>
-                              }
-                            />
-                          </div>
+                          <AxisAlert
+                            focusRef={conflictRef}
+                            data-testid="studio-package-conflict"
+                            kind="warning"
+                            message={t('shell.studio.conflict')}
+                            action={
+                              <AxisButton role="secondary" onClick={() => void reload(path)}>
+                                {t('shell.studio.reload')}
+                              </AxisButton>
+                            }
+                          />
                         )}
                         <Suspense fallback={null}>
                           <CodeEditor

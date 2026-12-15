@@ -784,11 +784,8 @@ export function useRecordForm(
 
   const fields = fieldsFor(null)
 
-  // The wrapper takes focus because Ant Design's Alert does not pass tabIndex through. See docs/reference/form-widget.md#saving.
   const formError: ReactNode = formErrors.length > 0 && (
-    <div ref={formErrorRef} tabIndex={-1} data-testid="form-error">
-      <AxisAlert kind="error" message={formErrors.join(' ')} />
-    </div>
+    <AxisAlert focusRef={formErrorRef} data-testid="form-error" kind="error" message={formErrors.join(' ')} />
   )
 
   // Each refusal sets a new list of errors, so a repeated refusal scrolls and focuses again. The error is
