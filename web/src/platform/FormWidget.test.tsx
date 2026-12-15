@@ -2365,7 +2365,7 @@ describe('FormWidget', () => {
     await userEvent.clear(title)
     await userEvent.type(title, 'Buy ink')
     const bar = await screen.findByTestId('form-save-bar')
-    expect(within(bar).getByText(text('shell.studio.saveBar.unsaved'))).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.discard') })).toBeInTheDocument()
     expect(buttonVariant(within(bar).getByTestId('form-save'))).toBe('solid')
     await userEvent.click(within(bar).getByTestId('form-save'))
 

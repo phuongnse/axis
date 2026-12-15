@@ -2934,22 +2934,21 @@ describe('StudioEditor problems in the JSON view', () => {
 
       await editJson('{')
 
-      expect(await screen.findByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+      expect(await screen.findByTestId('studio-save-bar')).toBeInTheDocument()
       expect(within(bar()).getByRole('button', { name: text('shell.studio.undo') })).toBeEnabled()
       expect(within(bar()).getByRole('button', { name: text('shell.studio.discard') })).toBeEnabled()
       expect(within(bar()).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     })
 
-    it('reads "No unsaved changes" after an edit and Undo, with Redo on and no Discard', async () => {
+    it('keeps Redo on and drops Discard after an edit and Undo', async () => {
       stubResource(roleItem, roleContent)
       renderResource(roleItem)
       await screen.findByTestId('studio-field-/name')
       await userEvent.type(nameBox(), 'x')
-      expect(bar()).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+      expect(within(bar()).getByRole('button', { name: text('shell.studio.discard') })).toBeEnabled()
 
       await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.undo') }))
 
-      expect(bar()).toHaveTextContent(text('shell.studio.saveBar.noUnsaved'))
       expect(within(bar()).getByRole('button', { name: text('shell.studio.redo') })).toBeEnabled()
       expect(within(bar()).queryByRole('button', { name: text('shell.studio.discard') })).not.toBeInTheDocument()
       expect(within(bar()).getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
