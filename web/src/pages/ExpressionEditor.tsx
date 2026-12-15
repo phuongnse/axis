@@ -12,6 +12,7 @@ import { DialogFooter } from '../platform/DialogFooter'
 import {
   checkStudioExpression,
   fetchStudioExpressionScope,
+  textIn,
   type ExpressionCheck,
   type ExpressionReading as Reading,
   type ExpressionScope,
@@ -349,7 +350,7 @@ export default function ExpressionEditor({
           styles={{ container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }}
           footer={
             <DialogFooter
-              finishText={locale.startsWith('vi') ? 'Áp dụng' : 'Apply'}
+              finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
               cancelText={t('shell.studio.cancel')}
               onFinish={() => {
                 onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
@@ -430,10 +431,7 @@ function boldParameter(fn: ExpressionScopeFunction, argument: number): number {
 
 const expressionTheme = sharedTheme((tokens, mode) => [
   codeEditorTheme(tokens, mode),
-  EditorView.theme({
-    '.cm-content': { padding: '4px 0' },
-    '.cm-completionInfo code': { fontFamily: tokens.type.codeFontFamily },
-  }),
+  EditorView.theme({ '.cm-content': { padding: '4px 0' } }),
 ])
 
 // The box in a form leaves room at the end of each line for Expand. In the dialog, it keeps the same 1-line height

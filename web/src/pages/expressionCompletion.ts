@@ -4,7 +4,13 @@ import type { ExpressionScope, StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
 import { expressionTokens, isOpenString, type ExpressionToken } from './expressionLanguage'
 import { expressionOperators, type ExpressionOperator } from './expressionOperators'
-import { displayType, signatureOf } from './expressionPanelEntries'
+import {
+  formatTypedSignature,
+  isConcreteType,
+  ruleSignatureOf,
+  signatureOf,
+  displayType,
+} from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
 /** Where the cursor stands, as far as the text before it says. */
@@ -21,21 +27,6 @@ export interface CompletionSources {
   locale: string
   t: (key: string) => string
 }
-
-/** The expression types that have words in `shell.studio.expression.type.<type>`. */
-const typeWords = new Set([
-  'text',
-  'integer',
-  'decimal',
-  'boolean',
-  'date',
-  'date-time',
-  'enum',
-  'reference',
-  'file',
-  'null',
-  'list',
-])
 
 const comparisonSymbols = new Set(['==', '!=', '<', '<=', '>', '>='])
 const equalitySymbols = new Set(['==', '!='])
@@ -167,7 +158,7 @@ function valueTypeAt(
       }
       const call = scope?.functions.find((item) => item.name.toLowerCase() === callee.toLowerCase())
       if (call) {
-        return typeWords.has(call.result) ? call.result : null
+        return isConcreteType(call.result, true) ? call.result : null
       }
       return callee.toLowerCase() === 'date' ? 'date' : null
     }
@@ -340,8 +331,8 @@ export function insertAt(view: EditorView, from: number, to: number, text: strin
 
 function nameCompletion(option: ScopeOption, sources: CompletionSources): Completion {
   const label = sources.names ? labelText(sources.names, option.labelKey, sources.locale) : undefined
-  /* Proposed (#5032): show raw expression type names (`decimal`, `text`, etc.) in completion details and info. */
-  const rawType = option.valueType ?? undefined
+  /* Proposed (#5032): show clean expression type names (`decimal`, `text`, etc.) in completion details and info. */
+  const rawType = displayType(option.valueType) ?? undefined
   return {
     label: option.label,
     type: 'variable',
@@ -352,12 +343,7 @@ function nameCompletion(option: ScopeOption, sources: CompletionSources): Comple
 }
 
 function ruleCompletion(option: ScopeOption, _sources: CompletionSources): Completion {
-  const signature = signatureOf(
-    option.label.replace(/\(\)$/, ''),
-    (option.parameters ?? []).map((parameter) => parameter.name),
-  )
-  const returnType = displayType(option.valueType)
-  const typedSignature = returnType ? `${signature} → ${returnType}` : signature
+  const typedSignature = formatTypedSignature(ruleSignatureOf(option.label, option.parameters), option.valueType)
   return {
     label: option.label,
     type: 'function',
@@ -368,9 +354,7 @@ function ruleCompletion(option: ScopeOption, _sources: CompletionSources): Compl
 }
 
 function functionCompletion(item: ExpressionScope['functions'][number]): Completion {
-  const signature = signatureOf(item.name, item.parameters)
-  const returnType = displayType(item.result)
-  const typedSignature = returnType ? `${signature} → ${returnType}` : signature
+  const typedSignature = formatTypedSignature(signatureOf(item.name, item.parameters), item.result)
   const label = `${item.name}()`
   return {
     label,
@@ -441,7 +425,7 @@ function nameCompletions(needed: string | null, sources: CompletionSources): Com
       .filter((option) => option.type === 'rule')
       .map((option) => ({ type: option.valueType, completion: ruleCompletion(option, sources) })),
     ...(sources.scope?.functions ?? []).map((item) => ({
-      type: typeWords.has(item.result) ? item.result : null,
+      type: isConcreteType(item.result, true) ? item.result : null,
       completion: functionCompletion(item),
     })),
   ]

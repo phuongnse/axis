@@ -9,8 +9,7 @@ export interface PanelEntry {
   cursorInside: boolean
   description: string
   example?: string
-  /** Proposed (#5032): localized field label, raw type, full call signature, and function group for categorized lists. */
-  label?: string
+  /** Proposed (#5032): expression type or function return type, and call signature for tooltips. */
   valueType?: string | null
   signature?: string
   group?: string
@@ -29,6 +28,11 @@ const concreteTypes = new Set([
   'list',
 ])
 
+/** Whether `type` is one of the expression language's concrete types (including `'null'` when `includeNull` is true). */
+export function isConcreteType(type: string | null | undefined, includeNull = false): boolean {
+  return type != null && (concreteTypes.has(type) || (includeNull && type === 'null'))
+}
+
 /**
  * Normalizes a function result or field type for display: keeps concrete Axis types, maps generic numeric `'n'` to
  * `'number'`, and hides type-variable placeholders (`'a'`, `'then'`, `'item'`) that would look cryptic on a row.
@@ -44,9 +48,23 @@ export function displayType(type: string | null | undefined): string | null {
   return type === 'n' ? 'number' : null
 }
 
+/** Formats a call signature with its displayed return type when concrete: `round(decimal, integer) → decimal`. */
+export function formatTypedSignature(signature: string, returnType: string | null | undefined): string {
+  const displayed = displayType(returnType)
+  return displayed ? `${signature} → ${displayed}` : signature
+}
+
 /** A call's signature as the panel and completion show it: the name and its parameter names in brackets. */
 export function signatureOf(name: string, parameters: readonly string[]): string {
   return `${name}(${parameters.join(', ')})`
+}
+
+/** A rule's parameter list as completion and panel tooltips format it. */
+export function ruleSignatureOf(label: string, parameters?: readonly { name: string }[]): string {
+  return signatureOf(
+    label.replace(/\(\)$/, ''),
+    (parameters ?? []).map((parameter) => parameter.name),
+  )
 }
 
 /** A name without its brackets and quotes, in lower case: `date('…')` is `date` and `toDate()` is `todate`. */

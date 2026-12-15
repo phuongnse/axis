@@ -1,23 +1,25 @@
 import { SearchOutlined } from '@ant-design/icons'
 import { Flex, Input, Tooltip } from 'antd'
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
-import type { ExpressionScope, StudioNames } from '../platform/studio'
+import { FocusRingStyle } from '../platform/FocusRingStyle'
+import { textIn, type ExpressionScope, type StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
+import { focusFollowsTab } from '../platform/tabFocus'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useNarrowWidth } from '../platform/useNarrowWidth'
 import { PlatformContext } from './context'
 import { expressionOperators } from './expressionOperators'
 import type { EntryKind, PanelEntry } from './expressionPanelEntries'
-import { displayType, rankEntries, signatureOf } from './expressionPanelEntries'
+import { displayType, formatTypedSignature, rankEntries, ruleSignatureOf, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
 const columnKinds = ['data', 'function'] as const satisfies readonly EntryKind[]
 
-/** Proposed (#5032): platform text keys to add/update for the Data column, column help lines, sub-groups, search and tooltip example label. */
-const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
+/** Proposed (#5032): platform text keys to add/update in `Texts/{en,vi}.json` when building. */
+const kindHelpTexts: Record<EntryKind, Record<string, string>> = {
   data: { en: 'Fields and parameters available here.', vi: 'Trường và tham số dùng được ở đây.' },
   operator: { en: 'Compare, combine or write values.', vi: 'So sánh, kết hợp hoặc viết giá trị.' },
   function: { en: 'Context, built-in functions and rules.', vi: 'Ngữ cảnh, hàm có sẵn và quy tắc.' },
@@ -29,7 +31,7 @@ const subGroupOrder: Record<EntryKind, readonly string[]> = {
   function: ['context', 'date', 'text', 'number', 'logic', 'aggregate', 'rule'],
 }
 
-const subGroupTexts: Record<EntryKind, Record<string, { en: string; vi: string }>> = {
+const subGroupTexts: Record<EntryKind, Record<string, Record<string, string>>> = {
   data: {
     field: { en: 'Fields', vi: 'Trường' },
     parameter: { en: 'Parameters', vi: 'Tham số' },
@@ -52,13 +54,13 @@ const subGroupTexts: Record<EntryKind, Record<string, { en: string; vi: string }
   },
 }
 
-function uiLabel(locale: string, en: string, vi: string): string {
-  return locale.startsWith('vi') ? vi : en
-}
+const dataTitleTexts = { en: 'Data', vi: 'Dữ liệu' }
+const searchLabelTexts = { en: 'Search data and functions', vi: 'Tìm dữ liệu và hàm' }
+const exampleLabelTexts = { en: 'Example:', vi: 'Ví dụ:' }
 
 function kindLabel(kind: EntryKind, locale: string, t: (key: string) => string): string {
   if (kind === 'data') {
-    return uiLabel(locale, 'Data', 'Dữ liệu')
+    return textIn(dataTitleTexts, locale)!
   }
   return t(kind === 'operator' ? 'shell.studio.expression.operators' : 'shell.studio.expression.functions')
 }
@@ -70,8 +72,8 @@ function entryKey(entry: PanelEntry): string {
 /**
  * The operators/values link strip, data (fields, parameters and event payload) and functions that the place of an
  * expression allows, with one in-place search over Data and Functions.
- * Proposed (#5032): show an always-available link-style operator & value strip above Search and two spacious columns
- * (Data | Functions) filtered in place by Search, with clean expression types and hover/focus tooltips.
+ * Proposed (#5032): show an always-available link-style 2-line operator & value strip above Search and two spacious
+ * columns (Data | Functions) filtered in place by Search, with clean expression types and hover/Tab-focus tooltips.
  */
 export function ExpressionPanel({
   scope,
@@ -93,15 +95,14 @@ export function ExpressionPanel({
   const entries: PanelEntry[] = useMemo(
     () => [
       ...(scope?.fields ?? []).map((field): PanelEntry => {
-        const label = (names ? labelText(names, field.labelKey, locale) : undefined) ?? ''
+        const description = (names ? labelText(names, field.labelKey, locale) : undefined) ?? ''
         return {
           kind: 'data',
           name: field.name,
           insert: field.name,
           cursorInside: false,
-          label,
           valueType: field.type,
-          description: label,
+          description,
           group: field.group ?? 'field',
         }
       }),
@@ -130,7 +131,7 @@ export function ExpressionPanel({
         name: rule.label,
         insert: rule.label,
         cursorInside: true,
-        signature: rule.label,
+        signature: ruleSignatureOf(rule.label, rule.parameters),
         valueType: rule.valueType,
         description: '',
         group: 'rule',
@@ -155,10 +156,12 @@ export function ExpressionPanel({
   }, [entries, searching, search])
 
   const totalMatches = columnEntries.data.length + columnEntries.function.length
-  const searchLabel = uiLabel(locale, 'Search data and functions', 'Tìm dữ liệu và hàm')
+  const searchLabel = textIn(searchLabelTexts, locale)!
 
   return (
     <Flex vertical gap={spacing.md}>
+      <FocusRingStyle selector="[data-expression-chip]:focus-visible" />
+      <FocusRingStyle selector="[data-expression-row]:focus-visible" inset />
       <OperatorStrip
         label={kindLabel('operator', locale, t)}
         entries={operatorEntries}
@@ -207,7 +210,7 @@ export function ExpressionPanel({
                       <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
                         {title}
                       </div>
-                      <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
+                      <FieldHelp>{textIn(kindHelpTexts[kind], locale)}</FieldHelp>
                     </div>
                     {list.length === 0 ? (
                       <EmptyState text={t('shell.studio.expression.noMatch')} />
@@ -241,8 +244,6 @@ function OperatorStrip({
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const { colour, radius, spacing, type } = useDesignTokens()
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
   if (entries.length === 0) {
     return null
@@ -285,56 +286,29 @@ function OperatorStrip({
                 >
                   {group.label}
                 </span>
-                {group.entries.map((entry) => {
-                  const key = entryKey(entry)
-                  const hovered = key === hoveredKey
-                  const focused = key === focusedKey
-                  const tooltip = entryTooltip(entry, locale)
-                  const button = (
-                    <button
-                      type="button"
-                      aria-label={entry.name}
-                      onMouseEnter={() => setHoveredKey(key)}
-                      onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
-                      onFocus={(event) => {
-                        if (event.currentTarget.matches(':focus-visible')) {
-                          setFocusedKey(key)
-                        }
-                      }}
-                      onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
-                      onClick={() => onPick(entry.insert, entry.cursorInside)}
-                      style={{
-                        padding: '1px 5px',
-                        border: 0,
-                        borderRadius: radius.base,
-                        backgroundColor: hovered ? colour.fillSubtle : 'transparent',
-                        color: colour.primaryText,
-                        fontFamily: type.codeFontFamily,
-                        fontSize: 13,
-                        lineHeight: '20px',
-                        textDecoration: hovered ? 'underline' : 'none',
-                        cursor: 'pointer',
-                        outline: focused ? `2px solid ${colour.focusRing}` : 'none',
-                        outlineOffset: 1,
-                      }}
-                    >
-                      {entry.name}
-                    </button>
-                  )
-                  return tooltip ? (
-                    <Tooltip
-                      key={key}
-                      title={tooltip}
-                      trigger={['hover', 'focus']}
-                      placement="top"
-                      styles={{ root: { maxWidth: 360 } }}
-                    >
-                      {button}
-                    </Tooltip>
-                  ) : (
-                    <span key={key}>{button}</span>
-                  )
-                })}
+                {group.entries.map((entry) => (
+                  <EntryPickButton
+                    key={entryKey(entry)}
+                    entry={entry}
+                    locale={locale}
+                    ringAttribute="data-expression-chip"
+                    style={(hovered) => ({
+                      padding: '1px 5px',
+                      border: 0,
+                      borderRadius: radius.base,
+                      backgroundColor: hovered ? colour.fillSubtle : 'transparent',
+                      color: colour.primaryText,
+                      fontFamily: type.codeFontFamily,
+                      fontSize: 13,
+                      lineHeight: '20px',
+                      textDecoration: hovered ? 'underline' : 'none',
+                      cursor: 'pointer',
+                    })}
+                    onPick={onPick}
+                  >
+                    {entry.name}
+                  </EntryPickButton>
+                ))}
               </Flex>
             ))}
           </Flex>
@@ -363,7 +337,7 @@ function groupEntries(kind: EntryKind, entries: readonly PanelEntry[], locale: s
   const texts = subGroupTexts[kind]
   return orderedKeys.map((key) => ({
     key,
-    label: texts[key] ? uiLabel(locale, texts[key].en, texts[key].vi) : key,
+    label: texts[key] ? (textIn(texts[key], locale) ?? key) : key,
     entries: buckets.get(key)!,
   }))
 }
@@ -416,8 +390,6 @@ function EntryList({
 }) {
   const t = useText()
   const { colour, spacing, type } = useDesignTokens()
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
   if (entries.length === 0) {
     return <EmptyState text={t('shell.studio.expression.noMatch')} />
@@ -434,84 +406,9 @@ function EntryList({
     >
       {entries.map((entry, index) => {
         const key = entryKey(entry)
-        const hovered = key === hoveredKey
-        const focused = key === focusedKey
         const subtitle = entry.description
-        const tooltip = entryTooltip(entry, locale)
         /* Proposed (#5032): show the clean expression type right-aligned without a leading arrow on the row. */
         const typeText = displayType(entry.valueType)
-
-        const tile = (
-          /* Proposed (#5032): straight-edged flush click-to-insert row in IBM Plex Mono 400; focus ring only on `:focus-visible`. */
-          <button
-            type="button"
-            aria-label={entry.name}
-            onMouseEnter={() => setHoveredKey(key)}
-            onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
-            onFocus={(event) => {
-              if (event.currentTarget.matches(':focus-visible')) {
-                setFocusedKey(key)
-              }
-            }}
-            onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
-            onClick={() => onPick(entry.insert, entry.cursorInside)}
-            style={{
-              display: 'block',
-              width: '100%',
-              padding: `6px ${spacing.xs}px`,
-              border: 0,
-              borderRadius: 0,
-              backgroundColor: hovered ? colour.fillSubtle : 'transparent',
-              color: colour.text,
-              font: 'inherit',
-              textAlign: 'start',
-              cursor: 'pointer',
-              outline: focused ? `2px solid ${colour.focusRing}` : 'none',
-              outlineOffset: -2,
-            }}
-          >
-            <Flex justify="space-between" align="baseline" gap={spacing.xs} style={{ minWidth: 0 }}>
-              <code
-                style={{
-                  fontFamily: type.codeFontFamily,
-                  color: colour.text,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {entry.name}
-              </code>
-              {typeText && (
-                <code
-                  style={{
-                    fontFamily: type.codeFontFamily,
-                    fontSize: 12,
-                    lineHeight: '18px',
-                    color: colour.textMuted,
-                    flexShrink: 0,
-                  }}
-                >
-                  {typeText}
-                </code>
-              )}
-            </Flex>
-            {subtitle && (
-              <div
-                style={{
-                  fontSize: 12,
-                  lineHeight: '18px',
-                  color: colour.textMuted,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {subtitle}
-              </div>
-            )}
-          </button>
-        )
 
         return (
           <li
@@ -521,22 +418,134 @@ function EntryList({
               borderBottom: `1px solid ${colour.borderSubtle}`,
             }}
           >
-            {tooltip ? (
-              <Tooltip
-                title={tooltip}
-                trigger={['hover', 'focus']}
-                placement="top"
-                styles={{ root: { maxWidth: 360 } }}
-              >
-                {tile}
-              </Tooltip>
-            ) : (
-              tile
-            )}
+            <EntryPickButton
+              entry={entry}
+              locale={locale}
+              ringAttribute="data-expression-row"
+              style={(hovered) => ({
+                display: 'block',
+                width: '100%',
+                padding: `6px ${spacing.xs}px`,
+                border: 0,
+                borderRadius: 0,
+                backgroundColor: hovered ? colour.fillSubtle : 'transparent',
+                color: colour.text,
+                font: 'inherit',
+                textAlign: 'start',
+                cursor: 'pointer',
+              })}
+              onPick={onPick}
+            >
+              <Flex justify="space-between" align="baseline" gap={spacing.xs} style={{ minWidth: 0 }}>
+                <code
+                  style={{
+                    fontFamily: type.codeFontFamily,
+                    color: colour.text,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {entry.name}
+                </code>
+                {typeText && (
+                  <code
+                    style={{
+                      fontFamily: type.codeFontFamily,
+                      fontSize: 12,
+                      lineHeight: '18px',
+                      color: colour.textMuted,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {typeText}
+                  </code>
+                )}
+              </Flex>
+              {subtitle && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    lineHeight: '18px',
+                    color: colour.textMuted,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {subtitle}
+                </div>
+              )}
+            </EntryPickButton>
           </li>
         )
       })}
     </ul>
+  )
+}
+
+/** Shared click-to-insert button with hover state, `FocusRingStyle` attribute, and hover/Tab-focus tooltip. */
+function EntryPickButton({
+  entry,
+  locale,
+  ringAttribute,
+  style,
+  onPick,
+  children,
+}: {
+  entry: PanelEntry
+  locale: string
+  ringAttribute: 'data-expression-chip' | 'data-expression-row'
+  style: (hovered: boolean) => CSSProperties
+  onPick: (text: string, cursorInside: boolean) => void
+  children: ReactNode
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [open, setOpen] = useState(false)
+  const pointerOver = useRef(false)
+  const hushed = useRef(false)
+  const tooltip = entryTooltip(entry, locale)
+
+  const button = (
+    <button
+      type="button"
+      aria-label={entry.name}
+      {...{ [ringAttribute]: '' }}
+      onMouseEnter={() => {
+        pointerOver.current = true
+        setHovered(true)
+      }}
+      onMouseLeave={() => {
+        pointerOver.current = false
+        hushed.current = false
+        setHovered(false)
+      }}
+      onClick={(event) => {
+        if (event.detail > 0) {
+          hushed.current = true
+          setOpen(false)
+        }
+        onPick(entry.insert, entry.cursorInside)
+      }}
+      style={style(hovered)}
+    >
+      {children}
+    </button>
+  )
+
+  return tooltip ? (
+    <Tooltip
+      title={tooltip}
+      trigger={['hover', 'focus']}
+      placement="top"
+      open={open}
+      onOpenChange={(next) => setOpen(next && !hushed.current && (pointerOver.current || focusFollowsTab()))}
+      styles={{ root: { maxWidth: 360 } }}
+    >
+      {button}
+    </Tooltip>
+  ) : (
+    button
   )
 }
 
@@ -548,21 +557,17 @@ function entryTooltip(entry: PanelEntry, locale: string) {
   if (!hasExtra) {
     return null
   }
-  const returnType = displayType(entry.valueType)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {entry.signature && (
         <div style={{ fontWeight: 600 }}>
-          <code>
-            {entry.signature}
-            {returnType ? ` → ${returnType}` : ''}
-          </code>
+          <code>{formatTypedSignature(entry.signature, entry.valueType)}</code>
         </div>
       )}
       {entry.description && <div>{entry.description}</div>}
       {entry.example !== undefined && (
         <div>
-          {uiLabel(locale, 'Example:', 'Ví dụ:')} <code>{entry.example}</code>
+          {textIn(exampleLabelTexts, locale)} <code>{entry.example}</code>
         </div>
       )}
     </div>
