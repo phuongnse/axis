@@ -81,6 +81,7 @@ import {
   type LabelTextDrafts,
 } from './draftHistory'
 import { typingStep, useUndoShortcuts } from '../platform/draftHistory'
+import { openUndoNotice } from '../platform/undoNotice'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import type { JsonViewHandle } from './JsonView'
@@ -310,18 +311,22 @@ export function StudioEditor({
   // The line of the JSON view that a path opened it at, until the view has gone there.
   const pendingLine = useRef<number | null>(null)
 
-  function adopt(resource: Loaded) {
-    setLoaded({ content: resource.content, version: resource.version })
-    setDraft(resource.content)
-    setOrigins(loadedOrigins(resource.content))
+  function resetDraft(content: Content) {
+    setDraft(content)
+    setOrigins(loadedOrigins(content))
     setTouched([])
     setJsonText(null)
     setJsonInvalid(false)
     setConflict(false)
     setSaved(false)
     setSaveError(null)
-    setHistory(emptyHistory)
     setLabelTexts({})
+  }
+
+  function adopt(resource: Loaded) {
+    setLoaded({ content: resource.content, version: resource.version })
+    resetDraft(resource.content)
+    setHistory(emptyHistory)
   }
 
   /** Proposed (#4253): discards unsaved edits back to `loaded` while keeping a history step so Undo brings them back. */
@@ -330,15 +335,7 @@ export function StudioEditor({
       return
     }
     setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, null))
-    setDraft(loaded.content)
-    setOrigins(loadedOrigins(loaded.content))
-    setTouched([])
-    setJsonText(null)
-    setJsonInvalid(false)
-    setConflict(false)
-    setSaved(false)
-    setSaveError(null)
-    setLabelTexts({})
+    resetDraft(loaded.content)
     messageApi.destroy('studio-removed')
   }
 
@@ -400,24 +397,12 @@ export function StudioEditor({
     setSaveError(null)
     if (removed) {
       const name = isContent(removed.item) && typeof removed.item.name === 'string' ? removed.item.name : null
-      void messageApi.open({
+      openUndoNotice(messageApi, {
         key: 'studio-removed',
-        duration: 10,
-        content: (
-          <>
-            {name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name)}{' '}
-            <AxisButton
-              role="subtle"
-              aria-label={t('shell.studio.undoRemoval')}
-              onClick={() => {
-                messageApi.destroy('studio-removed')
-                latest.current.undo()
-              }}
-            >
-              {t('shell.studio.undo')}
-            </AxisButton>
-          </>
-        ),
+        text: name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name),
+        undoLabel: t('shell.studio.undo'),
+        undoAriaLabel: t('shell.studio.undoRemoval'),
+        onUndo: () => latest.current.undo(),
       })
     }
   }

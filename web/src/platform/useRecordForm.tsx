@@ -209,6 +209,7 @@ export function useRecordForm(
   sections: readonly Section[],
   locale: string,
   conditions?: FormConditions,
+  busy = false,
 ) {
   const t = useText()
   const canvas = useContext(FormCanvasContext)
@@ -277,7 +278,7 @@ export function useRecordForm(
   )
 
   const stepHistory = (move: typeof undoHistoryStep<FormHistorySnapshot>) => {
-    const result = move(historyState, { values, labels })
+    const result = busy ? null : move(historyState, { values, labels })
     if (!result) {
       return
     }
@@ -293,7 +294,7 @@ export function useRecordForm(
 
   const undo = () => stepHistory(undoHistoryStep)
   const redo = () => stepHistory(redoHistoryStep)
-  useUndoShortcuts(fieldsRoot, undo, redo, !canvas)
+  useUndoShortcuts(fieldsRoot, undo, redo, !canvas && !busy)
 
   // Proposed (#4253): puts every value back as the form started, recording the step so Undo brings changes back.
   const discard = () => {

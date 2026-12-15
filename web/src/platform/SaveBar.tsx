@@ -7,6 +7,7 @@ import { DialogFooter } from './DialogFooter'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { ShellBarSlot } from './shellBarSlot'
+import { openUndoNotice } from './undoNotice'
 import { useUnsavedChanges } from './unsavedChanges'
 
 const discardMessageKey = 'save-bar-discarded'
@@ -67,25 +68,14 @@ export function SaveBar({
       setDiscardOpen(true)
       return
     }
+    const { onUndo } = history
     onDiscard()
-    void messageApi.open({
+    openUndoNotice(messageApi, {
       key: discardMessageKey,
-      duration: 10,
-      content: (
-        <>
-          {t('shell.studio.discarded')}{' '}
-          <AxisButton
-            role="subtle"
-            aria-label={t('shell.studio.undoDiscard')}
-            onClick={() => {
-              messageApi.destroy(discardMessageKey)
-              history.onUndo()
-            }}
-          >
-            {t('shell.studio.undo')}
-          </AxisButton>
-        </>
-      ),
+      text: t('shell.studio.discarded'),
+      undoLabel: t('shell.studio.undo'),
+      undoAriaLabel: t('shell.studio.undoDiscard'),
+      onUndo,
     })
   }
 
@@ -96,7 +86,7 @@ export function SaveBar({
         <ActionBar
           data-testid={testId}
           start={
-            history ? (
+            history && (
               <>
                 <AxisButton
                   role="subtle"
@@ -121,8 +111,6 @@ export function SaveBar({
                   }}
                 />
               </>
-            ) : (
-              <span />
             )
           }
           fold={

@@ -431,15 +431,15 @@ function OpenTaskForm({
   const { entity } = task.form
   const sections = useMemo(() => sectionsOf(entity, task.form), [entity, task.form])
   const conditions = useMemo(() => ({ statePath: `${tasksPath}/${task.id}/form-state` }), [tasksPath, task.id])
-  const form = useRecordForm(entity, sections, locale, conditions)
+  // The outcome being sent, so every button waits for its answer.
+  const [sending, setSending] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const form = useRecordForm(entity, sections, locale, conditions, saving || sending !== null)
   const steps = useFormSteps(task.form, sections, form)
   // The Next button is outside the form, so it names the form it submits.
   const formId = useId()
   const { start, setFormErrors } = form
   const [ready, setReady] = useState<boolean | 'failed'>(false)
-  // The outcome being sent, so every button waits for its answer.
-  const [sending, setSending] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
   const unsaved = ready === true && Object.keys(form.changed()).length > 0
   // The guard asks on every step of a wizard, though the save bar shows only on the last.
   useUnsavedChanges(unsaved)
@@ -588,23 +588,7 @@ function OpenTaskForm({
       {steps.last && (
         <SaveBar
           unsaved={unsaved}
-          history={
-            ready === true
-              ? {
-                  ...form.history,
-                  onUndo: () => {
-                    if (!saving && sending === null) {
-                      form.history.onUndo()
-                    }
-                  },
-                  onRedo: () => {
-                    if (!saving && sending === null) {
-                      form.history.onRedo()
-                    }
-                  },
-                }
-              : undefined
-          }
+          history={form.history}
           saveable={!saving && sending === null}
           busy={saving || sending !== null}
           onDiscard={form.discard}

@@ -120,7 +120,9 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
         : undefined,
     [formName, canSave, entity.recordsPath, recordId],
   )
-  const form = useRecordForm(entity, sections, locale, conditions)
+  const [saving, setSaving] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const form = useRecordForm(entity, sections, locale, conditions, saving || starting)
   const steps = useFormSteps(widget.form, sections, form)
   const { start: startForm, setFormErrors } = form
   const unsaved = Object.keys(form.changed()).length > 0
@@ -128,8 +130,6 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   useUnsavedChanges(canSave && !inCanvas && unsaved)
   const [load, setLoad] = useState<LoadState>(recordId === null ? 'ready' : 'loading')
   const [conflict, setConflict] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [starting, setStarting] = useState(false)
   // The record as it was last loaded or saved, which the navigate buttons read their values from.
   const [record, setRecord] = useState<RecordItem | null>(null)
   const [started, setStarted] = useState(false)
