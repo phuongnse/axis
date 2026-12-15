@@ -235,7 +235,7 @@ be kept right.
   edited shows its value as text, with no input.
 - **No control of its own**. A table gets no control for one view. A view is a filter
   kept in the address, so the page offers it beside the table and a link opens the same rows.
-- **View controls on one line** _(planned for M35)_. The view controls sit on one line beside the search box,
+- **View controls on one line** _(planned for M42)_. The view controls sit on one line beside the search box,
   which keeps its own width.
 - **Group rows.** A row that heads a group shows its heading and leaves its other cells blank, with no dash,
   as `AxisTable`'s `blankRow` draws them.
