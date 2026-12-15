@@ -94,6 +94,25 @@ type SectionPartName = { testName: string; testId?: undefined } | { testId: stri
  * The heading row keeps the heading block and the action `spacing-lg` apart. A long heading line wraps inside its block, and
  * the action keeps its width, see docs/reference/shell.md#layout ('A part's heading row').
  */
+type SectionPartHeading = { title: ReactNode; line?: string; tags?: ReactNode }
+
+type SectionPartBody =
+  | {
+      /**
+       * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
+       * heading at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
+       * docs/reference/shell.md#layout ('A part's heading row').
+       */
+      heading: SectionPartHeading
+      /**
+       * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold
+       * button at the end of the heading row, named by `title`, an optional `summary` shown beside the title while folded,
+       * and a body that is drawn only while `open`. Needs a `heading`.
+       */
+      fold?: { open: boolean; onToggle: () => void; title: string; summary?: string }
+    }
+  | { heading?: undefined; fold?: never }
+
 export function SectionPart({
   testName,
   testId,
@@ -103,30 +122,19 @@ export function SectionPart({
   busy,
   message,
   children,
-}: SectionPartName & {
-  /**
-   * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
-   * h2 at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
-   * docs/reference/shell.md#layout ('A part's heading row').
-   */
-  heading?: { title: ReactNode; line?: string; tags?: ReactNode }
-  /**
-   * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold
-   * button at the end of the heading row, named by `title`, an optional `summary` shown beside the title while folded,
-   * and a body that is drawn only while `open`. Needs a `heading`.
-   */
-  fold?: { open: boolean; onToggle: () => void; title: string; summary?: string }
-  /**
-   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
-   * the part draws on the heading row.
-   */
-  action?: ReactNode
-  /** Sets `aria-busy` on the part while its body loads. */
-  busy?: boolean
-  /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
-  message?: ReactNode
-  children?: ReactNode
-}) {
+}: SectionPartName &
+  SectionPartBody & {
+    /**
+     * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
+     * the part draws on the heading row.
+     */
+    action?: ReactNode
+    /** Sets `aria-busy` on the part while its body loads. */
+    busy?: boolean
+    /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
+    message?: ReactNode
+    children?: ReactNode
+  }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)
   const headingLevel = useContext(SectionHeadingLevel)
@@ -146,7 +154,7 @@ export function SectionPart({
     </RuleAbove.Provider>
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
-  const body = fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
+  const body = heading !== undefined && fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
   // Level two on a page and level three in a side panel, both at 16px and 24px (`heading5`).
   const title = (
     <Typography.Title id={headingId} level={headingLevel} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
@@ -171,7 +179,7 @@ export function SectionPart({
   const headingBlock = (
     <div style={{ minWidth: 0 }}>
       {titleRow}
-      {heading?.line !== undefined && <Typography.Text type="secondary">{heading.line}</Typography.Text>}
+      {heading?.line ? <Typography.Text type="secondary">{heading.line}</Typography.Text> : null}
     </div>
   )
   // Negative side margins reach the edges of the content area, see docs/reference/shell.md#layout. Inside a boundary the
@@ -214,7 +222,12 @@ export function SectionPart({
             fold
               ? (event) => {
                   // Interactive actions and the fold button itself handle their own clicks without toggling twice.
-                  if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) {
+                  if (
+                    event.target instanceof Element &&
+                    event.target.closest(
+                      'button, a, [role="button"], input, select, textarea, label, [role="switch"], [role="checkbox"]',
+                    )
+                  ) {
                     return
                   }
                   fold.onToggle()

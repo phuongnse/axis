@@ -1634,6 +1634,12 @@ function Settings({
     </Flex>
   )
 
+  const hasValue = sources.length > 1 || valueRows.length > 0
+  const hasValidation = name !== '' && list !== undefined
+  if (typeDrawn.length === 0 && !hasValue && !hasValidation && searchDrawn.length === 0) {
+    return null
+  }
+
   return (
     <SectionParts>
       {typeDrawn.length > 0 && (
@@ -1641,7 +1647,7 @@ function Settings({
           {stacked(typeDrawn)}
         </SectionPart>
       )}
-      {(sources.length > 1 || valueRows.length > 0) && (
+      {hasValue && (
         <SectionPart testName="field-value" heading={partHeadingTexts(t, 'fields.group.value')}>
           {sources.length > 1 ? (
             <AxisChoiceField

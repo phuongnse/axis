@@ -30,6 +30,8 @@ export function FoldButton({
       icon={<Chevron point={open ? 'down' : 'right'} />}
       nameKey={open ? names.hide : names.show}
       nameValues={values}
+      // Folding changes no data, so a read-only page's `componentDisabled` never turns the toggle off.
+      disabled={false}
       aria-expanded={open}
       aria-controls={controls}
       onClick={onToggle}
