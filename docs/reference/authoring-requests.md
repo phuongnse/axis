@@ -390,7 +390,7 @@ the checks, an independent review and fix rounds.
     draft, so no checks, review or accept.
 - **Key failures.** When the author has no usable AI connection any more, because the secret was removed, or the secret no
   longer opens, the request stops as `failed` with the outcome `noKey`, and its draft is kept. The agent host sends no model call
-  for that session, and never runs it on another key.
+  for that session, and never runs it on another key. At an outside app's review, the step is `notReviewed` instead, see [outside apps](#states).
 - **Refused keys.** When the provider refuses the author's key with `401` or
   `403`, the request stops as `failed` with the outcome `keyRefused`, and its draft is kept. The session is not tried
   again and no other key is tried. A binding that needs no key has no author's key to refuse: the runner answers its `401` or `403` as its `error`.
@@ -475,7 +475,7 @@ the checks, an independent review and fix rounds.
     `publish` or `updateChange` for the app, see [actions](authoring-request-engine.md#actions). The call that starts a run ends nothing, and
     neither does a check that fails, a draft with no change or a request that Studio sent. `accept_draft` never ends a Change.
   - **Checks**. The agent host runs the `check` step as for any request.
-  - **Review** _(planned for M35)_. The agent host runs the `review` step as for any request, as a second AI on the author's own key,
+  - **Review**. The agent host runs the `review` step as for any request, as a second AI on the author's own key,
     with Axis's instructions, its checklist and the read-only tools. The app never reviews its own change. When the
     author has not connected their AI, the step makes no model call, stores the outcome `notReviewed` and moves the
     request to `ready`. The page says that no review ran, and only the author accepts the request on its page.
@@ -497,7 +497,7 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 | `write`         | Change     | `saved`, `refused`                                | null                               |
 | `check`         | Checks     | `passed`, `failed`, `unfinished`                  | `{ compile, packages, scenarios }` |
 | `review`        | Review     | `passed`, `findings`, `unfinished`                | `{ review }`                       |
-| `review` _(planned for M35)_ | Review | `notReviewed`                                   | null                               |
+| `review`        | Review     | `notReviewed`                                     | null                               |
 | `fix`           | Change     | `unfinished`                                      | null                               |
 | `changeRequest` | Ready      | none, the comment is in `input_summary`           | null                               |
 | `retry`         | Ready      | none                                              | null                               |

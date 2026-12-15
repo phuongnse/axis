@@ -69,6 +69,25 @@ internal static class EngineResultShapes
         })]),
     };
 
+    /// <summary>
+    /// The review stage's result for a review that no model ran, because the author has not connected their AI: a passing verdict whose summary says so, no findings, each of
+    /// <paramref name="checks"/> <c>unverifiable</c> and each checklist item <c>not_applicable</c>, see <c>docs/reference/authoring-requests.md#states</c> (Outside apps, Review). The
+    /// engine needs a review result to leave <c>reviewing</c>. It never passes the request on to an accept: the turn commits it under the accept policy <c>person</c>.
+    /// </summary>
+    public static JsonObject NotReviewed(IReadOnlyList<string> checks)
+    {
+        ArgumentNullException.ThrowIfNull(checks);
+
+        return Review(new JsonObject
+        {
+            ["outcome"] = ReviewShape.Passed,
+            ["summary"] = "No review ran, because the author has not connected their AI.",
+            ["findings"] = new JsonArray(),
+            ["criteria"] = new JsonArray([.. checks.Select(check => (JsonNode)new JsonObject { ["check"] = check, ["outcome"] = "skipped", ["note"] = null })]),
+            ["checklist"] = new JsonArray([.. PlanShape.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["outcome"] = "skipped", ["note"] = null })]),
+        });
+    }
+
     private static JsonNode? Copy(JsonNode? node) => node?.DeepClone();
 
     private static IEnumerable<JsonObject> Entries(JsonNode? node) => node is JsonArray array ? array.OfType<JsonObject>() : [];

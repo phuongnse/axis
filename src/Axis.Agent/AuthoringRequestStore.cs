@@ -77,7 +77,7 @@ public sealed record AuthoringRequestWaitingPart(Guid Id, string Document, long 
 /// A request that has an engine state document, claimed by the engine turn: the request as the actions read it, its document and the revision it was read at, and
 /// the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-requests.md#accepting</c>.
 /// </summary>
-public sealed record AuthoringRequestClaimedOnEngine(AuthoringRequestToWork Request, string Document, long Revision, bool ApplicationAllowsAutoAccept, bool RequestAsksAutoAccept);
+public sealed record AuthoringRequestClaimedOnEngine(AuthoringRequestToWork Request, string Document, long Revision, bool ApplicationAllowsAutoAccept, bool RequestAsksAutoAccept, bool FromOutsideApp);
 
 /// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
@@ -273,7 +273,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             SET claimed_by = @me, claimed_until = clock_timestamp() + @lease
             FROM next WHERE a.id = next.id
             RETURNING {RequestColumns}, a.engine_state::text, a.engine_revision, a.auto_accept,
-                      coalesce((SELECT s.auto_accept FROM axis.application_settings s WHERE s.application_id = a.application_id), false)
+                      coalesce((SELECT s.auto_accept FROM axis.application_settings s WHERE s.application_id = a.application_id), false), a.client
             """,
             connection);
         command.Parameters.AddWithValue("id", requestId);
@@ -287,7 +287,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             return null;
         }
 
-        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(16), reader.GetInt64(17), reader.GetBoolean(19), reader.GetBoolean(18));
+        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(16), reader.GetInt64(17), reader.GetBoolean(19), reader.GetBoolean(18), reader.GetString(20) != AuthoringRequest.StudioClient);
     }
 
     /// <summary>Frees the claim, so the next turn may claim the request, see <c>docs/reference/authoring-request-engine.md#events</c>. It answers <c>false</c> when the host no longer holds it.</summary>

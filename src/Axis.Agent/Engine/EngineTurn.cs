@@ -439,6 +439,26 @@ public sealed partial class EngineTurn
             {
                 outcome = await RunActionAsync(tenantId, request, claimedBy, started, prompt, cancellationToken);
             }
+            catch (AuthoringKeyStoppedException stop) when (IsOutsideAppReview(claimed, started, stop))
+            {
+                // An outside app's review of an author with no usable AI connection runs no model, see docs/reference/authoring-requests.md#states (Outside apps, Review). The key
+                // check throws before any model call, so the review is recorded as notReviewed with a passing result. The engine never auto-accepts it: only the author accepts.
+                LogNotReviewed(request.Id);
+                policies = EnginePolicies.Step(_settings.Engine, applicationAllowsAutoAccept: false, requestAsksAutoAccept: false);
+                // The engine keeps the policies of the step that started the action in the document and reads them first, so they are cleared, as a stored document holds none.
+                state["policies"] = new JsonObject();
+                // The engine's review action of a change always carries the change's version, which the result answers.
+                var result = EngineChangeResults.RunAgentDone(
+                    EngineResultShapes.NotReviewed(ReviewShape.PlanChecks(request.Plan)), TextOf(started, "changeVersion") ?? "", TextOf(started, "session"));
+                if (!await SendAsync(EngineEvents.ActionFinished(request.Id, started, result, _time.GetUtcNow()), [new EngineStepRow("review", "notReviewed")]))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return true;
+                }
+
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return true;
+            }
             catch (AuthoringKeyStoppedException stop)
             {
                 // The request's binding needs the author's own key and the author has no usable one, or the provider refused it, see docs/reference/model-bindings.md#a-persons-own-key. The engine fails the request,
@@ -499,6 +519,10 @@ public sealed partial class EngineTurn
 
         return true;
     }
+
+    // Whether a stopped key is the one that ends an outside app's review as notReviewed: the author has no usable key, at the review of a request that is not Studio's.
+    private static bool IsOutsideAppReview(AuthoringRequestClaimedOnEngine claimed, JsonObject action, AuthoringKeyStoppedException stop) =>
+        stop.Outcome == "noKey" && claimed.FromOutsideApp && TextOf(action, "kind") == "runAgent" && TextOf(action, "stage") == "review";
 
     // The renewal runs beside the action and cancels the action's token when the claim is gone, see docs/reference/authoring-requests.md#durable-requests.
     private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, string? prompt, CancellationToken cancellationToken)
@@ -658,6 +682,9 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Information, "Authoring request {RequestId} stops as failed with the outcome {Outcome}, because it cannot run on its author's own AI key.")]
     private partial void LogKeyStopped(Guid requestId, string outcome);
+
+    [LoggerMessage(LogLevel.Information, "Authoring request {RequestId} is not reviewed, because its author has no usable AI key. The request waits for its author.")]
+    private partial void LogNotReviewed(Guid requestId);
 
     [LoggerMessage(LogLevel.Information, "The agent host stopped working on authoring request {RequestId}. The lease lapses and a later turn resumes it.")]
     private partial void LogStopped(Guid requestId);
