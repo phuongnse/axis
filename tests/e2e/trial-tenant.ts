@@ -14,7 +14,7 @@ import { nextTotp, totp } from './totp'
 
 // The steps that the sign-up journey and the billing journey share: a person signs up from the Approvals application on a
 // control plane that is connected to a cell, accepts the invitation of the tenant that the cell creates and builds a
-// request type. Each spec starts its own control plane and cell, see docs/testing.md.
+// request type. Each spec starts its own control plane and cell, see docs/testing-e2e-stack.md.
 
 /**
  * Signs up from the Approvals application at `controlPlaneUrl` as `address` with the business name `businessName`, and

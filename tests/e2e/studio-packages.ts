@@ -13,7 +13,7 @@ export type PackageLanguage =
   | 'shell.studio.packages.language.python'
 
 // The steps that the Studio package specs share: the sign-ins, the switch and roles of a tenant, and a new application
-// and package. See the new package spec and the package run spec in docs/testing.md.
+// and package. See the new package spec and the package run spec in docs/testing-e2e-stack.md.
 
 /** Signs `account` in on the tenant's `host` with its password and a code, and waits for the tenant's home. */
 export async function signInWithCode(page: Page, host: string, account: RealmAccount) {

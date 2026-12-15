@@ -10,7 +10,7 @@ import { expect, test } from '../test'
 import { signUpPageText, text } from '../texts'
 import { acceptInvitation, addRequestType, signUpAndConfirm } from '../trial-tenant'
 
-// The billing journey, see docs/testing.md: the operator's billing system learns of a new trial tenant, sets its plan and
+// The billing journey, see docs/testing-e2e-stack.md: the operator's billing system learns of a new trial tenant, sets its plan and
 // its paid-through date, and the tenant gets the plan's quotas with its request kept. The clock then moves with SQL, as in
 // the sign-up journey: the subscription goes past due, then read-only with its banner and a refused save, and a new
 // paid-through date makes it active again. The spec starts a control plane of its own with a fake billing system, which is

@@ -22,7 +22,7 @@ import {
 } from '../../scripts/lib/ai-eval-stack.mjs'
 
 // The tenant setup, the sign-in, the Ask AI call, the publisher, the read and scenario helpers and the lock that the AI authoring
-// specs share, see the Ask AI agent spec in docs/testing.md.
+// specs share, see the Ask AI agent spec in docs/testing-e2e-stack.md.
 
 /** Axis's checklist, word for word as a plan must give it, see docs/reference/authoring-requests.md#states. */
 const planChecklist = [

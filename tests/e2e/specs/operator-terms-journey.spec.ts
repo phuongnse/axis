@@ -13,7 +13,7 @@ import { liveTotp, nextTotp, totp } from '../totp'
 // The operator's new terms journey: a newer terms version reaches a cell tenant through the provisioning API, and the
 // tenant's administrator then gets only the acceptance page. The administrator accepts with the keyboard alone and is
 // not asked again after a reload or a new sign-in. A member of the tenant who is not an administrator sees the shell
-// throughout. The spec serves its own tenant from a directory server on port offset 14, see docs/testing.md. The two
+// throughout. The spec serves its own tenant from a directory server on port offset 14, see docs/testing-e2e-stack.md. The two
 // tests share the tenant and its accounts, so they run in order.
 // tenant create makes a database and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)

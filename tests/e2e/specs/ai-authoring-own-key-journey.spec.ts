@@ -24,14 +24,17 @@ import {
   type AuthoringTenant,
   type Resource,
 } from '../ai-authoring'
+import { allowAllClients, openMcpSession, registerOutsideClient, signInFirstAdmin, signInThroughClient } from '../mcp-client'
 import { pickOption } from '../select'
 import { platformSecretKey, required } from '../server-settings'
 import { text } from '../texts'
 import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring own-key journey: an author runs an AI request on their own sealed key, from a plan with a question to a Ready
-// draft. See the AI authoring own-key journey spec in docs/testing.md and docs/reference/model-bindings.md#a-persons-own-key.
-// The request stays Ready and is not accepted, for the tests that follow it.
+// draft. See the AI authoring own-key journey spec in docs/testing-e2e-stack.md and docs/reference/model-bindings.md#a-persons-own-key.
+// The request stays Ready and is not accepted, for the tests that follow it. The last test is an outside app's request: the app
+// proposes a plan, writes through its request and validates, and a new agent host checks and reviews it on the author's key to
+// Ready. The outside client steps come from tests/e2e/mcp-client.ts.
 //
 // The tenant is served on the port offset 18, because offsets 1 to 5 and 8 to 17 are taken, and offset 7 is the port of the
 // control plane. The server and the agent host both get a KeyFile for the scripted binding, so the binding needs the author's
@@ -58,12 +61,18 @@ const risk = 'Requests that are waiting keep the steps they have.'
 const check = 'A request above 5000 needs the line manager and then the chief financial officer.'
 const detail = 'Add the kind to the approver field of ApprovalStep, label it in both texts and cover it with a scenario.'
 const suggestionText = 'Name the scenario after the amount it uses.'
-// The application's text key of the officer's label. It is not under the module's `approvals.` prefix, see docs/testing.md.
+// The application's text key of the officer's label. It is not under the module's `approvals.` prefix, see docs/testing-e2e-stack.md.
 const officerKey = 'approvalStep.approver.chiefFinancialOfficer'
 const scenarioName = 'ChiefFinancialOfficerApprovesLargeRequests'
 const secretName = 'ANTHROPIC_KEY'
 const connectionName = 'My Claude'
 const usage = { input_tokens: 1, output_tokens: 1 }
+// The outside app of the last test: its registration, the approver kind it adds and the scenario of that kind.
+const clientName = 'Journey helper'
+const clientRedirect = 'https://ai-own-key.test/callback'
+const generalDirectorKey = 'approvalStep.approver.generalDirector'
+const clientScenarioName = 'GeneralDirectorApprovesLargeRequests'
+const clientPlan = 'Make the general director an approver of the approval step, with its texts and a scenario for large requests.'
 
 // The tenant of the spec, made in beforeAll and stopped in afterAll.
 let authoring: AuthoringTenant | undefined
@@ -357,5 +366,159 @@ test('the ready request stays Ready and is not accepted, for the tests that foll
     await expect(page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true })).toBeVisible()
   } finally {
     await page.close()
+  }
+})
+
+test("an outside app proposes a plan, writes through its request and validates, and the agent host checks and reviews it on the author's key to Ready", async () => {
+  // The client's calls, the author's approval and the agent host's checks take minutes, so the test waits longer than the default.
+  test.setTimeout(1_200_000)
+  const contexts: BrowserContext[] = []
+  const newContext = async () => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true })
+    contexts.push(context)
+    return context
+  }
+  const api = `/api/studio/apps/${application}`
+
+  try {
+    // The first administrator allows all clients, and the outside client registers.
+    const adminPage = await signInFirstAdmin(await newContext(), tenant, host)
+    await allowAllClients(adminPage, host)
+    const client = await registerOutsideClient(tenant, clientName, clientRedirect)
+
+    // The author signs in through the client. Their last code was used minutes ago, so the live code is a new one.
+    const tokens = await signInThroughClient(await newContext(), client, author)
+    const session = await openMcpSession(await newContext(), host, client, tokens)
+
+    // The client proposes a plan. The author approves it on the request's page, in their own session.
+    const proposed = (await session.run('propose_plan', planAnswer(application, clientPlan, usage).content[0].input)) as {
+      id: string
+      address: string
+    }
+    const authoringRequest = proposed.id
+    const requestPage = await authorContext!.newPage()
+    try {
+      await requestPage.goto(proposed.address)
+      await requestPage.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
+      await expect
+        .poll(
+          async () => ((await session.run('read_request', { application, authoringRequest })) as { state: string }).state,
+          { timeout: 120_000, intervals: [2_000] },
+        )
+        .toBe('working')
+
+      // The client adds the approver kind generalDirector to the module's ApprovalStep, the whole resource as read. The first
+      // write makes the request's draft. The two texts and a scenario follow, all through the request.
+      const approvalStepId = (
+        JSON.parse(
+          await readFile(
+            path.resolve(import.meta.dirname, '..', '..', '..', 'modules', 'approvals', 'entities', 'approval-step.json'),
+            'utf8',
+          ),
+        ) as ApprovalStep
+      ).id
+      const { content: current } = (await session.run('read_module_resource', {
+        application,
+        module: 'approvals',
+        id: approvalStepId,
+      })) as { content: ApprovalStep }
+      const layer = {
+        ...current,
+        fields: current.fields.map((field) =>
+          field.name === 'approver'
+            ? {
+                ...field,
+                values: [...(field.values ?? []), 'generalDirector'],
+                valueLabels: { ...field.valueLabels, generalDirector: { textKey: generalDirectorKey } },
+              }
+            : field,
+        ),
+      }
+      await session.run('write_layer', { application, authoringRequest, module: 'approvals', id: approvalStepId, content: layer })
+      const { draft } = (await session.run('read_request', { application, authoringRequest })) as { draft: string }
+
+      // The ids of the application's texts, read through the resources route.
+      const page = await authorContext!.newPage()
+      let textsIds: Record<string, string>
+      try {
+        await page.goto(`https://${host}/`)
+        const { items } = await readJson<{ items: Resource[] }>(page, `${api}/resources`)
+        const idOf = (name: string) => items.find((item) => item.kind === 'text' && item.name === name)!.id
+        textsIds = { 'General director': idOf('TextsEn'), 'Tổng giám đốc': idOf('TextsVi') }
+      } finally {
+        await page.close()
+      }
+      for (const [label, id] of Object.entries(textsIds)) {
+        const { content } = (await session.run('read_resource', { application, id, draft })) as { content: Record<string, unknown> }
+        await session.run('write_resource', { application, authoringRequest, content: withText(content, generalDirectorKey, label) })
+      }
+      // A request from 5000 on needs the general director after the line manager.
+      await session.run('write_resource', {
+        application,
+        authoringRequest,
+        content: largeRequestScenario(clientScenarioName, 'generalDirector', 5000, { large: 6000, small: 500 }),
+      })
+
+      const validated = (await session.run('validate_draft', { application, authoringRequest })) as {
+        diagnostics: { severity: string }[]
+      }
+      expect(validated.diagnostics.filter((diagnostic) => diagnostic.severity === 'error')).toEqual([])
+      // The passing validate_draft ends the client's change, so the request waits in checking for the agent host.
+      await expect
+        .poll(
+          async () => ((await session.run('read_request', { application, authoringRequest })) as { state: string }).state,
+          { timeout: 60_000, intervals: [2_000] },
+        )
+        .toBe('checking')
+
+      // The agent host checks and reviews the request on the author's key. It has one scripted answer, the review, and the
+      // publisher runs the checks, so the request reaches Ready only if the host opened the author's sealed key.
+      const answersFile = path.join(authoring!.folder, 'answers-outside.json')
+      await writeFile(answersFile, JSON.stringify([reviewAnswer(usage)]))
+      agent = await startAgentHost({
+        ...agentHostSettings({
+          healthUrl: `http://127.0.0.1:${await sparePort()}`,
+          platform: required('AXIS_E2E_DATABASE', 'the PostgreSQL connection string of the runtime role'),
+          secretKey: platformSecretKey,
+          proxyUrl: authoring!.proxy.url,
+          trustDir: authoring!.trustDir,
+          answersFile,
+        }),
+        Ai__Bindings__scripted__KeyFile: bindingKey,
+        Ai__HostKeyFile: hostKeyPem,
+      })
+
+      const state = requestPage.getByTestId('studio-ai-request-state')
+      publisher = await startSpecPublisher(authoring!.applications)
+      try {
+        try {
+          await expect(state).toHaveText(text('shell.studio.aiRequest.state.ready'), { timeout: 300_000 })
+        } catch (error) {
+          // The cause is in what the host and the publisher printed and in the request's steps.
+          const steps = await readText(requestPage, `${api}/authoring-requests/${authoringRequest}`)
+          await test.info().attach('agent-host-output', { body: agent?.output() ?? '', contentType: 'text/plain' })
+          await test.info().attach('publisher-output', { body: publisher.output(), contentType: 'text/plain' })
+          await test.info().attach('request', { body: steps, contentType: 'application/json' })
+          throw error
+        }
+      } finally {
+        await publisher.stop()
+        publisher = undefined
+      }
+      // The scripted answers are used up, so the host stops.
+      await agent?.stop()
+      agent = undefined
+
+      // The review passed, so its Outcome reads passed and not not reviewed, and the heading names the outside app.
+      const review = requestPage.getByTestId('studio-ai-request-review')
+      await expect(review.locator('[data-gate="outcome"]')).toHaveAttribute('data-verdict', 'passed')
+      await expect(requestPage.getByTestId('page-heading')).toContainText(clientName)
+    } finally {
+      await requestPage.close()
+    }
+  } finally {
+    for (const context of contexts) {
+      await context.close()
+    }
   }
 })

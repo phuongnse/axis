@@ -6,7 +6,7 @@ import path from 'node:path'
 import { cellSeparator, lines, markdownFiles, relativePath } from './helpers.mjs'
 
 const specsFolder = path.join('tests', 'e2e', 'specs')
-const defaultTableFile = path.join('docs', 'testing.md')
+const defaultTableFile = path.join('docs', 'testing-e2e-stack.md')
 const serverCall = /startServer\(/
 const studioSetting = /Studio__(Folders__\d+|ApplicationsPath)\b/
 
