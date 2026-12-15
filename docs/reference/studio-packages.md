@@ -93,6 +93,9 @@ them there.
   the version check of [versions](authoring.md#versions), and a save over a stale version answers `409`, as it does for
   a resource. That file keeps its text and its dot, and its tab shows the notice with Reload, while the other files
   still save. A quota refusal shows as it does for a resource.
+- **Saved.** _(planned, #6249)_ Ctrl+S is the save bar's key, see [save bar](studio-resource-form.md#save-bar). A save
+  the author asks for shows the "Saved." notice of [messages](actions-and-controls.md#messages). The save before a
+  build, a test or a run shows none. Discard keeps its question, because the workspace keeps no history.
 - **The status line.** At the editor's foot, right above the output panel, it tells of the open
   file: the cursor's line and column, the file's language and what is unsaved.
 - **Save before a build, a test or a run.** Build, Run tests and Run… save every changed file first, as a code editor saves before it

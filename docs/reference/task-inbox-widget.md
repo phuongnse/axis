@@ -107,11 +107,14 @@ form of its step over the subject record and a button for each outcome.
 - **Saving.** A change to the form saves through the [save bar](studio-resource-form.md#save-bar), which
   sends the changed values and the record's `version` to [saving a task](task-api.md#saving-a-task). That leaves the
   task open, and the page shows the saved record as the form's new start, so the bar goes away and a later outcome sends
-  the new `version`. Discard asks first, then puts back the values the form started from. The bar shows on a wizard's
+  the new `version`. The bar shows on a wizard's
   last step, and Back and Next stay under the step's fields, through `AxisActionRow`. A `400`, and a `409` that names
   keys, show as a completion's do. A `409` with no keys shows that the task is completed, and a `403` that it is
   assigned to someone else. While the form has a change, a link, Back or the browser asks
   [Leave without saving?](studio.md#editor) on every step.
+- **Undo, Discard and problems.** _(planned, #6249)_ The task's form has Undo and Redo on the save bar. Discard acts
+  at once and shows a notice with Undo for ten seconds, as a site's form does. The bar shows its problems too, see
+  [saving](form-widget.md#saving).
 - **A missing task.** A task that the task API answers `404` for shows under the inbox page's
   heading "This task does not exist, or you cannot open it." ("Công việc này không tồn tại hoặc bạn không có quyền
   mở.", `shell.task.notFound`), and one link, Go to Tasks (`shell.record.goToList`). `RecordNotFound` draws it and

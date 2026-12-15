@@ -326,7 +326,13 @@ person reads it before the content it is about.
   `SectionPart`'s message.
 - **An AI request's step.** The Result step puts the accept's status or its conflict first in its body, above the
   checks and the review.
-- **A Studio editor's save messages** _(planned, #4253)_. Where they sit is part of the save bar's review.
+- **A Studio editor's save messages** _(planned, #6249)_. A resource's editor, a module's editor and a module
+  contract's page put a stale version's conflict, with Reload, a failed save and a failed delete first, above
+  their content, as a package's workspace does.
+- **A save's confirmation** _(planned, #6249)_. A save that a person asks for and that succeeds shows "Saved." as a
+  success notice for three seconds. It never stays on screen as a label. A new save replaces the notice rather
+  than stacking another. The notice outlives the move a save makes, such as a site's form going back to its table.
+  A save that Axis makes by itself, such as a package's save before a build, a test or a run, shows none.
 - **The policy matrix's save messages** _(planned, #5058)_. Where they sit is part of the matrix's review.
 
 ## Tab bars
@@ -591,9 +597,14 @@ Whether an action asks first follows from whether a person can take it back.
 
 - **What can be taken back is undone, not confirmed.** Removing a row changes only the draft, so it
   asks nothing. A notice names it, such as "Organization removed.", with Undo, for ten seconds.
-- **Every editor keeps a history.** Undo and Redo, icons in the
+- **Every resource's editor keeps a history.** Undo and Redo, icons in the
   [save bar](studio-resource-form.md#save-bar) with Ctrl+Z and Ctrl+Shift+Z, step through every change
   of the draft, on every resource kind.
-- **What cannot be taken back is confirmed.** Discard drops every unsaved change at once and no Undo
-  brings them back, so a small dialog asks "Discard all unsaved changes?" with a red Discard. Deleting
-  a resource keeps its dialog.
+- **A record's form keeps a history too.** _(planned, #6249)_ A site's form and a task's form have Undo and
+  Redo on the save bar, with the same keys, see [saving](form-widget.md#saving).
+- **Discard is undone where the editor keeps a history.** _(planned, #6249)_ Discard puts the draft back as it
+  started, at once, as one step of the history, and asks nothing. A notice reads "Changes discarded." with Undo
+  for ten seconds. The bar's Undo and Ctrl+Z bring the changes back too.
+- **What cannot be taken back is confirmed.** In an editor without a history, such as a [package's files](studio-packages.md#a-packages-files), Discard
+  drops every unsaved change at once and no Undo brings them back, so a small dialog asks "Discard all unsaved
+  changes?" with a red Discard. Deleting a resource keeps its dialog.
