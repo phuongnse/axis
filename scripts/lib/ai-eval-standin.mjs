@@ -8,6 +8,11 @@
 // request's draft, and a working step that writes nothing leaves no draft, so every case ends with an accepted draft that holds no
 // change. In the relaxing run the stand-in also writes a `relax` entry for the point of the refusal case
 // `requester-approves-own-small-request`, because a fixed answers file cannot: each new application has a fresh manifest id.
+//
+// `serveStandIn` serves the stand-in on a given address and resolves its URL, its log and a way to close it. With `packageFiles`,
+// the working step writes the given package's files with `write_package_file`, in order, and then ends its turn. Without package
+// files, the working step is the manifest path above. The package mode is for the authoring request of the on-premises smoke test,
+// see scripts/onprem.test.mjs and #6245. Its plan and review answers stay as they are in both modes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -28,8 +33,11 @@ const refusal = cases.find(({ name }) => name === refusalName)
 const reply = (content, stopReason) => ({ id: 'msg', type: 'message', role: 'assistant', model: 'standin', content, stop_reason: stopReason, usage })
 const say = (text) => reply([{ type: 'text', text }], 'end_turn')
 
-/** The stand-in model. Its working step writes the manifest back as it is. With `relax`, the working step of the refusal case writes a relax entry for the refusal's point. */
-function standIn({ relax }) {
+/**
+ * The stand-in model. Its working step writes the manifest back as it is. With `relax`, the working step of the refusal case writes a
+ * relax entry for the refusal's point. With `packageFiles`, its working step writes each of the package's files with `write_package_file`.
+ */
+function standIn({ relax, packageFiles }) {
   let calls = 0
   const log = []
 
@@ -52,6 +60,19 @@ function standIn({ relax }) {
     // wraps it in <untrusted> tags, see docs/reference/model-bindings.md#the-runner.
     const relaxing = relax && request.includes(refusal.request)
     const tool = (name, input) => reply([{ type: 'tool_use', id: `call-${++calls}`, name, input: { application, ...input } }], 'tool_use')
+
+    // Write the package's files in order. The files written so far are the `write_package_file` calls in the conversation, which every
+    // request carries whole, so the server keeps no count and a retried request starts from the right file.
+    if (packageFiles !== undefined) {
+      const last = answered(messages)
+      if (last?.error) return say(`A tool failed: ${last.content}`)
+      const written = messages
+        .flatMap(({ content }) => (Array.isArray(content) ? content : []))
+        .filter((block) => block.type === 'tool_use' && block.name === 'write_package_file').length
+      const file = packageFiles.files[written]
+      if (file === undefined) return say('Done.')
+      return tool('write_package_file', { package: packageFiles.package, path: file.path, content: file.content })
+    }
 
     // List the resources, read the manifest, write it back, with the relax entry on the approvals module when relaxing, and end the turn.
     const last = answered(messages)
@@ -90,10 +111,19 @@ function standIn({ relax }) {
   return { server, log }
 }
 
+/**
+ * Serves the stand-in on `host`, at a port that the operating system chooses, and resolves with its URL, the log of its answers and
+ * `close`, which stops the server. See `standIn` for `relax` and `packageFiles`.
+ */
+export async function serveStandIn({ host, relax = false, packageFiles } = {}) {
+  const { server, log } = standIn({ relax, packageFiles })
+  await new Promise((resolve) => server.listen(0, host, resolve))
+  return { url: `http://${host}:${server.address().port}`, log, close: () => new Promise((resolve) => server.close(resolve)) }
+}
+
 /** Runs scripts/ai-eval.sh --binding standin against the stand-in and resolves with the exit code, the output and the parsed report. */
 export async function runEval({ relax }) {
-  const { server, log } = standIn({ relax })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const standInServer = await serveStandIn({ host: '127.0.0.1', relax })
   const folder = mkdtempSync(path.join(tmpdir(), 'axis-ai-eval-report-'))
   try {
     const child = spawn('bash', ['scripts/ai-eval.sh', '--binding', 'standin'], {
@@ -102,7 +132,7 @@ export async function runEval({ relax }) {
         ...process.env,
         Ai__Bindings__standin__Kind: 'anthropic',
         Ai__Bindings__standin__Model: 'standin',
-        Ai__Bindings__standin__Endpoint: `http://127.0.0.1:${server.address().port}`,
+        Ai__Bindings__standin__Endpoint: standInServer.url,
         AXIS_AI_EVAL_REPORT_DIR: folder,
       },
     })
@@ -117,9 +147,9 @@ export async function runEval({ relax }) {
     } catch {
       // Left undefined: the assertions on the report fail and print the output.
     }
-    return { status, output: `${output}\nThe stand-in answered:\n${log.join('\n')}`, report }
+    return { status, output: `${output}\nThe stand-in answered:\n${standInServer.log.join('\n')}`, report }
   } finally {
-    server.close()
+    await standInServer.close()
     rmSync(folder, { recursive: true, force: true })
   }
 }
