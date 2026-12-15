@@ -1,4 +1,4 @@
-import { Checkbox, Flex, Input, Tooltip, Typography } from 'antd'
+import { Flex, Input, Tooltip } from 'antd'
 import { useContext, useMemo, useState } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
@@ -9,7 +9,6 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useNarrowWidth } from '../platform/useNarrowWidth'
 import { PlatformContext } from './context'
-import { fitsOperandType, panelFilterAt } from './expressionCompletion'
 import { expressionOperators } from './expressionOperators'
 import type { EntryKind, PanelEntry } from './expressionPanelEntries'
 import { rankEntries, signatureOf } from './expressionPanelEntries'
@@ -17,7 +16,7 @@ import type { ScopeOption } from './expressionScope'
 
 const kinds: readonly EntryKind[] = ['data', 'operator', 'function']
 
-/** Proposed (#5032): platform text keys to add/update for the Data column, column help lines, sub-groups, cursor filter, search and tooltip example label. */
+/** Proposed (#5032): platform text keys to add/update for the Data column, column help lines, sub-groups, search and tooltip example label. */
 const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
   data: { en: 'Fields and parameters available here.', vi: 'Trường và tham số dùng được ở đây.' },
   operator: { en: 'Compare, combine or write values.', vi: 'So sánh, kết hợp hoặc viết giá trị.' },
@@ -80,23 +79,19 @@ function entryKey(entry: PanelEntry): string {
 
 /**
  * The data (fields, parameters and event payload), operators and functions that the place of an expression allows,
- * with one search over all three and optional filtering by what fits at the cursor.
+ * with one search over all three.
  * Proposed (#5032): show Data, Operators and Functions side by side in three categorized columns with group help lines,
- * cursor-aware filtering, straight-edged flush click-to-insert rows, and hover/focus tooltips.
+ * straight-edged flush click-to-insert rows, and hover/focus tooltips for full signatures and examples.
  */
 export function ExpressionPanel({
   scope,
   rules,
   names,
-  options = [],
-  beforeCursor,
   onPick,
 }: {
   scope: ExpressionScope | null
   rules: ScopeOption[]
   names: StudioNames | null | undefined
-  options?: ScopeOption[]
-  beforeCursor?: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
@@ -104,7 +99,6 @@ export function ExpressionPanel({
   const narrow = useNarrowWidth()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
-  const [fitToCursor, setFitToCursor] = useState(true)
 
   const entries: PanelEntry[] = useMemo(
     () => [
@@ -123,7 +117,6 @@ export function ExpressionPanel({
       }),
       ...expressionOperators.map((item): PanelEntry => ({
         kind: 'operator',
-        id: item.id,
         name: item.name,
         insert: item.insert,
         cursorInside: item.cursorInside,
@@ -156,88 +149,19 @@ export function ExpressionPanel({
     [scope, rules, names, locale, t],
   )
 
-  const cursorFilter = useMemo(
-    () =>
-      fitToCursor && beforeCursor !== undefined
-        ? panelFilterAt(beforeCursor, options, scope)
-        : { kind: 'all' as const },
-    [fitToCursor, beforeCursor, options, scope],
-  )
-
-  const visibleByKind = useMemo(() => {
-    const filterOperand = (entry: PanelEntry) => {
-      if (cursorFilter.kind === 'operators' || cursorFilter.kind === 'enum') {
-        return false
-      }
-      if (cursorFilter.kind === 'names') {
-        return fitsOperandType(entry.valueType, cursorFilter.strictType)
-      }
-      return true
-    }
-
-    const dataEntries = entries.filter((entry) => entry.kind === 'data' && filterOperand(entry))
-    const functionEntries = entries.filter((entry) => entry.kind === 'function' && filterOperand(entry))
-
-    let operatorEntries: PanelEntry[]
-    if (cursorFilter.kind === 'enum') {
-      operatorEntries = cursorFilter.values.map((value) => ({
-        kind: 'operator',
-        name: `'${value}'`,
-        insert: `${value.replaceAll("'", "''")}'`,
-        cursorInside: false,
-        description: uiLabel(locale, 'Enum value', 'Giá trị lựa chọn'),
-        group: 'value',
-      }))
-    } else if (cursorFilter.kind === 'operators' || cursorFilter.kind === 'names') {
-      operatorEntries = entries.filter(
-        (entry) => entry.kind === 'operator' && entry.id !== undefined && cursorFilter.operatorIds.has(entry.id),
-      )
-    } else {
-      operatorEntries = entries.filter((entry) => entry.kind === 'operator')
-    }
-
-    return {
-      data: dataEntries,
-      operator: operatorEntries,
-      function: functionEntries,
-    } satisfies Record<EntryKind, PanelEntry[]>
-  }, [entries, cursorFilter, locale])
-
-  const emptyHintFor = (kind: EntryKind): string => {
-    if (cursorFilter.kind === 'operators') {
-      return uiLabel(locale, 'Choose an operator next.', 'Chọn toán tử tiếp theo.')
-    }
-    if (cursorFilter.kind === 'enum') {
-      return uiLabel(locale, 'Choose a value from the list.', 'Chọn một giá trị trong danh sách.')
-    }
-    if (cursorFilter.kind === 'names' && kind !== 'operator') {
-      return uiLabel(locale, 'No items match this type.', 'Không có mục phù hợp với kiểu này.')
-    }
-    return t('shell.studio.expression.noMatch')
-  }
-
   const searching = search.trim() !== ''
   const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
   const searchLabel = uiLabel(locale, 'Search data, operators and functions', 'Tìm dữ liệu, toán tử và hàm')
 
   return (
     <Flex vertical gap={spacing.md}>
-      <Flex gap={spacing.sm} align="center" wrap>
-        <Input
-          allowClear
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-          style={{ flex: 1, minWidth: 200 }}
-        />
-        {beforeCursor !== undefined || options.length > 0 ? (
-          /* Proposed (#5032): let the author toggle cursor-aware filtering on or off beside Search. */
-          <Checkbox checked={fitToCursor} onChange={(event) => setFitToCursor(event.target.checked)}>
-            {uiLabel(locale, 'Fits at cursor', 'Phù hợp tại con trỏ')}
-          </Checkbox>
-        ) : null}
-      </Flex>
+      <Input
+        allowClear
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+      />
       {searching ? (
         <EntryList
           label={searchLabel}
@@ -258,7 +182,7 @@ export function ExpressionPanel({
         >
           {kinds.map((kind) => {
             const title = kindLabel(kind, locale, t)
-            const kindEntries = visibleByKind[kind]
+            const kindEntries = entries.filter((entry) => entry.kind === kind)
             const groups = groupEntries(kind, kindEntries, locale)
             return (
               <section key={kind} style={{ minWidth: 0 }}>
@@ -270,9 +194,7 @@ export function ExpressionPanel({
                   <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
                 </div>
                 {groups.length === 0 ? (
-                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, lineHeight: '20px' }}>
-                    {emptyHintFor(kind)}
-                  </Typography.Text>
+                  <EntryList label={title} entries={[]} columns={1} locale={locale} onPick={onPick} />
                 ) : (
                   <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
                 )}
