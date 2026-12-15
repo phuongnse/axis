@@ -4,16 +4,27 @@
  * the end of it, between the brackets or quotes where a value goes. The words of an operator are the text
  * `shell.studio.expression.op.<id>`.
  */
+export type OperatorGroup = 'compare' | 'logic' | 'math' | 'value'
+
 export interface ExpressionOperator {
   id: string
+  /** Proposed (#5032): group operators and literal values into Compare, Logic, Math, and Values in the panel. */
+  group: OperatorGroup
   name: string
   insert: string
   example: string
   cursorInside: boolean
 }
 
-function operator(id: string, name: string, insert: string, example: string, cursorInside = false): ExpressionOperator {
-  return { id, name, insert, example, cursorInside }
+function operator(
+  id: string,
+  group: OperatorGroup,
+  name: string,
+  insert: string,
+  example: string,
+  cursorInside = false,
+): ExpressionOperator {
+  return { id, group, name, insert, example, cursorInside }
 }
 
 /**
@@ -23,25 +34,25 @@ function operator(id: string, name: string, insert: string, example: string, cur
  * around itself, so that `amount` and `==` do not run together.
  */
 export const expressionOperators: readonly ExpressionOperator[] = [
-  operator('equal', '==', ' == ', "status == 'Open'"),
-  operator('not-equal', '!=', ' != ', "status != 'Open'"),
-  operator('less', '<', ' < ', 'amount < 100'),
-  operator('less-or-equal', '<=', ' <= ', 'amount <= 100'),
-  operator('greater', '>', ' > ', 'amount > 100'),
-  operator('greater-or-equal', '>=', ' >= ', 'amount >= 100'),
-  operator('is-null', 'is null', ' is null', 'dueDate is null'),
-  operator('is-not-null', 'is not null', ' is not null', 'dueDate is not null'),
-  operator('and', 'and', ' and ', "amount > 100 and status == 'Open'"),
-  operator('or', 'or', ' or ', "status == 'Open' or status == 'Waiting'"),
-  operator('not', 'not', 'not ', "not (status == 'Closed')"),
-  operator('in', 'in (…)', ' in ()', "status in ('Open', 'Waiting')", true),
-  operator('add', '+', ' + ', 'price + tax'),
-  operator('subtract', '-', ' - ', 'price - discount'),
-  operator('multiply', '*', ' * ', 'quantity * price'),
-  operator('divide', '/', ' / ', 'total / quantity'),
-  operator('true', 'true', 'true', 'urgent == true'),
-  operator('false', 'false', 'false', 'urgent == false'),
-  operator('null', 'null', 'null', 'dueDate == null'),
-  operator('text', "'text'", "''", "'Open'", true),
-  operator('date', "date('…')", "date('')", "date('2026-01-31')", true),
+  operator('equal', 'compare', '==', ' == ', "status == 'Open'"),
+  operator('not-equal', 'compare', '!=', ' != ', "status != 'Open'"),
+  operator('less', 'compare', '<', ' < ', 'amount < 100'),
+  operator('less-or-equal', 'compare', '<=', ' <= ', 'amount <= 100'),
+  operator('greater', 'compare', '>', ' > ', 'amount > 100'),
+  operator('greater-or-equal', 'compare', '>=', ' >= ', 'amount >= 100'),
+  operator('is-null', 'compare', 'is null', ' is null', 'dueDate is null'),
+  operator('is-not-null', 'compare', 'is not null', ' is not null', 'dueDate is not null'),
+  operator('in', 'compare', 'in (…)', ' in ()', "status in ('Open', 'Waiting')", true),
+  operator('and', 'logic', 'and', ' and ', "amount > 100 and status == 'Open'"),
+  operator('or', 'logic', 'or', ' or ', "status == 'Open' or status == 'Waiting'"),
+  operator('not', 'logic', 'not', 'not ', "not (status == 'Closed')"),
+  operator('add', 'math', '+', ' + ', 'price + tax'),
+  operator('subtract', 'math', '-', ' - ', 'price - discount'),
+  operator('multiply', 'math', '*', ' * ', 'quantity * price'),
+  operator('divide', 'math', '/', ' / ', 'total / quantity'),
+  operator('true', 'value', 'true', 'true', 'urgent == true'),
+  operator('false', 'value', 'false', 'false', 'urgent == false'),
+  operator('null', 'value', 'null', 'null', 'dueDate == null'),
+  operator('text', 'value', "'text'", "''", "'Open'", true),
+  operator('date', 'value', "date('…')", "date('')", "date('2026-01-31')", true),
 ]
