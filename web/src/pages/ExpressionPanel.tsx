@@ -1,4 +1,4 @@
-import { Flex, Input, Tooltip, Typography } from 'antd'
+import { Flex, Input, Tooltip } from 'antd'
 import { useContext, useMemo, useState } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
@@ -9,7 +9,6 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useNarrowWidth } from '../platform/useNarrowWidth'
 import { PlatformContext } from './context'
-import { fitsOperandType, panelFilterAt } from './expressionCompletion'
 import { expressionOperators } from './expressionOperators'
 import type { EntryKind, PanelEntry } from './expressionPanelEntries'
 import { rankEntries, signatureOf } from './expressionPanelEntries'
@@ -64,39 +63,25 @@ function kindLabel(kind: EntryKind, locale: string, t: (key: string) => string):
   return t(kind === 'operator' ? 'shell.studio.expression.operators' : 'shell.studio.expression.functions')
 }
 
-/** Proposed (#5032): format a scope type name using `shell.studio.expression.type.<type>` when known. */
-function typeLabel(type: string | null | undefined, t: (key: string) => string): string | null {
-  if (!type) {
-    return null
-  }
-  const key = `shell.studio.expression.type.${type}`
-  const translated = t(key)
-  return translated === key ? type : translated
-}
-
 function entryKey(entry: PanelEntry): string {
   return `${entry.kind}:${entry.name}`
 }
 
 /**
  * The data (fields, parameters and event payload), operators and functions that the place of an expression allows,
- * with one search over all entries and automatic cursor-aware filtering when the dialog editor is active.
- * Proposed (#5032): show Data, Operators and Functions side by side in three categorized columns with group help lines,
- * automatic filtering by cursor context (Search always searches everything), straight-edged flush rows, and tooltips.
+ * with one search over all entries.
+ * Proposed (#5032): show Data, Operators and Functions side by side as a calm, categorized 3-column reference with
+ * raw expression types (`text`, `decimal`, `→ integer`), straight-edged flush rows, and hover/focus tooltips.
  */
 export function ExpressionPanel({
   scope,
   rules,
   names,
-  options = [],
-  beforeCursor,
   onPick,
 }: {
   scope: ExpressionScope | null
   rules: ScopeOption[]
   names: StudioNames | null | undefined
-  options?: ScopeOption[]
-  beforeCursor?: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
@@ -122,7 +107,6 @@ export function ExpressionPanel({
       }),
       ...expressionOperators.map((item): PanelEntry => ({
         kind: 'operator',
-        id: item.id,
         name: item.name,
         insert: item.insert,
         cursorInside: item.cursorInside,
@@ -154,63 +138,6 @@ export function ExpressionPanel({
     ],
     [scope, rules, names, locale, t],
   )
-
-  const cursorFilter = useMemo(
-    () => (beforeCursor !== undefined ? panelFilterAt(beforeCursor, options, scope) : { kind: 'all' as const }),
-    [beforeCursor, options, scope],
-  )
-
-  const visibleByKind = useMemo(() => {
-    const filterOperand = (entry: PanelEntry) => {
-      if (cursorFilter.kind === 'operators' || cursorFilter.kind === 'enum') {
-        return false
-      }
-      if (cursorFilter.kind === 'names') {
-        return fitsOperandType(entry.valueType, cursorFilter.strictType)
-      }
-      return true
-    }
-
-    const dataEntries = entries.filter((entry) => entry.kind === 'data' && filterOperand(entry))
-    const functionEntries = entries.filter((entry) => entry.kind === 'function' && filterOperand(entry))
-
-    let operatorEntries: PanelEntry[]
-    if (cursorFilter.kind === 'enum') {
-      operatorEntries = cursorFilter.values.map((value) => ({
-        kind: 'operator',
-        name: `'${value}'`,
-        insert: `${value.replaceAll("'", "''")}'`,
-        cursorInside: false,
-        description: uiLabel(locale, 'Enum value', 'Giá trị lựa chọn'),
-        group: 'value',
-      }))
-    } else if (cursorFilter.kind === 'operators' || cursorFilter.kind === 'names') {
-      operatorEntries = entries.filter(
-        (entry) => entry.kind === 'operator' && entry.id !== undefined && cursorFilter.operatorIds.has(entry.id),
-      )
-    } else {
-      operatorEntries = entries.filter((entry) => entry.kind === 'operator')
-    }
-
-    return {
-      data: dataEntries,
-      operator: operatorEntries,
-      function: functionEntries,
-    } satisfies Record<EntryKind, PanelEntry[]>
-  }, [entries, cursorFilter, locale])
-
-  const emptyHintFor = (kind: EntryKind): string => {
-    if (cursorFilter.kind === 'operators') {
-      return uiLabel(locale, 'Choose an operator next.', 'Chọn toán tử tiếp theo.')
-    }
-    if (cursorFilter.kind === 'enum') {
-      return uiLabel(locale, 'Choose a value from the list.', 'Chọn một giá trị trong danh sách.')
-    }
-    if (cursorFilter.kind === 'names' && kind !== 'operator') {
-      return uiLabel(locale, 'No items match this type.', 'Không có mục phù hợp với kiểu này.')
-    }
-    return t('shell.studio.expression.noMatch')
-  }
 
   const searching = search.trim() !== ''
   const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
@@ -245,7 +172,7 @@ export function ExpressionPanel({
         >
           {kinds.map((kind) => {
             const title = kindLabel(kind, locale, t)
-            const kindEntries = visibleByKind[kind]
+            const kindEntries = entries.filter((entry) => entry.kind === kind)
             const groups = groupEntries(kind, kindEntries, locale)
             return (
               <section key={kind} style={{ minWidth: 0 }}>
@@ -257,9 +184,7 @@ export function ExpressionPanel({
                   <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
                 </div>
                 {groups.length === 0 ? (
-                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, lineHeight: '20px' }}>
-                    {emptyHintFor(kind)}
-                  </Typography.Text>
+                  <EntryList label={title} entries={[]} columns={1} locale={locale} onPick={onPick} />
                 ) : (
                   <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
                 )}
@@ -376,9 +301,10 @@ function EntryList({
         const key = entryKey(entry)
         const hovered = key === hoveredKey
         const focused = key === focusedKey
-        const resolvedType = typeLabel(entry.valueType, t)
         const subtitle = entry.description
-        const tooltip = entryTooltip(entry, resolvedType, locale, t)
+        const tooltip = entryTooltip(entry, locale)
+        /* Proposed (#5032): show the raw expression type (`decimal`, `text`, etc.) on Data rows and `→ returnType` on Functions rows. */
+        const typeText = entry.valueType ? (entry.kind === 'function' ? `→ ${entry.valueType}` : entry.valueType) : null
 
         const tile = (
           /* Proposed (#5032): straight-edged flush click-to-insert row in IBM Plex Mono 400; focus ring only on `:focus-visible`. */
@@ -409,9 +335,34 @@ function EntryList({
               outlineOffset: -2,
             }}
           >
-            <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
-              <code style={{ fontFamily: type.codeFontFamily, color: colour.text }}>{entry.name}</code>
-              {tagged && <StatusTag tone="neutral">{kindLabel(entry.kind, locale, t)}</StatusTag>}
+            <Flex justify="space-between" align="baseline" gap={spacing.xs} style={{ minWidth: 0 }}>
+              <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
+                <code
+                  style={{
+                    fontFamily: type.codeFontFamily,
+                    color: colour.text,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {entry.name}
+                </code>
+                {tagged && <StatusTag tone="neutral">{kindLabel(entry.kind, locale, t)}</StatusTag>}
+              </Flex>
+              {typeText && (
+                <code
+                  style={{
+                    fontFamily: type.codeFontFamily,
+                    fontSize: 12,
+                    lineHeight: '18px',
+                    color: colour.textMuted,
+                    flexShrink: 0,
+                  }}
+                >
+                  {typeText}
+                </code>
+              )}
             </Flex>
             {subtitle && (
               <div
@@ -457,7 +408,7 @@ function EntryList({
   )
 }
 
-function entryTooltip(entry: PanelEntry, resolvedType: string | null, locale: string, t: (key: string) => string) {
+function entryTooltip(entry: PanelEntry, locale: string) {
   if (entry.kind === 'data') {
     return null
   }
@@ -469,8 +420,10 @@ function entryTooltip(entry: PanelEntry, resolvedType: string | null, locale: st
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {entry.signature && (
         <div style={{ fontWeight: 600 }}>
-          <code>{entry.signature}</code>
-          {resolvedType ? ` — ${t('shell.studio.expression.gives').replace('{type}', resolvedType)}` : ''}
+          <code>
+            {entry.signature}
+            {entry.valueType ? ` → ${entry.valueType}` : ''}
+          </code>
         </div>
       )}
       {entry.description && <div>{entry.description}</div>}

@@ -338,53 +338,44 @@ export function insertAt(view: EditorView, from: number, to: number, text: strin
   view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: cursor } })
 }
 
-function wordOf(type: string | null | undefined, sources: CompletionSources): string | undefined {
-  if (type === null || type === undefined) {
-    return undefined
-  }
-  return typeWords.has(type) ? sources.t(`shell.studio.expression.type.${type}`) : type
-}
-
-function givesOf(type: string | null | undefined, sources: CompletionSources): string | undefined {
-  const words = wordOf(type, sources)
-  return words === undefined ? undefined : sources.t('shell.studio.expression.gives').replace('{type}', words)
-}
-
 function nameCompletion(option: ScopeOption, sources: CompletionSources): Completion {
-  const words = wordOf(option.valueType, sources)
   const label = sources.names ? labelText(sources.names, option.labelKey, sources.locale) : undefined
+  /* Proposed (#5032): show raw expression type names (`decimal`, `text`, etc.) in completion details and info. */
+  const rawType = option.valueType ?? undefined
   return {
     label: option.label,
     type: 'variable',
-    detail: words,
-    info: () => infoOf([{ text: label }, { text: words }]),
+    detail: rawType,
+    info: () => infoOf([{ text: label }, { text: rawType, code: true }]),
     apply: (view, completion, from, to) => insertAt(view, from, to, completion.label, option.cursorInside),
   }
 }
 
-function ruleCompletion(option: ScopeOption, sources: CompletionSources): Completion {
+function ruleCompletion(option: ScopeOption, _sources: CompletionSources): Completion {
   const signature = signatureOf(
     option.label.replace(/\(\)$/, ''),
     (option.parameters ?? []).map((parameter) => parameter.name),
   )
+  const typedSignature = option.valueType ? `${signature} → ${option.valueType}` : signature
   return {
     label: option.label,
     type: 'function',
-    detail: signature,
-    info: () => infoOf([{ text: signature, code: true }, { text: givesOf(option.valueType, sources) }]),
+    detail: typedSignature,
+    info: () => infoOf([{ text: typedSignature, code: true }]),
     apply: (view, completion, from, to) => insertAt(view, from, to, completion.label, option.cursorInside),
   }
 }
 
 function functionCompletion(item: ExpressionScope['functions'][number]): Completion {
   const signature = signatureOf(item.name, item.parameters)
+  const typedSignature = `${signature} → ${item.result}`
   const label = `${item.name}()`
   return {
     label,
     type: 'function',
-    detail: signature,
+    detail: typedSignature,
     info: () =>
-      infoOf([{ text: signature, code: true }, { text: item.description }, { text: item.example, code: true }]),
+      infoOf([{ text: typedSignature, code: true }, { text: item.description }, { text: item.example, code: true }]),
     apply: (view, _completion, from, to) => insertAt(view, from, to, label, item.parameters.length > 0),
   }
 }
@@ -456,87 +447,6 @@ function nameCompletions(needed: string | null, sources: CompletionSources): Com
   return [...fits, ...candidates.filter((candidate) => !fits.includes(candidate))].map(
     (candidate) => candidate.completion,
   )
-}
-
-/** What fits in the expanded dialog's reference panel at the cursor, see `cursorContext`. */
-export type PanelCursorFilter =
-  | { kind: 'all' }
-  | { kind: 'operators'; operatorIds: Set<string> }
-  | { kind: 'enum'; values: string[] }
-  | { kind: 'names'; operatorIds: Set<string>; strictType: string | null }
-
-/** Whether a value of `type` fits a strict operand slot needing `needed` (widening `integer` to `decimal`, `text` to `enum`, and allowing `null`). */
-export function fitsOperandType(type: string | null | undefined, needed: string | null): boolean {
-  if (needed === null || type === null || type === undefined) {
-    return true
-  }
-  if (type === 'null') {
-    return true
-  }
-  return meets(type, needed) || (needed === 'enum' && type === 'text')
-}
-
-function isStrictOperandPosition(tokens: ExpressionToken[]): boolean {
-  const last = tokens[tokens.length - 1]
-  if (last === undefined) {
-    return false
-  }
-  if (isSymbol(last, comparisonSymbols) || isSymbol(last, arithmeticSymbols)) {
-    return true
-  }
-  if (isPunctuation(last, '(') || isPunctuation(last, ',')) {
-    const open = unmatchedOpen(tokens)
-    return open >= 2 && isWord(tokens[open - 1], 'in')
-  }
-  return false
-}
-
-/**
- * Computes what fits at the cursor for the expanded dialog's reference panel, reusing `cursorContext` and `operatorIds`.
- * Proposed (#5032): filter the 3-column panel live while the author works in the dialog editor.
- */
-export function panelFilterAt(
-  before: string,
-  options: ScopeOption[],
-  scope: ExpressionScope | null,
-): PanelCursorFilter {
-  const wordMatch = /[A-Za-z][A-Za-z0-9-]*(:[A-Za-z0-9]*)?$/.exec(before)
-  let effectiveBefore = before
-  if (wordMatch) {
-    const word = wordMatch[0].toLowerCase()
-    const exactKnown =
-      word === 'true' ||
-      word === 'false' ||
-      word === 'null' ||
-      options.some((option) => option.type !== 'rule' && option.label.toLowerCase() === word)
-    if (!exactKnown) {
-      effectiveBefore = before.slice(0, wordMatch.index)
-    }
-  }
-  const tokens = expressionTokens(effectiveBefore)
-  const found = cursorContext(tokens, options, scope)
-  if (found === null) {
-    return { kind: 'all' }
-  }
-  if (found.kind === 'enum') {
-    return { kind: 'enum', values: found.values }
-  }
-  if (found.kind === 'operators') {
-    return { kind: 'operators', operatorIds: new Set(operatorIds(found.valueType, found.compares)) }
-  }
-  const strict = isStrictOperandPosition(tokens)
-  const strictType = strict ? found.needed : null
-  const allowedOperators = new Set<string>()
-  if (!strict || strictType === 'boolean') {
-    allowedOperators.add('not')
-  }
-  for (const id of valueIds) {
-    const valueType = valueIdTypes[id]
-    if (valueType === null || fitsOperandType(valueType, strictType)) {
-      allowedOperators.add(id)
-    }
-  }
-  return { kind: 'names', operatorIds: allowedOperators, strictType }
 }
 
 /**

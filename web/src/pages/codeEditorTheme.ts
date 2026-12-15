@@ -44,7 +44,10 @@ export function sharedTheme<Keys extends string[] = []>(
 /** The look of a code editor, as a field's border and the token colours, shared by every code editor in Studio. */
 export const codeEditorTheme = sharedTheme(buildCodeEditorTheme)
 
-function buildCodeEditorTheme({ colour, radius, type }: DesignTokens, mode: ThemeMode): Extension {
+function buildCodeEditorTheme(
+  { colour, radius, shadow, size, spacing, type }: DesignTokens,
+  mode: ThemeMode,
+): Extension {
   return [
     EditorView.theme(
       {
@@ -59,6 +62,82 @@ function buildCodeEditorTheme({ colour, radius, type }: DesignTokens, mode: Them
         '&.cm-focused': { outline: `2px solid ${colour.focusRing}` },
         '.cm-content': { caretColor: colour.text },
         '.cm-scroller': { fontFamily: 'inherit' },
+        /* Proposed (#5032): style CodeMirror tooltips and autocomplete popups with Axis surface, border, shadow and font tokens. */
+        '.cm-tooltip': {
+          backgroundColor: colour.surface,
+          color: colour.text,
+          border: `1px solid ${colour.borderSubtle}`,
+          borderRadius: `${radius.base}px`,
+          boxShadow: shadow.overlay,
+          fontFamily: type.fontFamily,
+          fontSize: `${type.fontSize}px`,
+        },
+        '.cm-tooltip.cm-tooltip-autocomplete': {
+          minWidth: `${size.menu}px`,
+          overflow: 'hidden',
+        },
+        '.cm-tooltip-autocomplete > ul': {
+          fontFamily: type.fontFamily,
+          margin: 0,
+          padding: '4px',
+          maxHeight: '240px',
+        },
+        '.cm-tooltip-autocomplete > ul > li': {
+          display: 'flex',
+          alignItems: 'center',
+          gap: `${spacing.xs}px`,
+          padding: `5px ${spacing.xs}px`,
+          borderRadius: `${Math.max(radius.base - 2, 2)}px`,
+          lineHeight: '20px',
+          color: colour.text,
+        },
+        '.cm-tooltip-autocomplete > ul > li:hover': {
+          backgroundColor: colour.fillSubtle,
+        },
+        '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+          backgroundColor: colour.fillSubtle,
+          color: colour.primaryText,
+        },
+        '.cm-completionIcon': {
+          opacity: 0.7,
+          fontSize: '12px',
+          color: colour.textMuted,
+          paddingRight: '2px',
+        },
+        '.cm-completionLabel': {
+          fontFamily: type.codeFontFamily,
+          fontSize: '13px',
+          color: 'inherit',
+        },
+        '.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionLabel': {
+          fontWeight: 500,
+        },
+        '.cm-completionMatchedText': {
+          textDecoration: 'none',
+          fontWeight: 600,
+        },
+        '.cm-completionDetail': {
+          marginLeft: 'auto',
+          paddingLeft: `${spacing.sm}px`,
+          fontFamily: type.codeFontFamily,
+          fontSize: '12px',
+          fontStyle: 'normal',
+          color: colour.textMuted,
+        },
+        '.cm-tooltip.cm-completionInfo': {
+          padding: `${spacing.xs}px ${spacing.sm}px`,
+          fontFamily: type.fontFamily,
+          fontSize: '12px',
+          lineHeight: '18px',
+          maxWidth: '320px',
+          marginLeft: '4px',
+        },
+        '.cm-completionInfo code': {
+          fontFamily: type.codeFontFamily,
+        },
+        '.cm-diagnostic-error': {
+          borderLeft: `3px solid ${colour.danger}`,
+        },
       },
       { dark: mode === 'dark' },
     ),

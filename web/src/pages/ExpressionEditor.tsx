@@ -53,8 +53,6 @@ export interface ExpressionEditorProps {
   inDialog?: boolean
   /** Called with the editor's view when it is made and with `null` when it is destroyed, so the panel of the dialog can insert at its cursor. */
   onView?: (view: EditorView | null) => void
-  /** Proposed (#5032): reports the text before the cursor so the expanded panel can filter to what fits there. */
-  onBeforeChange?: (before: string) => void
   onChange: (path: string, next: string | undefined) => void
 }
 
@@ -77,7 +75,6 @@ export default function ExpressionEditor({
   names,
   inDialog = false,
   onView,
-  onBeforeChange,
   onChange,
 }: ExpressionEditorProps) {
   const t = useText()
@@ -94,9 +91,6 @@ export default function ExpressionEditor({
   const [expanded, setExpanded] = useState(false)
   /** Proposed (#5032): edit a local draft in the dialog so Cancel discards and Apply commits. */
   const [dialogDraft, setDialogDraft] = useState(value)
-  /** Proposed (#5032): track cursor text inside the dialog editor once the author interacts with it. */
-  const [dialogBefore, setDialogBefore] = useState('')
-  const [dialogInteracted, setDialogInteracted] = useState(false)
   const [themeCompartment] = useState(() => new Compartment())
   const [result, setResult] = useState<Result>({ type: null, error: null, reading: null })
   const [checking, setChecking] = useState(true)
@@ -115,7 +109,6 @@ export default function ExpressionEditor({
   const latest = useRef({
     onChange,
     onView,
-    onBeforeChange,
     required,
     options,
     scope,
@@ -133,7 +126,6 @@ export default function ExpressionEditor({
     latest.current = {
       onChange,
       onView,
-      onBeforeChange,
       required,
       options,
       scope,
@@ -214,9 +206,7 @@ export default function ExpressionEditor({
           EditorView.contentAttributes.of({ 'aria-label': name }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet) {
-              const nextBefore = update.state.sliceDoc(0, update.state.selection.main.head)
-              setBefore(nextBefore)
-              latest.current.onBeforeChange?.(nextBefore)
+              setBefore(update.state.sliceDoc(0, update.state.selection.main.head))
             }
             if (!update.docChanged) {
               return
@@ -301,8 +291,6 @@ export default function ExpressionEditor({
             style={{ position: 'absolute', top: 3, right: 3 }}
             onClick={() => {
               setDialogDraft(value)
-              setDialogBefore('')
-              setDialogInteracted(false)
               setExpanded(true)
             }}
           />,
@@ -374,35 +362,26 @@ export default function ExpressionEditor({
           destroyOnHidden
         >
           <Flex vertical gap={tokens.spacing.md}>
-            <div onFocusCapture={() => setDialogInteracted(true)}>
-              <ExpressionEditor
-                application={application}
-                resourceId={resourceId}
-                path={path}
-                name={name}
-                value={dialogDraft}
-                required={required}
-                draft={draft}
-                options={options}
-                names={names}
-                inDialog
-                onView={(view) => (dialogView.current = view)}
-                onBeforeChange={setDialogBefore}
-                onChange={(_, next) => {
-                  setDialogInteracted(true)
-                  setDialogDraft(next ?? '')
-                }}
-              />
-            </div>
+            <ExpressionEditor
+              application={application}
+              resourceId={resourceId}
+              path={path}
+              name={name}
+              value={dialogDraft}
+              required={required}
+              draft={draft}
+              options={options}
+              names={names}
+              inDialog
+              onView={(view) => (dialogView.current = view)}
+              onChange={(_, next) => setDialogDraft(next ?? '')}
+            />
             <div style={{ borderTop: `1px solid ${tokens.colour.borderSubtle}`, paddingTop: tokens.spacing.md }}>
               <ExpressionPanel
                 scope={scope}
                 rules={options().filter((option) => option.type === 'rule')}
                 names={names}
-                options={options()}
-                beforeCursor={dialogInteracted ? dialogBefore : undefined}
                 onPick={(text, cursorInside) => {
-                  setDialogInteracted(true)
                   const view = dialogView.current
                   if (view) {
                     const { from, to } = view.state.selection.main
