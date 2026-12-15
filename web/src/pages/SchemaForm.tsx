@@ -447,7 +447,9 @@ function SchemaNode({
           value={value}
           onChange={onChange}
           invalid={problem !== undefined}
-          multiline={path === 'description' || path.endsWith('.description')}
+          multiline={
+            path === 'description' || path.endsWith('.description') || path === 'message' || path.endsWith('.message')
+          }
         />
       </div>
     )

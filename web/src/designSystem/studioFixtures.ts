@@ -1832,6 +1832,10 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 /** The applications Studio lists in each state, with the routes of the open application where the state opens one. */
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
+  multilingual: {
+    ...workspaceRoutes(typicalFolder),
+    [`${folderPath}/names`]: () => ({ ...names(typicalFolder), locales: [locale, 'vi'] }),
+  },
   authoringRequest: authoringRequestRoutes,
   authoringRequestFailed: failedRequestRoutes,
   authoringRequestSplitPlan: splitPlanRoutes,

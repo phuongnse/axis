@@ -3,6 +3,9 @@ import { Flex, Input, Modal } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useContext, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
+import { AxisField, FieldHelp } from '../platform/AxisField'
+import { DialogFooter } from '../platform/DialogFooter'
+import { fillText } from '../platform/fillText'
 import { getAt } from '../platform/jsonPatch'
 import { labelKey } from '../platform/labelKeys'
 import { languageName, type StudioNames } from '../platform/studio'
@@ -12,7 +15,6 @@ import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import type { ChangeHandler } from './SchemaForm'
 import { LabelTextsContext, type LabelTextsValue } from './labelTextsContext'
-import { DialogFooter } from '../platform/DialogFooter'
 
 type Resource = LabelTextsValue
 
@@ -61,7 +63,11 @@ export function LabelTexts({
   if (names === undefined) {
     return (
       <div data-testid="studio-label">
-        <Input disabled aria-busy="true" />
+        {multiline ? (
+          <Input.TextArea disabled aria-busy="true" autoSize={growing} />
+        ) : (
+          <Input disabled aria-busy="true" />
+        )}
       </div>
     )
   }
@@ -77,9 +83,6 @@ export function LabelTexts({
     />
   )
 }
-
-/** The room the Translations button takes at a text area's end, so the text does not run under it. */
-const insideRoom = 36
 
 /** The sizes of a text area that grows from three lines to ten, see `multiline`. */
 const growing = { minRows: 3, maxRows: 10 }
@@ -102,7 +105,9 @@ function LabelEditor({
   multiline: boolean
 }) {
   const t = useText()
-  const { colour, size, spacing } = useDesignTokens()
+  const { size, spacing } = useDesignTokens()
+  // Room at the end of a multiline box for the `inside` button (`inputLine`) and its `spacing.xs` edge inset.
+  const insideRoom = size.inputLine + spacing.sm
   const author = useContext(PlatformContext)?.current.locale ?? 'en'
   const draftValue = getAt(value, '/textKey')
   const draftKey = typeof draftValue === 'string' ? draftValue : ''
@@ -127,7 +132,9 @@ function LabelEditor({
   const keyUsable = key !== '' && !key.includes('/')
   const known = names.texts.find((text) => text.key === key)
   const others = known ? known.usedBy - (getAt(resource.saved, `${pointer}/textKey`) === key ? 1 : 0) : 0
-  const shown = names.locales.includes(author) ? author : names.locales[0]
+  const shown = names.locales.find((locale) => locale.toLowerCase() === author.toLowerCase()) ?? names.locales[0]
+  const modalLocales =
+    shown === undefined ? names.locales : [shown, ...names.locales.filter((locale) => locale !== shown)]
   const blank = (locale: string) => (texts[locale] ?? '').trim() === ''
   const missing = shown === undefined || blank(shown) ? [] : names.locales.filter((locale) => blank(locale))
 
@@ -140,12 +147,12 @@ function LabelEditor({
 
   function notTranslated() {
     if (missing.length > 2) {
-      return t('shell.studio.label.notTranslatedCount').replace('{count}', String(missing.length))
+      return fillText(t('shell.studio.label.notTranslatedCount'), { count: missing.length })
     }
     const languages = new Intl.ListFormat(author, { type: 'conjunction' }).format(
       missing.map((locale) => languageName(locale, author)),
     )
-    return t('shell.studio.label.notTranslated').replace('{languages}', languages)
+    return fillText(t('shell.studio.label.notTranslated'), { languages })
   }
 
   const translations = (
@@ -164,43 +171,53 @@ function LabelEditor({
   const onAuthorChange = (event: { target: { value: string } }) =>
     shown !== undefined && changeTexts({ ...texts, [shown]: event.target.value })
   return (
-    <Flex vertical gap="small" data-testid="studio-label">
-      <div>
-        {multiline ? (
-          // A text area has no suffix, so its Translations button sits inside its top end, and the text keeps clear of it.
-          <div style={{ position: 'relative' }}>
-            <Input.TextArea
-              autoSize={growing}
+    <>
+      <Flex vertical gap="small" data-testid="studio-label">
+        <div>
+          {multiline ? (
+            // A text area has no suffix, so its Translations button sits inside its top end, and the text keeps clear of it.
+            <div style={{ position: 'relative' }}>
+              <Input.TextArea
+                autoSize={growing}
+                aria-label={shown === undefined ? undefined : languageName(shown, author)}
+                aria-invalid={invalid || undefined}
+                status={invalid ? 'error' : undefined}
+                style={{ paddingInlineEnd: insideRoom }}
+                value={authorText ?? ''}
+                onChange={onAuthorChange}
+              />
+              <div style={{ position: 'absolute', insetBlockStart: spacing.xs, insetInlineEnd: spacing.xs }}>
+                {translations}
+              </div>
+            </div>
+          ) : (
+            <Input
               aria-label={shown === undefined ? undefined : languageName(shown, author)}
               aria-invalid={invalid || undefined}
               status={invalid ? 'error' : undefined}
-              style={{ paddingInlineEnd: insideRoom }}
               value={authorText ?? ''}
               onChange={onAuthorChange}
+              suffix={translations}
             />
-            <div style={{ position: 'absolute', insetBlockStart: spacing.xs, insetInlineEnd: spacing.xs }}>
-              {translations}
+          )}
+          {missing.length > 0 && (
+            <div data-testid="studio-label-not-translated" style={{ marginTop: spacing.xs }}>
+              <FieldHelp>{notTranslated()}</FieldHelp>
             </div>
-          </div>
-        ) : (
-          <Input
-            aria-label={shown === undefined ? undefined : languageName(shown, author)}
-            aria-invalid={invalid || undefined}
-            status={invalid ? 'error' : undefined}
-            value={authorText ?? ''}
-            onChange={onAuthorChange}
-            suffix={translations}
+          )}
+        </div>
+        {others > 0 && (
+          <AxisAlert
+            data-testid="studio-label-used-by"
+            kind="warning"
+            message={
+              <>
+                {t('shell.studio.labelUsedBy')} <strong>{others}</strong>
+              </>
+            }
           />
         )}
-        {missing.length > 0 && (
-          <div
-            style={{ fontSize: 12, lineHeight: '20px', color: colour.textMuted, marginTop: spacing.xs }}
-            data-testid="studio-label-not-translated"
-          >
-            {notTranslated()}
-          </div>
-        )}
-      </div>
+      </Flex>
       <Modal
         open={open}
         width={size.dialog.medium}
@@ -221,34 +238,24 @@ function LabelEditor({
         onCancel={() => setOpen(false)}
         destroyOnHidden
       >
-        <Flex vertical gap="small">
-          {names.locales.map((locale) => {
+        <Flex vertical gap={spacing.lg}>
+          {modalLocales.map((locale) => {
             const boxProps = {
-              'aria-label': languageName(locale, author),
+              placeholder: t('shell.studio.label.noTextYet'),
               value: copy?.[locale] ?? '',
               onChange: (event: { target: { value: string } }) =>
                 setCopy((current) => ({ ...current, [locale]: event.target.value })),
             }
-            return multiline ? (
-              <Input.TextArea key={locale} autoSize={growing} {...boxProps} />
-            ) : (
-              <Input key={locale} {...boxProps} />
+            return (
+              // Proposed (#4895): each language has a visible field label (`AxisField`) and muted empty placeholder.
+              <AxisField key={locale} label={languageName(locale, author)} help="">
+                {multiline ? <Input.TextArea autoSize={growing} {...boxProps} /> : <Input {...boxProps} />}
+              </AxisField>
             )
           })}
         </Flex>
       </Modal>
-      {others > 0 && (
-        <AxisAlert
-          data-testid="studio-label-used-by"
-          kind="warning"
-          message={
-            <>
-              {t('shell.studio.labelUsedBy')} <strong>{others}</strong>
-            </>
-          }
-        />
-      )}
-    </Flex>
+    </>
   )
 }
 
