@@ -94,7 +94,7 @@ let publisher: Awaited<ReturnType<typeof startSpecPublisher>> | undefined
 let authorContext: BrowserContext | undefined
 // The lock of the AI authoring specs, held for the whole run, see holdAiSpecLock.
 let aiLock: { release(): Promise<void> } | undefined
-// The address of the ready request. The last test opens it again.
+// The address of the ready request. The preview and accept test opens it again.
 let readyRequestUrl: string
 
 test.beforeAll(async () => {
