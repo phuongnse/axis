@@ -1834,7 +1834,7 @@ export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   multilingual: {
     ...workspaceRoutes(typicalFolder),
-    [`${folderPath}/names`]: () => ({ ...names(typicalFolder), locales: [locale, 'vi'] }),
+    [`${folderPath}/names`]: () => ({ ...names(typicalFolder), locales: [locale, 'vi', 'ja', 'de'] }),
   },
   authoringRequest: authoringRequestRoutes,
   authoringRequestFailed: failedRequestRoutes,

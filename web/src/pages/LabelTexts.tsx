@@ -136,23 +136,14 @@ function LabelEditor({
   const modalLocales =
     shown === undefined ? names.locales : [shown, ...names.locales.filter((locale) => locale !== shown)]
   const blank = (locale: string) => (texts[locale] ?? '').trim() === ''
-  const missing = shown === undefined || blank(shown) ? [] : names.locales.filter((locale) => blank(locale))
+  // Proposed (#4895): one general notice whenever the shown language has text and any other language is blank.
+  const hasMissing = shown !== undefined && !blank(shown) && names.locales.some(blank)
 
   function changeTexts(next: Record<string, string>) {
     resource.onTextsChange(pointer, key, next)
     if (keyUsable && draftKey !== key) {
       onChange(pointer, { ...(isRecord(value) ? value : {}), textKey: key })
     }
-  }
-
-  function notTranslated() {
-    if (missing.length > 2) {
-      return fillText(t('shell.studio.label.notTranslatedCount'), { count: missing.length })
-    }
-    const languages = new Intl.ListFormat(author, { type: 'conjunction' }).format(
-      missing.map((locale) => languageName(locale, author)),
-    )
-    return fillText(t('shell.studio.label.notTranslated'), { languages })
   }
 
   const translations = (
@@ -200,9 +191,9 @@ function LabelEditor({
               suffix={translations}
             />
           )}
-          {missing.length > 0 && (
+          {hasMissing && (
             <div data-testid="studio-label-not-translated" style={{ marginTop: spacing.xs }}>
-              <FieldHelp>{notTranslated()}</FieldHelp>
+              <FieldHelp>{t('shell.studio.label.notTranslated')}</FieldHelp>
             </div>
           )}
         </div>
@@ -240,15 +231,19 @@ function LabelEditor({
       >
         <Flex vertical gap={spacing.lg}>
           {modalLocales.map((locale) => {
+            const language = languageName(locale, author)
             const boxProps = {
-              placeholder: t('shell.studio.label.noTextYet'),
               value: copy?.[locale] ?? '',
               onChange: (event: { target: { value: string } }) =>
                 setCopy((current) => ({ ...current, [locale]: event.target.value })),
             }
             return (
-              // Proposed (#4895): each language has a visible field label (`AxisField`) and muted empty placeholder.
-              <AxisField key={locale} label={languageName(locale, author)} help="">
+              // Proposed (#4895): each language is a platform field (`AxisField`) with its own localized help text.
+              <AxisField
+                key={locale}
+                label={language}
+                help={fillText(t('shell.studio.label.languageHelp'), { language })}
+              >
                 {multiline ? <Input.TextArea autoSize={growing} {...boxProps} /> : <Input {...boxProps} />}
               </AxisField>
             )
