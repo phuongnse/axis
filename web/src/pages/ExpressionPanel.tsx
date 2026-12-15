@@ -1,6 +1,6 @@
 import { SearchOutlined } from '@ant-design/icons'
 import { Flex, Input, Tooltip } from 'antd'
-import { useContext, useMemo, useState } from 'react'
+import { Fragment, useContext, useMemo, useState } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
 import type { ExpressionScope, StudioNames } from '../platform/studio'
@@ -68,10 +68,10 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The operators/values strip, data (fields, parameters and event payload) and functions that the place of an
- * expression allows, with one in-place search over all three.
- * Proposed (#5032): show a compact operator & value strip above Search and two spacious columns (Data | Functions)
- * so operators never force scrolling and descriptions have room, keeping the same structure during search.
+ * The operators/values link strip, data (fields, parameters and event payload) and functions that the place of an
+ * expression allows, with one in-place search over Data and Functions.
+ * Proposed (#5032): show an always-available link-style operator & value strip above Search and two spacious columns
+ * (Data | Functions) filtered in place by Search, with clean expression types and hover/focus tooltips.
  */
 export function ExpressionPanel({
   scope,
@@ -140,10 +140,7 @@ export function ExpressionPanel({
   )
 
   const searching = search.trim() !== ''
-  const operatorEntries = useMemo(() => {
-    const all = entries.filter((entry) => entry.kind === 'operator')
-    return searching ? rankEntries(all, search) : all
-  }, [entries, searching, search])
+  const operatorEntries = useMemo(() => entries.filter((entry) => entry.kind === 'operator'), [entries])
   const columnEntries = useMemo(() => {
     const byKind = {
       data: entries.filter((entry) => entry.kind === 'data'),
@@ -157,8 +154,8 @@ export function ExpressionPanel({
       : byKind
   }, [entries, searching, search])
 
-  const totalMatches = operatorEntries.length + columnEntries.data.length + columnEntries.function.length
-  const searchLabel = uiLabel(locale, 'Search data, operators and functions', 'Tìm dữ liệu, toán tử và hàm')
+  const totalMatches = columnEntries.data.length + columnEntries.function.length
+  const searchLabel = uiLabel(locale, 'Search data and functions', 'Tìm dữ liệu và hàm')
 
   return (
     <Flex vertical gap={spacing.md}>
@@ -228,7 +225,7 @@ function OperatorStrip({
   locale: string
   onPick: (text: string, cursorInside: boolean) => void
 }) {
-  const { colour, radius, spacing, type } = useDesignTokens()
+  const { colour, radius, type } = useDesignTokens()
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
@@ -239,11 +236,16 @@ function OperatorStrip({
   const groups = groupEntries('operator', entries, locale)
 
   return (
-    /* Proposed (#5032): compact 1–2 line Operator & Value chip bar directly under the expression box for zero-scroll access. */
+    /* Proposed (#5032): compact Operator & Value link strip directly under the expression box, flowing across lines with `|` separators. */
     <div role="region" aria-label={label}>
-      <Flex wrap style={{ columnGap: spacing.md, rowGap: spacing.xs }} align="center">
-        {groups.map((group) => (
-          <Flex key={group.key} wrap gap={4} align="center" role="group" aria-label={group.label}>
+      <Flex wrap gap={4} align="center">
+        {groups.map((group, groupIndex) => (
+          <Fragment key={group.key}>
+            {groupIndex > 0 && (
+              <span aria-hidden="true" style={{ color: colour.border, padding: '0 4px', userSelect: 'none' }}>
+                |
+              </span>
+            )}
             {group.entries.map((entry) => {
               const key = entryKey(entry)
               const hovered = key === hoveredKey
@@ -263,14 +265,15 @@ function OperatorStrip({
                   onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
                   onClick={() => onPick(entry.insert, entry.cursorInside)}
                   style={{
-                    padding: `2px ${spacing.xs}px`,
-                    border: `1px solid ${colour.border}`,
+                    padding: '2px 6px',
+                    border: 0,
                     borderRadius: radius.base,
-                    backgroundColor: hovered ? colour.fillSubtle : colour.surface,
-                    color: colour.text,
+                    backgroundColor: hovered ? colour.fillSubtle : 'transparent',
+                    color: colour.primaryText,
                     fontFamily: type.codeFontFamily,
                     fontSize: 13,
                     lineHeight: '20px',
+                    textDecoration: hovered ? 'underline' : 'none',
                     cursor: 'pointer',
                     outline: focused ? `2px solid ${colour.focusRing}` : 'none',
                     outlineOffset: 1,
@@ -293,7 +296,7 @@ function OperatorStrip({
                 <span key={key}>{button}</span>
               )
             })}
-          </Flex>
+          </Fragment>
         ))}
       </Flex>
     </div>
