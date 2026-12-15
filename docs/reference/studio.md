@@ -385,7 +385,7 @@ resource, and Undo steps through it.
   validation's `message`. The page, scenario, connector and identity provider editors pass it for
   `/description`, and `NotifyFields` for `/body`. `SchemaForm` passes it for a property whose dotted path is
   `description` or `message`, or ends with `.description` or `.message`, such as a start condition's message.
-- **The dialog beside the box** _(planned, #6268)_. The Translations dialog is drawn beside the label, not
+- **The dialog beside the box**. The Translations dialog is drawn beside the label, not
   inside its element.
 
 ## Expression editor
