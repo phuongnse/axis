@@ -168,12 +168,13 @@ says so.
 ## Save bar
 
 The save bar holds what acts on the whole draft. While there is something to save, it stays in view in the shell's
-[bar slot](shell.md#layout): "Unsaved changes" on the left, Undo and Redo as icons, then Discard and Save on the right.
-With nothing to save it is not drawn. At narrow width the bar's actions wrap, as an
+[bar slot](shell.md#layout). With nothing to save it is not drawn. At narrow width the bar's actions wrap, as an
 [action row](actions-and-controls.md#buttons) with one action to fold does, so Discard stays a button beside Save.
 
-- **While a step can be redone.** The bar stays, reading "No unsaved changes", with Redo on and no
-  Discard, as nothing is left to discard. Save is off.
+- **Actions alone.** _(planned, #6249)_ The bar shows only actions, with no status text. Undo and Redo sit on the
+  left, where the editor gives them. Discard and Save sit on the right.
+- **While a step can be redone.** The bar stays, with Redo on and no Discard, as nothing is left to discard. Save is
+  off.
 - **What counts.** JSON that does not parse is an unsaved change, so the bar and its Undo and Discard
   are there when they are needed. A click on Save opens the JSON view at the first problem and sends nothing. A change that leaves the data as it was, such as a
   space or Format, shows no bar, because nothing can be saved.
@@ -181,9 +182,20 @@ With nothing to save it is not drawn. At narrow width the bar's actions wrap, as
   [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
 - **Its place**. The bar draws in the shell's bar slot, as wide as the content and touching the sidebar, in Studio and
   on a site's form, see [layout](shell.md#layout) and [saving](form-widget.md#saving).
-- **Undo and Redo**. They show, as icons after the line, only where the editor gives them, so a site's
-  form has none.
+- **Undo and Redo**. They show as icons, only where the editor gives them, so a package's workspace has none.
+- **Record forms.** _(planned, #6249)_ A site's form and a task's form give Undo and Redo too, see
+  [saving](form-widget.md#saving).
 - **Discard**. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
+- **Problems.** _(planned, #6249)_ When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"
+  or "3 problems", as a subtle button in `dangerText` after Undo and Redo. It is the same button as the JSON view's
+  Problems. A click goes to the first problem. That is the JSON view at its first problem, when the JSON does not
+  parse or breaks the schema and another tab is open. It is the first seed cell in error, or the conflict or
+  save-error message. A form's case is in [saving](form-widget.md#saving). The count follows each correction, and
+  it leaves the bar at zero and on Discard.
+- **Ctrl+S.** _(planned, #6249)_ While the bar shows, Ctrl+S (Cmd+S on macOS) anywhere on the page does what Save
+  does, when Save is on and no save runs. The browser's save dialog never opens. A held key's repeats and a key
+  pressed inside an open dialog do nothing. The Save button names the keys to assistive technology, as Undo and
+  Redo do. The "Saved." notice that a save shows is in [messages](actions-and-controls.md#messages).
 
 ## Form and JSON
 
