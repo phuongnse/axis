@@ -245,6 +245,7 @@ its end.
   the first release." or, with nothing to publish, "Everything is live, so there is nothing to publish." Under it,
   "The release" holds Label, up to 100 characters, with the help "A short name for the release, such as Spring
   update.", and Note, up to 2,000, with the help "What changed and why, for whoever reads the release list."
+- **The release as a part** _(planned, #6255)_. "The release" is the first part of the page's `SectionParts`, with its heading and line, and holds Label and Note.
 - **The changes' part**. After "The release", the page lists the files that differ from the [live release](authoring-revisions.md#live-diff), as the blocks of [one diff](ai-authoring-in-studio.md#revisions), folded at first, with Changed by under each block's header. The part has one heading whatever the number of files, "Changes since the live release" or "Thay đổi so với phiên bản đang chạy". The release's fields and the changes are parts of one `SectionParts` column, so a `borderSubtle` rule parts them. With no live release or no revision history, the part lists no file.
 - **The action bar** says "Goes live as release `<n>`" and holds Cancel and Publish. `<n>` is the number of an
   earlier release with the folder's content hash, else the highest number plus one, or 1, see
@@ -379,6 +380,13 @@ resource, and Undo steps through it.
   edited, and stays.
 - **Texts held by a side panel**. Texts typed in a side panel are written into the draft only by the
   panel's main action, such as Done or Add field. Cancel drops them, so a cancelled new item leaves no text behind.
+- **Multiline** _(planned, #6268)_. `LabelTexts` takes `multiline` for a text of a sentence or more, drawn as
+  [labels](studio-resource-form.md#labels) says. The entity designer passes it for `/description` and a
+  validation's `message`. The page, scenario, connector and identity provider editors pass it for
+  `/description`, and `NotifyFields` for `/body`. `SchemaForm` passes it for a property whose dotted path is
+  `description` or `message`, or ends with `.description` or `.message`, such as a start condition's message.
+- **The dialog beside the box** _(planned, #6268)_. The Translations dialog is drawn beside the label, not
+  inside its element.
 
 ## Expression editor
 

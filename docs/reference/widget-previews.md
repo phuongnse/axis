@@ -102,6 +102,10 @@ is not empty condition, and a nested group joined by or, see [the filter dialog]
 one blocked, one working and one accepted, and the other two are a ready request and a failed request. Each shows as an
 ordinary row, and the table's `filter` is answered from the fixtures through `parseFilter` and `matchesFilter`.
 
+**Entity field in `studio`** _(planned, #6255)_. The Entity field state, `&state=entity-field`, opens an entity's field in its side panel, so the panel's title, its parts with their lines and the folded Search and privacy show.
+
+**Label translations in `studio`** _(planned, #6268)_. The Label translations state, `&state=label-translations`, draws labels of an application in four languages, `en`, `vi`, `ja` and `de` (`studioFixtures.multilingual`). Some lack a text, so the untranslated line and the Translations dialog's fields show.
+
 ## The spec
 
 `tests/e2e/ui/design-system.spec.ts` mounts each preview from the bundle in the harness, in both
