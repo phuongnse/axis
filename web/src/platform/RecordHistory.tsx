@@ -92,7 +92,11 @@ export function RecordHistory({ sitePath, pages, recordsPath, recordId, fields, 
   const totalCount = state.result?.totalCount ?? 0
 
   return (
-    <SectionPart testId="record-history" heading={{ title: t('shell.history.title') }} busy={loading}>
+    <SectionPart
+      testId="record-history"
+      heading={{ title: t('shell.history.title'), line: t('shell.history.line') }}
+      busy={loading}
+    >
       {failed ? (
         <AxisAlert data-testid="record-history-error" kind="error" message={t('shell.history.loadFailed')} />
       ) : (

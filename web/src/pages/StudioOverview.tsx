@@ -60,7 +60,13 @@ export function StudioOverview({
       <TileFocusStyle />
       <SectionParts>
         {getStarted && (
-          <SectionPart testName="get-started" heading={{ title: t('shell.studio.overview.getStarted') }}>
+          <SectionPart
+            testName="get-started"
+            heading={{
+              title: t('shell.studio.overview.getStarted'),
+              line: t('shell.studio.overview.getStartedLine'),
+            }}
+          >
             <ol style={bullets.numbered}>
               <li style={bullets.item}>
                 <Link to={studioKindAddress(application, 'entity')}>{t('shell.studio.overview.start.entity')}</Link>
@@ -78,7 +84,10 @@ export function StudioOverview({
           </SectionPart>
         )}
         {(loaded === undefined || releaseId !== null) && (
-          <SectionPart testName="live" heading={{ title: t('shell.studio.overview.live') }}>
+          <SectionPart
+            testName="live"
+            heading={{ title: t('shell.studio.overview.live'), line: t('shell.studio.overview.liveLine') }}
+          >
             {releaseId === null ? (
               <ReleasesState failed={history === 'failed'} />
             ) : (
@@ -86,7 +95,10 @@ export function StudioOverview({
             )}
           </SectionPart>
         )}
-        <SectionPart testName="changes" heading={{ title: t('shell.studio.overview.changes') }}>
+        <SectionPart
+          testName="changes"
+          heading={{ title: t('shell.studio.overview.changes'), line: t('shell.studio.overview.changesLine') }}
+        >
           {loaded === undefined ? (
             <ReleasesState failed={history === 'failed'} />
           ) : (
@@ -107,7 +119,10 @@ export function StudioOverview({
           )}
         </SectionPart>
         {missing.length > 0 && (
-          <SectionPart testName="more" heading={{ title: t('shell.studio.overview.more') }}>
+          <SectionPart
+            testName="more"
+            heading={{ title: t('shell.studio.overview.more'), line: t('shell.studio.overview.moreLine') }}
+          >
             <Flex vertical gap={spacing.sm}>
               {missing.map((entry) => (
                 <Flex key={entry.kind} vertical>

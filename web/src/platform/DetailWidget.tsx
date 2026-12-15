@@ -270,7 +270,7 @@ export function DetailWidget({ widget, sitePath, recordId, locale, namesPage }: 
             <SectionPart
               key={index}
               testId={`detail-section-${index}`}
-              heading={section.titleKey !== null ? { title: t(section.titleKey) } : undefined}
+              heading={section.titleKey !== null ? { title: t(section.titleKey), line: '' } : undefined}
             >
               <TermList
                 terms={section.fields.map(({ field, width }) => ({

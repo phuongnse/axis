@@ -1,4 +1,4 @@
-import { Flex, Select, Typography } from 'antd'
+import { Flex, Select } from 'antd'
 import { AxisAlert } from './AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { AxisTable, type AxisColumn } from './AxisTable'
@@ -13,7 +13,7 @@ import {
 import { PersonName } from './PersonName'
 import { ReleaseOffStandard } from './ReleaseOffStandard'
 import { ReleasePublisher } from './ReleasePublisher'
-import { SectionPart } from './SectionParts'
+import { SectionPart, SectionParts } from './SectionParts'
 import { StatusTag } from './StatusTag'
 import { jobStateTones } from './statusTones'
 import { studioReleaseAddress } from './studioAddress'
@@ -245,7 +245,10 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
   )
 
   return (
-    <SectionPart testId="console-publishing" heading={{ title: t('shell.console.publishing.title') }}>
+    <SectionPart
+      testId="console-publishing"
+      heading={{ title: t('shell.console.publishing.title'), line: t('shell.console.publishing.line') }}
+    >
       <Flex vertical gap="middle">
         <Select
           style={{ minWidth: 200, maxWidth: 400 }}
@@ -257,56 +260,68 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
             setView({ ...view, page: 1 })
           }}
         />
-        <Flex vertical gap="small">
-          <Typography.Text strong>{t('shell.console.publishing.releases')}</Typography.Text>
-          <AxisTable<ConsoleReleaseItem>
-            testId="console-publishing-releases"
-            rowKey={(row) => `${row.releaseId}/${row.activatedAt}`}
-            columns={releaseColumns}
-            rowActions={releaseRowActions}
-            dataSource={load.publishing?.releases}
-            loading={loading}
-            emptyText={t('shell.console.publishing.empty')}
-            failure={
-              failed ? (
-                <AxisAlert
-                  data-testid="console-publishing-releases-error"
-                  kind="error"
-                  message={t('shell.console.publishing.loadFailed')}
-                />
-              ) : undefined
-            }
-          />
-        </Flex>
-        <Flex vertical gap="small">
-          <Typography.Text strong>{t('shell.console.publishing.requests')}</Typography.Text>
-          <AxisTable<ConsolePublishRequest>
-            testId="console-publishing-requests"
-            rowKey={(row) => row.id}
-            columns={requestColumns}
-            dataSource={load.publishing?.requests ?? []}
-            loading={loading}
-            emptyText={t('shell.console.publishing.empty')}
-            view={{
-              query: view,
-              onChange: setView,
-              saved,
-              pageSizes: tablePageSizes(),
-              total: load.publishing?.totalCount ?? 0,
-              search: true,
+        <SectionParts>
+          <SectionPart
+            testId="console-publishing-releases-part"
+            heading={{
+              title: t('shell.console.publishing.releases'),
+              line: t('shell.console.publishing.releasesLine'),
             }}
-            toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
-            failure={
-              failed ? (
-                <AxisAlert
-                  data-testid="console-publishing-requests-error"
-                  kind="error"
-                  message={t('shell.console.publishing.loadFailed')}
-                />
-              ) : undefined
-            }
-          />
-        </Flex>
+          >
+            <AxisTable<ConsoleReleaseItem>
+              testId="console-publishing-releases"
+              rowKey={(row) => `${row.releaseId}/${row.activatedAt}`}
+              columns={releaseColumns}
+              rowActions={releaseRowActions}
+              dataSource={load.publishing?.releases}
+              loading={loading}
+              emptyText={t('shell.console.publishing.empty')}
+              failure={
+                failed ? (
+                  <AxisAlert
+                    data-testid="console-publishing-releases-error"
+                    kind="error"
+                    message={t('shell.console.publishing.loadFailed')}
+                  />
+                ) : undefined
+              }
+            />
+          </SectionPart>
+          <SectionPart
+            testId="console-publishing-requests-part"
+            heading={{
+              title: t('shell.console.publishing.requests'),
+              line: t('shell.console.publishing.requestsLine'),
+            }}
+          >
+            <AxisTable<ConsolePublishRequest>
+              testId="console-publishing-requests"
+              rowKey={(row) => row.id}
+              columns={requestColumns}
+              dataSource={load.publishing?.requests ?? []}
+              loading={loading}
+              emptyText={t('shell.console.publishing.empty')}
+              view={{
+                query: view,
+                onChange: setView,
+                saved,
+                pageSizes: tablePageSizes(),
+                total: load.publishing?.totalCount ?? 0,
+                search: true,
+              }}
+              toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
+              failure={
+                failed ? (
+                  <AxisAlert
+                    data-testid="console-publishing-requests-error"
+                    kind="error"
+                    message={t('shell.console.publishing.loadFailed')}
+                  />
+                ) : undefined
+              }
+            />
+          </SectionPart>
+        </SectionParts>
       </Flex>
     </SectionPart>
   )

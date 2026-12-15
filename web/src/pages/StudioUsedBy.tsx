@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { sortByName } from '../platform/listOrder'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import {
   fetchResourceReferences,
   relationTextKey,
@@ -169,15 +170,22 @@ export function StudioUsedBy({
   ]
 
   return (
-    <AxisTable<UsedByRow>
-      testId="studio-used-by"
-      columns={columns}
-      rowKey={(row) => row.key}
-      dataSource={rows}
-      view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
-      loading={usedBy === undefined && !failed}
-      emptyText={t('shell.studio.usedBy.none')}
-      failure={failed ? <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} /> : undefined}
-    />
+    <SectionParts>
+      <SectionPart
+        testName="used-by"
+        heading={{ title: t('shell.studio.usedBy'), line: t('shell.studio.usedBy.line') }}
+      >
+        <AxisTable<UsedByRow>
+          testId="studio-used-by"
+          columns={columns}
+          rowKey={(row) => row.key}
+          dataSource={rows}
+          view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
+          loading={usedBy === undefined && !failed}
+          emptyText={t('shell.studio.usedBy.none')}
+          failure={failed ? <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} /> : undefined}
+        />
+      </SectionPart>
+    </SectionParts>
   )
 }

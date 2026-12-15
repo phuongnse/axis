@@ -3,6 +3,7 @@ import { type ReactNode, useContext } from 'react'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
 import { formatDuration } from '../platform/formatValue'
+import { SectionPart } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import type {
   StudioPackageTestResult,
@@ -51,13 +52,8 @@ export function StudioTestResults({
   const pending = request.status === 'queued' || request.status === 'running'
   const scenarios = request.scenarios ?? []
   const packageTests = request.packageTests ?? null
-  return (
-    <section data-testid="studio-test-results" data-status={request.status}>
-      {titled && (
-        <Typography.Title level={5}>
-          {t(request.kind === 'test' ? 'shell.studio.tests.title' : 'shell.studio.tests.contractTitle')}
-        </Typography.Title>
-      )}
+  const results = (
+    <div data-testid="studio-test-results" data-status={request.status}>
       {pending ? (
         <Typography.Text type="secondary">{t('shell.studio.tests.pending')}</Typography.Text>
       ) : packageTests !== null ? (
@@ -83,7 +79,22 @@ export function StudioTestResults({
           ))}
         </ResultList>
       )}
-    </section>
+    </div>
+  )
+  if (!titled) {
+    return results
+  }
+  const testRun = request.kind === 'test'
+  return (
+    <SectionPart
+      testName="test-results"
+      heading={{
+        title: t(testRun ? 'shell.studio.tests.title' : 'shell.studio.tests.contractTitle'),
+        line: t(testRun ? 'shell.studio.tests.line' : 'shell.studio.tests.contractLine'),
+      }}
+    >
+      {results}
+    </SectionPart>
   )
 }
 

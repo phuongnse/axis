@@ -661,7 +661,7 @@ export function useRecordForm(
         <SectionPart
           key={index}
           testId={`form-group-${index}`}
-          heading={showTitle && section.titleKey !== null ? { title: t(section.titleKey) } : undefined}
+          heading={showTitle && section.titleKey !== null ? { title: t(section.titleKey), line: '' } : undefined}
         >
           <ColumnGrid rowGap={spacing.lg}>
             {visible.map((entry) => {

@@ -1,6 +1,7 @@
 import { Flex, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { EmptyState } from '../platform/EmptyState'
+import { SectionPart } from '../platform/SectionParts'
 import {
   relationTextKey,
   type StudioReference,
@@ -37,8 +38,10 @@ export function StudioFormUsedOn({
     return null
   }
   return (
-    <section data-testid="studio-form-used-on">
-      <Typography.Title level={5}>{t('shell.studio.design.usedOn')}</Typography.Title>
+    <SectionPart
+      testId="studio-form-used-on"
+      heading={{ title: t('shell.studio.design.usedOn'), line: t('shell.studio.design.usedOnLine') }}
+    >
       {entries === 'failed' ? (
         <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} />
       ) : entries.length === 0 ? (
@@ -59,6 +62,6 @@ export function StudioFormUsedOn({
           ))}
         </ul>
       )}
-    </section>
+    </SectionPart>
   )
 }

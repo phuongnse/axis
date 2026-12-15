@@ -15,6 +15,7 @@ import {
   type OwnNotificationPreferences,
   type SourceName,
 } from '../platform/ownNotificationPreferences'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { browserTimeZone, timeZoneText } from '../platform/timeZones'
@@ -205,48 +206,57 @@ export function AccountNotifications() {
     preferences !== undefined && sourceRows.some((name) => emailChoice(preferences.sources[name]) === 'digest')
 
   return (
-    <Flex vertical gap="middle">
-      <Announcement>{saved}</Announcement>
-      {loadFailed && (
-        <AxisAlert
-          data-testid="notifications-error"
-          kind="error"
-          message={t('shell.account.notifications.loadFailed')}
-        />
-      )}
-      {refused && (
-        <AxisAlert
-          data-testid="notifications-refused"
-          kind="error"
-          message={t('shell.account.notifications.refused')}
-        />
-      )}
-      {preferences && (
-        <>
-          <AxisTable<TableRow>
-            rowKey={(row) => row.name}
-            dataSource={(users ? [...sourceRows, 'administrators' as const] : sourceRows).map((name) => ({ name }))}
-            columns={columns}
-          />
-          {digesting && (
-            <AxisField
-              label={t('shell.account.notifications.digestHour')}
-              help={fillText(t('shell.account.notifications.digestHour.help'), {
-                zone: timeZoneText(browserTimeZone()),
-              })}
-            >
-              <Select<number>
-                value={preferences.digestHour}
-                disabled={busy && saving !== 'digestHour'}
-                loading={saving === 'digestHour'}
-                style={{ minWidth: 200 }}
-                options={hours.map((hour) => ({ value: hour, label: timeOfDayText(hour, locale) }))}
-                onChange={(digestHour) => change('digestHour', (current) => ({ ...current, digestHour }))}
+    <SectionParts>
+      <SectionPart
+        testName="notifications"
+        heading={{ title: t('shell.account.notifications.title'), line: t('shell.account.notifications.line') }}
+        message={
+          <>
+            {loadFailed && (
+              <AxisAlert
+                data-testid="notifications-error"
+                kind="error"
+                message={t('shell.account.notifications.loadFailed')}
               />
-            </AxisField>
-          )}
-        </>
-      )}
-    </Flex>
+            )}
+            {refused && (
+              <AxisAlert
+                data-testid="notifications-refused"
+                kind="error"
+                message={t('shell.account.notifications.refused')}
+              />
+            )}
+          </>
+        }
+      >
+        <Announcement>{saved}</Announcement>
+        {preferences && (
+          <Flex vertical gap="middle">
+            <AxisTable<TableRow>
+              rowKey={(row) => row.name}
+              dataSource={(users ? [...sourceRows, 'administrators' as const] : sourceRows).map((name) => ({ name }))}
+              columns={columns}
+            />
+            {digesting && (
+              <AxisField
+                label={t('shell.account.notifications.digestHour')}
+                help={fillText(t('shell.account.notifications.digestHour.help'), {
+                  zone: timeZoneText(browserTimeZone()),
+                })}
+              >
+                <Select<number>
+                  value={preferences.digestHour}
+                  disabled={busy && saving !== 'digestHour'}
+                  loading={saving === 'digestHour'}
+                  style={{ minWidth: 200 }}
+                  options={hours.map((hour) => ({ value: hour, label: timeOfDayText(hour, locale) }))}
+                  onChange={(digestHour) => change('digestHour', (current) => ({ ...current, digestHour }))}
+                />
+              </AxisField>
+            )}
+          </Flex>
+        )}
+      </SectionPart>
+    </SectionParts>
   )
 }

@@ -420,7 +420,10 @@ export function CellTenantPage() {
           </SectionPart>
         )}
         {tenant && (
-          <SectionPart testName="cell-tenant-host-requests" heading={{ title: t('shell.cell.tenant.hostRequests') }}>
+          <SectionPart
+            testName="cell-tenant-host-requests"
+            heading={{ title: t('shell.cell.tenant.hostRequests'), line: t('shell.cell.tenant.hostRequestsLine') }}
+          >
             <HostRequestTable
               requests={tenant.hostRequests}
               texts="shell.cell.tenant"
@@ -430,7 +433,10 @@ export function CellTenantPage() {
           </SectionPart>
         )}
         {tenant && (
-          <SectionPart testName="cell-tenant-quotas" heading={{ title: t('shell.cell.tenant.quotas') }}>
+          <SectionPart
+            testName="cell-tenant-quotas"
+            heading={{ title: t('shell.cell.tenant.quotas'), line: t('shell.cell.tenant.quotasLine') }}
+          >
             <AxisTable<QuotaRow>
               testId="cell-tenant-quotas"
               rowKey={(row) => row.key}
@@ -441,13 +447,16 @@ export function CellTenantPage() {
           </SectionPart>
         )}
         {tenant && (
-          <SectionPart testName="cell-tenant-usage" heading={{ title: t('shell.cell.tenant.usage') }}>
+          <SectionPart
+            testName="cell-tenant-usage"
+            heading={{ title: t('shell.cell.tenant.usage'), line: t('shell.cell.tenant.usageLine') }}
+          >
             <CellTenantUsage tenant={id} locale={locale} />
           </SectionPart>
         )}
         <SectionPart
           testName="cell-tenant-jobs"
-          heading={{ title: t('shell.cell.tenant.jobs') }}
+          heading={{ title: t('shell.cell.tenant.jobs'), line: t('shell.cell.tenant.jobsLine') }}
           message={
             jobsFailed && (
               <AxisAlert

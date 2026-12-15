@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { ActionBar } from '../platform/ActionBar'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField } from '../platform/AxisField'
-import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { fillText } from '../platform/fillText'
 import { PageLayout } from '../platform/PageLayout'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
@@ -119,25 +118,29 @@ export function StudioPublishPage({
   return (
     <PageLayout title={t('shell.studio.publish.title')} line={line}>
       <SectionParts>
-        <SectionPart testName="publish-release">
-          <AxisFieldGroup title={t('shell.studio.publish.release')} help="">
-            <Flex vertical gap="middle">
-              <AxisField label={t('shell.studio.publish.label')} help={t('shell.studio.publish.labelHelp')}>
-                <Input maxLength={100} value={label} onChange={(event) => setLabel(event.target.value)} />
-              </AxisField>
-              <AxisField label={t('shell.studio.publish.note')} help={t('shell.studio.publish.noteHelp')}>
-                <Input.TextArea
-                  maxLength={2000}
-                  autoSize={{ minRows: 3, maxRows: 8 }}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </AxisField>
-            </Flex>
-          </AxisFieldGroup>
+        <SectionPart
+          testName="publish-release"
+          heading={{ title: t('shell.studio.publish.release'), line: t('shell.studio.publish.releaseLine') }}
+        >
+          <Flex vertical gap="middle">
+            <AxisField label={t('shell.studio.publish.label')} help={t('shell.studio.publish.labelHelp')}>
+              <Input maxLength={100} value={label} onChange={(event) => setLabel(event.target.value)} />
+            </AxisField>
+            <AxisField label={t('shell.studio.publish.note')} help={t('shell.studio.publish.noteHelp')}>
+              <Input.TextArea
+                maxLength={2000}
+                autoSize={{ minRows: 3, maxRows: 8 }}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </AxisField>
+          </Flex>
         </SectionPart>
         {changes !== null && changes.diff.resources.length > 0 && (
-          <SectionPart testName="publish-changes" heading={{ title: t('shell.studio.publish.changes') }}>
+          <SectionPart
+            testName="publish-changes"
+            heading={{ title: t('shell.studio.publish.changes'), line: t('shell.studio.publish.changesLine') }}
+          >
             <StudioChanges
               files={changes.diff.resources}
               resources={resources}

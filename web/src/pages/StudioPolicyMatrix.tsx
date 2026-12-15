@@ -236,7 +236,10 @@ function GrantPanel({
   return (
     <SectionPart
       testId="studio-matrix-grants"
-      heading={{ title: fillText(t('shell.studio.matrix.grants'), { role: role.name, target: target.name }) }}
+      heading={{
+        title: fillText(t('shell.studio.matrix.grants'), { role: role.name, target: target.name }),
+        line: t('shell.studio.matrix.grantsLine'),
+      }}
     >
       {!role.editable && cell.grants.length === 0 && <EmptyState text={t('shell.studio.matrix.noGrants')} />}
       <Flex vertical gap="small">

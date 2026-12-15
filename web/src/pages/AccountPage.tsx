@@ -119,7 +119,10 @@ export function AccountPage() {
                 )}
                 <SectionParts>
                   {authenticators?.account && (
-                    <SectionPart testName="password" heading={{ title: t('shell.account.password.title') }}>
+                    <SectionPart
+                      testName="password"
+                      heading={{ title: t('shell.account.password.title'), line: t('shell.account.password.line') }}
+                    >
                       <Flex vertical gap="small" align="flex-start">
                         <AxisButton
                           role="secondary"
@@ -133,7 +136,10 @@ export function AccountPage() {
                   {authenticators?.account && (
                     <SectionPart
                       testName="authenticators"
-                      heading={{ title: t('shell.account.authenticators.title') }}
+                      heading={{
+                        title: t('shell.account.authenticators.title'),
+                        line: t('shell.account.authenticators.line'),
+                      }}
                       action={
                         <AxisButton
                           role="main"
@@ -181,7 +187,7 @@ export function AccountPage() {
                   )}
                   <SectionPart
                     testName="sessions"
-                    heading={{ title: t('shell.account.sessions.heading') }}
+                    heading={{ title: t('shell.account.sessions.heading'), line: t('shell.account.sessions.line') }}
                     action={
                       sessions && (
                         <AxisButton

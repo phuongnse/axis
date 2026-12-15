@@ -94,7 +94,7 @@ type SectionPartName = { testName: string; testId?: undefined } | { testId: stri
  * The heading row keeps the heading block and the action `spacing-lg` apart. A long heading line wraps inside its block, and
  * the action keeps its width, see docs/reference/shell.md#layout ('A part's heading row').
  */
-type SectionPartHeading = { title: ReactNode; line?: string; tags?: ReactNode }
+type SectionPartHeading = { title: ReactNode; line: string; tags?: ReactNode }
 
 type SectionPartBody =
   | {

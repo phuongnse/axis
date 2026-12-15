@@ -181,8 +181,7 @@ export function InviteUserModal({
           {sections.length > 0 && (
             <AxisFieldGroup title={t('shell.users.invite.roles')} help={t('shell.users.invite.roles.help')}>
               {sections.map((section) => (
-                <section key={section.key} aria-label={section.title}>
-                  <Typography.Title level={5}>{section.title}</Typography.Title>
+                <AxisFieldGroup key={section.key} title={section.title} help="">
                   <Flex vertical gap="small">
                     {section.roles.map((role) => {
                       const change: RoleChange =
@@ -198,7 +197,7 @@ export function InviteUserModal({
                       )
                     })}
                   </Flex>
-                </section>
+                </AxisFieldGroup>
               ))}
             </AxisFieldGroup>
           )}

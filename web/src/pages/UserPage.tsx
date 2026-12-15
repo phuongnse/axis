@@ -147,7 +147,13 @@ export function UserPage() {
               <SectionPart
                 key={section.key}
                 testName={`user-roles-${section.key}`}
-                heading={{ title: section.title }}
+                heading={{
+                  title: section.title,
+                  line:
+                    section.applicationId === null
+                      ? t('shell.users.roles.platformLine')
+                      : t('shell.users.roles.applicationLine'),
+                }}
                 action={
                   section.application !== null && me?.studio ? (
                     <OpenInStudioButton address={studioApplicationAddress(section.application)} />

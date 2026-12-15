@@ -138,7 +138,7 @@ export function ChartWidget({ widget, locale, pageValues }: ChartWidgetProps) {
     <Tile testId="chart-widget" busy={loading} style={{ display: 'block' }}>
       <SectionPart
         testId="chart-part"
-        heading={{ title }}
+        heading={{ title, line: '' }}
         message={
           truncated && <AxisAlert data-testid="chart-truncated" kind="info" message={t('shell.chart.truncated')} />
         }
