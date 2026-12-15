@@ -1,5 +1,6 @@
-import { Flex, Input, Tooltip, Typography } from 'antd'
+import { Flex, Input, Tooltip } from 'antd'
 import { useContext, useMemo, useState } from 'react'
+import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
 import { StatusTag } from '../platform/StatusTag'
 import type { ExpressionScope, StudioNames } from '../platform/studio'
@@ -13,14 +14,25 @@ import type { EntryKind, PanelEntry } from './expressionPanelEntries'
 import { rankEntries, signatureOf } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 
-const kinds: readonly EntryKind[] = ['field', 'operator', 'function']
-const kindTexts: Record<EntryKind, string> = {
-  field: 'shell.studio.expression.fields',
-  operator: 'shell.studio.expression.operators',
-  function: 'shell.studio.expression.functions',
+const kinds: readonly EntryKind[] = ['data', 'operator', 'function']
+
+/** Proposed (#5032): platform text keys to add/update for the Data column, group help lines, search label and tooltip example label. */
+const kindHelpTexts: Record<EntryKind, { en: string; vi: string }> = {
+  data: {
+    en: 'Fields, parameters and context available here.',
+    vi: 'Các trường, tham số và ngữ cảnh dùng được ở đây.',
+  },
+  operator: { en: 'Compare, join or check values.', vi: 'So sánh, nối hoặc kiểm tra giá trị.' },
+  function: { en: 'Built-in calculations and rules.', vi: 'Phép tính có sẵn và quy tắc.' },
 }
 
-/** Proposed (#5032): platform text key to add for the tooltip example label. */
+function kindLabel(kind: EntryKind, locale: string, t: (key: string) => string): string {
+  if (kind === 'data') {
+    return uiLabel(locale, 'Data', 'Dữ liệu')
+  }
+  return t(kind === 'operator' ? 'shell.studio.expression.operators' : 'shell.studio.expression.functions')
+}
+
 function uiLabel(locale: string, en: string, vi: string): string {
   return locale.startsWith('vi') ? vi : en
 }
@@ -40,9 +52,10 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The fields, operators and functions that the place of an expression allows, with one search over all three.
- * Proposed (#5032): show Fields, Operators and Functions side by side in three columns instead of tabs, with
- * click-to-insert rows and hover/focus tooltips for full signatures and examples.
+ * The data (fields, parameters and 0-parameter context values), operators and functions that the place of an
+ * expression allows, with one search over all three.
+ * Proposed (#5032): show Data, Operators and Functions side by side in three columns with group help lines,
+ * consistent two-line click-to-insert rows, and hover/focus tooltips for full signatures and examples.
  */
 export function ExpressionPanel({
   scope,
@@ -61,12 +74,15 @@ export function ExpressionPanel({
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
 
-  const entries: PanelEntry[] = useMemo(
-    () => [
+  const entries: PanelEntry[] = useMemo(() => {
+    const scopeFunctions = scope?.functions ?? []
+    const contextFunctions = scopeFunctions.filter((item) => item.parameters.length === 0)
+    const callableFunctions = scopeFunctions.filter((item) => item.parameters.length > 0)
+    return [
       ...(scope?.fields ?? []).map((field): PanelEntry => {
         const label = (names ? labelText(names, field.labelKey, locale) : undefined) ?? ''
         return {
-          kind: 'field',
+          kind: 'data',
           name: field.name,
           insert: field.name,
           cursorInside: false,
@@ -75,6 +91,16 @@ export function ExpressionPanel({
           description: label,
         }
       }),
+      ...contextFunctions.map((item): PanelEntry => ({
+        kind: 'data',
+        name: `${item.name}()`,
+        insert: `${item.name}()`,
+        cursorInside: false,
+        signature: signatureOf(item.name, item.parameters),
+        valueType: item.result,
+        description: item.description,
+        example: item.example,
+      })),
       ...expressionOperators.map((item): PanelEntry => ({
         kind: 'operator',
         name: item.name,
@@ -83,11 +109,11 @@ export function ExpressionPanel({
         description: t(`shell.studio.expression.op.${item.id}`),
         example: item.example,
       })),
-      ...(scope?.functions ?? []).map((item): PanelEntry => ({
+      ...callableFunctions.map((item): PanelEntry => ({
         kind: 'function',
         name: `${item.name}()`,
         insert: `${item.name}()`,
-        cursorInside: item.parameters.length > 0,
+        cursorInside: true,
         signature: signatureOf(item.name, item.parameters),
         valueType: item.result,
         description: item.description,
@@ -101,12 +127,12 @@ export function ExpressionPanel({
         signature: rule.label,
         description: '',
       })),
-    ],
-    [scope, rules, names, locale, t],
-  )
+    ]
+  }, [scope, rules, names, locale, t])
 
   const searching = search.trim() !== ''
   const searchResults = useMemo(() => (searching ? rankEntries(entries, search) : []), [entries, searching, search])
+  const searchLabel = uiLabel(locale, 'Search data, operators and functions', 'Tìm dữ liệu, toán tử và hàm')
 
   return (
     <Flex vertical gap={spacing.md}>
@@ -114,12 +140,12 @@ export function ExpressionPanel({
         allowClear
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        aria-label={t('shell.studio.expression.search')}
-        placeholder={t('shell.studio.expression.search')}
+        aria-label={searchLabel}
+        placeholder={searchLabel}
       />
       {searching ? (
         <EntryList
-          label={t('shell.studio.expression.search')}
+          label={searchLabel}
           entries={searchResults}
           tagged
           columns={narrow ? 1 : 2}
@@ -135,28 +161,27 @@ export function ExpressionPanel({
             alignItems: 'start',
           }}
         >
-          {kinds.map((kind) => (
-            <section key={kind} style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  lineHeight: '20px',
-                  fontWeight: 600,
-                  color: colour.textMuted,
-                  marginBottom: spacing.xs,
-                }}
-              >
-                {t(kindTexts[kind])}
-              </div>
-              <EntryList
-                label={t(kindTexts[kind])}
-                entries={entries.filter((entry) => entry.kind === kind)}
-                columns={1}
-                locale={locale}
-                onPick={onPick}
-              />
-            </section>
-          ))}
+          {kinds.map((kind) => {
+            const title = kindLabel(kind, locale, t)
+            return (
+              <section key={kind} style={{ minWidth: 0 }}>
+                {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
+                <div style={{ marginBottom: spacing.xs }}>
+                  <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
+                    {title}
+                  </div>
+                  <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
+                </div>
+                <EntryList
+                  label={title}
+                  entries={entries.filter((entry) => entry.kind === kind)}
+                  columns={1}
+                  locale={locale}
+                  onPick={onPick}
+                />
+              </section>
+            )
+          })}
         </div>
       )}
     </Flex>
@@ -180,7 +205,7 @@ function EntryList({
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
-  const { colour, radius, spacing, type } = useDesignTokens()
+  const { colour, spacing, type } = useDesignTokens()
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
@@ -209,17 +234,21 @@ function EntryList({
         const hovered = key === hoveredKey
         const focused = key === focusedKey
         const resolvedType = typeLabel(entry.valueType, t)
-        const subtitle = entry.kind === 'field' ? entry.label : entry.description
+        const subtitle = entry.description
         const tooltip = entryTooltip(entry, resolvedType, locale, t)
 
         const tile = (
-          /* Proposed (#5032): one consistent flush click-to-insert row across Fields, Operators, Functions and Search. */
+          /* Proposed (#5032): straight-edged flush click-to-insert row in IBM Plex Mono 400; focus ring only on `:focus-visible`. */
           <button
             type="button"
             aria-label={entry.name}
             onMouseEnter={() => setHoveredKey(key)}
             onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
-            onFocus={() => setFocusedKey(key)}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) {
+                setFocusedKey(key)
+              }
+            }}
             onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
             onClick={() => onPick(entry.insert, entry.cursorInside)}
             style={{
@@ -227,7 +256,7 @@ function EntryList({
               width: '100%',
               padding: `6px ${spacing.xs}px`,
               border: 0,
-              borderRadius: radius.base,
+              borderRadius: 0,
               backgroundColor: hovered ? colour.fillSubtle : 'transparent',
               color: colour.text,
               font: 'inherit',
@@ -237,18 +266,9 @@ function EntryList({
               outlineOffset: -2,
             }}
           >
-            <Flex justify="space-between" align="baseline" gap={spacing.xs} wrap>
-              <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
-                <code style={{ fontFamily: type.codeFontFamily, fontWeight: 500, color: colour.text }}>
-                  {entry.name}
-                </code>
-                {tagged && <StatusTag tone="neutral">{t(kindTexts[entry.kind])}</StatusTag>}
-              </Flex>
-              {resolvedType && (
-                <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: '18px', flexShrink: 0 }}>
-                  {resolvedType}
-                </Typography.Text>
-              )}
+            <Flex gap={spacing.xs} align="center" style={{ minWidth: 0 }}>
+              <code style={{ fontFamily: type.codeFontFamily, color: colour.text }}>{entry.name}</code>
+              {tagged && <StatusTag tone="neutral">{kindLabel(entry.kind, locale, t)}</StatusTag>}
             </Flex>
             {subtitle && (
               <div
@@ -295,7 +315,7 @@ function EntryList({
 }
 
 function entryTooltip(entry: PanelEntry, resolvedType: string | null, locale: string, t: (key: string) => string) {
-  if (entry.kind === 'field') {
+  if (entry.kind === 'data' && !entry.signature && !entry.example) {
     return null
   }
   const hasExtra = Boolean(entry.signature || entry.example || entry.description)

@@ -345,6 +345,8 @@ export default function ExpressionEditor({
           open
           width={tokens.size.dialog.large}
           title={name}
+          /* Proposed (#5032): cap tall picker dialogs at 600px so the dialog stays centred with Cancel/Apply in view while its single body scroll handles the 3-column list. */
+          styles={{ container: { maxHeight: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }}
           footer={
             <DialogFooter
               finishText={locale.startsWith('vi') ? 'Áp dụng' : 'Apply'}

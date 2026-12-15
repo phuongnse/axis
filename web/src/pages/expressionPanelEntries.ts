@@ -1,4 +1,5 @@
-export type EntryKind = 'field' | 'operator' | 'function'
+/** Proposed (#5032): rename `'field'` to `'data'` so the first column covers fields, parameters and 0-parameter context values. */
+export type EntryKind = 'data' | 'operator' | 'function'
 
 /** One thing the panel lists: what a click inserts, and the words and example that say what it is. */
 export interface PanelEntry {
