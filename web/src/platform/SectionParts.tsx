@@ -4,6 +4,7 @@ import { TitleRowActions } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { FoldButton } from './FoldButton'
 import { HeadingActionSlot } from './headingActionSlot'
+import { SectionHeadingLevel } from './sectionHeadingLevel'
 import { useDesignTokens } from './themeMode'
 
 /** Whether the part that reads it draws a `borderSubtle` rule above itself. */
@@ -110,10 +111,11 @@ export function SectionPart({
    */
   heading?: { title: ReactNode; line?: string; tags?: ReactNode }
   /**
-   * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
-   * before the heading, named by `title`, and a body that is drawn only while `open`. Needs a `heading`.
+   * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold
+   * button at the end of the heading row, named by `title`, an optional `summary` shown beside the title while folded,
+   * and a body that is drawn only while `open`. Needs a `heading`.
    */
-  fold?: { open: boolean; onToggle: () => void; title: string }
+  fold?: { open: boolean; onToggle: () => void; title: string; summary?: string }
   /**
    * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
    * the part draws on the heading row.
@@ -127,6 +129,7 @@ export function SectionPart({
 }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)
+  const headingLevel = useContext(SectionHeadingLevel)
   const inset = useContext(ContentInsetContext)
   const headingId = useId()
   const bodyId = useId()
@@ -144,20 +147,24 @@ export function SectionPart({
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
   const body = fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
-  // Level two for the outline, at the 16px and 24px that a level-five heading has.
+  // Level two on a page and level three in a side panel, both at 16px and 24px (`heading5`).
   const title = (
-    <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
+    <Typography.Title id={headingId} level={headingLevel} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
       {heading?.title}
     </Typography.Title>
   )
-  // The tags sit beside the h2, outside it, so the region's name is the title alone, as `PageHeading` does.
+  const foldedSummary = fold && !fold.open && fold.summary ? fold.summary : undefined
+  // Tags and folded summary sit beside the heading, outside it, so the region's accessible name stays the title alone.
   const titleRow =
-    heading?.tags === undefined || heading.tags === null ? (
+    (heading?.tags === undefined || heading.tags === null) && foldedSummary === undefined ? (
       title
     ) : (
-      <Flex align="center" gap="small">
+      <Flex align="center" gap="small" wrap="wrap">
         {title}
-        {heading.tags}
+        {foldedSummary !== undefined && (
+          <span style={{ color: colour.textMuted, fontWeight: 400 }}>{`· ${foldedSummary}`}</span>
+        )}
+        {heading?.tags}
       </Flex>
     )
   // `minWidth: 0` lets a long heading line wrap inside its block instead of pushing the action out.
@@ -185,15 +192,40 @@ export function SectionPart({
       </>
     )
   }
+  const actionsSlot = hasAction ? (
+    <TitleRowActions>{action}</TitleRowActions>
+  ) : (
+    <div ref={setSlot} style={{ flexShrink: 0 }} />
+  )
   return (
     <>
       {rule}
       <section aria-labelledby={headingId} data-testid={dataTestId} aria-busy={busy}>
-        <Flex justify="space-between" align="flex-start" gap={spacing.lg} style={{ marginBottom: spacing.sm }}>
+        <Flex
+          justify="space-between"
+          align="flex-start"
+          gap={spacing.lg}
+          style={{
+            // Proposed (#5039): keep body spacing when open or static; omit bottom margin when folded so rules sit symmetrically.
+            marginBottom: !fold || fold.open ? spacing.sm : 0,
+            ...(fold ? { cursor: 'pointer' } : {}),
+          }}
+          onClick={
+            fold
+              ? (event) => {
+                  // Interactive actions and the fold button itself handle their own clicks without toggling twice.
+                  if (event.target instanceof Element && event.target.closest('button, a, [role="button"]')) {
+                    return
+                  }
+                  fold.onToggle()
+                }
+              : undefined
+          }
+        >
+          {headingBlock}
           {fold ? (
-            // Left child of the row, so it takes `minWidth: 0` too, and a long heading line wraps here as well.
-            <Flex align="center" gap="small" style={{ minWidth: 0 }}>
-              {/* Outside the heading, so the region's name from the heading holds no button name. */}
+            <Flex align="center" gap={spacing.xs} style={{ flexShrink: 0 }}>
+              {actionsSlot}
               <FoldButton
                 open={fold.open}
                 onToggle={fold.onToggle}
@@ -201,12 +233,10 @@ export function SectionPart({
                 values={{ title: fold.title }}
                 controls={bodyId}
               />
-              {headingBlock}
             </Flex>
           ) : (
-            headingBlock
+            actionsSlot
           )}
-          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} style={{ flexShrink: 0 }} />}
         </Flex>
         {body}
       </section>

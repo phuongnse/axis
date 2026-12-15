@@ -6,6 +6,7 @@ import { AxisButton } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { PaneHeader } from './PaneHeader'
 import { ResizeHandle } from './ResizeHandle'
+import { SectionHeadingLevel } from './sectionHeadingLevel'
 import { ShellAside } from './shellAside'
 import { scrollArea } from './scrollArea'
 import { useSidePanelWidth } from './sidePanelWidth'
@@ -68,7 +69,7 @@ export function SidePanel({
   onEnded?: () => void
   children: ReactNode
 } & Closing) {
-  const { colour, spacing } = useDesignTokens()
+  const { spacing } = useDesignTokens()
   const { width, min, max, set } = useSidePanelWidth()
   const narrow = useNarrowWidth()
   const panel = useRef<HTMLElement>(null)
@@ -111,12 +112,13 @@ export function SidePanel({
             <Flex justify="space-between" align="center" gap={spacing.sm} style={{ flex: 1, minWidth: 0 }}>
               <Flex vertical style={{ minWidth: 0 }}>
                 <Flex align="center" gap={spacing.sm}>
-                  <Typography.Title level={5} style={{ margin: 0 }}>
+                  {/* Proposed (#5039): side panel title steps between page title (20px) and SectionPart (16px) at h2 / 18px. */}
+                  <Typography.Title level={2} style={{ margin: 0, fontSize: 18, lineHeight: '26px' }}>
                     {title}
                   </Typography.Title>
                   {status}
                 </Flex>
-                {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
+                {line !== undefined && <Typography.Text type="secondary">{line}</Typography.Text>}
               </Flex>
               {onClose !== undefined && (
                 <AxisButton
@@ -132,7 +134,9 @@ export function SidePanel({
             </Flex>
           </PaneHeader>
           <div style={{ padding: spacing.sm }}>
-            <ContentInsetContext.Provider value={spacing.sm}>{children}</ContentInsetContext.Provider>
+            <ContentInsetContext.Provider value={spacing.sm}>
+              <SectionHeadingLevel.Provider value={3}>{children}</SectionHeadingLevel.Provider>
+            </ContentInsetContext.Provider>
           </div>
           {actions !== undefined && (
             <div style={narrow ? {} : { position: 'sticky', bottom: 0, marginTop: 'auto' }}>

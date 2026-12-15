@@ -44,7 +44,7 @@ import {
 } from '../platform/entityFields'
 import type { FieldOrigin, FieldWarning } from '../platform/entityMigrations'
 import { escapePointerSegment } from '../platform/jsonPatch'
-import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SidePanel } from '../platform/SidePanel'
 import { textIn, withoutModulePrefix } from '../platform/studio'
 import { nameFromLabel } from '../platform/labelKeys'
@@ -163,6 +163,11 @@ function fieldTexts(t: (key: string) => string, path: string) {
 function groupTexts(t: (key: string) => string, path: string) {
   const { label, help } = fieldTexts(t, path)
   return { title: label, help }
+}
+
+function partHeadingTexts(t: (key: string) => string, path: string) {
+  const { label, help } = fieldTexts(t, path)
+  return { title: label, line: help }
 }
 
 /** The heading and the line of an entity's section, from `shell.studio.section.entity.<name>`, see docs/reference/entity-designer.md#sections. */
@@ -1248,23 +1253,23 @@ const FieldDrawer = memo(function FieldDrawer({
   const labelNeeded = problems.includes('labelNeeded')
   const nameError = problems.find((problem) => problem !== 'labelNeeded')
   const body = (
-    <PartBoundary>
-      <Flex vertical gap="middle" data-testid="studio-field-drawer" ref={setRoot} tabIndex={-1}>
-        {warning && (
-          <AxisAlert
-            kind="warning"
-            data-testid={`studio-migration-warning-${pointer}`}
-            message={t(
-              warning === 'enum'
-                ? 'shell.studio.entity.migration.enumWarning'
-                : 'shell.studio.entity.migration.uniqueWarning',
-            )}
-          />
-        )}
+    <Flex vertical gap="middle" data-testid="studio-field-drawer" ref={setRoot} tabIndex={-1}>
+      {warning && (
+        <AxisAlert
+          kind="warning"
+          data-testid={`studio-migration-warning-${pointer}`}
+          message={t(
+            warning === 'enum'
+              ? 'shell.studio.entity.migration.enumWarning'
+              : 'shell.studio.entity.migration.uniqueWarning',
+          )}
+        />
+      )}
+      <SectionParts>
         {/* Label and Help text hold their typed texts in the panel, as the copy holds the field, so only General is in the
             held context. The Validation group's messages write straight to the draft. */}
         <LabelTextsContext.Provider value={heldTexts}>
-          <AxisFieldGroup {...groupTexts(t, 'fields.group.general')}>
+          <SectionPart testName="field-general" heading={partHeadingTexts(t, 'fields.group.general')}>
             <Flex vertical gap="middle">
               <div data-testid={`studio-field-${pointer}/label`}>
                 <AxisFieldGroup
@@ -1327,7 +1332,7 @@ const FieldDrawer = memo(function FieldDrawer({
                 </AxisFieldGroup>
               </div>
             </Flex>
-          </AxisFieldGroup>
+          </SectionPart>
         </LabelTextsContext.Provider>
         <Settings
           index={index}
@@ -1343,8 +1348,8 @@ const FieldDrawer = memo(function FieldDrawer({
           onAddValidation={onAddValidation}
           onChange={onChange}
         />
-      </Flex>
-    </PartBoundary>
+      </SectionParts>
+    </Flex>
   )
 
   return readOnly ? (
@@ -1618,7 +1623,7 @@ function Settings({
   const privacyOn = (['searchable', 'sensitive'] as const).filter(
     (setting) => taken.includes(setting) && field[setting] === true,
   )
-  const searchTitle = groupTexts(t, 'fields.group.searchPrivacy')
+  const searchHeading = partHeadingTexts(t, 'fields.group.searchPrivacy')
   const searchSummary =
     privacyOn.length === 0
       ? t('shell.studio.entity.searchPrivacyOff')
@@ -1630,12 +1635,14 @@ function Settings({
   )
 
   return (
-    <>
+    <SectionParts>
       {typeDrawn.length > 0 && (
-        <AxisFieldGroup {...groupTexts(t, `fields.group.type.${type}`)}>{stacked(typeDrawn)}</AxisFieldGroup>
+        <SectionPart testName={`field-type-${type}`} heading={partHeadingTexts(t, `fields.group.type.${type}`)}>
+          {stacked(typeDrawn)}
+        </SectionPart>
       )}
       {(sources.length > 1 || valueRows.length > 0) && (
-        <AxisFieldGroup {...groupTexts(t, 'fields.group.value')}>
+        <SectionPart testName="field-value" heading={partHeadingTexts(t, 'fields.group.value')}>
           {sources.length > 1 ? (
             <AxisChoiceField
               {...fieldTexts(t, 'fields.valueSource')}
@@ -1652,11 +1659,12 @@ function Settings({
           ) : (
             stacked(valueRows)
           )}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
       {name !== '' && list !== undefined && (
-        <AxisFieldGroup
-          {...groupTexts(t, 'fields.group.validation')}
+        <SectionPart
+          testName="field-validation"
+          heading={partHeadingTexts(t, 'fields.group.validation')}
           action={
             canAdd ? (
               <AxisButton role="secondary" onClick={() => onAddValidation(name)}>
@@ -1683,21 +1691,23 @@ function Settings({
               )),
             )
           )}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
       {searchDrawn.length > 0 && (
-        <AxisFieldGroup
-          {...searchTitle}
-          fold={{ open: searchOpen, onToggle: () => setSearchOpen((open) => !open) }}
-          heading={fillText(t('shell.studio.entity.searchPrivacyHeading'), {
-            title: searchTitle.title,
+        <SectionPart
+          testName="field-search-privacy"
+          heading={searchHeading}
+          fold={{
+            open: searchOpen,
+            onToggle: () => setSearchOpen((open) => !open),
+            title: searchHeading.title,
             summary: searchSummary,
-          })}
+          }}
         >
           {stacked(searchDrawn)}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
-    </>
+    </SectionParts>
   )
 }
 

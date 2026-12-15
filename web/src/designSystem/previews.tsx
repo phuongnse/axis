@@ -743,6 +743,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
     },
     {
+      caption: 'Entity field',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}`,
+      click: '[data-testid="studio-field-/fields/0"] [data-field-name] :is(a, button)',
+    },
+    {
       caption: 'Entity with expressions',
       fixtures: studioFixtures.withExpressions,
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
