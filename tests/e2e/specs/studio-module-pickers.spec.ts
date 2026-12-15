@@ -46,6 +46,8 @@ test.describe("Studio's pickers offer the pages and processes of a module", () =
   });
 
   async function save(page: Page) {
+    // An earlier save's notice goes after three seconds, so the wait below is for this save.
+    await expect(page.getByTestId("studio-saved")).toBeHidden();
     await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
   }

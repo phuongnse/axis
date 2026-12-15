@@ -3,6 +3,7 @@ import { ShellError } from './pages/LocaleLoadFailed'
 import { PlatformContext, type Platform, type PlatformTexts } from './pages/context'
 import { PlatformRoutes } from './pages/PlatformRoutes'
 import { readStoredLocale } from './platform/locale'
+import { NoticeProvider } from './platform/NoticeProvider'
 import { SignInPrompt } from './platform/SignInPrompt'
 import { TextProvider } from './platform/TextProvider'
 import { fetchSite, type SiteMetadata } from './platform/site'
@@ -66,7 +67,9 @@ export function PlatformRoot({ development }: { development: boolean }) {
   return (
     <PlatformContext.Provider value={platform}>
       <UnsavedChangesGuard>
-        <PlatformRoutes />
+        <NoticeProvider>
+          <PlatformRoutes />
+        </NoticeProvider>
         <TextProvider catalogs={catalogs} development={development}>
           <SignInPrompt />
           <LeaveWithoutSaving />

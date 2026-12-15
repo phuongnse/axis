@@ -38,6 +38,8 @@ export async function save(page: Page, answers: [field: string, choice: Migratio
     },
     { timeout: 60_000 },
   )
+  // An earlier save's notice goes after three seconds, so the wait below is for this save.
+  await expect(page.getByTestId('studio-saved')).toBeHidden()
   await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   for (const [field, choice, expression] of answers) {
     // A click while the dialog zooms in is lost, so wait until it has finished opening.

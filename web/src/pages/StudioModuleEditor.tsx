@@ -1,5 +1,8 @@
 import { Flex, Modal } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
+import { ConflictAlert } from '../platform/ConflictAlert'
+import { useNotice } from '../platform/noticeContext'
+import { openSavedNotice } from '../platform/savedNotice'
 import { StatusTag } from '../platform/StatusTag'
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AxisActionRow, AxisButton } from '../platform/AxisButton'
@@ -105,6 +108,7 @@ export function StudioModuleEditor({
   onWritten: (diagnostics: StudioDiagnostic[], layer: { added?: StudioResourceItem; removedId?: string }) => void
 }) {
   const t = useText()
+  const notice = useNotice()
   const { size } = useDesignTokens()
   const { generation, reconnecting, lost } = useStudioConnection()
   const [loaded, setLoaded] = useState<Loaded>()
@@ -114,7 +118,6 @@ export function StudioModuleEditor({
   const [loadFailed, setLoadFailed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -246,7 +249,6 @@ export function StudioModuleEditor({
   /** Sets the draft's value at the pointer as it is. A seed cell that picks `false` must keep it. */
   function update(pointer: string, value: unknown) {
     setDraft((current) => setAt(current, pointer, value) as Content)
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -296,7 +298,7 @@ export function StudioModuleEditor({
       if (!resource) {
         return
       }
-      setSaved(true)
+      openSavedNotice(notice, t)
       if (result.file === null) {
         onWritten(result.diagnostics, before ? { removedId: before.id } : {})
       } else if (before === null && resource.layer !== null) {
@@ -340,7 +342,6 @@ export function StudioModuleEditor({
         setConflict(true)
         return
       }
-      setSaved(false)
       if (await reload()) {
         onWritten(result.diagnostics, { removedId: layer.id })
       }
@@ -375,7 +376,6 @@ export function StudioModuleEditor({
         setSaveError(result.title !== '' ? result.title : t('shell.studio.saveFailed'))
         return
       }
-      setSaved(false)
       if (await reload()) {
         onWritten(result.diagnostics, result.file === null ? { removedId: layer.id } : {})
       }
@@ -406,6 +406,8 @@ export function StudioModuleEditor({
 
   return (
     <Flex vertical gap="middle" ref={rootRef}>
+      {conflict && <ConflictAlert subject="file" data-testid="studio-conflict" onReload={() => void reload()} />}
+      {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
       {loaded.layer !== null && (
         <Flex gap="small" align="center">
           <StatusTag tone="neutral" data-testid="studio-module-layer">
@@ -519,19 +521,6 @@ export function StudioModuleEditor({
           schema={schema}
         />
       )}
-      {conflict && (
-        <AxisAlert
-          data-testid="studio-conflict"
-          kind="warning"
-          message={t('shell.studio.conflict')}
-          action={
-            <AxisButton role="secondary" onClick={() => void reload()}>
-              {t('shell.studio.reload')}
-            </AxisButton>
-          }
-        />
-      )}
-      {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
       <AxisActionRow align="center">
         <AxisButton
           role="finish"
@@ -547,7 +536,6 @@ export function StudioModuleEditor({
         >
           {t('shell.studio.save')}
         </AxisButton>
-        {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
       </AxisActionRow>
       <Modal
         open={resetOpen}

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import dayjs from 'dayjs'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
@@ -41,6 +41,7 @@ import type { ThemeMode } from './themeMode'
 import { hostileMarkup } from '../test/hostile'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { NoticeProvider } from './NoticeProvider'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -526,19 +527,21 @@ function renderForm(
   const form = (
     <NarrowWidthOverride value={narrow}>
       <MemoryRouter initialEntries={[{ pathname: path, state: { from: '/e2e/notes?pageSize=10' } }]}>
-        {/* Without motion the lookup dialog leaves the document at once, as jsdom runs no animations. */}
-        <ConfigProvider theme={{ token: { motion: false } }}>
-          <TextProvider catalogs={textCatalogs} development={false}>
-            <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
-              <RecordList value={list}>
-                <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
-                  {titled ? <PageLayout title="Memo">{formWidget}</PageLayout> : formWidget}
-                </CanvasActionsContext.Provider>
-              </RecordList>
-            </RecordPagesContext>
-          </TextProvider>
-        </ConfigProvider>
-        <CurrentLocation />
+        <NoticeProvider>
+          {/* Without motion the lookup dialog leaves the document at once, as jsdom runs no animations. */}
+          <ConfigProvider theme={{ token: { motion: false } }}>
+            <TextProvider catalogs={textCatalogs} development={false}>
+              <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
+                <RecordList value={list}>
+                  <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
+                    {titled ? <PageLayout title="Memo">{formWidget}</PageLayout> : formWidget}
+                  </CanvasActionsContext.Provider>
+                </RecordList>
+              </RecordPagesContext>
+            </TextProvider>
+          </ConfigProvider>
+          <CurrentLocation />
+        </NoticeProvider>
       </MemoryRouter>
     </NarrowWidthOverride>
   )
@@ -2402,6 +2405,72 @@ describe('FormWidget', () => {
 
     expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/studio')
+  })
+
+  it('shows "Saved." on the table page after Save returns to it, and the form is gone', async () => {
+    stubFetch({ status: 200, body: noteJson('Buy paper', 1) }, { status: 200, body: noteJson('Buy paper!', 2) })
+    render(
+      <MemoryRouter initialEntries={[`/e2e/noteform/${noteId}`]}>
+        {/* Without motion a closed notice leaves the document at once, as jsdom runs no animations. */}
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ThemeModeProvider>
+            <NoticeProvider>
+              <TextProvider catalogs={catalogs} development={false}>
+                <Routes>
+                  <Route
+                    path="/e2e/noteform/:id"
+                    element={
+                      <FormWidget
+                        widget={noteWidget}
+                        sitePath="e2e"
+                        pages={['Notes', 'NoteForm']}
+                        recordId={noteId}
+                        returnTo="/e2e/notes?pageSize=10"
+                        locale="en"
+                      />
+                    }
+                  />
+                  <Route
+                    path="/e2e/notes"
+                    element={
+                      <table aria-label="Notes">
+                        <tbody>
+                          <tr>
+                            <td>Buy paper!</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    }
+                  />
+                </Routes>
+              </TextProvider>
+            </NoticeProvider>
+          </ThemeModeProvider>
+        </ConfigProvider>
+      </MemoryRouter>,
+    )
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+
+    await userEvent.click(await screen.findByTestId('form-save'))
+
+    expect(await screen.findByRole('table', { name: 'Notes' })).toBeInTheDocument()
+    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+  })
+
+  it('shows no "Saved." when the save is refused', async () => {
+    stubFetch(
+      { status: 200, body: noteJson('Buy paper', 1) },
+      { status: 400, body: '{"title":"Refused.","status":400}' },
+    )
+    renderForm(noteId)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+
+    await userEvent.click(await screen.findByTestId('form-save'))
+
+    await waitFor(() => expect(screen.getByTestId('form-save')).toBeEnabled())
+    expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
   })
 
   it('returns to the table after a save without asking "Leave without saving?"', async () => {

@@ -1,6 +1,7 @@
 import { forEachDiagnostic, type Diagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import type { ComponentProps } from 'react'
@@ -30,6 +31,7 @@ import { text, textPattern } from '../test/texts'
 import { buildProcessGraph } from './processGraph'
 import { StudioEditor } from './StudioEditor'
 import { withAntdStyles } from '../test/antdStyles'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 // The pointer of each expression editor that draws, in order. The test that counts draws reads it.
 const draws = vi.hoisted(() => [] as string[])
@@ -111,17 +113,19 @@ function renderEditor(inset?: number) {
   )
   render(
     <MemoryRouter>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <ShellAsideHost>
-            {inset === undefined ? (
-              editor
-            ) : (
-              <ContentInsetContext.Provider value={inset}>{editor}</ContentInsetContext.Provider>
-            )}
-          </ShellAsideHost>
-        </TextProvider>
-      </ThemeModeProvider>
+      <NoticeProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <ShellAsideHost>
+              {inset === undefined ? (
+                editor
+              ) : (
+                <ContentInsetContext.Provider value={inset}>{editor}</ContentInsetContext.Provider>
+              )}
+            </ShellAsideHost>
+          </TextProvider>
+        </ThemeModeProvider>
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -395,19 +399,21 @@ describe('StudioEditor for a scenario', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(
       <MemoryRouter>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <StudioEditor
-            application="Shop"
-            item={scenarioItem}
-            resources={[scenarioItem]}
-            path={null}
-            diagnosticPaths={[]}
-            addressOf={() => ''}
-            onSaved={vi.fn()}
-            onTextsWritten={vi.fn()}
-            onDeleted={vi.fn()}
-          />
-        </TextProvider>
+        <NoticeProvider>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <StudioEditor
+              application="Shop"
+              item={scenarioItem}
+              resources={[scenarioItem]}
+              path={null}
+              diagnosticPaths={[]}
+              addressOf={() => ''}
+              onSaved={vi.fn()}
+              onTextsWritten={vi.fn()}
+              onDeleted={vi.fn()}
+            />
+          </TextProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
 
@@ -553,25 +559,30 @@ function renderResource(
 ) {
   const editor = (current: string | null) => (
     <MemoryRouter>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <ShellAsideHost>
-              <StudioEditor
-                application="Shop"
-                item={item}
-                resources={[item]}
-                path={current}
-                diagnosticPaths={diagnosticPaths}
-                addressOf={() => ''}
-                onSaved={vi.fn()}
-                onTextsWritten={onTextsWritten}
-                onDeleted={vi.fn()}
-              />
-            </ShellAsideHost>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>
+      {/* Without motion a closed notice leaves the document at once, as jsdom runs no animations. */}
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioNamesContext.Provider value={names}>
+                <ShellAsideHost>
+                  <StudioEditor
+                    application="Shop"
+                    item={item}
+                    resources={[item]}
+                    path={current}
+                    diagnosticPaths={diagnosticPaths}
+                    addressOf={() => ''}
+                    onSaved={vi.fn()}
+                    onTextsWritten={onTextsWritten}
+                    onDeleted={vi.fn()}
+                  />
+                </ShellAsideHost>
+              </StudioNamesContext.Provider>
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
+      </ConfigProvider>
     </MemoryRouter>
   )
   const { rerender } = render(editor(path))
@@ -1448,21 +1459,23 @@ describe('StudioEditor for a text resource', () => {
   function renderTexts() {
     render(
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioEditor
-              application="Shop"
-              item={enItem}
-              resources={[enItem, viItem]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={() => ''}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioEditor
+                application="Shop"
+                item={enItem}
+                resources={[enItem, viItem]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={() => ''}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
   }
@@ -1726,6 +1739,69 @@ describe('StudioEditor for a page', () => {
     await waitFor(() =>
       expect(screen.getByRole('tab', { name: text('shell.studio.design') })).toHaveAttribute('aria-selected', 'true'),
     )
+  })
+
+  describe('save messages and the "Saved." notice', () => {
+    /** Whether the message comes before the editor's tab row in the document, as it comes first on the page. */
+    function comesFirst(message: HTMLElement) {
+      const tabs = screen.getByRole('tab', { name: text('shell.studio.form') })
+      return Boolean(message.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+
+    async function editAndSave() {
+      await openFormTab()
+      await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.field.page.name') }), 'abc')
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    }
+
+    it('shows the conflict, with Reload, before the editor content', async () => {
+      const { fetchMock } = stubResource(pageItem, pageContent)
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? json({ title: 'Conflict.' }, 409) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+
+      const conflict = await screen.findByTestId('studio-conflict')
+      expect(within(conflict).getByRole('button', { name: text('shell.studio.reload') })).toBeVisible()
+      expect(comesFirst(conflict)).toBe(true)
+    })
+
+    it('shows a failed save before the editor content', async () => {
+      const { fetchMock } = stubResource(pageItem, pageContent)
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? new Response(null, { status: 500 }) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+
+      const failed = await screen.findByTestId('studio-save-error')
+      expect(failed).toHaveTextContent(text('shell.studio.saveFailed'))
+      expect(comesFirst(failed)).toBe(true)
+    })
+
+    it('shows "Saved." after a save and removes it after three seconds, leaving no label', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        stubResource(pageItem, pageContent)
+        renderResource(pageItem, pageNames)
+
+        await editAndSave()
+        expect(await screen.findByTestId('studio-saved')).toHaveTextContent(text('shell.studio.saved'))
+        expect(screen.getByTestId('studio-editor')).not.toContainElement(screen.getByTestId('studio-saved'))
+
+        act(() => {
+          vi.advanceTimersByTime(3500)
+        })
+        await waitFor(() => expect(screen.queryByTestId('studio-saved')).not.toBeInTheDocument())
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   it('selects the Form tab and scrolls to a field of a widget on a path', async () => {
@@ -2119,23 +2195,25 @@ describe('StudioEditor for a form', () => {
   function renderForm() {
     render(
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioNamesContext.Provider value={formNames}>
-              <StudioEditor
-                application="Shop"
-                item={formItem}
-                resources={[formItem]}
-                path={null}
-                diagnosticPaths={[]}
-                addressOf={() => ''}
-                onSaved={vi.fn()}
-                onTextsWritten={vi.fn()}
-                onDeleted={vi.fn()}
-              />
-            </StudioNamesContext.Provider>
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioNamesContext.Provider value={formNames}>
+                <StudioEditor
+                  application="Shop"
+                  item={formItem}
+                  resources={[formItem]}
+                  path={null}
+                  diagnosticPaths={[]}
+                  addressOf={() => ''}
+                  onSaved={vi.fn()}
+                  onTextsWritten={vi.fn()}
+                  onDeleted={vi.fn()}
+                />
+              </StudioNamesContext.Provider>
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
   }
@@ -2290,22 +2368,24 @@ describe('StudioEditor for an entity', () => {
     )
     render(
       <MemoryRouter initialEntries={[`/studio?app=Shop&resource=${entityId}&fields.search=code`]}>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioEditor
-              application="Shop"
-              item={resources[1]}
-              resources={[resources[1]]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={() => ''}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-            <AddressSearch />
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioEditor
+                application="Shop"
+                item={resources[1]}
+                resources={[resources[1]]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={() => ''}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+              <AddressSearch />
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
     await screen.findByTestId('studio-field-/fields/0')

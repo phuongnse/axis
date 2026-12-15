@@ -1,6 +1,8 @@
 import { Flex } from 'antd'
 import { AxisForm } from './AxisForm'
 import { AxisAlert } from './AxisAlert'
+import { useNotice } from './noticeContext'
+import { openSavedNotice } from './savedNotice'
 import { AxisActionRow, AxisButton, AxisButtonGroup } from './AxisButton'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
@@ -428,6 +430,7 @@ function OpenTaskForm({
   onDecided,
 }: OpenTaskFormProps) {
   const t = useText()
+  const notice = useNotice()
   const { entity } = task.form
   const sections = useMemo(() => sectionsOf(entity, task.form), [entity, task.form])
   const conditions = useMemo(() => ({ statePath: `${tasksPath}/${task.id}/form-state` }), [tasksPath, task.id])
@@ -511,6 +514,7 @@ function OpenTaskForm({
         showProblem(result.problem)
         return
       }
+      openSavedNotice(notice, t)
       try {
         const record = await fetchRecord(entity.recordsPath, task.subject.id)
         if (record) {

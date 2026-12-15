@@ -12,6 +12,7 @@ import { inputRoot } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
 import { platformCatalog, text } from '../test/texts'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 const files = '/api/studio/apps/Shop/package-files'
 const fileRoutePrefix = '/api/studio/apps/Shop/packages/tools/files/'
@@ -238,18 +239,20 @@ function renderWorkspace(
     // Without motion a closed dialog leaves the document at once, as jsdom runs no animations.
     <ConfigProvider theme={{ token: { motion: false } }}>
       <MemoryRouter initialEntries={[entry]}>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[platformCatalog]} development={false}>
-            <StudioPackageWorkspace
-              application="Shop"
-              packageId={packageId}
-              folderRevision={0}
-              canDevelop={canDevelop}
-              diagnostics={diagnostics}
-              onWritten={onWritten}
-            />
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[platformCatalog]} development={false}>
+              <StudioPackageWorkspace
+                application="Shop"
+                packageId={packageId}
+                folderRevision={0}
+                canDevelop={canDevelop}
+                diagnostics={diagnostics}
+                onWritten={onWritten}
+              />
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>
     </ConfigProvider>,
   )
@@ -437,6 +440,26 @@ describe('StudioPackageWorkspace', () => {
       expect(puts.map((put) => put.path)).toEqual(['src/b.ts', 'adapter.py'])
     })
 
+    it('shows "Saved." after Save on the save bar and after Ctrl+S', async () => {
+      stubPackage()
+      renderWorkspace(true)
+      await editTwoFiles()
+
+      await userEvent.click(screen.getByTestId('studio-package-save'))
+
+      expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+    })
+
+    it('shows "Saved." after Ctrl+S', async () => {
+      stubPackage()
+      renderWorkspace(true)
+      await editTwoFiles()
+
+      await userEvent.keyboard('{Control>}s{/Control}')
+
+      expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+    })
+
     it('keeps the text and the dot of a file that changed elsewhere, shows its notice, and saves the other file', async () => {
       const puts = stubPackage({ 'src/b.ts': () => json({ title: 'Changed.' }, 409) })
       const onWritten = renderWorkspace(true)
@@ -445,6 +468,7 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.keyboard('{Control>}s{/Control}')
 
       expect(await screen.findByTestId('studio-package-conflict')).toHaveTextContent('Someone else changed this file.')
+      expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
       expect(puts.map((put) => put.path)).toEqual(['src/b.ts', 'adapter.py'])
       expect(b.state.doc.toString()).toBe('xconst b = 1')
       await waitFor(() => expect(screen.getAllByTestId('studio-package-unsaved')).toHaveLength(2))
@@ -1327,6 +1351,19 @@ describe('StudioPackageWorkspace', () => {
         await screen.findByRole('tab', { name: text('shell.studio.packages.output'), selected: true }),
       ).toBeInTheDocument()
       expect(await screen.findByTestId('studio-package-build-state')).toHaveAttribute('data-tone', 'progress')
+    })
+
+    it('shows no "Saved." for the save it makes before a build', async () => {
+      const calls: string[] = []
+      stubPackage({}, calls, () => json(queuedBuild))
+      renderWorkspace(true)
+      await editTwoFiles()
+
+      await userEvent.click(buildButton())
+
+      await waitFor(() => expect(calls).toEqual(['PUT src/b.ts', 'PUT adapter.py', 'POST build {"package":"tools"}']))
+      expect(await screen.findByTestId('studio-package-build-state')).toBeInTheDocument()
+      expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
     })
 
     it('posts nothing when a file changed elsewhere, and opens that file with its notice', async () => {

@@ -15,6 +15,7 @@ import { text } from '../test/texts'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
 import { PlatformContext, type Platform } from './context'
 import { StudioModuleContract } from './StudioModuleContract'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -42,18 +43,20 @@ function renderView(response: Response, locale = 'en') {
   vi.stubGlobal('fetch', fetchMock)
   render(
     <MemoryRouter>
-      <ThemeModeProvider>
-        <PlatformContext.Provider value={{ current: { locale, texts: {} } } as Platform}>
-          <TextProvider
-            catalogs={[
-              { texts: locale === 'vi' ? platformVietnamese : platformEnglish, fallbackTexts: platformEnglish },
-            ]}
-            development={false}
-          >
-            <StudioModuleContract application="Checklist App" module="checklists" id="contract-id" />
-          </TextProvider>
-        </PlatformContext.Provider>
-      </ThemeModeProvider>
+      <NoticeProvider>
+        <ThemeModeProvider>
+          <PlatformContext.Provider value={{ current: { locale, texts: {} } } as Platform}>
+            <TextProvider
+              catalogs={[
+                { texts: locale === 'vi' ? platformVietnamese : platformEnglish, fallbackTexts: platformEnglish },
+              ]}
+              development={false}
+            >
+              <StudioModuleContract application="Checklist App" module="checklists" id="contract-id" />
+            </TextProvider>
+          </PlatformContext.Provider>
+        </ThemeModeProvider>
+      </NoticeProvider>
     </MemoryRouter>,
   )
   return fetchMock
@@ -249,7 +252,13 @@ describe('StudioModuleContract', () => {
           </TextProvider>
         </ThemeModeProvider>
       )
-      const router = mount ? mount(ui) : render(<MemoryRouter>{ui}</MemoryRouter>) && undefined
+      const router = mount
+        ? mount(ui)
+        : render(
+            <MemoryRouter>
+              <NoticeProvider>{ui}</NoticeProvider>
+            </MemoryRouter>,
+          ) && undefined
       const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
       return { puts, onWritten, router }
     }
@@ -273,6 +282,35 @@ describe('StudioModuleContract', () => {
       expect(screen.queryByText('Checklist/transitions/hold')).toBeNull()
       expect(screen.getByText('Checklist/transitions/check')).toBeInTheDocument()
       expect(screen.getByTestId('studio-save')).toBeDisabled()
+    })
+
+    it.each([
+      ['conflict', 'studio-conflict', new Response(null, { status: 409 })],
+      ['failed save', 'studio-save-error', new Response(JSON.stringify({ title: 'Refused.' }), { status: 400 })],
+    ])('shows the %s before the add-only notice', async (_name, testId, answer) => {
+      renderLayered()
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete onHold' }))
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_input: string, init?: RequestInit) =>
+          init?.method === 'PUT' ? answer : new Response(JSON.stringify(layered)),
+        ),
+      )
+      await userEvent.click(screen.getByTestId('studio-save'))
+
+      const message = await screen.findByTestId(testId)
+      const addOnly = screen.getByTestId('studio-contract-add-only')
+      expect(message.compareDocumentPosition(addOnly) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('shows "Saved." as a notice after Save, not as a label beside it', async () => {
+      const { puts } = renderLayered()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete onHold' }))
+      await userEvent.click(screen.getByTestId('studio-save'))
+
+      await waitFor(() => expect(puts()).toHaveLength(1))
+      expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
     })
 
     it('sends the contract without a removed state to the module save route on Save', async () => {
@@ -521,20 +559,22 @@ describe('StudioModuleContract', () => {
       vi.stubGlobal('fetch', fetchMock)
       render(
         <MemoryRouter>
-          <ThemeModeProvider>
-            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-              <StudioConnectionContext.Provider value={{ generation: 0, reconnecting: false, lost: () => {} }}>
-                <StudioModuleContract
-                  application="Checklist App"
-                  module="checklists"
-                  id="contract-id"
-                  manifest={manifest}
-                  onManifestSaved={onManifestSaved}
-                  onManifestStale={onManifestStale}
-                />
-              </StudioConnectionContext.Provider>
-            </TextProvider>
-          </ThemeModeProvider>
+          <NoticeProvider>
+            <ThemeModeProvider>
+              <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+                <StudioConnectionContext.Provider value={{ generation: 0, reconnecting: false, lost: () => {} }}>
+                  <StudioModuleContract
+                    application="Checklist App"
+                    module="checklists"
+                    id="contract-id"
+                    manifest={manifest}
+                    onManifestSaved={onManifestSaved}
+                    onManifestStale={onManifestStale}
+                  />
+                </StudioConnectionContext.Provider>
+              </TextProvider>
+            </ThemeModeProvider>
+          </NoticeProvider>
         </MemoryRouter>,
       )
       const patches = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
