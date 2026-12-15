@@ -4,6 +4,7 @@ export type EntryKind = 'data' | 'operator' | 'function'
 /** One thing the panel lists: what a click inserts, and the words and example that say what it is. */
 export interface PanelEntry {
   kind: EntryKind
+  id?: string
   name: string
   insert: string
   cursorInside: boolean
