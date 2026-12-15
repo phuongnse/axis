@@ -1,6 +1,6 @@
 import { SearchOutlined } from '@ant-design/icons'
 import { Flex, Input, Tooltip } from 'antd'
-import { Fragment, useContext, useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { FieldHelp } from '../platform/AxisField'
 import { EmptyState } from '../platform/EmptyState'
 import type { ExpressionScope, StudioNames } from '../platform/studio'
@@ -163,53 +163,66 @@ export function ExpressionPanel({
         label={kindLabel('operator', locale, t)}
         entries={operatorEntries}
         locale={locale}
+        narrow={narrow}
         onPick={onPick}
       />
-      <Input
-        allowClear
-        prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        aria-label={searchLabel}
-        placeholder={searchLabel}
-      />
-      {searching && totalMatches === 0 ? (
-        <EmptyState text={t('shell.studio.expression.noMatch')} />
-      ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-            gap: spacing.lg,
-            alignItems: 'start',
-          }}
-        >
-          {columnKinds.map((kind) => {
-            const title = kindLabel(kind, locale, t)
-            const list = columnEntries[kind]
-            const groups = groupEntries(kind, list, locale)
-            const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
-            return (
-              <section key={kind} style={{ minWidth: 0 }}>
-                {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
-                <div style={{ marginBottom: spacing.xs }}>
-                  <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
-                    {title}
-                  </div>
-                  <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
-                </div>
-                {list.length === 0 ? (
-                  <EmptyState text={t('shell.studio.expression.noMatch')} />
-                ) : showSubGroups ? (
-                  <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
-                ) : (
-                  <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
-                )}
-              </section>
-            )
-          })}
-        </div>
-      )}
+      <div style={{ borderTop: `1px solid ${colour.borderSubtle}`, paddingTop: spacing.md }}>
+        <Flex vertical gap={spacing.md}>
+          <Input
+            allowClear
+            prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+          />
+          {searching && totalMatches === 0 ? (
+            <EmptyState text={t('shell.studio.expression.noMatch')} />
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+                gap: spacing.lg,
+                alignItems: 'start',
+              }}
+            >
+              {columnKinds.map((kind, columnIndex) => {
+                const title = kindLabel(kind, locale, t)
+                const list = columnEntries[kind]
+                const groups = groupEntries(kind, list, locale)
+                const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
+                return (
+                  <section
+                    key={kind}
+                    style={{
+                      minWidth: 0,
+                      ...(!narrow && columnIndex > 0
+                        ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.lg }
+                        : undefined),
+                    }}
+                  >
+                    {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
+                    <div style={{ marginBottom: spacing.xs }}>
+                      <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
+                        {title}
+                      </div>
+                      <FieldHelp>{uiLabel(locale, kindHelpTexts[kind].en, kindHelpTexts[kind].vi)}</FieldHelp>
+                    </div>
+                    {list.length === 0 ? (
+                      <EmptyState text={t('shell.studio.expression.noMatch')} />
+                    ) : showSubGroups ? (
+                      <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
+                    ) : (
+                      <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </Flex>
+      </div>
     </Flex>
   )
 }
@@ -218,14 +231,16 @@ function OperatorStrip({
   label,
   entries,
   locale,
+  narrow,
   onPick,
 }: {
   label: string
   entries: readonly PanelEntry[]
   locale: string
+  narrow: boolean
   onPick: (text: string, cursorInside: boolean) => void
 }) {
-  const { colour, radius, type } = useDesignTokens()
+  const { colour, radius, spacing, type } = useDesignTokens()
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
 
@@ -234,69 +249,95 @@ function OperatorStrip({
   }
 
   const groups = groupEntries('operator', entries, locale)
+  const rows = [
+    groups.filter((group) => group.key === 'compare' || group.key === 'math'),
+    groups.filter((group) => group.key === 'logic' || group.key === 'value'),
+  ].filter((row) => row.length > 0)
 
   return (
-    /* Proposed (#5032): compact Operator & Value link strip directly under the expression box, flowing across lines with `|` separators. */
+    /* Proposed (#5032): compact 2-line Operator & Value link strip with inline group labels and hairline dividers. */
     <div role="region" aria-label={label}>
-      <Flex wrap gap={4} align="center">
-        {groups.map((group, groupIndex) => (
-          <Fragment key={group.key}>
-            {groupIndex > 0 && (
-              <span aria-hidden="true" style={{ color: colour.border, padding: '0 4px', userSelect: 'none' }}>
-                |
-              </span>
-            )}
-            {group.entries.map((entry) => {
-              const key = entryKey(entry)
-              const hovered = key === hoveredKey
-              const focused = key === focusedKey
-              const tooltip = entryTooltip(entry, locale)
-              const button = (
-                <button
-                  type="button"
-                  aria-label={entry.name}
-                  onMouseEnter={() => setHoveredKey(key)}
-                  onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
-                  onFocus={(event) => {
-                    if (event.currentTarget.matches(':focus-visible')) {
-                      setFocusedKey(key)
-                    }
-                  }}
-                  onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
-                  onClick={() => onPick(entry.insert, entry.cursorInside)}
+      <Flex vertical gap={spacing.xs}>
+        {rows.map((row, rowIndex) => (
+          <Flex key={rowIndex} wrap style={{ columnGap: spacing.md, rowGap: spacing.xs }} align="center">
+            {row.map((group, groupIndex) => (
+              <Flex
+                key={group.key}
+                wrap
+                gap={4}
+                align="center"
+                role="group"
+                aria-label={group.label}
+                style={
+                  !narrow && groupIndex > 0
+                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.md }
+                    : undefined
+                }
+              >
+                <span
                   style={{
-                    padding: '2px 6px',
-                    border: 0,
-                    borderRadius: radius.base,
-                    backgroundColor: hovered ? colour.fillSubtle : 'transparent',
-                    color: colour.primaryText,
-                    fontFamily: type.codeFontFamily,
-                    fontSize: 13,
+                    fontSize: 12,
                     lineHeight: '20px',
-                    textDecoration: hovered ? 'underline' : 'none',
-                    cursor: 'pointer',
-                    outline: focused ? `2px solid ${colour.focusRing}` : 'none',
-                    outlineOffset: 1,
+                    fontWeight: 500,
+                    color: colour.textMuted,
+                    marginRight: 2,
                   }}
                 >
-                  {entry.name}
-                </button>
-              )
-              return tooltip ? (
-                <Tooltip
-                  key={key}
-                  title={tooltip}
-                  trigger={['hover', 'focus']}
-                  placement="top"
-                  styles={{ root: { maxWidth: 360 } }}
-                >
-                  {button}
-                </Tooltip>
-              ) : (
-                <span key={key}>{button}</span>
-              )
-            })}
-          </Fragment>
+                  {group.label}
+                </span>
+                {group.entries.map((entry) => {
+                  const key = entryKey(entry)
+                  const hovered = key === hoveredKey
+                  const focused = key === focusedKey
+                  const tooltip = entryTooltip(entry, locale)
+                  const button = (
+                    <button
+                      type="button"
+                      aria-label={entry.name}
+                      onMouseEnter={() => setHoveredKey(key)}
+                      onMouseLeave={() => setHoveredKey((current) => (current === key ? null : current))}
+                      onFocus={(event) => {
+                        if (event.currentTarget.matches(':focus-visible')) {
+                          setFocusedKey(key)
+                        }
+                      }}
+                      onBlur={() => setFocusedKey((current) => (current === key ? null : current))}
+                      onClick={() => onPick(entry.insert, entry.cursorInside)}
+                      style={{
+                        padding: '1px 5px',
+                        border: 0,
+                        borderRadius: radius.base,
+                        backgroundColor: hovered ? colour.fillSubtle : 'transparent',
+                        color: colour.primaryText,
+                        fontFamily: type.codeFontFamily,
+                        fontSize: 13,
+                        lineHeight: '20px',
+                        textDecoration: hovered ? 'underline' : 'none',
+                        cursor: 'pointer',
+                        outline: focused ? `2px solid ${colour.focusRing}` : 'none',
+                        outlineOffset: 1,
+                      }}
+                    >
+                      {entry.name}
+                    </button>
+                  )
+                  return tooltip ? (
+                    <Tooltip
+                      key={key}
+                      title={tooltip}
+                      trigger={['hover', 'focus']}
+                      placement="top"
+                      styles={{ root: { maxWidth: 360 } }}
+                    >
+                      {button}
+                    </Tooltip>
+                  ) : (
+                    <span key={key}>{button}</span>
+                  )
+                })}
+              </Flex>
+            ))}
+          </Flex>
         ))}
       </Flex>
     </div>
