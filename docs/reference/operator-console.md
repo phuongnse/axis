@@ -284,6 +284,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   table keeps its toolbar. It offers no publish or activate button.
   - **The Status column** is a `StatusTag` in the tones of `jobStateTones`: `queued` and `running`
     are `progress`, `succeeded` is `success` and `failed` is `danger`.
+- **Publishing's parts** _(planned, #6255)_. Under the picker, Release history and Publish requests are two parts, each with its heading and line. No Publishing heading stands over them.
 - **The releases table.** The releases table is a small table, with no view controls, no header
   sort and no paging, so it shows every release.
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when

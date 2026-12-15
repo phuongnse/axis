@@ -85,6 +85,8 @@ Save sends the dates and the delegate with `PUT`, and End absence sends `DELETE`
 The Notifications tab shows the person's [notification preferences](notifications.md#notification-preferences)
 from `GET /api/me/notification-preferences`, and saves each change as the person makes it.
 
+- **One part** _(planned, #6255)_. The tab holds one part, Notifications, with its line. The table and Daily digest at sit in it, as Secrets and AI hold theirs.
+
 - **Loading.** While the preferences load, the tab shows no table. When they fail to load, it shows an error
   `AxisAlert` and no table, as the Security tab does for its own loads.
 - **One table.** An `AxisTable` has a row for each source: Tasks, Mentions, Process messages and AI requests,
@@ -280,6 +282,8 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
   message.
 
 ### Inviting and resending
+
+- **The roles' groups** _(planned, #6255)_. Inside Roles, each application's and the platform's roles are an `AxisFieldGroup` titled by its application, with no heading of their own.
 
 - **Invite.** The "Invite" button next to the search box opens a form with the email, the display name
   and optional roles. The email and the display name are marked required. The roles sit in a "Roles" group

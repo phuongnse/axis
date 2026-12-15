@@ -123,8 +123,7 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
 
 ### The drawer and its groups
 
-A field's settings are in groups. Each group is a `SectionPart`, with a heading and a line under it, and a
-`borderSubtle` rule runs between the groups from the panel's edge to its scrollbar. Fields in a group sit
+A field's settings are in groups. Fields in a group sit
 `spacing-md` apart. Each setting is an [`AxisField`](actions-and-controls.md#fields) or `AxisCheckboxField` with
 its help, and the value labels are an `AxisFieldGroup` with a label for each value. A setting that the field's type
 does not take does not show, as the [field types](resource-files.md#entity-field-types-and-constraints) say, and a
@@ -138,6 +137,8 @@ are, and where the value comes from decides whether Required applies.
 | Value              | Source, then only the chosen way's settings: Required, Unique and Default for Input, and Unique after the settings of any other way                                                       |
 | Validations        | The validations at this field, each a link to its panel, with Add validation on the title row                                                                                             |
 | Search and privacy | `searchable`, `sensitive`, and Exact lookup once the field is sensitive. Folded and closed at first, its title followed by "· Searchable, Sensitive" or "· Off"                          |
+
+- **Each group is a part** _(planned, #6255)_. Each group is a `SectionPart`, an h3 under the panel's title, with its line, such as "How long the text may be." for Text settings. Rules run edge to edge between the groups. Search and privacy's "· Searchable, Sensitive" or "· Off" is its fold summary.
 
 - **A pair shares one row.** Two settings that belong together sit on one row under one title and one help, and take
   no help of their own, so their boxes line up: Length (Min length and Max length), Range (Min and Max) and Digits
