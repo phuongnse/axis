@@ -1,6 +1,6 @@
 import { RedoOutlined, UndoOutlined } from '@ant-design/icons'
 import { message, Modal } from 'antd'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
@@ -22,8 +22,9 @@ const discardMessageKey = 'save-bar-discarded'
  * Proposed (#4253): drops "Unsaved changes" and "No unsaved changes" so the bar holds actions alone; stays visible
  * while there is something to save, `history` can undo or redo, or `problems` are shown; when `history` is given,
  * Discard acts at once without a confirmation dialog and offers Undo (both on the bar and in a 10-second notice),
- * confirming only when no `history` can bring the changes back; and shows a failed save's or stopped save's problem
- * count in `dangerText` as a button that goes to the first problem.
+ * confirming only when no `history` can bring the changes back; shows a failed save's or stopped save's problem
+ * count in `dangerText` as a button that goes to the first problem; and handles Ctrl+S / Cmd+S anywhere on the page
+ * to trigger Save (taking over from `StudioPackageWorkspace` so every editor with a save bar shares one shortcut).
  */
 export function SaveBar({
   unsaved,
@@ -59,11 +60,33 @@ export function SaveBar({
   const shown = unsaved || (history?.undoable ?? false) || (history?.redoable ?? false) || problemCount > 0
   useUnsavedChanges(unsaved)
 
+  const canShortcutSave = shown && saveable && !busy && !discardOpen
+  const latestSave = useRef({ canSave: canShortcutSave, onSave })
+  useLayoutEffect(() => {
+    latestSave.current = { canSave: canShortcutSave, onSave }
+  })
+
   useEffect(() => {
     if (unsaved) {
       messageApi.destroy(discardMessageKey)
     }
   }, [unsaved, messageApi])
+
+  // Proposed (#4253): Ctrl+S / Cmd+S saves anywhere on the page while the bar is mounted, keeping the browser's save dialog shut.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (latestSave.current.canSave) {
+        latestSave.current.onSave()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
 
   if (!shown) {
     return messageHolder
@@ -142,7 +165,13 @@ export function SaveBar({
               : []
           }
           end={
-            <AxisButton role="finish" data-testid={saveTestId} disabled={!saveable} onClick={onSave}>
+            <AxisButton
+              role="finish"
+              data-testid={saveTestId}
+              aria-keyshortcuts="Control+S Meta+S"
+              disabled={!saveable}
+              onClick={onSave}
+            >
               {t('shell.studio.save')}
             </AxisButton>
           }

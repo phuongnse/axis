@@ -414,7 +414,7 @@ export const invalidFormRoutes: Record<string, () => unknown> = {
 
 /** The answers only the shell's failed save state uses: saving the edited shell record fails on two fields. */
 export const shellSaveFailedRoutes: Record<string, FixtureRoute> = {
-  [`${requestsPath}/${shellRequestId}?form=RequestForm`]: (init) =>
+  [`${requestsPath}/${shellRequestId}`]: (init) =>
     init?.method === 'PATCH'
       ? validationFailed({
           '/values/title': ['preview.error.title'],
