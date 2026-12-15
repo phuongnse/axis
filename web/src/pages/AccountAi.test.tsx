@@ -144,12 +144,16 @@ describe('AccountAi', () => {
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
     expect(headers).toEqual(
       expect.arrayContaining(
-        (['name', 'provider', 'endpoint', 'secret', 'lastUsed', 'updated'] as const).map((key) =>
-          text(`shell.account.ai.${key}`),
-        ),
+        (['name', 'provider', 'endpoint', 'secret', 'lastUsed'] as const).map((key) => text(`shell.account.ai.${key}`)),
       ),
     )
+    // Updated is the last data column, right before the row actions, and a person's own connection has no Updated by.
+    const updated = headers.indexOf(text('shell.table.updated'))
+    expect(updated).toBeGreaterThan(headers.indexOf(text('shell.account.ai.lastUsed')))
+    expect(headers[updated + 1]).toBe(text('shell.table.rowActions'))
+    expect(headers).not.toContain(text('shell.table.updatedBy'))
     const work = screen.getByText('Claude work').closest('tr')!
+    expect(work.cells[updated].querySelector('time')?.getAttribute('datetime')).toBe(connections[0].updatedAt)
     expect(within(work).getByText(text('shell.account.ai.providerAnthropic'))).toBeInTheDocument()
     expect(within(work).getByText('OPENAI_KEY')).toBeInTheDocument()
     // Work has no endpoint, so its endpoint is a dash.
