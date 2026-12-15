@@ -1,0 +1,13 @@
+{
+  "id": "850469ed-3206-4f19-b616-6661c955dac9",
+  "kind": "process",
+  "name": "ReachOtherHost",
+  "formatVersion": 1,
+  "title": { "textKey": "processes.reachOtherHost.title" },
+  "entity": "Account",
+  "start": "reach",
+  "steps": [
+    { "name": "reach", "type": "operation", "operation": "check-digits/reach", "input": {}, "next": "done" },
+    { "name": "done", "type": "end" }
+  ]
+}

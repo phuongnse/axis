@@ -434,8 +434,9 @@ fit the output goes straight to reconciliation, which is why `unknown-request` a
 ## Smoke test fixtures
 
 The smoke tests of `scripts/smoke.sh` keep their fixtures in `tests/smoke/`. A fixture is an application
-that one smoke test activates, and nothing else uses it.
+that one smoke test activates or publishes, and nothing else uses it.
 
-| Fixture                         | Smoke test                | What it checks                                                                                                                                                                                                           |
-| ------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tests/smoke/package-probe-app` | `scripts/onprem.test.mjs` | A package runner's own HTTP client that calls an undeclared host fails its step. The process's one step runs `test-package/probe` in the `ownOtherHost` mode, and the `operator` role may start and inspect the process. |
+| Fixture                               | Smoke test                | What it checks                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/smoke/package-probe-app`       | `scripts/onprem.test.mjs` | A package runner's own HTTP client that calls an undeclared host fails its step. The process's one step runs `test-package/probe` in the `ownOtherHost` mode, and the `operator` role may start and inspect the process.                                                                                                      |
+| `tests/smoke/application-package-app` | `scripts/onprem.test.mjs` | The author publishes it through Studio, and its Python package is built in `application-package-host` under gVisor. A process step calls the package and writes the check digit to the record. A second operation that calls an undeclared host fails its step, and the `operator` role may start and inspect both processes. |

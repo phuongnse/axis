@@ -1,0 +1,7 @@
+{
+  "id": "94dc8b15-3e43-4edb-88b9-42da7879a05c",
+  "kind": "role",
+  "name": "operator",
+  "formatVersion": 1,
+  "label": { "textKey": "role.operator" }
+}
