@@ -377,6 +377,13 @@ resource, and Undo steps through it.
   edited, and stays.
 - **Texts held by a side panel**. Texts typed in a side panel are written into the draft only by the
   panel's main action, such as Done or Add field. Cancel drops them, so a cancelled new item leaves no text behind.
+- **Multiline** _(planned, #6268)_. `LabelTexts` takes `multiline` for a text of a sentence or more, drawn as
+  [labels](studio-resource-form.md#labels) says. The entity designer passes it for `/description` and a
+  validation's `message`. The page, scenario, connector and identity provider editors pass it for
+  `/description`, and `NotifyFields` for `/body`. `SchemaForm` passes it for a property whose dotted path is
+  `description` or `message`, or ends with `.description` or `.message`, such as a start condition's message.
+- **The dialog beside the box** _(planned, #6268)_. The Translations dialog is drawn beside the label, not
+  inside its element.
 
 ## Expression editor
 
