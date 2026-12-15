@@ -10,12 +10,11 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { EmptyDash } from '../platform/EmptyValue'
 import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
-import { formatValue } from '../platform/formatValue'
 import { addOwnSecret, changeOwnSecret, fetchOwnSecrets, removeOwnSecret, type OwnSecret } from '../platform/ownSecrets'
 import { MessageBlock, SectionPart, SectionParts } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { usePlatform } from './context'
+import { updatedColumns } from '../platform/updatedColumns'
 
 /** The open dialog: Add, or Change and Remove of the secret `name`. */
 type Dialog = { kind: 'add' } | { kind: 'change' | 'remove'; name: string }
@@ -33,7 +32,6 @@ const namePattern = /^[A-Za-z][A-Za-z0-9_]*$/
  */
 export function AccountSecrets() {
   const t = useText()
-  const { locale } = usePlatform().current
   const [secrets, setSecrets] = useState<OwnSecret[] | 'failed'>()
   const [reload, setReload] = useState(0)
   const [dialog, setDialog] = useState<Dialog>()
@@ -98,13 +96,7 @@ export function AccountSecrets() {
               title: t('shell.account.secrets.lastUsed'),
               render: (_value, secret) => (secret.lastUsedAt ? <EventTime value={secret.lastUsedAt} /> : <EmptyDash />),
             },
-            {
-              key: 'updatedAt',
-              kind: 'fixed',
-              title: t('shell.account.secrets.updated'),
-              render: (_value, secret) =>
-                formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
-            },
+            ...updatedColumns<OwnSecret>({ t, at: (secret) => secret.updatedAt }),
           ]}
           rowActions={{
             configured: 2,

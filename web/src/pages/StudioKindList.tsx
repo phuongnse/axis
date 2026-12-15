@@ -1,5 +1,5 @@
 import { Flex } from 'antd'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { StatusTag } from '../platform/StatusTag'
@@ -15,6 +15,7 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
 
@@ -55,10 +56,6 @@ export function StudioKindList({
   const query = recordQuery(view)
   const [list, setList] = useState<KindList | 'failed'>()
   const [reload, setReload] = useState(0)
-  const timeFormat = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }),
-    [locale],
-  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,22 +107,15 @@ export function StudioKindList({
       sorter: true,
       render: (_value, row) => (row.status === null ? null : t(`shell.studio.list.status.${row.status}`)),
     },
-    {
-      key: 'modifiedBy',
-      kind: 'freeText',
-      title: t('shell.studio.list.modifiedBy'),
-      filter: { kind: 'text' },
-      sorter: true,
-      render: (_value, row) => row.modifiedBy,
-    },
-    {
-      key: 'modifiedAt',
-      kind: 'fixed',
-      title: t('shell.studio.list.modifiedAt'),
-      filter: { kind: 'date' },
-      sorter: true,
-      render: (_value, row) => (row.modifiedAt === null ? null : timeFormat.format(new Date(row.modifiedAt))),
-    },
+    // Proposed (#5820): order Updated then Updated by using shared formatting while preserving server query keys.
+    ...updatedColumns<StudioKindListItem>({
+      t,
+      at: (row) => row.modifiedAt,
+      atKey: 'modifiedAt',
+      by: (row) => row.modifiedBy,
+      byKey: 'modifiedBy',
+      viewControls: true,
+    }),
   ]
   const loaded = typeof list === 'object' ? list : undefined
 

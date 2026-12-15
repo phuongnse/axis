@@ -620,14 +620,31 @@ export const emptyLinesRecord: RecordItem = {
 
 const recordPage: RecordPage = {
   items: [
-    savedRecord,
-    savedRequest('7a2d3b4c-5e6f-4a71-9b82-a3c4d5e6f708', 'Replacement laptop chargers', 'approved'),
-    savedRequest('8b3e4c5d-6f70-4b82-8c93-b4d5e6f70819', 'Whiteboard markers', 'draft'),
-    savedRequest(
-      '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
-      'Replace the worn carpet tiles on the third floor, the meeting room chairs and the kitchen lights before the April safety audit and the board visit',
-      'submitted',
-    ),
+    // Proposed (#5820): fixture system fields show recent relative time + "(you)", another user, older timestamp, and empty dash.
+    {
+      ...savedRecord,
+      updatedAt: '2026-12-14T16:30:00.000000Z',
+      updatedBy: { id: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f', name: 'Alex Morgan' },
+    },
+    {
+      ...savedRequest('7a2d3b4c-5e6f-4a71-9b82-a3c4d5e6f708', 'Replacement laptop chargers', 'approved'),
+      updatedAt: '2026-12-10T09:15:00.000000Z',
+      updatedBy: { id: shellUserId, name: 'Priya Raman' },
+    },
+    {
+      ...savedRequest('8b3e4c5d-6f70-4b82-8c93-b4d5e6f70819', 'Whiteboard markers', 'draft'),
+      updatedAt: '2026-03-05T11:20:00.000000Z',
+      updatedBy: { id: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f', name: 'Alex Morgan' },
+    },
+    {
+      ...savedRequest(
+        '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
+        'Replace the worn carpet tiles on the third floor, the meeting room chairs and the kitchen lights before the April safety audit and the board visit',
+        'submitted',
+      ),
+      updatedAt: null,
+      updatedBy: null,
+    },
   ],
   page: 1,
   pageSize: 20,

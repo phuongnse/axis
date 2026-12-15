@@ -42,6 +42,7 @@ import { RecordLink } from './RecordLink'
 import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
+import { updatedColumns } from './updatedColumns'
 import { useTableView } from './useTableView'
 import { isVisible } from './visibleWhen'
 import { setOwn } from './ownProperty'
@@ -234,6 +235,15 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
     defaultPageSize,
     searchable,
   } = useMemo(() => tableSource(widget), [widget])
+  // Proposed (#5820): entity tables carry D158 updatedAt/updatedBy system columns; grouped data-source tables omit them.
+  const hasRecordSystemFields = widget.entity !== null && !widget.dataSource
+  const viewFields = useMemo(
+    () =>
+      hasRecordSystemFields
+        ? [...fields, { name: 'updatedAt', type: 'date' as const }, { name: 'updatedBy', type: 'text' as const }]
+        : fields,
+    [fields, hasRecordSystemFields],
+  )
   // The filter bar, the URL and the server's errors cover only the parameters that no page parameter binds.
   const parameters = useMemo(
     () => allParameters.filter((parameter) => !Object.hasOwn(widget.parameters, parameter.name)),
@@ -245,7 +255,7 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
     view: query,
     setView,
     saved,
-  } = useTableView(fields, {
+  } = useTableView(viewFields, {
     pageSize: defaultPageSize,
     parameters: parameterNames,
     search: searchable,
@@ -532,42 +542,53 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
       }
       return <ResolvedOpenLink sitePath={sitePath} action={action} scope={scope} label={label} from={from} />
     }
-    return fields.map((field, column): AxisColumn<TableRow> => ({
-      key: field.name,
-      dataIndex: ['values', field.name],
-      title: field.labelKey ? t(field.labelKey) : field.name,
-      kind: freeTextTypes.includes(field.type) ? 'freeText' : 'fixed',
-      // The record API sorts a reference by its id, which is not the label people see, and cannot sort a file.
-      sorter: field.type !== 'reference' && field.type !== 'file',
-      // The author's priority decides which columns move under the row first when room runs out.
-      priority: widget.priorities[field.name],
-      filter: filterOf(field),
-      // A number column sits on the right in digits of equal width.
-      ...(isNumeric(field.type) ? numberColumn : {}),
-      render: (value: unknown, record: TableRow) => {
-        // A group row of a data source has no id and stays blank. The table draws the dash of any other empty cell.
-        if (value === null || value === undefined) {
-          return column === 0 && record.id !== null ? openLink(<EmptyDash />, '', record) : null
-        }
-        if (field.type === 'file' && 'downloadPath' in field && isFileValue(value as RecordValue)) {
-          return <FileLink field={field} value={value as FileValue} />
-        }
-        const text = formatValue(field, value as RecordValue, record.labels, { locale, text: t }, record.values)
-        // A reference links to its record's page, unless the identifying cell's link opens the row.
-        if (field.type === 'reference' && typeof value === 'string' && (column !== 0 || openIndex < 0)) {
-          const label = record.labels[field.name]
-          return (
-            <RecordLink
-              entity={field.target?.entity ?? ''}
-              id={value}
-              label={typeof label === 'string' ? label : null}
-            />
-          )
-        }
-        return column === 0 ? openLink(text, text, record) : text
-      },
-    }))
-  }, [fields, locale, rowActions, openIndex, sitePath, from, t, canvas, widget.priorities])
+    // Proposed (#5820): append Updated and Updated by last before row actions on entity tables.
+    return [
+      ...fields.map((field, column): AxisColumn<TableRow> => ({
+        key: field.name,
+        dataIndex: ['values', field.name],
+        title: field.labelKey ? t(field.labelKey) : field.name,
+        kind: freeTextTypes.includes(field.type) ? 'freeText' : 'fixed',
+        // The record API sorts a reference by its id, which is not the label people see, and cannot sort a file.
+        sorter: field.type !== 'reference' && field.type !== 'file',
+        // The author's priority decides which columns move under the row first when room runs out.
+        priority: widget.priorities[field.name],
+        filter: filterOf(field),
+        // A number column sits on the right in digits of equal width.
+        ...(isNumeric(field.type) ? numberColumn : {}),
+        render: (value: unknown, record: TableRow) => {
+          // A group row of a data source has no id and stays blank. The table draws the dash of any other empty cell.
+          if (value === null || value === undefined) {
+            return column === 0 && record.id !== null ? openLink(<EmptyDash />, '', record) : null
+          }
+          if (field.type === 'file' && 'downloadPath' in field && isFileValue(value as RecordValue)) {
+            return <FileLink field={field} value={value as FileValue} />
+          }
+          const text = formatValue(field, value as RecordValue, record.labels, { locale, text: t }, record.values)
+          // A reference links to its record's page, unless the identifying cell's link opens the row.
+          if (field.type === 'reference' && typeof value === 'string' && (column !== 0 || openIndex < 0)) {
+            const label = record.labels[field.name]
+            return (
+              <RecordLink
+                entity={field.target?.entity ?? ''}
+                id={value}
+                label={typeof label === 'string' ? label : null}
+              />
+            )
+          }
+          return column === 0 ? openLink(text, text, record) : text
+        },
+      })),
+      ...(hasRecordSystemFields
+        ? updatedColumns<TableRow>({
+            t,
+            at: (record) => record.updatedAt,
+            by: (record) => record.updatedBy,
+            viewControls: true,
+          })
+        : []),
+    ]
+  }, [fields, hasRecordSystemFields, locale, rowActions, openIndex, sitePath, from, t, canvas, widget.priorities])
 
   // The row's actions other than the one its identifying cell opens. A start action runs for the row, a delete asks
   // first, a navigate action opens its page or is dropped when its path is unknown, and an action whose visibleWhen

@@ -1,0 +1,95 @@
+import type { AxisColumn } from './AxisTable'
+import { EventTime } from './EventTime'
+import { PersonName } from './PersonName'
+
+/** Who last updated a row: a person identity rendered through `PersonName`, a plain display name, or `null`. */
+export type UpdatedByValue = string | { id: string; name: string } | null | undefined
+
+function actorName(actor: UpdatedByValue): string | null {
+  if (!actor) {
+    return null
+  }
+  return typeof actor === 'string' ? (actor.trim() === '' ? null : actor) : actor.name
+}
+
+/**
+ * Builds the `Updated` and `Updated by` columns that end every table holding editable or managed rows before its row
+ * actions, see docs/reference/tables.md#tables.
+ *
+ * Proposed (#5820): shared columns using `EventTime` for `Updated` and `PersonName` (or plain name fallback) for
+ * `Updated by`, leaving empty values to `AxisTable`'s muted em dash and dropping under narrow rows with `low` priority.
+ * Personal `/account` tables omit `by` to show `Updated` alone.
+ */
+export function updatedColumns<T>({
+  t,
+  at,
+  atKey = 'updatedAt',
+  by,
+  byKey = 'updatedBy',
+  viewControls = false,
+  clientSide = false,
+}: {
+  t: (key: string) => string
+  at: (row: T) => string | null | undefined
+  atKey?: string
+  by?: (row: T) => UpdatedByValue
+  byKey?: string
+  viewControls?: boolean
+  clientSide?: boolean
+}): AxisColumn<T>[] {
+  const columns: AxisColumn<T>[] = [
+    {
+      key: atKey,
+      kind: 'fixed',
+      priority: 'low',
+      title: t('shell.table.updated'),
+      render: (_value, row) => {
+        const value = at(row)
+        return value ? <EventTime value={value} /> : null
+      },
+      ...(viewControls
+        ? {
+            sorter: true,
+            ...(clientSide ? { sortValue: (row: T) => at(row) ?? null } : {}),
+            filter: {
+              kind: 'date' as const,
+              ...(clientSide ? { value: (row: T) => at(row) ?? null } : {}),
+            },
+          }
+        : {}),
+    },
+  ]
+
+  if (by) {
+    columns.push({
+      key: byKey,
+      kind: 'freeText',
+      priority: 'low',
+      title: t('shell.table.updatedBy'),
+      render: (_value, row) => {
+        const actor = by(row)
+        if (!actor) {
+          return null
+        }
+        return typeof actor === 'string' ? actor : <PersonName id={actor.id} name={actor.name} />
+      },
+      ...(viewControls
+        ? {
+            sorter: true,
+            ...(clientSide
+              ? {
+                  sortValue: (row: T) => actorName(by(row)),
+                  searchText: (row: T) => actorName(by(row)) ?? '',
+                }
+              : {}),
+            filter: {
+              kind: 'text' as const,
+              ...(clientSide ? { value: (row: T) => actorName(by(row)) } : {}),
+            },
+          }
+        : {}),
+    })
+  }
+
+  return columns
+}

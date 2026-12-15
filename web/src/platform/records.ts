@@ -42,6 +42,9 @@ export interface RecordItem {
   values: Record<string, FieldValue>
   /** A reference field's label, the labels of a references field's ids, and for a child collection with references the labels of each row, in row order. */
   labels: Record<string, FieldLabel>
+  /** Proposed (#5820): D158 system fields when the record API returns when and by whom the record was last changed. */
+  updatedAt?: string | null
+  updatedBy?: { id: string; name: string } | string | null
 }
 
 /** One page of records of the record API. */
