@@ -254,7 +254,7 @@ The assignee of a task has a kind choice of User, Role or Several people. A task
 
 ### Timer
 
-- **The choice.** _(planned for M35)_ A timer's panel has a For a time or Until a time choice, a duration box for
+- **The choice.** A timer's panel has a For a time or Until a time choice, a duration box for
   `wait`, an expression editor for `until`, and a Next step picker. Switching removes the other key and puts the
   chosen key, empty, in its place, and one Undo brings the old key back. A timer with neither key or both opens in
   For a time.

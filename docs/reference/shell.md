@@ -172,7 +172,7 @@ their own controls where they expect them.
 - **A handle on a rule**. Every size handle, the side panel's included, is one handle: a grip of two bars
   in `border` at the middle of its rule, lying over the rule, and the rule and the grip turn `primary` under the
   pointer or a drag. `ResizeHandle` draws it.
-- **Action bar** _(planned for M35)_. A page's action bar sits at the foot of the page area.
+- **Action bar**. A page's action bar sits at the foot of the page area.
 - **The page's frame holds the save bar.** The save bar and a Studio request's guide draw in the shell's bar slot,
   `ShellBarSlot`, the last child of the page's frame. The slot sticks to the frame's foot while the page scrolls, so a
   bar stays in reach, and on a short page it rests at the bottom of the window. Outside a shell, as in a widget

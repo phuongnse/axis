@@ -133,7 +133,7 @@ choices.
 - **A select's own actions end its list**. Creating or managing a select's choices, such as New
   application… or Manage saved inputs…, comes after the choices and a divider, in the look of the list's own items,
   as actions come after the choices in a menu. `ChoiceActions` draws them.
-- **One look for a list's items** _(planned for M35)_. Every list of things to pick or open draws its
+- **One look for a list's items** _(planned for M42)_. Every list of things to pick or open draws its
   items one way, whether Ant Design draws the list or the page does, such as the sidebar's menu, a select
   or the notification bell. An item sits inset from its list's edge, with rounded corners. Groups are set
   apart by their heading, with no divider between them.
@@ -397,7 +397,7 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   names the thing as people read it: its title in the reader's language, with its kind muted after it, such
   as "Purchase requests" then "Entity". It never names a file or a path. It opens the thing at its path. A
   pointer to nothing a person can open is its file, in muted text. See [opening things](#opening-things).
-- **A status is a `StatusTag`, and any other enum value is text** _(planned for M35)_. A
+- **A status is a `StatusTag`, and any other enum value is text** _(planned for M42)_. A
   status shows as a tag in one of the tones below. Any other value of an enum shows as plain text.
 - **Every tag is a `StatusTag`**. Any tag on any screen is a `StatusTag`: a status, a mark or a value's
   name. Nothing else draws a tag, neither Ant Design's `Tag` outside `StatusTag` nor a span drawn as one. Its tone says
@@ -431,15 +431,13 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
 
 ## What comes next
 
-_(planned for M35)_
+A screen has at most one finish action, as the rule "One main action" below says.
 
-Every screen says where things stand in a few plain words, and has at most one finish action.
-
-- **Where things stand.** A screen names its state in a short sentence, such as "Release 7 is live.", so a
+- **Where things stand.** _(planned for M42)_ A screen names its state in a short sentence, such as "Release 7 is live.", so a
   person reads it before any control.
 - **One main action.** A screen has at most one solid Finish action, as [buttons](#buttons) says. Every
   other action beside it is a subtle button, except a region's main action, which keeps its border.
-- **A bar holds actions, and its words never repeat the state tag**. A bar shows only to a reader who has
+- **A bar holds actions, and its words never repeat the state tag.** _(planned for M42)_ A bar shows only to a reader who has
   an action in it. Its words say only what the state tag cannot: the reason for the main action, what happened, or how far
   something is. This holds for every action bar, `SaveBar` and the bar of a side panel.
 

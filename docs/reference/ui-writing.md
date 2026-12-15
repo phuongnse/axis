@@ -24,10 +24,10 @@ These principles hold in every language.
   name appears only as a name: the shell's title, the sign-in page's title, an email's subject, sender and footer, and
   the Licences page. What a business gets is never "your Axis", which reads as the product, an account or an address
   at once: a text names the address the person signs in at, or the trial.
-- **A screen that cannot show says so in the person's words.** _(planned for M35)_ A screen never says that a page or a
+- **A screen that cannot show says so in the person's words.** A screen never says that a page or a
   widget is "drawn" or "compiled": "The page cannot show until its errors are fixed." A field that the platform fills
   says what happens to it: "This field is filled in automatically, so it is always read-only."
-- **Each failure names what failed.** _(planned for M35)_ A failure has its own text that names the thing, such as "The
+- **Each failure names what failed.** A failure has its own text that names the thing, such as "The
   policy {policy} could not be loaded.", and never the text of the whole screen.
 - **A setting by what it means.** Name a setting by what it is to the person, not by the English word for it: what
   people see as a field's name is its display name, and what a field holds is its data type.
@@ -103,7 +103,7 @@ Help text follows these rules as well:
   already shows, and it names no value from outside the person's task. Each example that stays says what it
   means: "such as P3D for three days" / "như P3D là 3 ngày", or "such as 2026-01-15T09:00:00Z for 9:00 UTC on
   15 January 2026" / "như 2026-01-15T09:00:00Z là 9:00 UTC ngày 15/1/2026".
-- **An empty value has its own sentence.** _(planned for M35)_ The sentence says what empty does, and it is true:
+- **An empty value has its own sentence.** The sentence says what empty does, and it is true:
   "Leave it empty for thirty seconds." / "Để trống thì là 30 giây."
 - **A condition says what happens when it is true.** "When this expression is true, the field shows.
   Leave it empty to always show it." / "Khi biểu thức này đúng, trường được hiển thị. Để trống thì trường luôn hiển thị.".
@@ -117,11 +117,11 @@ Help text follows these rules as well:
   application" / "bằng từng ngôn ngữ của ứng dụng", as a page's title does.
 - **A width counts twelfths of a row.** The label is "Width (of 12)" / "Độ rộng (trên 12 cột)", and the
   help gives 12 and 6 as examples: 12 fills the row, 6 takes half of it.
-- **A limit is stated plainly.** _(planned for M35)_ "up to 2000 characters" / "tối đa 2000 ký tự".
-- **A sample name is Contoso.** _(planned for M35)_ A help text that names a sample company or person uses Contoso.
+- **A limit is stated plainly.** "up to 2000 characters" / "tối đa 2000 ký tự".
+- **A sample name is Contoso.** A help text that names a sample company or person uses Contoso.
 - **A setting shown in two places has one label and help.** A grant's "Record filter" / "Bộ lọc bản
   ghi", "Every record" / "Mọi bản ghi" and "All fields" / "Mọi trường" read the same in the matrix and in a policy's form.
-- **A label in a named group does not repeat the group.** _(planned for M35)_ The labels of an input, an output and a
+- **A label in a named group does not repeat the group.** _(planned for M42)_ The labels of an input, an output and a
   nested field are "Name" / "Tên" and "Type" / "Kiểu dữ liệu", because the group's name says the rest. A label outside
   a group keeps what it labels, so no two fields of one screen share a name: "Authentication type" / "Kiểu xác thực",
   "Operation name" / "Tên thao tác".
