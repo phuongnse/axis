@@ -192,6 +192,7 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`answers`** is `never`: the engine never answers a question for the author.
 - **`reviewAfterFailingChecks`** is `onlyAfterPassing`: the review runs only after the checks pass.
 - **`accept`** is `person`, or `autoWhenPassed` where the application and the request allow it, see [accepting](authoring-requests.md#accepting).
+  An outside app's review that no model ran, `notReviewed`, is sent under `person` even where both allow it, because only the author accepts it.
   The turn that settles an accepted request, and the retry route of a conflicted accept, send `autoWhenPassed`, because the author already accepted and the publisher
   acted: under `person` the engine asks for no `accept` after `changeApproved`.
 - **`fixRounds`** is `Ai:FixRounds`, and **`budgets`** are the budgets of [budgets](authoring-requests.md#budgets).
