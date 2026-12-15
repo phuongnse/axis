@@ -55,7 +55,7 @@ The agent host reads these settings:
   `Ai:RequestTimeout` that is not a positive time span, or an `Ai:EngineUrl` that is not an absolute http or https URL stops the agent host's start and the server's start, and names the setting, never a value. An `Ai:ScriptedAnswersFile` outside Development and Testing, or one that names a file that cannot be read or that holds no array of answers, also stops the start and names the setting, never the path. So does an `Ai:HostKeyFile` that names a file that cannot be read or that holds no EC P-256 private key, with AI authoring on.
 - **Secrets.** A key is read from its file at start, kept in memory only, and never logged, sent to a
   tool or stored in a request. An author's own key is opened for the session only, in memory, and is never logged.
-- **Axis SaaS** _(planned for M35)_. It uses an `anthropic` binding with Claude by default, because it does
+- **Axis SaaS**. It uses an `anthropic` binding with Claude by default, because it does
   well at long runs of tool calls. That is a setting of the cell, not a rule of the platform. No plan
   includes requests, because each author's own key pays.
 
@@ -183,7 +183,7 @@ against any model.
   stack does not start. It exits with 2 for a wrong argument or a binding with no settings, and then
   starts nothing and writes no report. `tests/ai-eval/supported-models.json` lists the supported
   models with the date and the Axis version of their last pass.
-- **When it runs.** _(planned for M35)_ For every supported model before each Axis release, by hand or
+- **When it runs.** _(planned for M32)_ For every supported model before each Axis release, by hand or
   by a workflow that holds the providers' keys. An operator runs it against their own binding the same
   way. The SaaS changes its default model only on the eval's numbers.
 - **Not a CI check.** It calls paid models and takes minutes per case, so it is not one of the checks
