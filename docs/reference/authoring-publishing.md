@@ -159,7 +159,9 @@ send it, and its Test results list shows the outcome, see [Studio](studio.md).
   [the publisher](publisher.md#publisher), and touches the tenant database only for the
   request's status and outcomes. Without the setting, the request ends `failed` with `AXC0217`, which
   names it, and a snapshot that does not compile ends it `failed` with the compile diagnostics. In
-  these cases, and for an unknown name, no scenario runs.
+  these cases, and for an unknown name, no scenario runs. The compile follows
+  `Extensions:ApplicationPackages`, as a publish's does, see
+  [an application's packages](package-runners.md#an-applications-packages).
 - **The outcome.** The request ends `failed` when any scenario fails. Scenario failures go only in
   `scenarios`, one item for each scenario that ran, and the other failures, `AXC0217` to `AXC0220`
   and compile diagnostics, go in `diagnostics`. A scenario that fails has the failing `step`, its
