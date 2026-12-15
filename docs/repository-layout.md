@@ -61,7 +61,7 @@ tests/
     node-probe-package/   a Node.js package of probe operations, for the runner tests
     node-test-package/    a Node.js package with a local dependency
   load/                   the k6 scenarios of the load tests
-  smoke/                  fixture applications that the smoke tests activate
+  smoke/                  fixture applications and packages that the smoke tests activate, publish or build
   e2e/                    Playwright journeys against the running server, and their fixtures
 controlplane/
   src/Axis.ControlPlane/  the control plane service: its settings, its own schema and migrations,

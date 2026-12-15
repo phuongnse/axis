@@ -1,0 +1,20 @@
+{
+  "id": "89d7837d-75d6-459b-b971-de151654794a",
+  "kind": "process",
+  "name": "AddDigitSum",
+  "formatVersion": 1,
+  "title": { "textKey": "processes.addDigitSum.title" },
+  "entity": "Account",
+  "start": "digitSum",
+  "steps": [
+    {
+      "name": "digitSum",
+      "type": "operation",
+      "operation": "digit-sums/digitSum",
+      "input": { "number": "number" },
+      "output": { "sum": "digitSum" },
+      "next": "done"
+    },
+    { "name": "done", "type": "end" }
+  ]
+}

@@ -8,7 +8,9 @@
     "account.label": "Account",
     "account.number": "Number",
     "account.checkDigit": "Check digit",
+    "account.digitSum": "Digit sum",
     "processes.addCheckDigit.title": "Add check digit",
+    "processes.addDigitSum.title": "Add digit sum",
     "processes.reachOtherHost.title": "Reach other host",
     "role.operator": "Operator"
   }

@@ -26,6 +26,9 @@
 // tests/smoke/application-package-app through Studio. The publisher builds the fixture's Python package in application-package-host under
 // gVisor, with the test's Trivy database mounted in. operator's process step calls the package and the record holds the check digit that
 // the test computes itself. A second operation that calls an undeclared host fails its step, and requester is refused that instance.
+// The fixture also holds a customer-hosted package, whose manifest the release stores and pins with no file built. The tenant's administrator
+// creates a package runner, the test builds the customer's own copy of the package, and a container of axis-package-host-python started with
+// `connect` registers it and takes the call that waited for it. The instance completes and the record holds the digit sum.
 // Requires Docker with gVisor registered as runsc, which scripts/setup.sh does, openssl, the .NET SDK, network access for Trivy's
 // vulnerability database, which the builds scan with, and the sample modules in artifacts/modules, which scripts/smoke.sh installs. Run from scripts/smoke.sh.
 //
@@ -146,6 +149,10 @@ const luhnCheckDigit = (digits) => {
   }, 0)
   return (10 - (sum % 10)) % 10
 }
+
+// digitSum: the sum of the digits of a string of digits, computed here from the rule and not from the customer's copy of the package
+// (tests/smoke/digit-sums-package/adapter.py), so the test checks the runner's output against its own sum.
+const digitSum = (digits) => [...digits].reduce((total, character) => total + Number(character), 0)
 
 // paymentDueDate: the due date that samples/packages/payment-terms gives a request submitted at `submittedAt`: 30 days later in
 // UTC, moved to the last day of that month, as YYYY-MM-DD.
@@ -684,6 +691,7 @@ describe('the on-premises installation', () => {
   let purchasingPort
   let built
   let extensions
+  let trivyCache
   let overrideFile
   let caCertificate
   let adminClientSecret
@@ -887,6 +895,21 @@ describe('the on-premises installation', () => {
     return tlsRequest(httpsPort, hosts.one, path, { method, headers: sent, body: json })
   }
 
+  // inspect: the `docker inspect` record of a container or an image.
+  const inspect = (target) => {
+    const result = docker(['inspect', target])
+    assert.equal(result.status, 0, result.stderr)
+    return JSON.parse(result.stdout)[0]
+  }
+
+  // addressOf: a service's address on the example's default network.
+  const addressOf = (service) => {
+    const id = run(['ps', '-q', service])
+    const address = inspect(id).NetworkSettings.Networks[`${project}_default`]?.IPAddress
+    assert.ok(address, `${service} has no address on the default network`)
+    return address
+  }
+
   before(
     async () => {
       folder = mkdtempSync(join(tmpdir(), 'axis-onprem-'))
@@ -909,20 +932,20 @@ describe('the on-premises installation', () => {
       // docs/reference/extension-packages.md#building-a-package.
       built = writable(join(folder, 'built'))
       extensions = writable(join(built, 'extensions'))
-      const cache = writable(join(built, 'trivy-cache'))
-      await downloadTrivyDatabase({ image: `axis-package-host:${version}`, cache })
+      trivyCache = writable(join(built, 'trivy-cache'))
+      await downloadTrivyDatabase({ image: `axis-package-host:${version}`, cache: trivyCache })
 
       const referencesProject = 'samples/packages/PaymentReferences/PaymentReferences.csproj'
       const compiled = spawnSync('dotnet', ['build', referencesProject, '-c', 'Release'], { cwd: root, encoding: 'utf8' })
       assert.equal(compiled.status, 0, `dotnet build ${referencesProject}\n${compiled.stdout}${compiled.stderr}`)
       const referencesSource = join(folder, 'sources', 'payment-references')
       copyReadable(join(root, 'samples/packages/PaymentReferences/bin/Release/net10.0'), referencesSource)
-      const references = buildPackage({ image: `axis-package-host:${version}`, source: referencesSource, extensions, cache })
+      const references = buildPackage({ image: `axis-package-host:${version}`, source: referencesSource, extensions, cache: trivyCache })
       assert.match(references, /Built payment-references 1\.0\.0 in payment-references\/1\.0\.0\//)
 
       const termsSource = join(folder, 'sources', 'payment-terms')
       copyReadable(join(root, 'samples/packages/payment-terms'), termsSource, (name) => name === 'node_modules')
-      const terms = buildPackage({ image: `axis-package-host:${version}`, source: termsSource, extensions, cache })
+      const terms = buildPackage({ image: `axis-package-host:${version}`, source: termsSource, extensions, cache: trivyCache })
       assert.match(terms, /Built payment-terms 1\.0\.0 in payment-terms\/1\.0\.0\//)
 
       // The C# test package, whose `probe` operation the package probe fixture calls.
@@ -931,7 +954,7 @@ describe('the on-premises installation', () => {
       assert.equal(testCompiled.status, 0, `dotnet build ${testProject}\n${testCompiled.stdout}${testCompiled.stderr}`)
       const testSource = join(folder, 'sources', 'test-package')
       copyReadable(join(root, 'tests/packages/TestPackage.V1/bin/Release/net10.0'), testSource)
-      const testPackage = buildPackage({ image: `axis-package-host:${version}`, source: testSource, extensions, cache })
+      const testPackage = buildPackage({ image: `axis-package-host:${version}`, source: testSource, extensions, cache: trivyCache })
       assert.match(testPackage, /Built test-package 1\.0\.0 in test-package\/1\.0\.0\//)
       for (const file of [
         'payment-references/1.0.0/axis-package.json',
@@ -1159,7 +1182,7 @@ describe('the on-premises installation', () => {
             // database that it downloaded for its own builds, a folder that UID 1654 can write.
             [applicationPackageHost]: {
               environment: { TRIVY_CACHE_DIR: '/trivy-cache', TRIVY_SKIP_DB_UPDATE: 'true' },
-              volumes: [`${cache}:/trivy-cache`],
+              volumes: [`${trivyCache}:/trivy-cache`],
             },
             admin: {
               environment: { SSL_CERT_FILE: '/run/test-ca/ca.crt' },
@@ -1382,11 +1405,6 @@ describe('the on-premises installation', () => {
 
       // The package hosts: a read-only root with a writable /tmp, the limits of the example, and the environment of their image
       // and no more. See docs/reference/installation-on-premises.md#on-premises.
-      const inspect = (target) => {
-        const result = docker(['inspect', target])
-        assert.equal(result.status, 0, result.stderr)
-        return JSON.parse(result.stdout)[0]
-      }
       // The worker and each package host mount the folder that the test built the packages in, read-only.
       const extensionsMount = (container, name) => {
         const mount = container.Mounts.find((candidate) => candidate.Destination === '/extensions')
@@ -1412,12 +1430,6 @@ describe('the on-premises installation', () => {
       // The network boundary. The probes use bash's /dev/tcp, because the images have no curl, and the proxy and PostgreSQL by
       // address, so that a name that does not resolve cannot pass the check for the wrong reason. The same probes run from the
       // worker as a positive control: a failed probe of a package host is the network's doing, not the probe's.
-      const addressOf = (service) => {
-        const id = run(['ps', '-q', service])
-        const address = inspect(id).NetworkSettings.Networks[`${project}_default`]?.IPAddress
-        assert.ok(address, `${service} has no address on the default network`)
-        return address
-      }
       const reach = (service, host, port) =>
         compose(['exec', '-T', service, 'timeout', '5', 'bash', '-c', 'exec 3<>/dev/tcp/$0/$1', host, String(port)]).status === 0
       const proxyAddress = addressOf('proxy')
@@ -1807,7 +1819,10 @@ RETURNING id;`,
   // The journey of an application's own Python package, on the install of the test above. The author publishes the fixture
   // tests/smoke/application-package-app through Studio, the publisher builds its package in application-package-host under gVisor,
   // and the operator's process step calls it in the tenant's runner. See docs/reference/package-runners.md#an-applications-packages.
-  test("an application's Python package is published, built under gVisor and called by a process step", { timeout }, async () => {
+  // The fixture also holds a customer-hosted package. The tenant's administrator creates a package runner, and a container of
+  // axis-package-host-python with `connect` registers the customer's own build of the package and takes a call that waits for it.
+  // See docs/reference/package-runners.md#customer-hosted-runners.
+  test("an application's Python package is published, built under gVisor and called by a process step, and a customer-hosted runner takes a call", { timeout }, async () => {
     try {
       // The publisher builds an application's package only with Extensions__ApplicationPackages on, and the override reads it from
       // the environment that the test above turned on, so Compose recreates the publisher.
@@ -1846,6 +1861,24 @@ RETURNING id;`,
       const paths = stored.stdout.trim().split('\n')
       for (const path of ['packages/check-digits/adapter.py', 'packages/check-digits/luhn.py']) {
         assert.ok(paths.includes(path), `the release holds no ${path}: ${paths.join(', ')}`)
+      }
+
+      // The customer-hosted package digit-sums is built by nobody here: the release stores its manifest, which says `customer`, and no
+      // file of it. The release pins the manifest that the customer's own copy must register with. See
+      // docs/reference/package-runners.md#customer-hosted-runners.
+      assert.equal(
+        paths.some((path) => path.startsWith('packages/digit-sums/')),
+        false,
+        `the release holds a built file of the customer-hosted package: ${paths.join(', ')}`,
+      )
+      const pinned = psql('one', `select content from axis.release_resources where release_id = '${publish.releaseId}' and path = 'packages/digit-sums/axis-package.json'`)
+      assert.equal(pinned.status, 0, pinned.stderr)
+      const pinnedManifest = JSON.parse(pinned.stdout)
+      assert.equal(pinnedManifest.runner, 'customer')
+      const customerSource = join(root, 'tests/smoke/digit-sums-package')
+      const customerManifest = JSON.parse(readFileSync(join(customerSource, 'axis-package.json'), 'utf8'))
+      for (const field of ['id', 'version', 'operations']) {
+        assert.deepEqual(customerManifest[field], pinnedManifest[field], `the customer's copy of digit-sums differs from the pinned manifest in ${field}`)
       }
 
       // The operator creates an account and starts the process whose step calls the package. The hosts serve the release after their
@@ -1907,6 +1940,95 @@ RETURNING id;`,
       const { jar: requesterJar } = await signInViaProxy('requester', realmPassword)
       const refused = await api(requesterJar, 'GET', reachDetail)
       assert.equal(refused.status, 403, `requester inspected ReachOtherHost: ${refused.body}`)
+
+      // The customer-hosted package. The operator starts AddDigitSum before any runner exists, so the call waits.
+      const digitStart = await api(operatorJar, 'POST', `${appApi}/processes/AddDigitSum/instances`, { subjectId }, { 'idempotency-key': randomUUID() })
+      assert.equal(digitStart.status, 201, `the operator starts AddDigitSum: ${digitStart.body}`)
+      const digitDetail = `${appApi}/processes/AddDigitSum/instances/${JSON.parse(digitStart.body).id}`
+      const waiting = JSON.parse((await api(operatorJar, 'GET', digitDetail)).body)
+      assert.notEqual(waiting.state, 'completed', `AddDigitSum completed with no runner\n${JSON.stringify(waiting)}`)
+      assert.notEqual(waiting.state, 'failed', `AddDigitSum failed with no runner\n${JSON.stringify(waiting)}`)
+
+      // The administrator creates the runner and reads its credential. The create needs a sign-in in the last 5 minutes, and the publish
+      // took longer than that, so the administrator signs in again. The operator lacks the administrator role.
+      const { jar: runnerAdministratorJar } = await signInViaProxy('administrator', realmPassword)
+      const runnersPath = '/api/tenant/package-runners'
+      const operatorCreate = await api(operatorJar, 'POST', runnersPath, { name: 'operator runner' })
+      assert.equal(operatorCreate.status, 403, `the operator created a package runner: ${operatorCreate.body}`)
+      const runnerCreate = await api(runnerAdministratorJar, 'POST', runnersPath, { name: 'onprem smoke runner' })
+      assert.equal(runnerCreate.status, 201, `the administrator creates a package runner: ${runnerCreate.body}`)
+      const { id: runnerId, clientId, clientSecret } = JSON.parse(runnerCreate.body)
+      assert.ok(clientId && clientSecret, 'the create answered no client id or secret')
+
+      // The customer builds its own copy of the package with `build` in axis-package-host, as the customer does.
+      const runnerExtensions = writable(join(built, 'customer-extensions'))
+      const customerCopy = join(folder, 'sources', 'digit-sums')
+      copyReadable(customerSource, customerCopy)
+      const customerBuild = buildPackage({ image: `axis-package-host:${version}`, source: customerCopy, extensions: runnerExtensions, cache: trivyCache })
+      assert.match(customerBuild, /Built digit-sums 1\.0\.0 in digit-sums\/1\.0\.0\//)
+
+      // The runner runs in a container of the Python runner image with `connect`. It trusts the test authority, reaches the tenant's host
+      // through the proxy and gets its token from the realm's token endpoint, which the proxy serves under the identity host. The secret
+      // goes by the environment of the Docker CLI, so it is in no argument and in no failure message.
+      const runnerName = `${project}-runner`
+      const runnerStart = docker(
+        [
+          'run', '-d', '--name', runnerName, '--network', `${project}_default`,
+          '--add-host', `${hosts.one}:${addressOf('proxy')}`,
+          '-e', `Connect__Url=https://${hosts.one}`,
+          '-e', `Connect__TokenUrl=https://${identityHost}/realms/one/protocol/openid-connect/token`,
+          '-e', `Connect__ClientId=${clientId}`,
+          '-e', 'Connect__ClientSecret',
+          '-e', 'SSL_CERT_FILE=/run/test-ca/ca.crt',
+          '-v', `${join(folder, 'certs')}:/run/test-ca:ro`,
+          '-v', `${runnerExtensions}:/extensions:ro`,
+          `axis-package-host-python:${version}`, 'connect',
+        ],
+        { env: { ...process.env, Connect__ClientSecret: clientSecret } },
+      )
+      assert.equal(runnerStart.status, 0, `docker run of the package runner\n${runnerStart.stdout}${runnerStart.stderr}`)
+      const runnerLogs = () => {
+        const logs = docker(['logs', runnerName])
+        return `--- docker logs ${runnerName}\n${logs.stdout}${logs.stderr}`
+      }
+      let runnerPassed = false
+      try {
+        // The runner registers the package and takes the call, and the record holds the digit sum that the test computes itself.
+        let digitAccount
+        for (let i = 0; i < 180; i++) {
+          if (i > 0) await sleep(1000)
+          const read = await api(operatorJar, 'GET', `${accountsPath}/${subjectId}`)
+          assert.equal(read.status, 200, `the operator reads the account: ${read.body}`)
+          digitAccount = JSON.parse(read.body)
+          if (digitAccount.values.digitSum !== null && digitAccount.values.digitSum !== undefined) break
+        }
+        assert.equal(digitAccount.values.digitSum, digitSum(number), `the account got no digit sum from the runner\n${dump()}\n${runnerLogs()}`)
+        assert.equal(digitSum(number), 62, 'the digits of the number add up to 62')
+        // The result lands on the record first, and the worker ends the instance a moment later, so the test polls for the end.
+        let finished
+        for (let i = 0; i < 60; i++) {
+          if (i > 0) await sleep(1000)
+          const read = await api(operatorJar, 'GET', digitDetail)
+          assert.equal(read.status, 200, `the operator inspects AddDigitSum: ${read.body}`)
+          finished = JSON.parse(read.body)
+          if (finished.state === 'failed' || finished.state === 'completed') break
+        }
+        assert.equal(finished.state, 'completed', `the AddDigitSum instance did not complete\n${JSON.stringify(finished)}\n${dump()}\n${runnerLogs()}`)
+
+        // The administrator's list shows the runner with the package it registered and the time of its first call.
+        const listed = await api(runnerAdministratorJar, 'GET', runnersPath)
+        assert.equal(listed.status, 200, `the administrator lists the package runners: ${listed.body}`)
+        const listedRunner = JSON.parse(listed.body).items.find((item) => item.id === runnerId)
+        assert.ok(listedRunner, `the list holds no runner ${runnerId}: ${listed.body}`)
+        assert.deepEqual(listedRunner.packages, [{ id: 'digit-sums', version: '1.0.0' }])
+        assert.ok(listedRunner.lastCallAt, `the runner has no last call: ${listed.body}`)
+        assert.match(runnerLogs(), /Posted the result of package digit-sums 1\.0\.0/)
+        runnerPassed = true
+      } finally {
+        if (!runnerPassed) console.log(runnerLogs())
+        // The container leaves the network, so that `compose down` can remove it.
+        docker(['rm', '-f', runnerName], { stdio: 'ignore' })
+      }
     } catch (error) {
       keepIdentityLog()
       dumpLogs()
