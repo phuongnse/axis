@@ -33,8 +33,8 @@ package's workspace as `&view=packages&package=<id>`.
   A Vitest test checks the placeholders and the manifest against its schema. A server test compiles each
   starter in an application with application packages on, and expects no diagnostic under `packages/<id>/`.
 - **Opening one.** A row opens the package's files, see [a package's files](#a-packages-files).
-- **Updated and Updated by** _(planned, #6251)_. The list ends with both, right before the row's actions. Each is
-  taken from the package's newest file write, as the authoring API's last-write bullet says.
+- **Updated and Updated by.** The list ends with Updated, then Updated by, each taken from the package's newest file write,
+  as the [authoring API's](#the-authoring-api) last-write bullet says. A package with no recorded write shows the muted dash in both.
 
 ## A package's files
 
@@ -174,14 +174,16 @@ path names one as `packages/<package>/<path>`.
 
 | Route                                                                     | Response                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/studio/apps/{application}/package-files`                        | `200` with `{ items: [{ package, path, version }] }`, every file under `packages/` in a package folder, sorted by file                                                                                                      |
+| `GET /api/studio/apps/{application}/package-files`                        | `200` with `{ items: [{ package, path, version, updatedAt, updatedBy }] }`, every file under `packages/` in a package folder, sorted by file                                                                                |
 | `GET /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ package, path, version, content }` and the version as an `ETag`, `content` being the file's text                                                                                                              |
 | `PUT /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ version, diagnostics }` and an `ETag`, both for a create and for a replace. The body is `{ content }` as `application/json`, with `If-None-Match: *` to create or `If-Match` of the file's version to replace |
 | `DELETE /api/studio/apps/{application}/packages/{package}/files/{**path}` | `200` with `{ diagnostics }`. It needs `If-Match` of the file's version                                                                                                                                                     |
 
-- **A file's last write** _(planned, #6251)_. Each `package-files` item also has `updatedAt` and `updatedBy`, the last
+- **A file's last write.** Each `package-files` item also has `updatedAt` and `updatedBy`, the last
   as `{ id, name }`, from Studio's write record of the file. They are given only while the file still has that version, as the
-  [resource activity](studio-resource-form.md#resource-activity) reads it.
+  [resource activity](studio-resource-form.md#resource-activity) reads it, and otherwise both are `null`. A create, a replace and a
+  move in the working folder record the writer, a move at each file's new path. A delete forgets the file's record. A write in a
+  draft records nothing, and the `?draft=` list gives a writer for a file that still has the working folder's version.
 
 Studio's package workspace needs these routes besides, see [a package's files](#a-packages-files). Each has the
 developer role and the switch as a write has, and answers `403` otherwise.
