@@ -75,12 +75,19 @@ export function SaveBar({
   // Proposed (#4253): Ctrl+S / Cmd+S saves anywhere on the page while the bar is mounted, keeping the browser's save dialog shut.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') {
+      if (
+        event.repeat ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 's'
+      ) {
         return
       }
       event.preventDefault()
       event.stopPropagation()
-      if (latestSave.current.canSave) {
+      const inDialog = event.target instanceof Element && event.target.closest('[role="dialog"]') !== null
+      if (latestSave.current.canSave && !inDialog) {
         latestSave.current.onSave()
       }
     }
