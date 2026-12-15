@@ -44,7 +44,7 @@ declares the real sample package the same way, with
 - **A customer-hosted package's calls.** Staging queues no work item for them, so the worker runs no
   attempt, resolves no binding and starts no Axis runner, see
   [staging a package call](connector-and-package-calls.md#staging-a-package-call).
-- **Where a customer-hosted package's calls run** _(planned for M37)_. They go to a
+- **Where a customer-hosted package's calls run.** They go to a
   [customer-hosted runner](package-runners.md#customer-hosted-runners).
 - **Pinning.** Compilation picks the highest installed version in each range and pins it in the
   release, in the Release step of the [pipeline](configuration.md#configuration-pipeline), as

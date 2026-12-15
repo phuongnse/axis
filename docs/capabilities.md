@@ -493,8 +493,8 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | --- | --- |
 | Add operations written in C#, TypeScript or Python | [What a package is](reference/extension-packages.md#what-a-package-is) |
 | Run package code in runners that reach only declared hosts | [Package runners](reference/package-runners.md#package-runners) |
-| A tenant's author writes packages that run in a sandbox | _(planned for M37)_ |
-| Run a package in the customer's own network | _(planned for M37)_ |
+| A tenant's author writes packages that run in a sandbox | [An application's packages](reference/package-runners.md#an-applications-packages) |
+| Run a package in the customer's own network | [Customer-hosted runners](reference/package-runners.md#customer-hosted-runners) |
 | Call custom code from an expression | _(planned for M45)_ |
 | Add custom widgets to pages | _(planned for M22)_ |
 
