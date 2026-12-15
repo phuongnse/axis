@@ -48,7 +48,7 @@ and its fold is an icon button drawn with `Chevron`, named "Show section {title}
 Vietnamese). The button has `aria-expanded` and `aria-controls`. A closed section draws none of its widgets. The open
 state is not in the URL, so a reload resets it to the file's `collapsed` value.
 
-- **The fold at the end of the title row** _(planned, #6255)_. The fold sits at the end of the section's title row, and the whole title row opens and closes it, as [layout](shell.md#layout) says.
+- **The fold at the end of the title row**. The fold sits at the end of the section's title row, and the whole title row opens and closes it, as [layout](shell.md#layout) says.
 
 ## Lazy loading
 

@@ -2,7 +2,7 @@ import { ConfigProvider } from 'antd'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
@@ -274,7 +274,7 @@ describe('SectionPart', () => {
     expect(within(section).getByRole('heading', { name: 'Folding' }).parentElement).toHaveStyle({ minWidth: '0px' })
   })
 
-  it('folds when given a fold: a button before the heading opens a body that is drawn only while open', async () => {
+  it('folds when given a fold: a button after the heading opens a body that is drawn only while open', async () => {
     function Folding() {
       const [open, setOpen] = useState(false)
       return (
@@ -293,7 +293,7 @@ describe('SectionPart', () => {
     const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
     expect(show).toHaveAttribute('aria-expanded', 'false')
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
-    expect(show.compareDocumentPosition(within(section).getByRole('heading', { name: 'Totals' }))).toBe(
+    expect(within(section).getByRole('heading', { name: 'Totals' }).compareDocumentPosition(show)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
 
@@ -308,6 +308,127 @@ describe('SectionPart', () => {
     await userEvent.click(hide)
 
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+  })
+
+  describe('fold', () => {
+    function Folding({ summary, action }: { summary?: string; action?: React.ReactNode }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <SectionPart
+          testName="reach"
+          heading={{ title: 'Reach' }}
+          fold={{ open, onToggle: () => setOpen(!open), title: 'Reach', summary }}
+          action={action}
+        >
+          <span>Contents</span>
+        </SectionPart>
+      )
+    }
+
+    it('draws the fold button at the end of the heading row, after the action', () => {
+      renderSections(<Folding action={<button type="button">Insert</button>} />)
+
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const insert = within(section).getByRole('button', { name: 'Insert' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) })
+      expect(section.firstElementChild).toContainElement(show)
+      expect(insert.compareDocumentPosition(show)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(within(section).getByRole('heading', { name: 'Reach' }).compareDocumentPosition(insert)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    })
+
+    it('toggles the body when the heading row is clicked, and not when its action is', async () => {
+      const onInsert = vi.fn()
+      renderSections(
+        <Folding
+          action={
+            <button type="button" onClick={onInsert}>
+              Insert
+            </button>
+          }
+        />,
+      )
+      const section = screen.getByRole('region', { name: 'Reach' })
+      expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+      expect(within(section).getByText('Contents')).toBeVisible()
+
+      await userEvent.click(within(section).getByRole('button', { name: 'Insert' }))
+      expect(onInsert).toHaveBeenCalledTimes(1)
+      expect(within(section).getByText('Contents')).toBeVisible()
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+      expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+    })
+
+    it('toggles once when the fold button itself is clicked', async () => {
+      renderSections(<Folding />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+
+      await userEvent.click(
+        within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) }),
+      )
+
+      expect(within(section).getByText('Contents')).toBeVisible()
+    })
+
+    it('shows "· summary" beside the heading, outside it, only while folded', async () => {
+      renderSections(<Folding summary="Off" />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const heading = within(section).getByRole('heading', { name: 'Reach' })
+
+      const summary = within(section).getByText('· Off')
+      expect(heading.contains(summary)).toBe(false)
+      expect(summary).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
+      expect(heading.nextElementSibling).toBe(summary)
+
+      await userEvent.click(heading)
+
+      expect(within(section).queryByText('· Off')).not.toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Reach' })).toBe(section)
+    })
+
+    it('leaves no gap under a closed heading row, and spacing-sm under an open one', async () => {
+      const { spacing } = designTokensFor('light')
+      renderSections(<Folding />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+
+      expect(section.firstElementChild).toHaveStyle({ marginBottom: '0px' })
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+
+      expect(section.firstElementChild).toHaveStyle({ marginBottom: `${spacing.sm}px` })
+    })
+
+    it('keeps the fold button on in a read-only page', async () => {
+      render(
+        <ThemeModeProvider initialMode="light">
+          <TextProvider catalogs={catalogs} development={false}>
+            <ConfigProvider componentDisabled>
+              <Folding />
+            </ConfigProvider>
+          </TextProvider>
+        </ThemeModeProvider>,
+      )
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) })
+
+      expect(show).toBeEnabled()
+      await userEvent.click(show)
+
+      expect(within(section).getByText('Contents')).toBeVisible()
+    })
+
+    it('rejects a fold with no heading', () => {
+      renderSections(
+        // @ts-expect-error A fold needs a heading.
+        <SectionPart testName="x" fold={{ open: true, onToggle: () => {}, title: 'X' }} />,
+      )
+
+      expect(screen.getByTestId('studio-section-x')).toBeInTheDocument()
+    })
   })
 
   describe('HeadingAction', () => {

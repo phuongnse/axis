@@ -8,6 +8,7 @@ import { PaneHeader } from './PaneHeader'
 import { ResizeHandle } from './ResizeHandle'
 import { ShellAside } from './shellAside'
 import { scrollArea } from './scrollArea'
+import { SectionHeadingLevel } from './sectionHeadingLevel'
 import { useSidePanelWidth } from './sidePanelWidth'
 import { useDesignTokens } from './themeMode'
 import { useNarrowWidth } from './useNarrowWidth'
@@ -26,9 +27,10 @@ type Closing =
  *
  * Above narrow width the panel is as tall as the column under the header and scrolls as one piece from its top, with its
  * scrollbar at its edge. Its head, the title and the close button, is held at the top of that scroll with a `borderSubtle`
- * rule under it, and `children` scroll under it. A `status`, such as a `StatusTag`, shows beside the title, and a `line`
- * shows under it in `textMuted`. `testId` marks the panel. With `onClose` the panel has a close button named by
- * `closeNameKey` and marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no
+ * rule under it, and `children` scroll under it. The title is the level-two heading of the page's outline, and the parts in
+ * `children` are level-three headings, see docs/reference/shell.md#layout ('A side panel's title'). A `status`,
+ * such as a `StatusTag`, shows beside the title, and a `line` shows under it in `textMuted`. `testId` marks the panel. With
+ * `onClose` the panel has a close button named by `closeNameKey` and marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no
  * close button, and opening it closes the other panels that have one, through its `onClose`, see
  * docs/reference/shell.md#layout. The close button stays on inside a read-only page's `ConfigProvider componentDisabled`,
  * so a person who may only read can always close the panel.
@@ -111,12 +113,13 @@ export function SidePanel({
             <Flex justify="space-between" align="center" gap={spacing.sm} style={{ flex: 1, minWidth: 0 }}>
               <Flex vertical style={{ minWidth: 0 }}>
                 <Flex align="center" gap={spacing.sm}>
-                  <Typography.Title level={5} style={{ margin: 0 }}>
+                  {/* Level two for the outline, at 18px and 26px, see docs/reference/shell.md#layout ('A side panel's title'). */}
+                  <Typography.Title level={2} style={{ margin: 0, fontSize: 18, lineHeight: '26px', fontWeight: 600 }}>
                     {title}
                   </Typography.Title>
                   {status}
                 </Flex>
-                {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
+                {line !== undefined && <Typography.Text style={{ color: colour.textMuted }}>{line}</Typography.Text>}
               </Flex>
               {onClose !== undefined && (
                 <AxisButton
@@ -132,7 +135,9 @@ export function SidePanel({
             </Flex>
           </PaneHeader>
           <div style={{ padding: spacing.sm }}>
-            <ContentInsetContext.Provider value={spacing.sm}>{children}</ContentInsetContext.Provider>
+            <ContentInsetContext.Provider value={spacing.sm}>
+              <SectionHeadingLevel.Provider value={3}>{children}</SectionHeadingLevel.Provider>
+            </ContentInsetContext.Provider>
           </div>
           {actions !== undefined && (
             <div style={narrow ? {} : { position: 'sticky', bottom: 0, marginTop: 'auto' }}>
