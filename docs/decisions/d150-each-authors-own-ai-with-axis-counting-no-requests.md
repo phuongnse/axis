@@ -74,7 +74,7 @@ These parts change:
   [a person's own key](../reference/model-bindings.md#a-persons-own-key).
 - **A tenant setting turns AI authoring off.** It is on by default. Off, it refuses
   new sends, and requests already sent go on. See [AI authoring](../reference/user-administration.md#ai-authoring).
-- **Claude comes first,** _(planned for M35)_ through an Anthropic API key, and the Axis SaaS default
+- **Claude comes first,** through an Anthropic API key, and the Axis SaaS default
   binding uses it.
 - **A Claude subscription works only through the MCP server,** that is through an outside client such as
   Claude Code, which signs in as the person and uses the subscription itself.
