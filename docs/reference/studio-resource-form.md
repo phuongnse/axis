@@ -291,8 +291,10 @@ build on the same read through the [kind list route](#kind-list). Like every Stu
   resource save and reset routes record, and undo, accepting an authoring request and creating an
   application do not. The route answers them only while the file still has that version, so a file changed in
   git or by hand shows the dash rather than the wrong person. A module resource's writer is whoever last
-  wrote its layer. `modifiedBy` is the user's current profile name, else the name stored with the write.
-  A record that fails is logged and never fails the write.
+  wrote its layer. A record that fails is logged and never fails the write.
+- **`modifiedBy` as a person** _(planned, #6251)_. `modifiedBy` is `{ id, name }`: the writer's user id, and the
+  writer's current profile name, else the name stored with the write. The field and query keys stay `modifiedAt` and
+  `modifiedBy`, and the Updated and Updated by headers of [tables](tables.md#tables) show them.
 
 ### Kind list
 
@@ -316,6 +318,8 @@ Each item is `{ id, title, locale, description, module, moduleLabel, status, mod
 - **`module` and `moduleLabel`** are the module's id and the label of the module version the application pins, else the
   id, for a module resource, and null for the folder's own.
 - **`status`, `modifiedBy` and `modifiedAt`** are as in the resource activity.
+- **The list's last two columns** _(planned, #6251)_. The list shows `modifiedAt` and `modifiedBy` under the Updated
+  and Updated by headers, in that order, with `modifiedBy` as `{ id, name }` as the resource activity says.
 
 The route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
 [paging and sorting](record-api.md#paging-and-sorting) defines them, through the
