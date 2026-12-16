@@ -94,7 +94,7 @@ their own controls where they expect them.
   that would drop text.
 - **A side panel's parts**. A side panel's parts are sections, each with its heading and a line under it. A
   `borderSubtle` rule runs between them from the panel's edge to its scrollbar.
-- **One look for a page's and a side panel's parts** _(planned, #6255)_. A side panel's parts are `SectionPart`s, as a page's are. An `AxisFieldGroup` only groups fields inside a part, such as a label's boxes or Length, with no heading or fold of its own.
+- **One look for a page's and a side panel's parts**. A side panel's parts are `SectionPart`s, as a page's are. An `AxisFieldGroup` only groups fields inside a part, such as a label's boxes or Length, with no heading or fold of its own.
 - **Collapsed sidebar.** The header's button collapses the sidebar to a narrow strip of the entries'
   icons, each centred and named by a tooltip, and opens it again. Collapsed, a group's title gives way
   to a thin rule. The button names what it does, "Collapse navigation" or "Expand navigation", and has
@@ -634,16 +634,17 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in thirty-two states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in thirty-three states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
-  Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
+  Overview of a new application, Entity, Entity with expressions, Entity field, Policy matrix, Releases, History,
   Revision, Release page, Package file revision, Authoring request, Authoring request with failed checks, Authoring request with changes requested, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
   Authoring request blocked part, AI requests, Ask AI without a connection, Ask AI, Publish page,
   Problems panel with many problems, Filter dialog and Label translations. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
-  read their expressions back in words, over the fixtures of Typical. Releases opens the release list
+  read their expressions back in words, over the fixtures of Typical. Entity field opens the Typical entity's
+  `title` field in its side panel, over the fixtures of Typical. Releases opens the release list
   and History the revision list, over the same fixtures. Revision opens one revision's page, with its
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
   Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the

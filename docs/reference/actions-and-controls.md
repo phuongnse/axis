@@ -257,7 +257,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   table's **New key** box does.
 - **AxisFieldGroup's required**. `AxisFieldGroup` takes `required`, which draws the shared required mark
   after its title.
-- **A group of fields has no fold or heading of its own** _(planned, #6255)_. `AxisFieldGroup` groups fields inside a part and takes no `fold` or `heading`. A group that folds, or needs a heading and a line, is a `SectionPart`, see [layout](shell.md#layout).
+- **A group of fields has no fold or heading of its own**. `AxisFieldGroup` groups fields inside a part and takes no `fold` or `heading`. A group that folds, or needs a heading and a line, is a `SectionPart`, see [layout](shell.md#layout).
 - **One way to the first error**. A refused action that submits what a person typed, such as Save, Add, Done or Next,
   moves the focus to the first box in error and scrolls it into view. `AxisForm` sets
   `scrollToFirstError={{ focus: true }}`, as the form widget and the filter bar do, and a Vitest check refuses a form

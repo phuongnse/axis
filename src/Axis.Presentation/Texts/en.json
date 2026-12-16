@@ -3321,7 +3321,6 @@
   "shell.studio.entity.unnamedValidation": "Unnamed validation",
   "shell.studio.entity.noValidations": "No validations yet.",
   "shell.studio.entity.noValidationAtField": "No validation shows its message at this field yet.",
-  "shell.studio.entity.searchPrivacyHeading": "{title} · {summary}",
   "shell.studio.entity.searchPrivacyOff": "Off",
   "shell.studio.entity.nameNeeded": "Enter a name.",
   "shell.studio.entity.namePattern": "A name starts with a letter and has only letters and digits.",

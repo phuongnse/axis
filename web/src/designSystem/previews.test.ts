@@ -272,7 +272,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its thirty-two states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its thirty-three states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -287,6 +287,7 @@ describe('design-system previews', () => {
       'Overview of a new application',
       'Entity',
       'Entity with expressions',
+      'Entity field',
       'Policy matrix',
       'Releases',
       'History',
@@ -321,6 +322,7 @@ describe('design-system previews', () => {
       'overview-of-a-new-application',
       'entity',
       'entity-with-expressions',
+      'entity-field',
       'policy-matrix',
       'releases',
       'history',

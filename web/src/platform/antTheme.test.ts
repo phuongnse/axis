@@ -133,6 +133,12 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     expect(token.controlOutlineWidth).toBe(2)
   })
 
+  it('draws a focused field border in focusRing, not in primary', () => {
+    expect(config.components?.Input).toMatchObject({ activeBorderColor: colour.focusRing })
+    expect(config.components?.InputNumber).toMatchObject({ activeBorderColor: colour.focusRing })
+    expect(config.components?.Select).toMatchObject({ activeBorderColor: colour.focusRing })
+  })
+
   it('casts the overlay shadow on overlays and no other shadow', () => {
     expect(token.boxShadow).toBe(shadow.overlay)
     expect(token.boxShadowSecondary).toBe(shadow.overlay)
