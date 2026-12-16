@@ -67,6 +67,14 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("text")
                         .HasColumnName("operation");
 
+                    b.Property<int?>("Pass")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass");
+
+                    b.Property<Guid?>("PathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("path_id");
+
                     b.Property<Guid>("ProcessInstanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("process_instance_id");
@@ -100,9 +108,14 @@ namespace Axis.Processes.Storage.Migrations
                     b.HasKey("Id")
                         .HasName("pk_connector_calls");
 
-                    b.HasIndex("ProcessInstanceId", "Step", "StagedRevision")
+                    b.HasIndex("PathId")
+                        .HasDatabaseName("ix_connector_calls_path_id");
+
+                    b.HasIndex("ProcessInstanceId", "PathId", "Step", "StagedRevision")
                         .IsUnique()
-                        .HasDatabaseName("ux_connector_calls_process_instance_id_step_staged_revision");
+                        .HasDatabaseName("ux_connector_calls_instance_path_step_staged_revision");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProcessInstanceId", "PathId", "Step", "StagedRevision"), false);
 
                     b.ToTable("connector_calls", "axis");
                 });
@@ -579,6 +592,14 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("text")
                         .HasColumnName("package");
 
+                    b.Property<int?>("Pass")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass");
+
+                    b.Property<Guid?>("PathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("path_id");
+
                     b.Property<Guid>("ProcessInstanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("process_instance_id");
@@ -637,9 +658,14 @@ namespace Axis.Processes.Storage.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_package_calls_lease_id");
 
-                    b.HasIndex("ProcessInstanceId", "Step", "StagedRevision")
+                    b.HasIndex("PathId")
+                        .HasDatabaseName("ix_package_calls_path_id");
+
+                    b.HasIndex("ProcessInstanceId", "PathId", "Step", "StagedRevision")
                         .IsUnique()
-                        .HasDatabaseName("ux_package_calls_process_instance_id_step_staged_revision");
+                        .HasDatabaseName("ux_package_calls_instance_path_step_staged_revision");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProcessInstanceId", "PathId", "Step", "StagedRevision"), false);
 
                     b.ToTable("package_calls", "axis");
                 });
@@ -846,6 +872,79 @@ namespace Axis.Processes.Storage.Migrations
                     b.ToTable("process_instances", "axis");
                 });
 
+            modelBuilder.Entity("Axis.Processes.Storage.ProcessPathRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Block")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("block");
+
+                    b.Property<string>("Branch")
+                        .HasColumnType("text")
+                        .HasColumnName("branch");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("Gathered")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("gathered");
+
+                    b.Property<string>("Item")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("item");
+
+                    b.Property<Guid?>("ParentPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_path_id");
+
+                    b.Property<int?>("Pass")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass");
+
+                    b.Property<Guid>("ProcessInstanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("process_instance_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Step")
+                        .HasColumnType("text")
+                        .HasColumnName("step");
+
+                    b.HasKey("Id")
+                        .HasName("pk_process_paths");
+
+                    b.HasIndex("ParentPathId")
+                        .HasDatabaseName("ix_process_paths_parent_path_id");
+
+                    b.HasIndex("ProcessInstanceId", "State")
+                        .HasDatabaseName("ix_process_paths_process_instance_id_state");
+
+                    b.ToTable("process_paths", "axis", t =>
+                        {
+                            t.HasCheckConstraint("ck_process_paths_state", "state IN ('running','waiting','completed','failed','cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("Axis.Processes.Storage.ProcessStartReceiptRow", b =>
                 {
                     b.Property<Guid>("ApplicationId")
@@ -924,6 +1023,14 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("output");
 
+                    b.Property<int?>("Pass")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass");
+
+                    b.Property<Guid?>("PathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("path_id");
+
                     b.Property<string>("Problem")
                         .HasColumnType("jsonb")
                         .HasColumnName("problem");
@@ -955,6 +1062,9 @@ namespace Axis.Processes.Storage.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_process_step_history");
+
+                    b.HasIndex("PathId")
+                        .HasDatabaseName("ix_process_step_history_path_id");
 
                     b.HasIndex("ProcessInstanceId")
                         .HasDatabaseName("ix_process_step_history_process_instance_id");
@@ -1020,6 +1130,14 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("text")
                         .HasColumnName("outcome");
 
+                    b.Property<int?>("Pass")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass");
+
+                    b.Property<Guid?>("PathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("path_id");
+
                     b.Property<Guid>("ProcessId")
                         .HasColumnType("uuid")
                         .HasColumnName("process_id");
@@ -1052,6 +1170,9 @@ namespace Axis.Processes.Storage.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_process_tasks");
+
+                    b.HasIndex("PathId")
+                        .HasDatabaseName("ix_process_tasks_path_id");
 
                     b.HasIndex("ProcessInstanceId")
                         .HasDatabaseName("ix_process_tasks_process_instance_id");
@@ -1250,6 +1371,10 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("package_call_id");
 
+                    b.Property<Guid?>("PathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("path_id");
+
                     b.Property<Guid?>("ProcessInstanceId")
                         .HasColumnType("uuid")
                         .HasColumnName("process_instance_id");
@@ -1309,6 +1434,9 @@ namespace Axis.Processes.Storage.Migrations
                     b.HasIndex("PackageCallId")
                         .HasDatabaseName("ix_process_work_items_package_call_id");
 
+                    b.HasIndex("PathId")
+                        .HasDatabaseName("ix_process_work_items_path_id");
+
                     b.HasIndex("ProcessInstanceId")
                         .HasDatabaseName("ix_process_work_items_process_instance_id");
 
@@ -1325,6 +1453,12 @@ namespace Axis.Processes.Storage.Migrations
 
             modelBuilder.Entity("Axis.Processes.Storage.ConnectorCallRow", b =>
                 {
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_connector_calls_process_paths_path_id");
+
                     b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
                         .WithMany()
                         .HasForeignKey("ProcessInstanceId")
@@ -1344,6 +1478,12 @@ namespace Axis.Processes.Storage.Migrations
 
             modelBuilder.Entity("Axis.Processes.Storage.PackageCallRow", b =>
                 {
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_package_calls_process_paths_path_id");
+
                     b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
                         .WithMany()
                         .HasForeignKey("ProcessInstanceId")
@@ -1369,8 +1509,30 @@ namespace Axis.Processes.Storage.Migrations
                         .HasConstraintName("fk_process_event_matches_process_instances_process_instance_id");
                 });
 
+            modelBuilder.Entity("Axis.Processes.Storage.ProcessPathRow", b =>
+                {
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("ParentPathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_process_paths_process_paths_parent_path_id");
+
+                    b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessInstanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_process_paths_process_instances_process_instance_id");
+                });
+
             modelBuilder.Entity("Axis.Processes.Storage.ProcessStepHistoryRow", b =>
                 {
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_process_step_history_process_paths_path_id");
+
                     b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
                         .WithMany()
                         .HasForeignKey("ProcessInstanceId")
@@ -1381,6 +1543,12 @@ namespace Axis.Processes.Storage.Migrations
 
             modelBuilder.Entity("Axis.Processes.Storage.ProcessTaskRow", b =>
                 {
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_process_tasks_process_paths_path_id");
+
                     b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
                         .WithMany()
                         .HasForeignKey("ProcessInstanceId")
@@ -1408,6 +1576,12 @@ namespace Axis.Processes.Storage.Migrations
                         .HasForeignKey("PackageCallId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_process_work_items_package_calls_package_call_id");
+
+                    b.HasOne("Axis.Processes.Storage.ProcessPathRow", null)
+                        .WithMany()
+                        .HasForeignKey("PathId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_process_work_items_process_paths_path_id");
 
                     b.HasOne("Axis.Processes.Storage.ProcessInstanceRow", null)
                         .WithMany()

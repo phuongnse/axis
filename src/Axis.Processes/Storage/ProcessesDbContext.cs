@@ -5,7 +5,7 @@ namespace Axis.Processes.Storage;
 
 /// <summary>
 /// The processes module's tables in a tenant database: the process instances, the history of
-/// their steps, their human tasks, their staged connector calls, the attempts and lookups of those calls and of package calls, the events they raised and the occurrences their <c>waitEvent</c> steps used, the in-app notifications they stored and their read marks, the receipts of starts and of
+/// their steps, the paths that their blocks start, their human tasks, their staged connector calls, the attempts and lookups of those calls and of package calls, the events they raised and the occurrences their <c>waitEvent</c> steps used, the in-app notifications they stored and their read marks, the receipts of starts and of
 /// endpoint calls that carried an <c>Idempotency-Key</c>, the receipts of trigger starts, the counted failures of deliveries and their dead letters, the state of schedule triggers, and the work that workers claim and run. The caller supplies the connection to the tenant database.
 /// </summary>
 public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> options) : DbContext(options)
@@ -19,6 +19,8 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
     public const string MigrationsHistoryTable = "__processes_migrations";
 
     public DbSet<ProcessInstanceRow> Instances => Set<ProcessInstanceRow>();
+
+    public DbSet<ProcessPathRow> Paths => Set<ProcessPathRow>();
 
     public DbSet<ProcessStepHistoryRow> StepHistory => Set<ProcessStepHistoryRow>();
 
@@ -106,6 +108,41 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             instance.HasIndex(i => i.ParentInstanceId).HasDatabaseName("ix_process_instances_parent_instance_id");
         });
 
+        modelBuilder.Entity<ProcessPathRow>(path =>
+        {
+            path.ToTable("process_paths", table =>
+                table.HasCheckConstraint("ck_process_paths_state", "state IN ('running','waiting','completed','failed','cancelled')"));
+            path.HasKey(p => p.Id).HasName("pk_process_paths");
+            path.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
+            path.Property(p => p.ProcessInstanceId).HasColumnName("process_instance_id");
+            path.Property(p => p.ParentPathId).HasColumnName("parent_path_id");
+            path.Property(p => p.Block).HasColumnName("block");
+            path.Property(p => p.Branch).HasColumnName("branch");
+            path.Property(p => p.Pass).HasColumnName("pass");
+            path.Property(p => p.Item).HasColumnName("item").HasColumnType("jsonb");
+            path.Property(p => p.State).HasColumnName("state");
+            path.Property(p => p.Step).HasColumnName("step");
+            path.Property(p => p.Revision).HasColumnName("revision");
+            path.Property(p => p.Gathered).HasColumnName("gathered").HasColumnType("jsonb");
+            path.Property(p => p.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+            path.Property(p => p.EndedAt).HasColumnName("ended_at");
+
+            // The engine finds the paths of an instance that still run.
+            path.HasIndex(p => new { p.ProcessInstanceId, p.State })
+                .HasDatabaseName("ix_process_paths_process_instance_id_state");
+            path.HasIndex(p => p.ParentPathId).HasDatabaseName("ix_process_paths_parent_path_id");
+            path.HasOne<ProcessInstanceRow>()
+                .WithMany()
+                .HasForeignKey(p => p.ProcessInstanceId)
+                .HasConstraintName("fk_process_paths_process_instances_process_instance_id")
+                .OnDelete(DeleteBehavior.Restrict);
+            path.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(p => p.ParentPathId)
+                .HasConstraintName("fk_process_paths_process_paths_parent_path_id")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<ProcessStepHistoryRow>(history =>
         {
             history.ToTable("process_step_history");
@@ -113,6 +150,8 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             history.Property(h => h.Id).HasColumnName("id").ValueGeneratedNever();
             history.Property(h => h.ProcessInstanceId).HasColumnName("process_instance_id");
             history.Property(h => h.Step).HasColumnName("step");
+            history.Property(h => h.PathId).HasColumnName("path_id");
+            history.Property(h => h.Pass).HasColumnName("pass");
             history.Property(h => h.Revision).HasColumnName("revision");
             history.Property(h => h.Input).HasColumnName("input").HasColumnType("jsonb");
             history.Property(h => h.Output).HasColumnName("output").HasColumnType("jsonb");
@@ -131,6 +170,12 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
                 .HasForeignKey(h => h.ProcessInstanceId)
                 .HasConstraintName("fk_process_step_history_process_instances_process_instance_id")
                 .OnDelete(DeleteBehavior.Restrict);
+            history.HasIndex(h => h.PathId).HasDatabaseName("ix_process_step_history_path_id");
+            history.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(h => h.PathId)
+                .HasConstraintName("fk_process_step_history_process_paths_path_id")
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ProcessTaskRow>(task =>
@@ -143,6 +188,8 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             task.Property(t => t.ReleaseId).HasColumnName("release_id");
             task.Property(t => t.ApplicationId).HasColumnName("application_id");
             task.Property(t => t.Step).HasColumnName("step");
+            task.Property(t => t.PathId).HasColumnName("path_id");
+            task.Property(t => t.Pass).HasColumnName("pass");
             task.Property(t => t.SubjectEntityId).HasColumnName("subject_entity_id");
             task.Property(t => t.SubjectId).HasColumnName("subject_id");
             task.Property(t => t.AssigneeKind).HasColumnName("assignee_kind");
@@ -167,6 +214,12 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
                 .HasForeignKey(t => t.ProcessInstanceId)
                 .HasConstraintName("fk_process_tasks_process_instances_process_instance_id")
                 .OnDelete(DeleteBehavior.Restrict);
+            task.HasIndex(t => t.PathId).HasDatabaseName("ix_process_tasks_path_id");
+            task.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(t => t.PathId)
+                .HasConstraintName("fk_process_tasks_process_paths_path_id")
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ConnectorCallRow>(call =>
@@ -176,6 +229,8 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             call.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
             call.Property(c => c.ProcessInstanceId).HasColumnName("process_instance_id");
             call.Property(c => c.Step).HasColumnName("step");
+            call.Property(c => c.PathId).HasColumnName("path_id");
+            call.Property(c => c.Pass).HasColumnName("pass");
             call.Property(c => c.StagedRevision).HasColumnName("staged_revision");
             call.Property(c => c.ReleaseId).HasColumnName("release_id");
             call.Property(c => c.Connector).HasColumnName("connector");
@@ -190,14 +245,22 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             call.Property(c => c.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
             call.Property(c => c.SettledAt).HasColumnName("settled_at");
 
-            // A step stages at most one call per pass.
-            call.HasIndex(c => new { c.ProcessInstanceId, c.Step, c.StagedRevision })
+            // A step stages at most one call per path and pass. A null path, the root path, counts as one
+            // value, see docs/reference/process-tables.md#connector-calls.
+            call.HasIndex(c => new { c.ProcessInstanceId, c.PathId, c.Step, c.StagedRevision })
                 .IsUnique()
-                .HasDatabaseName("ux_connector_calls_process_instance_id_step_staged_revision");
+                .AreNullsDistinct(false)
+                .HasDatabaseName("ux_connector_calls_instance_path_step_staged_revision");
             call.HasOne<ProcessInstanceRow>()
                 .WithMany()
                 .HasForeignKey(c => c.ProcessInstanceId)
                 .HasConstraintName("fk_connector_calls_process_instances_process_instance_id")
+                .OnDelete(DeleteBehavior.Restrict);
+            call.HasIndex(c => c.PathId).HasDatabaseName("ix_connector_calls_path_id");
+            call.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(c => c.PathId)
+                .HasConstraintName("fk_connector_calls_process_paths_path_id")
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -208,6 +271,8 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             call.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
             call.Property(c => c.ProcessInstanceId).HasColumnName("process_instance_id");
             call.Property(c => c.Step).HasColumnName("step");
+            call.Property(c => c.PathId).HasColumnName("path_id");
+            call.Property(c => c.Pass).HasColumnName("pass");
             call.Property(c => c.StagedRevision).HasColumnName("staged_revision");
             call.Property(c => c.ReleaseId).HasColumnName("release_id");
             call.Property(c => c.Package).HasColumnName("package");
@@ -229,10 +294,12 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             call.Property(c => c.LeaseId).HasColumnName("lease_id");
             call.Property(c => c.LeaseUntil).HasColumnName("lease_until");
 
-            // A step stages at most one call per pass.
-            call.HasIndex(c => new { c.ProcessInstanceId, c.Step, c.StagedRevision })
+            // A step stages at most one call per path and pass, as for a connector call, see
+            // docs/reference/process-tables.md#package-calls.
+            call.HasIndex(c => new { c.ProcessInstanceId, c.PathId, c.Step, c.StagedRevision })
                 .IsUnique()
-                .HasDatabaseName("ux_package_calls_process_instance_id_step_staged_revision");
+                .AreNullsDistinct(false)
+                .HasDatabaseName("ux_package_calls_instance_path_step_staged_revision");
 
             // A runner's result finds its call by the lease, and a lease belongs to one call.
             call.HasIndex(c => c.LeaseId).IsUnique().HasDatabaseName("ux_package_calls_lease_id");
@@ -240,6 +307,12 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
                 .WithMany()
                 .HasForeignKey(c => c.ProcessInstanceId)
                 .HasConstraintName("fk_package_calls_process_instances_process_instance_id")
+                .OnDelete(DeleteBehavior.Restrict);
+            call.HasIndex(c => c.PathId).HasDatabaseName("ix_package_calls_path_id");
+            call.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(c => c.PathId)
+                .HasConstraintName("fk_package_calls_process_paths_path_id")
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -501,6 +574,7 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             item.Property(i => i.LeaseExpiresAt).HasColumnName("lease_expires_at");
             item.Property(i => i.ClaimToken).HasColumnName("claim_token");
             item.Property(i => i.ProcessInstanceId).HasColumnName("process_instance_id");
+            item.Property(i => i.PathId).HasColumnName("path_id");
             item.Property(i => i.ConnectorCallId).HasColumnName("connector_call_id");
             item.Property(i => i.TaskId).HasColumnName("task_id");
             item.Property(i => i.Escalation).HasColumnName("escalation");
@@ -532,6 +606,12 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
                 .WithMany()
                 .HasForeignKey(i => i.ProcessInstanceId)
                 .HasConstraintName("fk_process_work_items_process_instances_process_instance_id")
+                .OnDelete(DeleteBehavior.Restrict);
+            item.HasIndex(i => i.PathId).HasDatabaseName("ix_process_work_items_path_id");
+            item.HasOne<ProcessPathRow>()
+                .WithMany()
+                .HasForeignKey(i => i.PathId)
+                .HasConstraintName("fk_process_work_items_process_paths_path_id")
                 .OnDelete(DeleteBehavior.Restrict);
             item.HasOne<ConnectorCallRow>()
                 .WithMany()

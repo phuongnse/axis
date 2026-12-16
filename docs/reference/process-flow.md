@@ -185,9 +185,9 @@ it. See [Compile checks](processes.md#compile-checks).
 - Each pass writes its own history rows, told apart by `revision`.
 - **Calls in a loop.** A step stages one connector call or one package call
   per pass. The unique index of `axis.connector_calls` and
-  `axis.package_calls` is on (`process_instance_id`, `step`,
+  `axis.package_calls` is on (`process_instance_id`, `path_id`, `step`,
   `staged_revision`), where `staged_revision` is the instance revision the
-  step ran at. An operator retry stages the latest call of the step again,
+  step ran at, for the root path. An operator retry stages the latest call of the step again,
   under the same operation identity, and sets its `staged_revision` to the
   revision the step runs at again. Resolve finds its call by id. The
   inspector lists every pass's calls, oldest first.

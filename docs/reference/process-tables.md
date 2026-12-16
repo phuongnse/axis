@@ -53,8 +53,6 @@ and revision, and `step`, the step it runs next.
 
 ### Paths
 
-_(planned for M38)_
-
 `axis.process_paths` holds one row per path that a block starts, see
 [paths](process-execution.md#paths). The instance is the root path, so its `step`, `revision` and state
 stay on `axis.process_instances` and the root path has no row here.
@@ -75,8 +73,9 @@ stay on `axis.process_instances` and the root path has no row here.
 | `created_at` | `timestamptz` | The start of the transaction that inserted the row, `now()` |
 | `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before |
 
-An index on `process_instance_id` and `state` finds the paths that still run. The `revision` of a
-step history row, a work item and a call is that of its path, and the instance's for the root path.
+An index on `process_instance_id` and `state` finds the paths that still run. A check keeps `state` to the five
+path states. The `revision` of a step history row, a work item and a call is that of its path, and the instance's
+for the root path.
 
 ### Step history
 
@@ -87,8 +86,8 @@ step history row, a work item and a call is that of its path, and the instance's
 | `id` | `uuid` | A version 7 UUID |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `revision` | `bigint` | The instance revision the step ran at |
 | `input` | `jsonb` | `{ "subjectId", "subjectVersion" }`: the subject record and the version the step read. For a task completion, the version its values were written over, or `null` without values. It holds no field values |
 | `output` | `jsonb`, null | What the step wrote, by step and event, as [History output](#history-output) lists. Null for a failed step |
@@ -160,7 +159,7 @@ The `output` column holds what each step or event wrote:
   `connector_call_id`, `package_call_id`, `event_id`, `trigger_id`, `release_id`, `occurrence_at`,
   `cursor`, `email_id`, `webhook_delivery_id` and `entity_id`.
 
-**Paths.** _(planned for M38)_ A `path_id` column, null for the root path, names the path of a `process.step`
+**Paths.** A `path_id` column, null for the root path, names the path of a `process.step`
 or `process.timer` item. Items of other kinds name their path through their task or call.
 
 | Kind | Its own columns | What it does |
@@ -204,8 +203,8 @@ assignee finds the open tasks of a user id or a role name.
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `application_id` | `uuid` | The application |
 | `step` | `text` | The declared name of the task step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the task step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the task step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `group_id` _(planned for M38)_ | `uuid`, null | The id that the tasks of one task step for several people share, see [a task for several people](task-api.md#a-task-for-several-people). Null for a task for one person or one role. An index on it finds a group's tasks |
 | `subject_entity_id` | `uuid` | The subject entity |
 | `subject_id` | `uuid` | The subject record |
@@ -226,23 +225,21 @@ assignee finds the open tasks of a user id or a role name.
 
 `axis.connector_calls` holds one row per staged connector call, see
 [Connector calls](connector-and-package-calls.md#connector-calls). A unique index on (`process_instance_id`,
-`step`, `staged_revision`) lets a step stage one call per pass of a [loop](process-flow.md#loops).
-Each call attempt row stores the `trace_id` of its attempt, see [Telemetry](../architecture.md#telemetry).
+`path_id`, `step`, `staged_revision`) lets a step stage one call per pass of a [loop](process-flow.md#loops), where
+`staged_revision` is the path's revision, so a call is known by its step, its path and its pass. The index
+treats a null `path_id`, the root path, as one value. Each call attempt row stores the `trace_id` of its
+attempt, see [Telemetry](../architecture.md#telemetry).
 
 **Request and responses.** The `request` column keeps the request that the call sent, and each
 call attempt row keeps its response, as [call input kept](process-inspection.md#call-input-kept) says.
-
-**Paths.** _(planned for M38)_ The unique index is on (`process_instance_id`, `path_id`, `step`,
-`staged_revision`), where `staged_revision` is the path's revision, so a call is known by its step, its path
-and its pass. The index treats a null `path_id`, the root path, as one value.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | `uuid` | A version 7 UUID, the call's operation identity. Every attempt and every lookup sends it as the idempotency key |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the `callConnector` step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `staged_revision` | `bigint` | The instance revision the step ran at. A retry restage sets it to the new run's revision |
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `connector` | `text` | The connector's name |
@@ -291,23 +288,21 @@ keeps each number once. The call is in one of two tables, so `call_id` has no fo
 
 `axis.package_calls` holds one row per staged package call, see
 [Package operations](connector-and-package-calls.md#package-operations). A unique index on
-(`process_instance_id`, `step`, `staged_revision`) lets a step stage one call per pass of a
-[loop](process-flow.md#loops). Each call attempt row stores the `trace_id` of its attempt, see
+(`process_instance_id`, `path_id`, `step`, `staged_revision`) lets a step stage one call per pass of a
+[loop](process-flow.md#loops), as for a [connector call](#connector-calls), with a null `path_id`, the root
+path, counted as one value. Each call attempt row stores the `trace_id` of its attempt, see
 [Telemetry](../architecture.md#telemetry).
 
 **Returned values.** The `returned` column keeps the values the operation returned, under the
 masking rule of `input`, see [call input kept](process-inspection.md#call-input-kept).
-
-**Paths.** _(planned for M38)_ The unique index is on (`process_instance_id`, `path_id`, `step`,
-`staged_revision`), as for a connector call, see [connector calls](#connector-calls).
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | `uuid` | A version 7 UUID, the call's operation identity. It is the `OperationId` of the operation's context |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the package operation step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `staged_revision` | `bigint` | The instance revision the step ran at. A retry restage sets it to the new run's revision |
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `package` | `text` | The package id |
