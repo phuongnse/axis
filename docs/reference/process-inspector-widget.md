@@ -159,7 +159,7 @@ wrong form show the not-found page, and the instance is not requested.
     Operation ("Thao tác"), then Attempts.
   - A sub-process's instance, by its process title, a link where the site inspects it, with its state. The detail
     names only the children whose process the user may inspect.
-  - A wait's Waits for and the event's label, then Gives up at, beside Then goes to. A timer's Goes on at. A time set
+  - A wait's Waits for and the events' labels, then Gives up at, beside Then goes to. A timer's Goes on at. A time set
     ahead is the system's date and time alone.
   - **The order of how a run left.** _(planned for M38, #6115)_ Came from sits beside Went to on the last row before
     the Trace ID, for every run. Above them, each on a row of its own, a failed run's Error comes first, then its Error
@@ -268,7 +268,8 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   is laid out with the heights its cards are drawn at.
 - **Surface and zoom.** The graph lies on `fillSubtle`, with no pattern. It never zooms in past its own size.
 - **What an instance took.** The steps an instance ran and the transitions it took are drawn in `successText`. The
-  rest are muted, and their transitions are dashed and thinner.
+  rest are muted, and their transitions are dashed and thinner. A wait's run took the transition its history output
+  names: the timeout, or the entry of the event that arrived.
 - **A step's card**. A step is a card on `surface`, and every card is one width. Its type's icon sits in a tile on
   `fillSubtle`, and the type is the icon's tooltip. Its label is bold, at most two lines, then an ellipsis. The whole
   label is in a tooltip and in the card's accessible name. On an instance, the card shows the duration of the step's
@@ -290,13 +291,15 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   handle dots.
 - **Transition labels**. A transition's label sits beside its line, on `fillSubtle`, which cuts the line. The label is
   the author's `label` of the outcome or branch. Without one, a decision branch shows its name, and the fallback shows
-  Otherwise. A wait for an event shows the event's label, or its name where it has none. A timeout shows "After {duration}" ("Sau {duration}"). A
+  Otherwise. A wait for an event shows the event's label, or its name where it has none. Each event of a wait for
+  several events shows the same way. A timeout shows "After {duration}" ("Sau {duration}"). A
   condition is not written in words, since a generated sentence explains a branch less well than the author's own
   words. The labels come from the [instance detail](process-inspection.md#instance-detail).
-- **A wait for several events.** _(planned for M38)_ A `waitEvent` step with two or more events has no event of its
-  own in the graph. Each entry's transition shows its event's label, or its name where it has none, and the timeout
-  transition keeps "After {duration}". The run panel's Waits for lists every event of the wait, and the run words say
-  which event arrived, from the `event` of the history output.
+- **A wait for several events.** A `waitEvent` step with two or more events has no event of its own in the graph. Each
+  entry's transition shows its event's label, or its name where it has none, and the timeout transition keeps "After
+  {duration}". The run panel's Waits for lists every event of the wait, joined by the locale's "or" through
+  `Intl.ListFormat`, as the waiting and timeout words do. The run words say which event arrived, from the `event` of
+  the history output, by its label or its name.
 - **A `parallel` block's frame.** _(planned for M38, #6114)_ A `parallel` block is a compound frame on `surface` with a
   `borderSubtle` border and `radius-base` corners. ELK lays it out with its children inside it, so a transition into
   or out of the block connects to the block as a whole and never crosses its boundary. Its header sits at the top of

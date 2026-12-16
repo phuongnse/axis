@@ -386,6 +386,75 @@ function detailWaitingForEvent(eventLabelKey: string | null) {
   })
 }
 
+/**
+ * The instance at `awaitPayment`, a wait for the first of two events, `OrderPaid` (labelled) and `OrderCancelled` (not),
+ * or else for a timeout. `arrived` is the event that ended the wait, which the history output names, or `null` while the
+ * instance still waits.
+ */
+function detailWaitingForEither(arrived: string | null) {
+  const detail = JSON.parse(detailText) as Record<string, unknown>
+  const end = arrived === 'OrderCancelled' ? 'cancelled' : 'paid'
+  const endedAt = '2026-10-10T02:05:02.200000Z'
+  const waitRow = {
+    step: 'awaitPayment',
+    startedAt: '2026-10-10T02:05:00.123456Z',
+    finishedAt: arrived === null ? null : '2026-10-10T02:05:02.123456Z',
+    decision: null,
+    output: arrived === null ? null : { next: end, event: arrived, eventId: '0192f4a7-3b1c-7e2d-9a4f-1c2d3e4f5a6e' },
+    error: null,
+    problem: null,
+    traceId: null,
+  }
+  const endRow = {
+    step: end,
+    startedAt: '2026-10-10T02:05:02.123456Z',
+    finishedAt: endedAt,
+    decision: null,
+    output: null,
+    error: null,
+    problem: null,
+    traceId: null,
+  }
+  const endStep = (name: string) => ({
+    name,
+    type: 'end',
+    labelKey: null,
+    event: null,
+    eventLabelKey: null,
+    transitions: [],
+  })
+  return JSON.stringify({
+    ...detail,
+    state: arrived === null ? 'waiting' : 'completed',
+    step: arrived === null ? 'awaitPayment' : end,
+    timerDueAt: null,
+    endedAt: arrived === null ? null : endedAt,
+    tasks: [],
+    calls: [],
+    graph: {
+      start: 'awaitPayment',
+      steps: [
+        {
+          name: 'awaitPayment',
+          type: 'waitEvent',
+          labelKey: null,
+          event: null,
+          eventLabelKey: null,
+          transitions: [
+            { next: 'paid', on: 'event:OrderPaid', branch: null, labelKey: 'events.orderPaid', after: null },
+            { next: 'cancelled', on: 'event:OrderCancelled', branch: null, labelKey: null, after: null },
+            { next: 'expired', on: 'timeout', branch: null, labelKey: null, after: 'PT1H' },
+          ],
+        },
+        endStep('paid'),
+        endStep('cancelled'),
+        endStep('expired'),
+      ],
+    },
+    path: arrived === null ? [waitRow] : [waitRow, endRow],
+  })
+}
+
 /** The instance of `detailWithRelatives`, which has no subject, with `patch` laid over it. */
 function detailWithData(patch: Record<string, unknown>) {
   return JSON.stringify({ ...(JSON.parse(detailWithRelatives()) as Record<string, unknown>), ...patch })
@@ -970,6 +1039,57 @@ describe('ProcessInstancePage', () => {
     renderPage('?step=waitShipped')
 
     expect((await stepPanel()).getByText('OrderShipped')).toBeVisible()
+  })
+
+  it('labels each event of a wait for several events on the diagram, by its label or else its name, and its timeout', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(null) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Order paid')).toBeInTheDocument()
+    expect(screen.getByText('OrderCancelled')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.graph.after', { duration: '1 hr' }))).toBeInTheDocument()
+  })
+
+  it('lists every event of a wait for several events in Waits for, joined by or, with the labelled event by its label', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(null) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage('?step=awaitPayment')
+
+    expect((await stepPanel()).getByText('Order paid or OrderCancelled')).toBeVisible()
+  })
+
+  it.each([
+    ['OrderPaid', 'Order paid'],
+    ['OrderCancelled', 'OrderCancelled'],
+  ])('words the event that ended a wait for several events by its label or name, for %s', async (arrived, words) => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(arrived) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage('?tab=history&step=awaitPayment')
+
+    expect(
+      await screen.findByRole('row', {
+        name: new RegExp(escapeRegExp(text('shell.inspector.happened.eventArrived', { event: words }))),
+      }),
+    ).toBeInTheDocument()
   })
 
   it('keeps the heading and shows the not-found line with no command on a 404', async () => {

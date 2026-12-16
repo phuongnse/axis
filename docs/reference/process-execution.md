@@ -255,7 +255,10 @@ for it as written. This section says what changes when paths run at once.
   its path, and it is skipped when that path is missing or not `running`.
 - **Going on.** The transaction that ends a path checks the rule of the block it belongs to. When the
   rule holds, it resumes the path that waits on the block, on the block's `next`, with the next
-  revision. A path that ends does not start a path outside its block.
+  revision. A path that ends does not start a path outside its block. The `parallel` step and the `end`
+  of a path write no audit record. When the block goes on, its transaction writes the block step's
+  history row `{ "next" }`, the audit record `process.stepCompleted` with the details `{ "step", "next" }`
+  and the actor `system`, and the next item. A block with no branch to run does the same at once.
 - **Cancelling.** The transaction that finds the rule holding also cancels the paths of the block that
   still run. Each live sibling path and its descendants become `cancelled`, their open tasks become
   `closed`, their `pending` calls become `cancelled`, their work items are deleted, and one history row

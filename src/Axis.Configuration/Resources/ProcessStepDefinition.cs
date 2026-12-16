@@ -21,6 +21,13 @@ public sealed record ProcessStepDefinition
     /// <summary>The <c>parallel</c> step type: it starts its branches at once and goes on at <see cref="Next"/> when its <see cref="Completion"/> is met.</summary>
     public const string Parallel = "parallel";
 
+    /// <summary>
+    /// The <c>repeat</c> step type: it runs its body (<see cref="Steps"/>) for each item, a number of times, while a
+    /// condition holds or until one does, then goes on at <see cref="Next"/>. See
+    /// <see href="docs/reference/process-blocks.md#repeat-step"/>.
+    /// </summary>
+    public const string Repeat = "repeat";
+
     public const string End = "end";
 
     /// <summary>The <c>timer</c> step type: the process waits for a fixed time (<see cref="Wait"/>) or until a date-time (<see cref="Until"/>), then goes on at <see cref="Next"/>.</summary>
@@ -49,7 +56,7 @@ public sealed record ProcessStepDefinition
 
     public required string Name { get; init; }
 
-    /// <summary>The step type: <c>decision</c>, <c>task</c>, <c>operation</c>, <c>subProcess</c>, <c>parallel</c>, <c>end</c>, <c>timer</c> or <c>waitEvent</c>.</summary>
+    /// <summary>The step type: <c>decision</c>, <c>task</c>, <c>operation</c>, <c>subProcess</c>, <c>parallel</c>, <c>repeat</c>, <c>end</c>, <c>timer</c> or <c>waitEvent</c>.</summary>
     public required string Type { get; init; }
 
     /// <summary>The ordered branches of a decision or a parallel step, or null for any other step.</summary>
@@ -139,7 +146,7 @@ public sealed record ProcessStepDefinition
     public IReadOnlyDictionary<string, string>? Parameters { get; init; }
 
     /// <summary>
-    /// The step an operation, <c>subProcess</c>, <c>parallel</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any
+    /// The step an operation, <c>subProcess</c>, <c>parallel</c>, <c>repeat</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any
     /// other step. A <c>waitEvent</c> step that holds <see cref="Events"/> has none: each entry has its own.
     /// </summary>
     public string? Next { get; init; }
@@ -167,7 +174,8 @@ public sealed record ProcessStepDefinition
 
     /// <summary>
     /// The expression of type <c>date-time</c> that gives the time a <c>timer</c> step waits until, or
-    /// null when it waits for a duration or for any other step.
+    /// the expression of type <c>boolean</c> a <c>repeat</c> step repeats until, or null when it has
+    /// neither or for any other step.
     /// </summary>
     public string? Until { get; init; }
 
@@ -195,4 +203,37 @@ public sealed record ProcessStepDefinition
 
     /// <summary>How long a <c>waitEvent</c> step waits and the step it then leads to, or null when it waits for as long as it takes or for any other step.</summary>
     public WaitTimeoutDefinition? Timeout { get; init; }
+
+    /// <summary>The list or data source a <c>repeat</c> step runs for each item of, or null for any other kind of repeat or step.</summary>
+    public RepeatItemsDefinition? ForEach { get; init; }
+
+    /// <summary>The expression of type <c>integer</c> that gives how many times a <c>repeat</c> step runs, or null for any other kind of repeat or step.</summary>
+    public string? Times { get; init; }
+
+    /// <summary>The expression of type <c>boolean</c> a <c>repeat</c> step repeats while it is true, or null for any other kind of repeat or step.</summary>
+    public string? While { get; init; }
+
+    /// <summary>The expression of type <c>boolean</c> that ends a <c>repeat</c> step early, or null when it has none or for any other step.</summary>
+    public string? StopWhen { get; init; }
+
+    /// <summary>The ISO 8601 duration a <c>repeat</c> step waits between two passes, or null when it does not wait or for any other step.</summary>
+    public string? WaitBetween { get; init; }
+
+    /// <summary>The ISO 8601 duration after which a <c>repeat</c> step stops, or null when it has no time limit or for any other step.</summary>
+    public string? MaxTime { get; init; }
+
+    /// <summary>How many passes of a <c>repeat</c> step run at once, or null for one at a time or for any other step.</summary>
+    public decimal? AtOnce { get; init; }
+
+    /// <summary>The most passes a <c>while</c> or <c>until</c> <c>repeat</c> step runs, or null for any other kind of repeat or step.</summary>
+    public decimal? MaxPasses { get; init; }
+
+    /// <summary>The step a <c>repeat</c> step's body starts at, or null for any other step.</summary>
+    public string? Start { get; init; }
+
+    /// <summary>The steps of a <c>repeat</c> step's body, in file order, or null for any other step.</summary>
+    public IReadOnlyList<ProcessStepDefinition>? Steps { get; init; }
+
+    /// <summary>Whether an <c>end</c> step in a <c>repeat</c> body skips the rest of its pass, or null when the file does not say, or for any other step.</summary>
+    public bool? Skip { get; init; }
 }

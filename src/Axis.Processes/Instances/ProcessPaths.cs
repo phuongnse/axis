@@ -1,0 +1,291 @@
+using System.Text.Json.Nodes;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Axis.Processes.Instances;
+
+/// <summary>
+/// Reads and writes the rows of <c>axis.process_paths</c>: the paths that a <c>parallel</c> block starts, see
+/// <c>docs/reference/process-execution.md#paths</c>. The root path has no row, since the instance is its own root path.
+/// Every change of a path is guarded by the revision the step loaded, so a step that lost a race writes nothing.
+/// </summary>
+/// <remarks>
+/// Lock order: a transaction that ends or fails a path locks the instance row first with <see cref="LockInstanceAsync"/>,
+/// then the paths of the block with <see cref="LockBlockAsync"/>, in id order, and only then writes. Two paths that end at
+/// once queue on the instance row, so exactly one of them sees every branch ended.
+/// </remarks>
+internal static class ProcessPaths
+{
+    /// <summary>Adds a <c>running</c> path at revision 1 that is at <paramref name="step"/> of the branch.</summary>
+    public static async Task InsertAsync(
+        NpgsqlTransaction transaction,
+        Guid id,
+        Guid instanceId,
+        Guid? parentPathId,
+        string block,
+        string? branch,
+        string step,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO axis.process_paths (id, process_instance_id, parent_path_id, block, branch, state, step, revision)
+            VALUES (@id, @instance, @parent, @block, @branch, @running, @step, 1)
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.Add(new NpgsqlParameter("branch", NpgsqlDbType.Text) { Value = (object?)branch ?? DBNull.Value });
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("step", step);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Reads the path <paramref name="pathId"/>, or <see langword="null"/> when there is none.</summary>
+    public static async Task<LoadedPath?> LoadAsync(NpgsqlTransaction transaction, Guid pathId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT process_instance_id, parent_path_id, block, branch, state, step, revision FROM axis.process_paths WHERE id = @id",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", pathId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new LoadedPath(
+            pathId,
+            reader.GetGuid(0),
+            reader.IsDBNull(1) ? null : reader.GetGuid(1),
+            reader.GetString(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.GetInt64(6));
+    }
+
+    /// <summary>
+    /// Moves a <c>running</c> path at <paramref name="revision"/> to <paramref name="state"/> and <paramref name="step"/>, with
+    /// the next revision. An end state also sets its end time. Returns <see langword="false"/> when the path changed since.
+    /// </summary>
+    public static async Task<bool> TryAdvanceAsync(
+        NpgsqlTransaction transaction,
+        Guid pathId,
+        long revision,
+        string state,
+        string? step,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @state, step = @step, revision = revision + 1,
+                ended_at = CASE WHEN @state IN (@completed, @failed, @cancelled) THEN now() END
+            WHERE id = @id AND revision = @revision AND state = @running
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", pathId);
+        command.Parameters.AddWithValue("revision", revision);
+        command.Parameters.AddWithValue("state", state);
+        command.Parameters.Add(new NpgsqlParameter("step", NpgsqlDbType.Text) { Value = (object?)step ?? DBNull.Value });
+        command.Parameters.AddWithValue("completed", ProcessStarts.Completed);
+        command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
+        command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>
+    /// Marks a <c>running</c> path at <paramref name="revision"/> <c>failed</c>, with the next revision and its end time.
+    /// It keeps the path's step, which is the step that failed. Returns <see langword="false"/> when the path changed since.
+    /// </summary>
+    public static async Task<bool> TryFailAsync(NpgsqlTransaction transaction, Guid pathId, long revision, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @failed, revision = revision + 1, ended_at = now()
+            WHERE id = @id AND revision = @revision AND state = @running
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", pathId);
+        command.Parameters.AddWithValue("revision", revision);
+        command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>
+    /// Cancels the live paths <paramref name="pathIds"/> of an instance, see <c>docs/reference/process-execution.md#paths</c>. Each
+    /// <c>running</c> or <c>waiting</c> path becomes <c>cancelled</c> with the next revision and its end time, and keeps its step.
+    /// Its <c>open</c> tasks become <c>closed</c>, its <c>pending</c> connector and package calls become <c>cancelled</c>, its work
+    /// items are deleted, and it gets one history row <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at.
+    /// The caller must already hold the locks of <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/> for these paths.
+    /// It returns the paths it cancelled and the ids of the tasks and calls it closed or cancelled, for the audit of the caller.
+    /// </summary>
+    public static async Task<CancelledPaths> CancelAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        IReadOnlyCollection<Guid> pathIds,
+        JsonObject input,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        if (pathIds.Count == 0)
+        {
+            return new CancelledPaths([], [], []);
+        }
+
+        var ids = pathIds.ToArray();
+        var cancelled = new List<(Guid Id, string Step, string Block, long Revision)>();
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @cancelled, revision = revision + 1, ended_at = now()
+            WHERE id = ANY(@ids) AND process_instance_id = @instance AND state IN (@running, @waiting)
+            RETURNING id, step, block, revision - 1
+            """,
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("ids", ids);
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
+            command.Parameters.AddWithValue("running", ProcessStarts.Running);
+            command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var block = reader.GetString(2);
+                cancelled.Add((reader.GetGuid(0), reader.IsDBNull(1) ? block : reader.GetString(1), block, reader.GetInt64(3)));
+            }
+        }
+
+        if (cancelled.Count == 0)
+        {
+            return new CancelledPaths([], [], []);
+        }
+
+        var cancelledIds = cancelled.Select(path => path.Id).ToArray();
+        var taskIds = new List<Guid>();
+        await using (var command = new NpgsqlCommand(
+            "UPDATE axis.process_tasks SET state = @closed WHERE process_instance_id = @instance AND path_id = ANY(@paths) AND state = @open RETURNING id",
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            command.Parameters.AddWithValue("closed", ProcessTasks.Closed);
+            command.Parameters.AddWithValue("open", ProcessTasks.Open);
+            await ReadIdsAsync(command, taskIds, cancellationToken);
+        }
+
+        var callIds = new List<Guid>();
+        foreach (var table in new[] { "axis.connector_calls", "axis.package_calls" })
+        {
+            await using var command = new NpgsqlCommand(
+                $"UPDATE {table} SET state = @cancelled, input = NULL WHERE process_instance_id = @instance AND path_id = ANY(@paths) AND state = @pending RETURNING id",
+                Connection(transaction),
+                transaction);
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            command.Parameters.AddWithValue("cancelled", ConnectorCalls.Cancelled);
+            command.Parameters.AddWithValue("pending", ConnectorCalls.Pending);
+            await ReadIdsAsync(command, callIds, cancellationToken);
+        }
+
+        await using (var command = new NpgsqlCommand(
+            "DELETE FROM axis.process_work_items WHERE process_instance_id = @instance AND path_id = ANY(@paths)",
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var (id, step, block, revision) in cancelled)
+        {
+            await ProcessSteps.InsertHistoryAsync(
+                transaction,
+                new StepOccurrence(instanceId, step, revision, input, new JsonObject { ["state"] = ProcessStarts.Cancelled, ["block"] = block }, null, null, startedAt, PathId: id),
+                cancellationToken);
+        }
+
+        return new CancelledPaths(cancelledIds, taskIds, callIds);
+    }
+
+    private static async Task ReadIdsAsync(NpgsqlCommand command, List<Guid> ids, CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+    }
+
+    /// <summary>
+    /// Locks the instance row and reads its state, step and revision, or returns <see langword="null"/> when there is no
+    /// instance. This is the first lock of a transaction that ends or fails a path.
+    /// </summary>
+    public static async Task<(string State, string Step, long Revision)?> LockInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT state, step, revision FROM axis.process_instances WHERE id = @id FOR UPDATE",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", instanceId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? (reader.GetString(0), reader.GetString(1), reader.GetInt64(2)) : null;
+    }
+
+    /// <summary>
+    /// Locks the paths of one block, those with the same parent path, in id order, and returns their ids and states. This is the
+    /// second lock of a transaction that ends or fails a path, after <see cref="LockInstanceAsync"/>. A later call in the same
+    /// transaction reads the states afresh, with its own writes.
+    /// </summary>
+    public static async Task<IReadOnlyList<(Guid Id, string State)>> LockBlockAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid? parentPathId,
+        string block,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT id, state FROM axis.process_paths
+            WHERE process_instance_id = @instance AND parent_path_id IS NOT DISTINCT FROM @parent AND block = @block
+            ORDER BY id
+            FOR UPDATE
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        var paths = new List<(Guid, string)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            paths.Add((reader.GetGuid(0), reader.GetString(1)));
+        }
+
+        return paths;
+    }
+
+    private static NpgsqlConnection Connection(NpgsqlTransaction transaction) =>
+        transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
+}
+
+/// <summary>A path as a step loads it: the block and branch that started it, its state, its step and its revision.</summary>
+internal sealed record LoadedPath(Guid Id, Guid InstanceId, Guid? ParentPathId, string Block, string? Branch, string State, string? Step, long Revision);
+
+/// <summary>The paths <see cref="ProcessPaths.CancelAsync"/> cancelled, and the tasks it closed and the calls it cancelled.</summary>
+internal sealed record CancelledPaths(IReadOnlyList<Guid> PathIds, IReadOnlyList<Guid> TaskIds, IReadOnlyList<Guid> CallIds);

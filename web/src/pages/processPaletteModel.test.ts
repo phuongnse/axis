@@ -100,6 +100,7 @@ describe('the palette', () => {
       branches: [{ name: 'branch1', start: '', steps: [] }],
       next: '',
     })
+    expect(newStep(entry('repeat'), 'r')).toEqual({ name: 'r', type: 'repeat', start: '', steps: [], next: '' })
     expect(newStep(entry('end'), 'e')).toEqual({ name: 'e', type: 'end' })
   })
 

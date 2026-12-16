@@ -3,6 +3,7 @@ import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
   eventText,
+  transitionEvent,
   transitionId,
   type GraphStep as InstanceStep,
   type GraphTransition as InstanceTransition,
@@ -95,9 +96,10 @@ export default function InstanceDiagram({
 
 /**
  * The words on a transition, see docs/reference/process-inspector-widget.md#process-graph: the author's label of a branch
- * or an outcome where the release has its text, else a decision branch's name or a task outcome's name. The fallback
- * reads Otherwise, a wait's next line its event's label or its name where it has none, and a timeout "After {duration}".
- * A transition with none of these has no label.
+ * or an outcome where the release has its text, else a decision branch's name or a task outcome's name. A transition of a
+ * wait for several events reads its event's label, or its name where it has none. The fallback reads Otherwise, a wait
+ * for one event's next line its event's label or its name where it has none, and a timeout "After {duration}". A
+ * transition with none of these has no label. See docs/reference/process-inspector-widget.md#process-graph.
  */
 function transitionLabel(
   step: InstanceStep,
@@ -117,6 +119,10 @@ function transitionLabel(
   const labelled = authoredText(t, transition.labelKey)
   if (labelled !== undefined) {
     return labelled
+  }
+  const event = transitionEvent(transition)
+  if (event !== undefined) {
+    return event
   }
   if (transition.branch !== null) {
     return transition.branch
