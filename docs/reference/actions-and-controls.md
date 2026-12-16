@@ -190,7 +190,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **An action on an input's value**. It is an icon inside the input, at its end, such as Clear, Copy, Show
   password or a label's Translations. The icon is an `AxisButton` with `inside`, as tall as the input's line, so the
   input stays as tall as every other input.
-- **An action on a text area's value** _(planned, #6268)_. In a text area that grows, such as a long label's, the
+- **An action on a text area's value**. In a text area that grows, such as a long label's, the
   icon sits inside its top end corner. The text keeps clear of it by `size.inputLine + spacing.sm`.
 - **An action on a select's value**. It is an icon joined after the select, such as a reference's Open, the
   two as wide as the field.

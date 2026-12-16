@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { designTokensFor } from '../platform/designTokens'
 import { setAt } from '../platform/jsonPatch'
-import type { StudioNames } from '../platform/studio'
+import { languageName, type StudioNames } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import {
   type Step,
@@ -19,6 +19,7 @@ import {
 } from '../platform/scenarioSteps'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
+import { LabelTextsContext } from './labelTextsContext'
 import { useThemeMode } from '../platform/themeMode'
 import { cards, emptyDescription, flexOf, isVerticalFlex, selectRoot } from '../test/antd'
 import { platformCatalog, text, textPattern } from '../test/texts'
@@ -1072,5 +1073,33 @@ describe('ScenarioEditor blocks', () => {
       expect(root).toHaveStyle({ width: '100%' })
       expect(root.style.minWidth).toBe('')
     }
+  })
+})
+
+describe('ScenarioEditor long texts', () => {
+  it('draws the description as a growing text area in the label context', () => {
+    const labelContext = {
+      application: 'Shop',
+      file: 'scenarios/approve.json',
+      name: 'Approve',
+      saved: {},
+      texts: {},
+      onTextsChange: vi.fn(),
+    }
+    render(
+      providers(
+        <LabelTextsContext.Provider value={labelContext}>
+          <ScenarioEditor
+            value={{ ...scenario([fixtures.advanceTime]), description: { textKey: 'scenarios.approve' } }}
+            onChange={vi.fn()}
+          />
+        </LabelTextsContext.Provider>,
+      ),
+    )
+
+    const box = within(screen.getByTestId('studio-field-/description')).getByRole('textbox', {
+      name: languageName('en', 'en'),
+    })
+    expect(box.tagName).toBe('TEXTAREA')
   })
 })
