@@ -8,9 +8,8 @@ const LazyExpressionEditor = lazy(() => import('./ExpressionEditor'))
 
 /**
  * The editor of one expression, the one way every place draws it: the expression editor when `check` says where the
- * draft is checked, a plain box otherwise. The `id`, `aria-describedby`, `aria-required`, `aria-invalid` and `status` that
- * `AxisField` gives its input reach the plain boxes only, as the expression editor does not take them yet. It keeps its
- * own name.
+ * draft is checked, a plain box otherwise. The `id`, `aria-describedby` and `aria-required` that `AxisField` gives its
+ * input reach the plain boxes only; `aria-invalid` and `status` reach both. It keeps its own name.
  */
 export function ExpressionField({
   check,
@@ -77,6 +76,8 @@ export function ExpressionField({
         draft={check.draft}
         options={() => expressionScope(check.kind, check.draft(), pointer, check.names)}
         names={check.names}
+        aria-invalid={ariaInvalid}
+        status={status}
         onChange={onChange}
       />
     </Suspense>

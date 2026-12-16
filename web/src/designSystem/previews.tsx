@@ -762,6 +762,21 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
     },
     {
+      caption: 'Expression reading',
+      fixtures: studioFixtures.withExpressions,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}&validation=amountPositive`,
+    },
+    {
+      caption: 'Expression error',
+      fixtures: studioFixtures.withExpressions,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}&validation=budgetCheck`,
+    },
+    {
+      caption: 'Expression empty',
+      fixtures: studioFixtures.withExpressions,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}&validation=neededByFuture`,
+    },
+    {
       caption: 'Entity field',
       fixtures: studioFixtures.typical,
       entry: `/studio?app=${application}&resource=${typicalEntityId}&field=title`,

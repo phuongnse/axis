@@ -24,14 +24,14 @@ export function codeHighlightStyle(colour: DesignTokens['colour']): HighlightSty
  * the selected tint of the theme in use, builds one more theme. Each theme adds its style rules to the page, and the
  * more rules there are, the slower every style lookup is.
  */
-export function sharedTheme<Keys extends string[] = []>(
+export function sharedTheme<Keys extends (string | undefined)[] = []>(
   build: (tokens: DesignTokens, mode: ThemeMode, ...keys: Keys) => Extension,
 ) {
   const built = new WeakMap<DesignTokens, Map<string, Extension>>()
   return (tokens: DesignTokens, mode: ThemeMode, ...keys: Keys): Extension => {
     const themes = built.get(tokens) ?? new Map<string, Extension>()
     built.set(tokens, themes)
-    const key = [mode, ...keys].join(' ')
+    const key = [mode, ...keys.filter((value): value is string => value !== undefined)].join(' ')
     let theme = themes.get(key)
     if (!theme) {
       theme = build(tokens, mode, ...keys)
@@ -47,14 +47,16 @@ export const codeEditorTheme = sharedTheme(buildCodeEditorTheme)
 function buildCodeEditorTheme(
   { colour, radius, shadow, size, spacing, type }: DesignTokens,
   mode: ThemeMode,
+  state?: 'error',
 ): Extension {
+  const borderColour = state === 'error' ? colour.dangerText : colour.border
   return [
     EditorView.theme(
       {
         '&': {
           color: colour.text,
           backgroundColor: colour.surface,
-          border: `1px solid ${colour.border}`,
+          border: `1px solid ${borderColour}`,
           borderRadius: `${radius.base}px`,
           fontFamily: type.codeFontFamily,
           fontSize: `${type.fontSize}px`,
@@ -136,7 +138,16 @@ function buildCodeEditorTheme(
           fontFamily: type.codeFontFamily,
         },
         '.cm-diagnostic-error': {
-          borderLeft: `3px solid ${colour.danger}`,
+          borderLeft: `3px solid ${colour.dangerText}`,
+        },
+        /* Proposed (#5032): draw lint error underlines with CSS wavy decoration and the dangerText token so every browser and DPI renders them cleanly. */
+        '.cm-lintRange-error': {
+          backgroundImage: 'none',
+          textDecoration: 'underline wavy',
+          textDecorationColor: colour.dangerText,
+          textDecorationThickness: '1px',
+          textUnderlineOffset: '1px',
+          textDecorationSkipInk: 'none',
         },
       },
       { dark: mode === 'dark' },

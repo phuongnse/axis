@@ -52,6 +52,9 @@ export interface ExpressionEditorProps {
   names?: StudioNames | null
   /** Set for the editor inside the expanded dialog, which has no Expand button of its own. */
   inDialog?: boolean
+  /** Error state passed from the enclosing form field. */
+  'aria-invalid'?: boolean
+  status?: 'error'
   /** Called with the editor's view when it is made and with `null` when it is destroyed, so the panel of the dialog can insert at its cursor. */
   onView?: (view: EditorView | null) => void
   onChange: (path: string, next: string | undefined) => void
@@ -59,7 +62,7 @@ export interface ExpressionEditorProps {
 
 interface Result {
   type: string | null
-  error: { code: string; message: string } | null
+  error: string | null
   reading: Reading | null
 }
 
@@ -75,6 +78,8 @@ export default function ExpressionEditor({
   options,
   names,
   inDialog = false,
+  'aria-invalid': ariaInvalid,
+  status,
   onView,
   onChange,
 }: ExpressionEditorProps) {
@@ -93,6 +98,7 @@ export default function ExpressionEditor({
   /** Proposed (#5032): edit a local draft in the dialog so Cancel discards and Apply commits. */
   const [dialogDraft, setDialogDraft] = useState(value)
   const [themeCompartment] = useState(() => new Compartment())
+  const [attributesCompartment] = useState(() => new Compartment())
   const [result, setResult] = useState<Result>({ type: null, error: null, reading: null })
   const [checking, setChecking] = useState(true)
   // The text before the cursor, which says whether the cursor is inside a call.
@@ -104,7 +110,7 @@ export default function ExpressionEditor({
   const unanswered = loaded?.placeKey === placeKey && loaded.scope === null
   // Counts the check answers that came while the scope had no answer, so the scope is asked again.
   const [asks, setAsks] = useState(0)
-  // Proposed (#5032): share the 1-line auto-growing height in both inline and dialog editors.
+  const invalid = status === 'error' || ariaInvalid === true || result.error !== null
   const editorTheme = inDialog ? expressionTheme : boxTheme
 
   const latest = useRef({
@@ -119,8 +125,10 @@ export default function ExpressionEditor({
     t,
     draft,
     value,
-    theme: editorTheme(tokens, mode),
+    theme: editorTheme(tokens, mode, invalid ? 'error' : undefined),
     themeCompartment,
+    attributes: editorAttributes(name, invalid),
+    attributesCompartment,
   })
 
   useEffect(() => {
@@ -136,8 +144,10 @@ export default function ExpressionEditor({
       t,
       draft,
       value,
-      theme: (inDialog ? expressionTheme : boxTheme)(tokens, mode),
+      theme: (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
       themeCompartment,
+      attributes: editorAttributes(name, invalid),
+      attributesCompartment,
     }
   })
 
@@ -204,7 +214,7 @@ export default function ExpressionEditor({
           autocompletion({ override: [complete], compareCompletions: () => 0 }),
           EditorView.lineWrapping,
           initial.themeCompartment.of(initial.theme),
-          EditorView.contentAttributes.of({ 'aria-label': name }),
+          initial.attributesCompartment.of(initial.attributes),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet) {
               setBefore(update.state.sliceDoc(0, update.state.selection.main.head))
@@ -244,9 +254,14 @@ export default function ExpressionEditor({
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeCompartment.reconfigure((inDialog ? expressionTheme : boxTheme)(tokens, mode)),
+      effects: [
+        themeCompartment.reconfigure(
+          (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
+        ),
+        attributesCompartment.reconfigure(editorAttributes(name, invalid)),
+      ],
     })
-  }, [themeCompartment, tokens, mode, inDialog])
+  }, [themeCompartment, attributesCompartment, tokens, mode, inDialog, name, invalid])
 
   useEffect(() => {
     const view = viewRef.current
@@ -314,10 +329,7 @@ export default function ExpressionEditor({
       )}
       {result.error !== null ? (
         <div data-testid="studio-expression-error" style={{ marginTop: 4 }}>
-          <Typography.Text type="danger">{result.error.message}</Typography.Text>{' '}
-          <Typography.Text type="secondary">
-            <small>{result.error.code}</small>
-          </Typography.Text>
+          <Typography.Text type="danger">{result.error}</Typography.Text>
         </div>
       ) : (
         <>
@@ -415,11 +427,12 @@ export default function ExpressionEditor({
           from--
         }
       }
-      return { from, to, severity: 'error', message: item.message }
+      /* Proposed (#5032): keep the diagnostic code in the CodeMirror hover tooltip so the field error line stays plain words like every other AxisField. */
+      return { from, to, severity: 'error', message: `${item.code}: ${item.message}` }
     })
     view.dispatch(setDiagnostics(view.state, diagnostics))
     const first = answer.diagnostics[0]
-    setResult({ type: null, error: { code: first.code, message: first.message }, reading: null })
+    setResult({ type: null, error: first.message, reading: null })
   }
 }
 
@@ -429,14 +442,21 @@ function boldParameter(fn: ExpressionScopeFunction, argument: number): number {
   return argument <= last ? argument : fn.parameters[last] === '…' ? last : -1
 }
 
-const expressionTheme = sharedTheme((tokens, mode) => [
-  codeEditorTheme(tokens, mode),
+function editorAttributes(name: string, invalid: boolean) {
+  return EditorView.contentAttributes.of({
+    'aria-label': name,
+    ...(invalid ? { 'aria-invalid': 'true' } : {}),
+  })
+}
+
+const expressionTheme = sharedTheme((tokens, mode, state?: 'error') => [
+  codeEditorTheme(tokens, mode, state),
   EditorView.theme({ '.cm-content': { padding: '4px 0' } }),
 ])
 
 // The box in a form leaves room at the end of each line for Expand. In the dialog, it keeps the same 1-line height
 // and grows with its text, see docs/reference/studio.md#expression-editor.
-const boxTheme = sharedTheme((tokens, mode) => [
-  expressionTheme(tokens, mode),
+const boxTheme = sharedTheme((tokens, mode, state?: 'error') => [
+  expressionTheme(tokens, mode, state),
   EditorView.theme({ '.cm-line': { paddingRight: `${tokens.size.smallControl + 6}px` } }),
 ])

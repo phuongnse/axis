@@ -14,7 +14,8 @@ function text(value: unknown): string {
 /**
  * The editor of an expression: the expression editor when the draft can check expressions, a plain box otherwise. The
  * `id`, `aria-describedby` and `aria-required` that `AxisField` gives its input reach the plain box only, as the
- * expression editor does not take them yet. It keeps its own name. A `readOnly` expression is always the plain box.
+ * expression editor keeps its own accessible name; `aria-invalid` and `status` reach both. A `readOnly` expression is
+ * always the plain box.
  */
 export function Expression({
   pointer,
@@ -22,6 +23,8 @@ export function Expression({
   id,
   'aria-describedby': describedBy,
   'aria-required': ariaRequired,
+  'aria-invalid': ariaInvalid,
+  status,
   value,
   required = true,
   readOnly = false,
@@ -32,6 +35,8 @@ export function Expression({
   id?: string
   'aria-describedby'?: string
   'aria-required'?: boolean
+  'aria-invalid'?: boolean
+  status?: 'error'
   value: string
   required?: boolean
   readOnly?: boolean
@@ -47,6 +52,8 @@ export function Expression({
       id={id}
       aria-describedby={describedBy}
       aria-required={ariaRequired}
+      aria-invalid={ariaInvalid}
+      status={status}
       value={value}
       required={required}
       onChange={onChange}

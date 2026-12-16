@@ -1020,12 +1020,16 @@ export const typicalFormId = formId
 /** The id of the RequestApproval process of the Typical folder, which the process design card opens at `&resource=<id>`. */
 export const typicalProcessId = processId
 
-/** The body path of an expression request, which the expression routes answer by. */
-function expressionPath(init?: RequestInit): string | undefined {
+/** The body path and expression of an expression request, which the expression routes answer by. */
+function expressionRequest(init?: RequestInit): { path?: string; expression?: string } {
   if (typeof init?.body !== 'string') {
-    return undefined
+    return {}
   }
-  return (JSON.parse(init.body) as { path?: string }).path
+  return JSON.parse(init.body) as { path?: string; expression?: string }
+}
+
+function expressionPath(init?: RequestInit): string | undefined {
+  return expressionRequest(init).path
 }
 
 /** The Request entity of the Entity with expressions state: Typical's fields, a computed amount with tax and a validation. */
@@ -1063,6 +1067,18 @@ function expressionEntityResource(): StudioResource {
           message: { textKey: 'request.amountPositive' },
           field: 'amount',
         },
+        {
+          name: 'budgetCheck',
+          expression: 'amount > 0 and departmentBudget > 0 and urgent == true and neededBy >= today()',
+          message: { textKey: 'request.budgetCheck' },
+          field: 'amount',
+        },
+        {
+          name: 'neededByFuture',
+          expression: '',
+          message: { textKey: 'request.neededByFuture' },
+          field: 'neededBy',
+        },
       ],
     },
   }
@@ -1092,6 +1108,12 @@ function expressionNames(): StudioNames {
       { key: 'request.neededBy', texts: { [locale]: 'Needed by' }, usedBy: 1 },
       { key: 'request.urgent', texts: { [locale]: 'Urgent' }, usedBy: 1 },
       { key: 'request.amountPositive', texts: { [locale]: 'The amount must be more than zero.' }, usedBy: 1 },
+      {
+        key: 'request.budgetCheck',
+        texts: { [locale]: 'The amount must stay within the department budget.' },
+        usedBy: 1,
+      },
+      { key: 'request.neededByFuture', texts: { [locale]: 'Needed by must be today or later.' }, usedBy: 1 },
     ],
   }
 }
@@ -1126,10 +1148,24 @@ const amountPositiveReading: ExpressionReading = {
   ],
 }
 
-/** The check's answer for each expression of the Entity with expressions state, by its path. */
-const expressionChecks: Partial<Record<string, ExpressionCheck>> = {
-  '/fields/2/expression': { type: 'decimal', diagnostics: [], reading: amountWithTaxReading },
-  '/validations/0/expression': { type: 'boolean', diagnostics: [], reading: amountPositiveReading },
+/** Known expression answers for the Entity with expressions state, keyed by path and exact expression text. */
+const expressionAnswers: Partial<Record<string, { text: string; answer: ExpressionCheck }>> = {
+  '/fields/2/expression': {
+    text: 'amount * 1.1',
+    answer: { type: 'decimal', diagnostics: [], reading: amountWithTaxReading },
+  },
+  '/validations/0/expression': {
+    text: 'amount > 0 and title != null',
+    answer: { type: 'boolean', diagnostics: [], reading: amountPositiveReading },
+  },
+  '/validations/1/expression': {
+    text: 'amount > 0 and departmentBudget > 0 and urgent == true and neededBy >= today()',
+    answer: {
+      type: null,
+      diagnostics: [{ code: 'AXC0046', message: "Unknown field 'departmentBudget'", start: 15, end: 31 }],
+      reading: null,
+    },
+  },
 }
 
 /** The fields in scope at the computed field and at the validation. */
@@ -1232,10 +1268,55 @@ const expressionFunctions: ExpressionScope['functions'] = [
   },
 ]
 
+const knownExpressionWords = new Set([
+  'and',
+  'or',
+  'not',
+  'in',
+  'is',
+  'null',
+  'true',
+  'false',
+  'date',
+  ...expressionFields.map((field) => field.name),
+  ...expressionFunctions.map((fn) => fn.name),
+])
+
+/** Answers `/expressions/check` in previews: exact matches keep their fixture reading/error; edits show an error on unknown tokens. */
+function checkFixtureExpression(init?: RequestInit): ExpressionCheck {
+  const { path = '', expression } = expressionRequest(init)
+  const entry = expressionAnswers[path]
+  if (typeof expression !== 'string' || expression === '') {
+    return { type: null, diagnostics: [], reading: null }
+  }
+  if (entry && entry.text === expression) {
+    return entry.answer
+  }
+  const stripped = expression.replace(/'[^']*'/g, (match) => ' '.repeat(match.length))
+  for (const match of stripped.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+    if (!knownExpressionWords.has(match[0])) {
+      const start = match.index ?? 0
+      return {
+        type: null,
+        diagnostics: [{ code: 'AXC0046', message: `Unknown field '${match[0]}'`, start, end: start + match[0].length }],
+        reading: null,
+      }
+    }
+  }
+  const start = Math.max(0, expression.length - 1)
+  return {
+    type: null,
+    diagnostics: [{ code: 'AXC0035', message: 'Unexpected expression syntax.', start, end: expression.length }],
+    reading: null,
+  }
+}
+
 /** The scope of the computed field, which gives a decimal, and of the validation, which gives yes or no. */
 const expressionScopes: Partial<Record<string, ExpressionScope>> = {
   '/fields/2/expression': { type: 'decimal', fields: expressionFields, functions: expressionFunctions },
   '/validations/0/expression': { type: 'boolean', fields: expressionFields, functions: expressionFunctions },
+  '/validations/1/expression': { type: 'boolean', fields: expressionFields, functions: expressionFunctions },
+  '/validations/2/expression': { type: 'boolean', fields: expressionFields, functions: expressionFunctions },
 }
 
 /**
@@ -1246,9 +1327,7 @@ const withExpressions: Record<string, FixtureRoute> = {
   ...workspaceRoutes(typicalFolder),
   [`${folderPath}/resources/${typicalEntityId}`]: () => expressionEntityResource(),
   [`${folderPath}/names`]: () => expressionNames(),
-  [`${folderPath}/expressions/check`]: (init) =>
-    expressionChecks[expressionPath(init) ?? ''] ??
-    ({ type: null, diagnostics: [], reading: null } satisfies ExpressionCheck),
+  [`${folderPath}/expressions/check`]: (init) => checkFixtureExpression(init),
   [`${folderPath}/expressions/scope`]: (init) =>
     expressionScopes[expressionPath(init) ?? ''] ??
     ({ type: null, fields: [], functions: [] } satisfies ExpressionScope),
