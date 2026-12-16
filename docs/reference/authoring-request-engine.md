@@ -3,13 +3,13 @@
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
 It follows protocol 1.1 of the engine and uses its names word for word, as
-[the engine](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine.md),
-[its states](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-states.md),
-[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-events.md) and
-[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine-hosts.md) give them.
-The engine of NexKit 7.3.2, the release Axis pins, speaks protocol 1.8. A minor version of the protocol only adds
-optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.3.2/docs/engine.md#versions)
-say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.8 add, but for `startAgain`, as
+[the engine](https://github.com/phuongnse/nexkit/blob/v7.4.0/docs/engine.md),
+[its states](https://github.com/phuongnse/nexkit/blob/v7.4.0/docs/engine-states.md),
+[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.4.0/docs/engine-events.md) and
+[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.4.0/docs/engine-hosts.md) give them.
+The engine of NexKit 7.4.0, the release Axis pins, speaks protocol 1.9. A minor version of the protocol only adds
+optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.4.0/docs/engine.md#versions)
+say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1 to 1.9 add, but for `startAgain`, as
 [Axis's policies](#axiss-policies) say.
 `upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
 draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
@@ -261,7 +261,8 @@ never answered, with nothing pending, no wait and no attention, sends it the eve
 of its state, and carries that action out:
 
 - **`planning`, `working`, `checking`, `reviewing` and `fixing`.** The turn sends `held` and `released` in one commit. The
-  engine then asks for that state's action: the plan session, the implement session, the checks, the review or the fix.
+  engine then asks for that state's action: the plan session, the implement session, the checks or the fix. A review
+  that starts again runs its checks first, so a `reviewing` request gets the checks of its draft, and then the review.
 - **`ready` with auto-accept.** No event makes the engine ask for the accept of a document that no review has passed, so the
   turn sends `requested` `review`. The engine checks the draft and reviews it again, and then accepts it.
 - **`awaitingApproval`, and `ready` without auto-accept.** The document waits for the author, who approves or accepts as

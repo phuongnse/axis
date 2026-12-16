@@ -168,7 +168,7 @@ minio_bucket="axis-exports"
 minio_user="axis-e2e"
 minio_password="e2e-$RANDOM$RANDOM$RANDOM"
 # NexKit's engine, the image that scripts/docker-images.json lists and the Compose service engine runs.
-engine_image="ghcr.io/phuongnse/nexkit-engine:7.3.2"
+engine_image="ghcr.io/phuongnse/nexkit-engine:7.4.0"
 engine_container="axis-e2e-engine-$$"
 network="axis-e2e-$$"
 
