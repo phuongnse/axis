@@ -363,6 +363,8 @@ public static class DiagnosticCodes
     public const string RemovedFieldStillRead = "AXC0375";
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
+    public const string InvalidProcessVariable = "AXC0387";
+    public const string UnknownProcessVariable = "AXC0388";
     public const string SystemFieldName = "AXC0392";
     public const string InvalidRecordPage = "AXC0396";
     public const string FieldWithoutLabel = "AXC0397";

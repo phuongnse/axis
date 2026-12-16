@@ -16,6 +16,9 @@ public sealed record ProcessResource : Resource
     /// <summary>The typed parameters of a process without a subject, or null when the process has a subject.</summary>
     public IReadOnlyList<ProcessParameterDefinition>? Parameters { get; init; }
 
+    /// <summary>The typed variables the process keeps beside its subject, or null when it declares none, see <c>docs/reference/processes.md#variables</c>.</summary>
+    public IReadOnlyList<ProcessVariableDefinition>? Variables { get; init; }
+
     /// <summary>The condition a subject record must meet for a start, or null when every start is allowed.</summary>
     public ProcessStartConditionDefinition? StartCondition { get; init; }
 

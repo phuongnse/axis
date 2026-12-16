@@ -16,6 +16,10 @@
       "type": "array",
       "items": { "$ref": "#/$defs/parameter" }
     },
+    "variables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/variable" }
+    },
     "startCondition": { "$ref": "#/$defs/startCondition" },
     "start": { "$ref": "#/$defs/name" },
     "steps": {
@@ -50,6 +54,16 @@
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "type": { "$ref": "#/$defs/type" }
+      }
+    },
+    "variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string" },
+        "list": { "type": "boolean" }
       }
     },
     "stepOperation": {
@@ -418,6 +432,29 @@
           "if": {
             "required": ["type", "operation"],
             "properties": { "type": { "const": "operation" }, "operation": { "const": "updateRecord" } }
+          },
+          "then": {
+            "required": ["set"],
+            "properties": {
+              "connector": false,
+              "input": false,
+              "output": false,
+              "retry": false,
+              "event": false,
+              "entity": false,
+              "fields": false,
+              "to": false,
+              "kind": false,
+              "channels": false,
+              "message": false,
+              "open": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["type", "operation"],
+            "properties": { "type": { "const": "operation" }, "operation": { "const": "setVariables" } }
           },
           "then": {
             "required": ["set"],

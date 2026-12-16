@@ -203,19 +203,23 @@ public static class ExpressionScopes
     /// included, its child collections, which only aggregates accept, and the named
     /// <paramref name="rules"/>. A field named <c>id</c> is hidden by it. A path through a reference
     /// field resolves to a field of the entity <paramref name="findEntity"/> returns for the target's name.
+    /// The non-list <paramref name="variables"/> of the process, see
+    /// <c>docs/reference/processes.md#variables</c>, follow the fields, so a name that a field has is the field's.
     /// </summary>
     internal static ExpressionScope ForProcess(
         string subjectEntity,
         IEnumerable<FieldDefinition> fields,
         IEnumerable<ExpressionRule> rules,
         Func<string, EntityResource?> findEntity,
-        IEnumerable<string>? modules = null)
+        IEnumerable<string>? modules = null,
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null)
     {
         var all = fields.ToList();
         return Build(
             [
                 ("id", (ExpressionType?)ExpressionType.ReferenceParameter(subjectEntity)),
                 .. all.Select(field => (field.Name, TypeOf(field))),
+                .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
             ],
             rules,
             CollectionsOf(all, findEntity),
@@ -257,14 +261,19 @@ public static class ExpressionScopes
 
     /// <summary>
     /// The scope of a process without a subject: its parameters by name and the named
-    /// <paramref name="rules"/>. The scope has no collections, no <c>id</c> and resolves no paths.
+    /// <paramref name="rules"/>, then the non-list <paramref name="variables"/> of the process, see
+    /// <c>docs/reference/processes.md#variables</c>. The scope has no collections, no <c>id</c> and resolves no paths.
     /// </summary>
     internal static ExpressionScope ForProcessParameters(
         IEnumerable<ProcessParameterDefinition> parameters,
         IEnumerable<ExpressionRule> rules,
-        IEnumerable<string>? modules = null) =>
+        IEnumerable<string>? modules = null,
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null) =>
         Build(
-            parameters.Select(parameter => (parameter.Name, (ExpressionType?)TypeOf(parameter.Type))),
+            [
+                .. parameters.Select(parameter => (parameter.Name, (ExpressionType?)TypeOf(parameter.Type))),
+                .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
+            ],
             rules,
             collections: null,
             referenceFields: null,

@@ -5,7 +5,7 @@ using Axis.Configuration.Resources;
 namespace Axis.Configuration.Model;
 
 /// <summary>
-/// A compiled process: its subject entity or, without a subject, its parameters, its optional start condition, its first step and its
+/// A compiled process: its subject entity or, without a subject, its parameters, its variables, its optional start condition, its first step and its
 /// steps. Every transition names a step of the process by its declared name, every condition
 /// is a boolean expression checked over the subject entity's fields and the named rules, every
 /// value an operation sets is checked against its field's type over the same scope, and a task's
@@ -33,6 +33,9 @@ public sealed record ProcessModel
     /// <summary>The typed parameters of a process without a subject. Empty when the process has a subject.</summary>
     public IReadOnlyList<ProcessParameterModel> Parameters { get; init; } = [];
 
+    /// <summary>The variables the process declares, in declaration order. Empty when it declares none. See <c>docs/reference/processes.md#variables</c>.</summary>
+    public IReadOnlyList<ProcessVariableModel> Variables { get; init; } = [];
+
     /// <summary>The condition a subject record must meet for a start, or null when every start is allowed.</summary>
     public ProcessStartConditionModel? StartCondition { get; init; }
 
@@ -52,6 +55,9 @@ public sealed record ProcessModel
 
 /// <summary>A parameter of a process without a subject: its name and scalar type.</summary>
 public sealed record ProcessParameterModel(string Name, FieldType Type);
+
+/// <summary>A variable of a process: its name, its scalar type and whether it is a list of that type, see <c>docs/reference/processes.md#variables</c>.</summary>
+public sealed record ProcessVariableModel(string Name, FieldType Type, bool List);
 
 /// <summary>A process start condition: a boolean expression over the subject record, and the text shown when a start fails it.</summary>
 public sealed record ProcessStartConditionModel(ExpressionModel Expression, TextReference Message);
@@ -209,6 +215,18 @@ public sealed record OperationStepModel(string Name, string Operation, IReadOnly
 /// over the subject record that gives its value, checked against the field's type.
 /// </summary>
 public sealed record RecordAssignmentModel(string Field, ExpressionModel Value);
+
+/// <summary>
+/// A <c>setVariables</c> operation step: it sets each variable in <see cref="Set"/>, in the order the
+/// process declares the variables, then moves to <see cref="Next"/>, see <c>docs/reference/processes.md#variables</c>.
+/// </summary>
+public sealed record SetVariablesStepModel(string Name, IReadOnlyList<VariableAssignmentModel> Set, string Next) : ProcessStepModel(Name);
+
+/// <summary>
+/// A variable a <c>setVariables</c> step sets: the variable's declared name, and the expression that
+/// gives its value, checked against the variable's type, see <c>docs/reference/processes.md#variables</c>.
+/// </summary>
+public sealed record VariableAssignmentModel(string Variable, ExpressionModel Value);
 
 /// <summary>
 /// A <c>createRecord</c> operation step: it creates a record of <see cref="Entity"/> through the

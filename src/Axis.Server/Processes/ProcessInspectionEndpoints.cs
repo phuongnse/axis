@@ -953,6 +953,7 @@ internal static class ProcessInspectionEndpoints
                 null,
                 task.Outcomes.Select(outcome => new ProcessGraphTransition(outcome.Next, outcome.Name, null, outcome.Label.TextKey, null)).ToList()),
             OperationStepModel operation => Operation(step, operation.Name, operation.Next),
+            SetVariablesStepModel set => Operation(step, set.Name, set.Next),
             CallConnectorStepModel call => Operation(step, call.Name, call.Next),
             PackageOperationStepModel package => Operation(step, package.Name, package.Next),
             RaiseEventStepModel raise => new(
