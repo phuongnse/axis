@@ -970,6 +970,7 @@ const framedPreviews: Record<
       "Overview of a new application",
       "Entity",
       "Entity with expressions",
+      "Entity field",
       "Policy matrix",
       "Releases",
       "History",

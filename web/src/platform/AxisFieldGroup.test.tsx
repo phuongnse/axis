@@ -1,8 +1,6 @@
 import { ConfigProvider, Input } from 'antd'
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { AxisFieldGroup } from './AxisFieldGroup'
@@ -121,32 +119,6 @@ describe('AxisFieldGroup', () => {
     expect(screen.queryByRole('button', { name: 'Add line' })).toBeNull()
   })
 
-  it('folds a group whose caller holds it: its fields are not drawn until it opens, and its fold button shows the text', async () => {
-    renderGroup(<FoldedGroup />)
-
-    const group = screen.getByRole('group', { name: 'Address' })
-    const fold = within(group).getByRole('button', { name: 'Show section Address' })
-    expect(fold).toHaveAttribute('aria-expanded', 'false')
-    expect(within(group).queryByRole('textbox', { name: 'Street' })).toBeNull()
-
-    await userEvent.click(fold)
-
-    expect(within(group).getByRole('button', { name: 'Hide section Address' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(group).getByRole('textbox', { name: 'Street' })).toBeVisible()
-    expect(group).toHaveAccessibleName('Address')
-  })
-
-  it('puts the fold button before the title, on the title row', () => {
-    renderGroup(
-      <AxisFieldGroup title="Address" help="" fold={{ open: true, onToggle: vi.fn() }}>
-        <Input aria-label="Street" />
-      </AxisFieldGroup>,
-    )
-
-    const fold = screen.getByRole('button', { name: 'Hide section Address' })
-    expect(fold.compareDocumentPosition(screen.getByText('Address')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('marks a required group with one * after its title, and keeps its name the title', () => {
     renderGroup(
       <AxisFieldGroup title="Address" help="" required>
@@ -158,19 +130,6 @@ describe('AxisFieldGroup', () => {
     expect(screen.getAllByText('*')).toHaveLength(1)
     expect(screen.getByText('Address').compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Address' })).toBeInTheDocument()
-  })
-
-  it('draws its heading in the title row while the group is still named by its title alone', () => {
-    renderGroup(
-      <AxisFieldGroup title="Filing details" help="" heading="Sensitive, off" fold={{ open: false, onToggle: vi.fn() }}>
-        <Input aria-label="Sensitive" />
-      </AxisFieldGroup>,
-    )
-
-    expect(screen.getByText('Sensitive, off')).toBeVisible()
-    // The title keeps the group's name, hidden from the eye while the heading takes its place.
-    expect(screen.getByText('Filing details')).toHaveStyle({ position: 'absolute', width: '1px' })
-    expect(screen.getByRole('group', { name: 'Filing details' })).toHaveAccessibleDescription('')
   })
 
   it('draws its help before its action in the title row', () => {
@@ -185,16 +144,3 @@ describe('AxisFieldGroup', () => {
     expect(help.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
-
-function FoldedGroup() {
-  const [open, setOpen] = useState(false)
-  return (
-    <AxisFieldGroup
-      title="Address"
-      help="Where to send it."
-      fold={{ open, onToggle: () => setOpen((current) => !current) }}
-    >
-      <Input aria-label="Street" />
-    </AxisFieldGroup>
-  )
-}

@@ -761,6 +761,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.withExpressions,
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
     },
+    {
+      caption: 'Entity field',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}&field=title`,
+    },
     { caption: 'Policy matrix', fixtures: studioFixtures.typical, entry: `/studio?app=${application}&view=policies` },
     { caption: 'Releases', fixtures: studioFixtures.typical, entry: `/studio?app=${application}&view=releases` },
     { caption: 'History', fixtures: studioFixtures.typical, entry: `/studio?app=${application}&view=history` },

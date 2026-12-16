@@ -3321,7 +3321,6 @@
   "shell.studio.entity.unnamedValidation": "Quy tắc kiểm tra chưa đặt tên",
   "shell.studio.entity.noValidations": "Chưa có quy tắc kiểm tra nào.",
   "shell.studio.entity.noValidationAtField": "Chưa có quy tắc kiểm tra nào hiện thông báo tại trường này.",
-  "shell.studio.entity.searchPrivacyHeading": "{title} · {summary}",
   "shell.studio.entity.searchPrivacyOff": "Tắt",
   "shell.studio.entity.nameNeeded": "Nhập tên.",
   "shell.studio.entity.namePattern": "Tên bắt đầu bằng chữ cái và chỉ gồm chữ cái và chữ số.",

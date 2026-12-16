@@ -37,8 +37,18 @@ export async function openEntityField(index: number): Promise<HTMLElement> {
 }
 
 /**
- * Opens the group Search and privacy of the field panel `panel`, which starts folded, and returns `panel`. A panel with no
- * such group, or with it open, is left as it is.
+ * The part titled `title` of the field panel `panel`: a region named by its level-three heading, see
+ * docs/reference/entity-designer.md#the-drawer-and-its-groups.
+ */
+export function fieldPanelPart(panel: HTMLElement, title: string): HTMLElement {
+  const region = within(panel).getByRole('region', { name: title })
+  expect(within(region).getByRole('heading', { level: 3, name: title })).toBeInTheDocument()
+  return region
+}
+
+/**
+ * Opens the part Search and privacy of the field panel `panel`, which starts folded, and returns `panel`. A panel with no
+ * such part, or with it open, is left as it is.
  */
 export async function openSearchPrivacy(panel: HTMLElement): Promise<HTMLElement> {
   const title = text('shell.studio.field.entity.fields.group.searchPrivacy')

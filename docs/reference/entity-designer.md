@@ -138,7 +138,7 @@ are, and where the value comes from decides whether Required applies.
 | Validations        | The validations at this field, each a link to its panel, with Add validation on the title row                                                                                             |
 | Search and privacy | `searchable`, `sensitive`, and Exact lookup once the field is sensitive. Folded and closed at first, its title followed by "· Searchable, Sensitive" or "· Off"                          |
 
-- **Each group is a part** _(planned, #6255)_. Each group is a `SectionPart`, an h3 under the panel's title, with its line, such as "How long the text may be." for Text settings. Rules run edge to edge between the groups. Search and privacy's "· Searchable, Sensitive" or "· Off" is its fold summary.
+- **Each group is a part**. Each group is a `SectionPart`, an h3 under the panel's title, with its line, such as "How long the text may be." for Text settings. Rules run edge to edge between the groups. Search and privacy's "· Searchable, Sensitive" or "· Off" is its fold summary.
 
 - **A pair shares one row.** Two settings that belong together sit on one row under one title and one help, and take
   no help of their own, so their boxes line up: Length (Min length and Max length), Range (Min and Max) and Digits
