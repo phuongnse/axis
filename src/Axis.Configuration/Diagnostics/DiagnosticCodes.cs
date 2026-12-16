@@ -364,6 +364,12 @@ public static class DiagnosticCodes
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
     public const string TransitionCrossesBlock = "AXC0378";
+
+    /// <summary>
+    /// A <c>waitEvent</c> step does not have exactly one of <c>event</c> and a non-empty <c>events</c>, or an event
+    /// is named twice. See <c>docs/reference/diagnostic-codes-processes.md</c>.
+    /// </summary>
+    public const string InvalidWaitEventEvents = "AXC0391";
     public const string SystemFieldName = "AXC0392";
     public const string InvalidRecordPage = "AXC0396";
     public const string FieldWithoutLabel = "AXC0397";

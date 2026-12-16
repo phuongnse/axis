@@ -39,6 +39,7 @@
     "processes.timerUntil.title": "Wait until a time",
     "processes.timerWait.title": "Wait for a timer",
     "processes.trackedOrder.title": "Track an order",
+    "processes.waitEither.title": "Wait for either event",
     "processes.waitEvent.title": "Wait for an event",
     "processes.waitNotedToo.title": "Wait for a note too",
     "processes.waitTwice.title": "Wait twice",
