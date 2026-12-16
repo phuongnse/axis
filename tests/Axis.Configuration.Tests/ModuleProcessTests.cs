@@ -82,6 +82,31 @@ public sealed class ModuleProcessTests
     }
 
     [Fact]
+    public void A_module_task_in_a_repeat_body_that_names_a_form_of_another_module_is_reported_at_its_nested_form()
+    {
+        using var modules = Modules();
+        using var folder = Application();
+        modules.With("approvals/1.0.0/processes/Review.json", Process(
+            extraStep: """
+                { "name": "loop", "type": "repeat", "until": "true", "maxPasses": 3, "start": "inner", "next": "review", "steps": [
+                  { "name": "inner", "type": "task", "label": { "textKey": "approvals.review" }, "assignee": { "user": "'u1'" }, "form": "other/Form",
+                    "outcomes": [ { "name": "approve", "label": { "textKey": "approvals.approve" }, "next": "innerDone" } ] },
+                  { "name": "innerDone", "type": "end" }
+                ] },
+                """,
+            start: "loop"));
+
+        var compiled = ApplicationCompiler.Compile(folder.Path, null, ModuleCatalog.Load(modules.Path).Modules);
+
+        var diagnostic = Assert.Single(compiled.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.QualifiedModuleReference, ProcessFile, "/steps/0/steps/0/form", Guid.Parse(ProcessId)),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path, diagnostic.ResourceId));
+        Assert.Contains("'other/Form'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(compiled.Model);
+    }
+
+    [Fact]
     public void A_module_task_that_names_an_application_form_is_unknown_in_the_module_file()
     {
         using var modules = Modules();

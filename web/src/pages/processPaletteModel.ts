@@ -12,6 +12,7 @@ export const requiredStepKeys: Record<string, Content> = {
   timer: { wait: '', next: '' },
   waitEvent: { event: '', next: '' },
   parallel: { branches: [{ name: 'branch1', start: '', steps: [] }], next: '' },
+  repeat: { start: '', steps: [], next: '' },
   end: {},
 }
 
@@ -32,6 +33,7 @@ export const paletteEntries: PaletteEntry[] = [
   { key: 'timer', type: 'timer' },
   { key: 'waitEvent', type: 'waitEvent' },
   { key: 'parallel', type: 'parallel' },
+  { key: 'repeat', type: 'repeat' },
   { key: 'end', type: 'end' },
 ]
 
