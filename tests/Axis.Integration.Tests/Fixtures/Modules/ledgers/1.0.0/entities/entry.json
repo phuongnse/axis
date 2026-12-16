@@ -6,7 +6,7 @@
   "fields": [
     { "name": "claim", "type": "reference", "target": "Claim" },
     { "name": "amount", "type": "integer" },
-    { "name": "createdBy", "type": "text", "maxLength": 100, "creator": true },
+    { "name": "author", "type": "text", "maxLength": 100, "creator": true },
     { "name": "status", "type": "enum", "required": true, "values": ["open", "closed"] }
   ],
   "validations": [
