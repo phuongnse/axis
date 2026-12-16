@@ -1810,6 +1810,107 @@ public sealed class ProcessCompilerTests
         Assert.NotNull(result.Model);
     }
 
+    /// <summary>
+    /// A parallel step <c>reviews</c> with the branches <c>legal</c>, a task, and <c>finance</c>, which starts when <c>amount &gt; 1000</c>,
+    /// then the end step <c>done</c>. The arguments replace the transitions that the tests break.
+    /// </summary>
+    private static string ParallelSteps(
+        string reviewsNext = "done", string? legalOutcomeNext = null, string legalForm = "OrderReview", string legalEnd = "legalDone") =>
+        $$"""
+            [
+              { "name": "reviews", "type": "parallel", "next": "{{reviewsNext}}", "branches": [
+                { "name": "legal", "start": "legalReview", "steps": [
+                  { "name": "legalReview", "type": "task", "label": { "textKey": "order.review" }, "assignee": { "role": "finance" }, "form": "{{legalForm}}",
+                    "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "{{legalOutcomeNext ?? legalEnd}}" }] },
+                  { "name": "{{legalEnd}}", "type": "end" }
+                ] },
+                { "name": "finance", "when": "amount > 1000", "start": "financeUpdate", "steps": [
+                  { "name": "financeUpdate", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "financeDone" },
+                  { "name": "financeDone", "type": "end" }
+                ] }
+              ] },
+              { "name": "done", "type": "end" }
+            ]
+            """;
+
+    [Fact]
+    public void A_parallel_step_with_two_branches_compiles_into_the_model()
+    {
+        using var folder = Folder(Process("Order", ParallelSteps(), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var block = Assert.IsType<ParallelStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        Assert.Equal(("reviews", "done", ParallelCompletionDefinition.All), (block.Name, block.Next, block.Completion.Rule));
+        Assert.Equal(["legal", "finance"], block.Branches.Select(branch => branch.Name));
+        Assert.Null(block.Branches[0].When);
+        Assert.NotNull(block.Branches[1].When);
+        Assert.Equal(("legalReview", "financeUpdate"), (block.Branches[0].Start, block.Branches[1].Start));
+        Assert.IsType<TaskStepModel>(block.Branches[0].Steps[0]);
+        Assert.IsType<EndStepModel>(block.Branches[0].Steps[1]);
+        Assert.IsType<OperationStepModel>(block.Branches[1].Steps[0]);
+    }
+
+    [Fact]
+    public void A_top_level_transition_that_names_a_step_of_a_branch_is_reported_as_crossing_a_block()
+    {
+        using var folder = Folder(Process("Order", ParallelSteps(reviewsNext: "legalDone"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics, found => found.Code == DiagnosticCodes.TransitionCrossesBlock);
+        Assert.Equal(("processes/order-review.json", "/steps/0/next"), (diagnostic.File, diagnostic.Path));
+        Assert.Contains("'legalDone'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("'/steps/0/branches/0/steps/1'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, found => found.Code == DiagnosticCodes.UnknownStep);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_branch_transition_that_names_a_top_level_step_is_reported_as_crossing_a_block()
+    {
+        using var folder = Folder(Process("Order", ParallelSteps(legalOutcomeNext: "done"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics, found => found.Code == DiagnosticCodes.TransitionCrossesBlock);
+        Assert.Equal(("processes/order-review.json", "/steps/0/branches/0/steps/0/outcomes/0/next"), (diagnostic.File, diagnostic.Path));
+        Assert.Contains("'/steps/1'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, found => found.Code == DiagnosticCodes.UnknownStep);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_branch_step_named_like_a_top_level_step_is_reported_once_at_its_name()
+    {
+        using var folder = Folder(Process("Order", ParallelSteps(legalEnd: "done"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.DuplicateStepName, "processes/order-review.json", "/steps/0/branches/0/steps/1/name"),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path));
+        Assert.Equal("The step name 'done' is already used by step 'done' at '/steps/1'.", diagnostic.Message);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_branch_task_that_names_an_unknown_form_is_reported_at_its_nested_form()
+    {
+        using var folder = Folder(Process("Order", ParallelSteps(legalForm: "Nope"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.UnknownTaskForm, "processes/order-review.json", "/steps/0/branches/0/steps/0/form"),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
     [Fact]
     public void A_task_step_assigned_to_a_role_with_no_due_date_compiles()
     {

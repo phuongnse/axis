@@ -18,6 +18,9 @@ public sealed record ProcessStepDefinition
     /// <summary>The <c>subProcess</c> step type: it starts another process and waits for it to end.</summary>
     public const string SubProcess = "subProcess";
 
+    /// <summary>The <c>parallel</c> step type: it starts its branches at once and goes on at <see cref="Next"/> when its <see cref="Completion"/> is met.</summary>
+    public const string Parallel = "parallel";
+
     public const string End = "end";
 
     /// <summary>The <c>timer</c> step type: the process waits for a fixed time (<see cref="Wait"/>) or until a date-time (<see cref="Until"/>), then goes on at <see cref="Next"/>.</summary>
@@ -43,11 +46,14 @@ public sealed record ProcessStepDefinition
 
     public required string Name { get; init; }
 
-    /// <summary>The step type: <c>decision</c>, <c>task</c>, <c>operation</c>, <c>subProcess</c>, <c>end</c>, <c>timer</c> or <c>waitEvent</c>.</summary>
+    /// <summary>The step type: <c>decision</c>, <c>task</c>, <c>operation</c>, <c>subProcess</c>, <c>parallel</c>, <c>end</c>, <c>timer</c> or <c>waitEvent</c>.</summary>
     public required string Type { get; init; }
 
-    /// <summary>The ordered branches of a decision, or null for any other step.</summary>
-    public IReadOnlyList<DecisionBranchDefinition>? Branches { get; init; }
+    /// <summary>The ordered branches of a decision or a parallel step, or null for any other step.</summary>
+    public IReadOnlyList<StepBranchDefinition>? Branches { get; init; }
+
+    /// <summary>When a <c>parallel</c> step is complete, or null for the rule <c>all</c> and for any other step.</summary>
+    public ParallelCompletionDefinition? Completion { get; init; }
 
     /// <summary>The step a decision takes when no branch is true, or null for any other step.</summary>
     public string? Otherwise { get; init; }
@@ -122,7 +128,7 @@ public sealed record ProcessStepDefinition
     /// </summary>
     public IReadOnlyDictionary<string, string>? Parameters { get; init; }
 
-    /// <summary>The step an operation, <c>subProcess</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any other step.</summary>
+    /// <summary>The step an operation, <c>subProcess</c>, <c>parallel</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any other step.</summary>
     public string? Next { get; init; }
 
     /// <summary>The label of the step. A task must have one: it is shown in the task inbox and on the task page. Any other step may have one, or null.</summary>
