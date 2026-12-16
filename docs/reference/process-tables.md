@@ -113,6 +113,7 @@ The `output` column holds what each step or event wrote:
 | `task` step for several people _(planned for M38)_ | `{ "state": "waiting", "groupId", "taskIds" }`, with the group and its tasks in the order their people first appear in `from` |
 | Task completion | `{ "taskId", "outcome", "next" }`, plus `subjectVersion` when it wrote values |
 | Task whose deadline expired it | `{ "taskId", "next" }` |
+| Task for several people whose deadline expired it _(planned for M38)_ | `{ "groupId", "taskIds", "next" }`, with the tasks it expired in id order |
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `end` step | `{ "state": "completed" }` |
 | `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
@@ -174,7 +175,7 @@ or `process.timer` item. Items of other kinds name their path through their task
 | `event.deliver` | `event_id`, and `trigger_id` when an operator [redelivered](process-events.md#routes) a dead letter | Delivers one event occurrence to the `async` event triggers, or to the one trigger it names. See [Event delivery](process-events.md#event-delivery) |
 | `trigger.schedule` | `trigger_id` | Runs the occurrences of one schedule trigger. Its `due_at` is the next occurrence, and a partial unique index allows one such item for each trigger. See [Schedules](process-events.md#schedules) |
 | `trigger.fanOut` | `trigger_id`, `release_id` and `occurrence_at` | Starts the process for the records of one occurrence. `release_id` is the release that was active at the occurrence. Its `cursor` is the last record id it handled, and is null before its first batch |
-| `task.deadline` | `task_id` and `process_instance_id` | Expires one task at its deadline. Its `due_at` is the task step's time plus the deadline's `after`. See [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
+| `task.deadline` | `task_id` and `process_instance_id` | Expires its task at its deadline. Its `due_at` is the task step's time plus the deadline's `after`. See [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `task.escalate` | `task_id`, `process_instance_id` and `escalation`, the index in file order | Runs one escalation of one task. Its `due_at` is the step's time plus the escalation's `after` |
 | `notification.email` | `email_id` | Sends one email of `axis.email_outbox`, or a person's digest |
 | `webhook.deliver` | `webhook_delivery_id`, without a foreign key | Sends one event occurrence to one webhook, from a row of `axis.webhook_deliveries`. See [Webhook delivery](process-events.md#webhook-delivery) |
