@@ -25,6 +25,8 @@ const expressionNodes: [kind: string, pointer: string][] = [
   ['migration', '/$defs/change/properties/value'],
   ['process', '/$defs/startCondition/properties/expression'],
   ['process', '/$defs/branch/properties/when'],
+  ['process', '/$defs/parallelBranch/properties/when'],
+  ['process', '/$defs/completion/properties/condition'],
   ['process', '/$defs/assignee/properties/user'],
   ['process', '/$defs/step/properties/set/additionalProperties'],
   ['process', '/$defs/inputExpression'],

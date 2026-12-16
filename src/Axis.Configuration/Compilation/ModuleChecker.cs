@@ -1420,22 +1420,43 @@ internal static class ModuleChecker
 
         /// <summary>
         /// Gives the process its qualified name and rewrites its subject <c>entity</c> and its steps' <c>form</c>,
-        /// <c>event</c>, sub-process <c>process</c> and create-record <c>entity</c> to the qualified name of a resource
-        /// of the same module. An <c>entity</c> or <c>event</c> that names a module in <paramref name="declared"/>
+        /// <c>event</c>, sub-process <c>process</c> and create-record <c>entity</c>, those of the steps of its parallel branches
+        /// too, to the qualified name of a resource of the same module. An <c>entity</c> or <c>event</c> that names a module in <paramref name="declared"/>
         /// keeps its name. A <c>form</c> and a <c>process</c> name only the module's own. Any other value that
         /// contains <c>/</c> is reported, and its rewritten name is left unresolved without a second report.
         /// </summary>
         private ProcessResource Qualify(string moduleId, IReadOnlySet<string> declared, ProcessResource process, List<Diagnostic> diagnostics)
         {
-            var steps = process.Steps
-                .Select((step, index) => step with
-                {
-                    Form = Rewrite(moduleId, _noModules, step.Form, process.File, process.Id, $"/steps/{index}/form", _unloadedFormNames, diagnostics),
-                    Event = Rewrite(moduleId, declared, step.Event, process.File, process.Id, $"/steps/{index}/event", _unloadedEventNames, diagnostics),
-                    Process = Rewrite(moduleId, _noModules, step.Process, process.File, process.Id, $"/steps/{index}/process", _unloadedProcessNames, diagnostics),
-                    Entity = Rewrite(moduleId, declared, step.Entity, process.File, process.Id, $"/steps/{index}/entity", _unloadedEntityNames, diagnostics),
-                })
-                .ToList();
+            // A parallel step holds lists of steps of its own, which name the module's resources the same way.
+            // See docs/reference/process-blocks.md#structure.
+            List<ProcessStepDefinition> QualifySteps(IReadOnlyList<ProcessStepDefinition> list, string listPath) =>
+                [
+                    .. list.Select((step, index) =>
+                    {
+                        var path = $"{listPath}/{index}";
+                        var qualified = step with
+                        {
+                            Form = Rewrite(moduleId, _noModules, step.Form, process.File, process.Id, $"{path}/form", _unloadedFormNames, diagnostics),
+                            Event = Rewrite(moduleId, declared, step.Event, process.File, process.Id, $"{path}/event", _unloadedEventNames, diagnostics),
+                            Process = Rewrite(moduleId, _noModules, step.Process, process.File, process.Id, $"{path}/process", _unloadedProcessNames, diagnostics),
+                            Entity = Rewrite(moduleId, declared, step.Entity, process.File, process.Id, $"{path}/entity", _unloadedEntityNames, diagnostics),
+                        };
+                        return step.Type == ProcessStepDefinition.Parallel && step.Branches is { } branches
+                            ? qualified with
+                            {
+                                Branches =
+                                [
+                                    .. branches.Select((branch, branchIndex) => branch with
+                                    {
+                                        Steps = branch.Steps is { } nested ? QualifySteps(nested, $"{path}/branches/{branchIndex}/steps") : null,
+                                    }),
+                                ],
+                            }
+                            : qualified;
+                    }),
+                ];
+
+            var steps = QualifySteps(process.Steps, "/steps");
             return process with
             {
                 Name = $"{moduleId}/{process.Name}",
