@@ -83,7 +83,7 @@ more.
 The palette sits at the top of the panel beside the canvas and lists every step type and built-in
 operation that `process.schema.json` defines: `decision`, `task`, the operations `updateRecord`,
 `callConnector`, `raiseEvent`, `createRecord` and `notify`, one Package operation entry, `subProcess`,
-`timer`, `waitEvent`, `parallel` and `end`. A Vitest test reads the schema and fails when a step type or a built-in
+`timer`, `waitEvent`, `parallel`, `repeat` and `end`. A Vitest test reads the schema and fails when a step type or a built-in
 operation is missing from the palette.
 
 - **A new step.** A new step goes at the end of `steps`, with a unique name such as `updateRecord1`: the
@@ -92,7 +92,9 @@ operation is missing from the palette.
   fills it in. A new `createRecord` step starts with an empty `entity` and an empty `set`, a new `notify`
   step with an empty `to`, an empty `channels` and a `message` with an empty subject and body key, and a
   new `waitEvent` step with an empty `event` and `next`. A new `parallel` step starts with one branch,
-  `branch1`, which has an empty `start` and `steps`, and an empty `next`.
+  `branch1`, which has an empty `start` and `steps`, and an empty `next`. A new `repeat` step has an empty
+  `start`, `steps` and `next`, and no kind yet: the diagnostics mark it until the author writes
+  one of `forEach`, `times`, `while` and `until`.
 - **Package operation.** The entry adds an operation step with an empty `operation`, which the author
   types as `<package>/<operation>` in the panel, as the operation picker does.
 - **Dropping on the canvas** adds an unconnected step.
@@ -106,9 +108,8 @@ operation is missing from the palette.
   selected edge, else after the selected step's `next`, else unconnected. A `decision`, `task` or `end`
   step has no `next`, so a step added while one is selected is unconnected. Enter on an edge selects it,
   so the keyboard reaches every transition.
-- **Blocks and variables.** _(planned for M38)_ The palette also lists `repeat` and `setVariables`.
-  A new `repeat` step starts with an empty `forEach`, `start`, `steps` and `next`. A new `setVariables` step starts with an
-  empty `set` and `next`.
+- **Variables.** _(planned for M38)_ The palette also lists `setVariables`. A new `setVariables` step
+  starts with an empty `set` and `next`.
 - **Into a frame.** _(planned for M38)_ Dropping on a lane, or on a repeat's area, adds an unconnected step to
   that list. The step becomes the list's `start` when the list is empty. Dropping on an edge inside a frame inserts
   the step into that list's transition.
