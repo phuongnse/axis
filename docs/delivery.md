@@ -264,7 +264,9 @@ that holds it.
   name. Hand-made pull requests are only for those paths, with two exceptions. An upgrade of NexKit is
   one hand-made pull request that moves every pin of NexKit together, the workflow's, its cache action's,
   and the engine image's with its conformance suite, so Axis never runs two NexKit releases at once. The
-  fix that setup needs is the next bullet's. A design
+  upgrade closes an issue titled `Axis pins NexKit <version>`, with the `hand-made` and `process` labels.
+  The owner or the local agent session opens that issue before the pull request. It records the release
+  and the changes that the release asks of Axis. The fix that setup needs is the next bullet's. A design
   change and the docs change that ends a design review are NexKit issues, see
   [design changes](#design-changes). Work that waits for one follows [follow-ups](#the-life-of-an-issue).
   The owner or the local agent session opens them, and the owner merges them.
@@ -289,8 +291,7 @@ that holds it.
   and the local agent session adds it when a plan finds a hand-made change. It stays after the merge.
 - **One that closes an issue carries the issue's labels and milestone.** NexKit sets them only on the
   pull requests it opens, so whoever opens a hand-made pull request sets them as they open it, the owner
-  or the local agent session. One that closes no issue, such as a NexKit version bump, gets labels by the
-  owner's choice.
+  or the local agent session. One that closes no issue gets labels by the owner's choice.
 
 ## Profiles
 
