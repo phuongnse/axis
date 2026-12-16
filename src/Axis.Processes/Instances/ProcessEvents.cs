@@ -62,8 +62,8 @@ internal static class ProcessEvents
     }
 
     /// <summary>
-    /// Returns the occurrences of the event about the record that the instance has not used, earliest
-    /// first. Only occurrences raised at or after the instance's creation count.
+    /// Returns the occurrences of any of the events about the record that the instance has not used,
+    /// earliest first, with the event names compared ignoring letter case. Only occurrences raised at or after the instance's creation count.
     /// </summary>
     internal static async Task<IReadOnlyList<StoredEvent>> FindUnmatchedAsync(
         NpgsqlTransaction transaction,
@@ -71,7 +71,7 @@ internal static class ProcessEvents
         Guid applicationId,
         Guid entityId,
         Guid subjectId,
-        string eventName,
+        IReadOnlyCollection<string> eventNames,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
@@ -81,7 +81,7 @@ internal static class ProcessEvents
             WHERE e.application_id = @application
               AND e.entity_id = @entity
               AND e.subject_id = @subject
-              AND lower(e.event) = lower(@event)
+              AND lower(e.event) = ANY(@events)
               AND e.raised_at >= (SELECT created_at FROM axis.process_instances WHERE id = @instance)
               AND NOT EXISTS (
                   SELECT 1 FROM axis.process_event_matches m
@@ -93,7 +93,7 @@ internal static class ProcessEvents
         command.Parameters.AddWithValue("application", applicationId);
         command.Parameters.AddWithValue("entity", entityId);
         command.Parameters.AddWithValue("subject", subjectId);
-        command.Parameters.AddWithValue("event", eventName);
+        command.Parameters.AddWithValue("events", eventNames.Select(name => name.ToLowerInvariant()).ToArray());
         command.Parameters.AddWithValue("instance", instanceId);
         List<StoredEvent> found = [];
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

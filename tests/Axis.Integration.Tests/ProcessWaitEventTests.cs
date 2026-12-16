@@ -8,6 +8,7 @@ namespace Axis.Integration.Tests;
 public sealed class ProcessWaitEventTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>
 {
     private const string Noted = """{"title":"t","ratio":2}""";
+    private const string Watched = """{"title":"t","ratio":0}""";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -24,7 +25,7 @@ public sealed class ProcessWaitEventTests(ProcessStepFixture fixture) : IClassFi
         var history = await fixture.HistoryAsync(instanceId);
         Assert.Equal(["await", "done"], history.Select(row => row.Step));
         var output = JsonNode.Parse(history[0].Output!)!;
-        Assert.Equal(("done", eventId), (output["next"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
+        Assert.Equal(("done", "RequestNoted", eventId), (output["next"]!.GetValue<string>(), output["event"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
         Assert.Equal(
             1L,
             await fixture.CountAsync(
@@ -117,6 +118,52 @@ public sealed class ProcessWaitEventTests(ProcessStepFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task Event_of_a_list_whose_when_is_false_leaves_the_wait_and_a_due_timeout_takes_the_timeout_step()
+    {
+        var subjectId = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("WaitEither", subjectId, fixture.FirstReleaseId);
+        await InsertEventAsync(subjectId, instanceId, Watched);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Waiting, 2L, "await", false), await fixture.InstanceAsync(instanceId));
+        Assert.Equal(0L, await MatchCountAsync(instanceId));
+        Assert.Equal(1L, await TimerCountAsync(instanceId));
+
+        await fixture.ScalarAsync(
+            "UPDATE axis.process_work_items SET due_at = now() - interval '1 minute' WHERE process_instance_id = @id AND kind = @kind RETURNING 1",
+            ("id", instanceId),
+            ("kind", ProcessStarts.TimerWorkItemKind));
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, 4L, "timedOut", true), await fixture.InstanceAsync(instanceId));
+        var history = await fixture.HistoryAsync(instanceId);
+        Assert.Equal(["await", "await", "timedOut"], history.Select(row => row.Step));
+        Assert.Equal("""{"next": "timedOut", "timeout": true}""", history[1].Output);
+        Assert.Equal(0L, await MatchCountAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task Earliest_event_across_the_entries_of_a_list_is_used_when_the_step_runs()
+    {
+        var subjectId = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("WaitEither", subjectId, fixture.FirstReleaseId);
+        var watched = await InsertEventAsync(subjectId, instanceId, Watched, "now() + interval '1 minute'", "RequestWatched");
+        await InsertEventAsync(subjectId, instanceId, Noted, "now() + interval '2 minutes'");
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var history = await fixture.HistoryAsync(instanceId);
+        Assert.Equal(["await", "watched"], history.Select(row => row.Step));
+        var output = JsonNode.Parse(history[0].Output!)!;
+        Assert.Equal(
+            ("watched", "RequestWatched", watched),
+            (output["next"]!.GetValue<string>(), output["event"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
+        Assert.Equal((ProcessStarts.Waiting, 3L, "watched", false), await fixture.InstanceAsync(instanceId));
+        Assert.Equal(1L, await MatchCountAsync(instanceId));
+    }
+
+    [Fact]
     public async Task Step_waits_on_the_record_lock_while_another_transaction_holds_it()
     {
         var subjectId = await fixture.InsertRequestAsync(500m, 1);
@@ -142,19 +189,20 @@ public sealed class ProcessWaitEventTests(ProcessStepFixture fixture) : IClassFi
     }
 
     /// <summary>
-    /// Writes an occurrence of <c>RequestNoted</c> about <paramref name="subjectId"/> straight into the
+    /// Writes an occurrence of <paramref name="eventName"/>, <c>RequestNoted</c> by default, about <paramref name="subjectId"/> straight into the
     /// table, so no trigger of the application starts another process. The instance only stands for the raiser.
     /// </summary>
-    private async Task<Guid> InsertEventAsync(Guid subjectId, Guid instanceId, string payload, string raisedAt = "now()")
+    private async Task<Guid> InsertEventAsync(Guid subjectId, Guid instanceId, string payload, string raisedAt = "now()", string eventName = "RequestNoted")
     {
         Assert.True(fixture.Model.TryGetEntity("Request", out var request));
         var id = Guid.CreateVersion7();
         await fixture.ScalarAsync(
             $"""
             INSERT INTO axis.events (id, application_id, event, release_id, entity_id, subject_id, payload, process_instance_id, raised_at)
-            VALUES (@id, @application, 'RequestNoted', @release, @entity, @subject, @payload::jsonb, @instance, {raisedAt}) RETURNING 1
+            VALUES (@id, @application, @event, @release, @entity, @subject, @payload::jsonb, @instance, {raisedAt}) RETURNING 1
             """,
             ("id", id),
+            ("event", eventName),
             ("application", fixture.Model.Manifest.Id),
             ("release", fixture.FirstReleaseId),
             ("entity", request.Id),

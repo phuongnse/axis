@@ -100,16 +100,26 @@ Events are raised by `raiseEvent` steps and by an inbound endpoint call that nam
   `process.stepCompleted` audit record as a timer resume does. An item that
   finds the instance moved on changes nothing. The event and the timeout race,
   and the first to commit wins.
-- **The first of several events.** _(planned for M38)_ A step may hold `events`, a list of
+- **The first of several events.** A step may hold `events`, a list of
   `{ "event", "when", "next" }`, in place of `event`, `when` and `next`. Each entry names an event about the
-  subject record, and each of its `when`s is checked as above. The step takes the earliest match across all
-  the entries and goes to that entry's `next`. Its history output adds the matched `event`. An event named
-  twice in `events` is `AXC0391`.
-- History output: `{ "state": "waiting" }` when it waits, `{ "next", "eventId" }` for a match and
-  `{ "next", "timeout": true }` for a timeout.
-- **Graph and Studio.** The instance graph shows the step as `waitEvent`, with a transition to `next`
-  and one marked `timeout`. Studio's palette offers the step, and a new step starts with an empty
-  `event` and `next`.
+  subject record, and each entry's `event` and `when` are checked as above, at `/steps/{i}/events/{j}/event`
+  and `/steps/{i}/events/{j}/when`. An entry's `next` names a step as `next` does, and a name that is no step is
+  `AXC0070` at `/steps/{i}/events/{j}/next`. The step takes the earliest match across all the entries and goes
+  to that entry's `next`. A `label` may sit beside `events`, as beside `event`. A step written with one `event`
+  is the same as a list with one entry.
+  - `AXC0391` is reported at `/steps/{i}` when the step has both `event` and `events`, or neither, when `events`
+    is empty, or when a `when` or `next` sits beside `events`.
+  - An event named by two entries, ignoring letter case, is `AXC0391` at the later entry,
+    `/steps/{i}/events/{j}`.
+  - A later occurrence of another listed event leaves the instance where it is, whether event delivery wakes it
+    or the step finds the occurrence when it runs, since the instance has gone on at the first match.
+- History output: `{ "state": "waiting" }` when it waits, `{ "next", "event", "eventId" }` for a match, where
+  `event` is the matched entry's event, and `{ "next", "timeout": true }` for a timeout.
+- **Graph and Studio.** The instance graph shows the step as `waitEvent`. A wait for one event has a
+  transition to `next` and, with a `timeout`, one marked `timeout`. A wait for two or more events has no
+  step-level event, one transition for each entry marked `event:<name>`, and then the timeout transition, see
+  [process inspection](process-inspection.md#instance-detail). Studio's palette offers the step, and a new step
+  starts with an empty `event` and `next`. Studio cannot edit `events` yet and draws no edges for its entries.
 
 ## Sub-process step
 

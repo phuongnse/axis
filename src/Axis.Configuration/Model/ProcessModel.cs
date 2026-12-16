@@ -220,12 +220,19 @@ public static class NotificationKinds
 public sealed record TimerStepModel(string Name, TimeSpan? Wait, ExpressionModel? Until, string Next) : ProcessStepModel(Name);
 
 /// <summary>
-/// A <c>waitEvent</c> step: the process waits for an event of the declared name <see cref="Event"/>
-/// about the subject record, one that <see cref="When"/> accepts when it is set, then goes on at
-/// <see cref="Next"/>. When <see cref="Timeout"/> is set and no such event arrives in time, it goes
-/// on at the timeout's step instead.
+/// A <c>waitEvent</c> step: the process waits for one of the events in <see cref="Events"/>, each
+/// of the declared name about the subject record and accepted by its <c>when</c> when that is set,
+/// and goes on at the <c>Next</c> of the entry whose matching occurrence is the earliest. A step
+/// written with one <c>event</c> has one entry. When <see cref="Timeout"/> is set and no entry
+/// matches in time, it goes on at the timeout's step instead.
 /// </summary>
-public sealed record WaitEventStepModel(string Name, string Event, ExpressionModel? When, WaitTimeoutModel? Timeout, string Next) : ProcessStepModel(Name);
+public sealed record WaitEventStepModel(string Name, IReadOnlyList<WaitEventEntryModel> Events, WaitTimeoutModel? Timeout) : ProcessStepModel(Name);
+
+/// <summary>
+/// One entry of a <see cref="WaitEventStepModel"/>: the declared event name, the expression over its
+/// payload that must hold, or null, and the step taken when this entry matches.
+/// </summary>
+public sealed record WaitEventEntryModel(string Event, ExpressionModel? When, string Next);
 
 /// <summary>
 /// The timeout of a <see cref="WaitEventStepModel"/>: how long the wait lasts, the duration's text as the process file writes it

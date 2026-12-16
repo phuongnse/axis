@@ -503,9 +503,12 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = null;
                 break;
             case WaitEventStepModel waitStep:
-                if (!process.TryGetStep(waitStep.Next, out var afterWait))
+                foreach (var waitEntry in waitStep.Events)
                 {
-                    throw Failure($"The process '{process.Name}' has no step '{waitStep.Next}'.", instance, input);
+                    if (!process.TryGetStep(waitEntry.Next, out _))
+                    {
+                        throw Failure($"The process '{process.Name}' has no step '{waitEntry.Next}'.", instance, input);
+                    }
                 }
 
                 if (waitStep.Timeout is { } waitTimeout && !process.TryGetStep(waitTimeout.Next, out _))
@@ -513,16 +516,22 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     throw Failure($"The process '{process.Name}' has no step '{waitTimeout.Next}'.", instance, input);
                 }
 
-                var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitStep.Event, StringComparison.OrdinalIgnoreCase))
-                    ?? throw Failure($"The release has no event '{waitStep.Event}'.", instance, input);
-                var matched = await FindMatchAsync(context, model, waitStep, awaited, instance, cancellationToken);
-                decision = null;
-                if (matched is not null)
+                var awaitedEvents = new List<EventModel>();
+                foreach (var waitEntry in waitStep.Events)
                 {
-                    matchedEventId = matched.Id;
+                    awaitedEvents.Add(model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitEntry.Event, StringComparison.OrdinalIgnoreCase))
+                        ?? throw Failure($"The release has no event '{waitEntry.Event}'.", instance, input));
+                }
+
+                var matched = await FindMatchAsync(context, model, waitStep, awaitedEvents, instance, cancellationToken);
+                decision = null;
+                if (matched is { } found)
+                {
+                    process.TryGetStep(found.Entry.Next, out var afterWait);
+                    matchedEventId = found.Occurrence.Id;
                     state = ProcessStarts.Running;
-                    nextStep = afterWait.Name;
-                    output = new JsonObject { ["next"] = afterWait.Name, ["eventId"] = matched.Id };
+                    nextStep = afterWait!.Name;
+                    output = new JsonObject { ["next"] = afterWait.Name, ["event"] = found.Entry.Event, ["eventId"] = found.Occurrence.Id };
                     details = new JsonObject { ["step"] = step.Name, ["next"] = afterWait.Name };
                     action = AuditActions.ProcessStepCompleted;
                     break;
@@ -1029,15 +1038,16 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     }
 
     /// <summary>
-    /// Finds the earliest unused occurrence of the step's event about the subject record whose
-    /// <c>when</c> is true, or <see langword="null"/> when there is none. An occurrence whose
-    /// <c>when</c> is false or fails on its payload is no match, as a trigger skips it, and does not fail the step.
+    /// Finds the earliest unused occurrence of any of the step's events about the subject record whose
+    /// entry's <c>when</c> is true, with that entry, or <see langword="null"/> when there is none. An
+    /// occurrence whose <c>when</c> is false or fails on its payload is no match, as a trigger skips it, and
+    /// does not fail the step. <paramref name="awaited"/> holds the release's event of each entry, in order.
     /// </summary>
-    private static async Task<StoredEvent?> FindMatchAsync(
+    private static async Task<(StoredEvent Occurrence, WaitEventEntryModel Entry)?> FindMatchAsync(
         WorkItemContext context,
         ApplicationModel model,
         WaitEventStepModel step,
-        EventModel awaited,
+        List<EventModel> awaited,
         LoadedInstance instance,
         CancellationToken cancellationToken)
     {
@@ -1045,16 +1055,21 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             context.Transaction,
             instance.Id,
             instance.ApplicationId,
-            awaited.Entity.Id,
+            awaited[0].Entity.Id,
             instance.SubjectId!.Value,
-            awaited.Name,
+            step.Events.Select(entry => entry.Event).ToList(),
             cancellationToken);
         foreach (var candidate in candidates)
         {
-            if (step.When is not { } when
-                || await EventTriggerStarts.EvaluateWhenAsync(context.Connection, model.TimeZone, awaited, candidate, when, cancellationToken) is null)
+            var index = step.Events
+                .Select((entry, position) => (entry, position))
+                .First(pair => string.Equals(pair.entry.Event, candidate.Event, StringComparison.OrdinalIgnoreCase))
+                .position;
+            var entry = step.Events[index];
+            if (entry.When is not { } when
+                || await EventTriggerStarts.EvaluateWhenAsync(context.Connection, model.TimeZone, awaited[index], candidate, when, cancellationToken) is null)
             {
-                return candidate;
+                return (candidate, entry);
             }
         }
 

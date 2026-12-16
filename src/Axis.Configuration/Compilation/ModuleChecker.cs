@@ -1438,6 +1438,12 @@ internal static class ModuleChecker
                         {
                             Form = Rewrite(moduleId, _noModules, step.Form, process.File, process.Id, $"{path}/form", _unloadedFormNames, diagnostics),
                             Event = Rewrite(moduleId, declared, step.Event, process.File, process.Id, $"{path}/event", _unloadedEventNames, diagnostics),
+                            Events = step.Events?
+                                .Select((entry, entryIndex) => entry with
+                                {
+                                    Event = Rewrite(moduleId, declared, entry.Event, process.File, process.Id, $"{path}/events/{entryIndex}/event", _unloadedEventNames, diagnostics)!,
+                                })
+                                .ToList(),
                             Process = Rewrite(moduleId, _noModules, step.Process, process.File, process.Id, $"{path}/process", _unloadedProcessNames, diagnostics),
                             Entity = Rewrite(moduleId, declared, step.Entity, process.File, process.Id, $"{path}/entity", _unloadedEntityNames, diagnostics),
                         };

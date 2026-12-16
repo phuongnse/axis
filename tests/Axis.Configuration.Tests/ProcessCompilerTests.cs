@@ -44,6 +44,12 @@ public sealed class ProcessCompilerTests
           "fields": [ { "name": "amount", "type": "decimal" }, { "name": "status", "type": "text" } ] }
         """;
 
+    /// <summary>The event <c>OrderShipped</c> about an <c>Order</c>, with the payload field <c>carrier</c> (text).</summary>
+    private const string OrderShipped = """
+        { "id": "12121212-1212-4212-8212-121212121203", "kind": "event", "name": "OrderShipped", "formatVersion": 1, "entity": "Order",
+          "fields": [ { "name": "carrier", "type": "text" } ] }
+        """;
+
     /// <summary>
     /// The entity <c>Note</c> with a <c>ticket</c> reference to <c>Customer</c>, a required <c>text</c>, a
     /// <c>kind</c> with a default and an <c>author</c> that the server sets to the creator.
@@ -543,9 +549,10 @@ public sealed class ProcessCompilerTests
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Model);
         var wait = Assert.IsType<WaitEventStepModel>(Assert.Single(result.Model.Processes).Steps[1]);
-        Assert.Equal(("wait", "OrderPlaced", "check"), (wait.Name, wait.Event, wait.Next));
-        Assert.Equal("amount > 10", wait.When!.Expression);
-        Assert.Equal("boolean", wait.When.Check.Type?.ToString());
+        var entry = Assert.Single(wait.Events);
+        Assert.Equal(("wait", "OrderPlaced", "check"), (wait.Name, entry.Event, entry.Next));
+        Assert.Equal("amount > 10", entry.When!.Expression);
+        Assert.Equal("boolean", entry.When.Check.Type?.ToString());
         Assert.Equal((TimeSpan.FromDays(2), "done"), (wait.Timeout!.After, wait.Timeout.Next));
     }
 
@@ -562,7 +569,85 @@ public sealed class ProcessCompilerTests
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Model);
         var wait = Assert.IsType<WaitEventStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
-        Assert.Equal((null, null), (wait.When, wait.Timeout));
+        Assert.Equal((null, null), (Assert.Single(wait.Events).When, wait.Timeout));
+    }
+
+    [Fact]
+    public void A_wait_for_several_events_builds_one_entry_per_event_in_file_order()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "wait", "type": "waitEvent", "events": [
+                  { "event": "ordershipped", "when": "carrier == 'DHL'", "next": "shipped" },
+                  { "event": "OrderPlaced", "next": "done" }
+                ], "timeout": { "after": "P2D", "next": "done" } },
+              { "name": "shipped", "type": "end" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "wait")).With("events/order-shipped.json", OrderShipped);
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var wait = Assert.IsType<WaitEventStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        Assert.Equal(
+            [("OrderShipped", "shipped"), ("OrderPlaced", "done")],
+            wait.Events.Select(entry => (entry.Event, entry.Next)));
+        Assert.Equal("carrier == 'DHL'", wait.Events[0].When!.Expression);
+        Assert.Null(wait.Events[1].When);
+        Assert.Equal((TimeSpan.FromDays(2), "done"), (wait.Timeout!.After, wait.Timeout.Next));
+    }
+
+    [Theory]
+    [InlineData("""{ "event": "Nope", "next": "done" }""", DiagnosticCodes.UnknownStepEvent, "/steps/0/events/1/event")]
+    [InlineData("""{ "event": "CustomerJoined", "next": "done" }""", DiagnosticCodes.WaitEventOverOtherEntity, "/steps/0/events/1/event")]
+    [InlineData("""{ "event": "OrderShipped", "when": "carrier", "next": "done" }""", ExpressionDiagnosticCodes.ResultTypeMismatch, "/steps/0/events/1/when")]
+    [InlineData("""{ "event": "OrderShipped", "when": "amount > 1", "next": "done" }""", ExpressionDiagnosticCodes.UnknownName, "/steps/0/events/1/when")]
+    [InlineData("""{ "event": "OrderShipped", "when": "carrier ==", "next": "done" }""", ExpressionDiagnosticCodes.SyntaxError, "/steps/0/events/1/when")]
+    [InlineData("""{ "event": "OrderShipped", "next": "missing" }""", DiagnosticCodes.UnknownStep, "/steps/0/events/1/next")]
+    public void A_problem_in_an_entry_of_several_events_is_reported_at_the_entry_path_and_gives_no_model(string entry, string code, string path)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            $$"""
+            [
+              { "name": "wait", "type": "waitEvent", "events": [{ "event": "OrderPlaced", "when": "amount > 1", "next": "done" }, {{entry}}] },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "wait")).With("events/order-shipped.json", OrderShipped);
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((code, "processes/order-review.json", path), (diagnostic.Code, diagnostic.File, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Theory]
+    [InlineData(""" "event": "OrderPlaced", "events": [{ "event": "OrderPlaced", "next": "done" }], "next": "done" """, "/steps/0")]
+    [InlineData(""" "next": "done" """, "/steps/0")]
+    [InlineData(""" "timeout": { "after": "P1D", "next": "done" } """, "/steps/0")]
+    [InlineData(""" "events": [], "timeout": { "after": "P1D", "next": "done" } """, "/steps/0")]
+    [InlineData(""" "events": [{ "event": "OrderPlaced", "next": "done" }], "when": "amount > 1" """, "/steps/0")]
+    [InlineData(""" "events": [{ "event": "OrderPlaced", "next": "done" }], "next": "done" """, "/steps/0")]
+    [InlineData(""" "events": [{ "event": "OrderPlaced", "next": "done" }, { "event": "orderplaced", "next": "done" }] """, "/steps/0/events/1")]
+    public void A_wait_for_event_that_does_not_hold_one_event_or_a_list_of_events_is_reported_at_its_path(string properties, string path)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            $$"""[{ "name": "wait", "type": "waitEvent", {{properties}} }, { "name": "done", "type": "end" }]""",
+            start: "wait"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidWaitEventEvents, "processes/order-review.json", path), (diagnostic.Code, diagnostic.File, diagnostic.Path));
+        Assert.Null(result.Model);
     }
 
     [Theory]
@@ -1634,7 +1719,12 @@ public sealed class ProcessCompilerTests
     [InlineData("""{ "name": "submit", "type": "timer", "wait": "PT1H", "set": { "status": "'x'" }, "next": "done" }""")]
     [InlineData("""{ "name": "submit", "type": "timer", "wait": "PT1H", "dueIn": "P3D", "next": "done" }""")]
     [InlineData("""{ "name": "submit", "type": "timer", "wait": "PT1H", "entity": "Order", "next": "done" }""")]
-    [InlineData("""{ "name": "submit", "type": "waitEvent", "next": "done" }""")]
+    [InlineData("""{ "name": "submit", "type": "timer", "wait": "PT1H", "events": [{ "event": "OrderPlaced", "next": "done" }], "next": "done" }""")]
+    [InlineData("""{ "name": "submit", "type": "end", "events": [{ "event": "OrderPlaced", "next": "done" }] }""")]
+    [InlineData("""{ "name": "submit", "type": "waitEvent", "events": [{ "event": "OrderPlaced" }] }""")]
+    [InlineData("""{ "name": "submit", "type": "waitEvent", "events": [{ "event": "OrderPlaced", "next": "done", "timeout": { "after": "P1D", "next": "done" } }] }""")]
+    [InlineData("""{ "name": "submit", "type": "waitEvent", "events": [{ "next": "done" }] }""")]
+    [InlineData("""{ "name": "submit", "type": "waitEvent", "events": [{ "event": "OrderPlaced", "when": "", "next": "done" }] }""")]
     [InlineData("""{ "name": "submit", "type": "waitEvent", "event": "OrderPlaced" }""")]
     [InlineData("""{ "name": "submit", "type": "waitEvent", "event": "OrderPlaced", "when": "", "next": "done" }""")]
     [InlineData("""{ "name": "submit", "type": "waitEvent", "event": "OrderPlaced", "timeout": { "after": "P1D" }, "next": "done" }""")]

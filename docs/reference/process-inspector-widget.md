@@ -293,6 +293,10 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   Otherwise. A wait for an event shows the event's label, or its name where it has none. A timeout shows "After {duration}" ("Sau {duration}"). A
   condition is not written in words, since a generated sentence explains a branch less well than the author's own
   words. The labels come from the [instance detail](process-inspection.md#instance-detail).
+- **A wait for several events.** _(planned for M38)_ A `waitEvent` step with two or more events has no event of its
+  own in the graph. Each entry's transition shows its event's label, or its name where it has none, and the timeout
+  transition keeps "After {duration}". The run panel's Waits for lists every event of the wait, and the run words say
+  which event arrived, from the `event` of the history output.
 - **A `parallel` block's frame.** _(planned for M38, #6114)_ A `parallel` block is a compound frame on `surface` with a
   `borderSubtle` border and `radius-base` corners. ELK lays it out with its children inside it, so a transition into
   or out of the block connects to the block as a whole and never crosses its boundary. Its header sits at the top of

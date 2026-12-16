@@ -1,0 +1,24 @@
+{
+  "id": "bef05a70-3f8b-4bce-b25d-28546c2ff82d",
+  "kind": "process",
+  "name": "WaitEither",
+  "title": { "textKey": "processes.waitEither.title" },
+  "formatVersion": 1,
+  "entity": "Request",
+  "start": "await",
+  "steps": [
+    {
+      "name": "await",
+      "type": "waitEvent",
+      "events": [
+        { "event": "RequestNoted", "when": "ratio > 1", "next": "noted" },
+        { "event": "RequestWatched", "next": "watched" }
+      ],
+      "timeout": { "after": "PT1H", "next": "timedOut" }
+    },
+    { "name": "noted", "type": "end" },
+    { "name": "watched", "type": "timer", "wait": "P1D", "next": "done" },
+    { "name": "done", "type": "end" },
+    { "name": "timedOut", "type": "end" }
+  ]
+}

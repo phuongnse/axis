@@ -448,8 +448,9 @@ codes that a process reports are on the page of their topic.
   key with `AXC0388`, see [Variables](#variables).
 - **Error paths.** _(planned for M38)_ An `onError` entry is checked with `AXC0389`, see
   [Error paths](#error-paths).
-- **Waits for several events.** _(planned for M38)_ A `waitEvent` step with `events` is checked with
-  `AXC0391`, see [Wait for event step](process-flow.md#wait-for-event-step).
+- **Waits for several events.** A `waitEvent` step with `events` is checked with `AXC0391`, and each entry's
+  `event`, `when` and `next` as a single event's, at `/steps/{i}/events/{j}/...`, see
+  [Wait for event step](process-flow.md#wait-for-event-step).
 - **Assignment and exclusion checks.** _(planned for M43)_ A task's `assignee.users` with a bad data source,
   parameter or role is `AXC0393` at `/steps/{i}/assignee/users/...`. `give` on an assignee with no `role` is
   `AXC0394` at `/steps/{i}/assignee/give`. An `exclude` entry of no known shape, a `step` that names no task
@@ -471,10 +472,10 @@ codes that a process reports are on the page of their topic.
 | `end`                       | Nothing more                                     | `next`, `branches`, `otherwise`, `operation`, `set`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields`, `wait`, `until` and the task properties |
 | `timer`                     | `next`                                           | `branches`, `otherwise`, `operation`, `set`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `waitEvent`                 | `event` and `next`                               | Any property but `label`, `when` and `timeout`                                                                                           |
+| `waitEvent` with `events`   | `events`                                         | Any property but `label`, `events` and `timeout`                                                                                         |
 | `parallel`                  | `branches` and `next`                            | Any property but `label`, `branches`, `completion` and `next`                                                                            |
 | _(planned for M38)_ `repeat`                   | Exactly one of `forEach`, `times`, `while` and `until`, with `start`, `steps` and `next` | Any property not listed in [Repeat step](process-blocks.md#repeat-step)                  |
 | _(planned for M38)_ `operation` with `setVariables` | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
-| _(planned for M38)_ `waitEvent` with `events`  | `events`                                         | Any property but `events` and `timeout`                                                                                                  |
 | `subProcess`                | `process` and `next`                             | Any property but `label`, `subject` and `parameters`                                                                                     |
 
 - **Error paths and skip.** _(planned for M38)_ Every step but `end` may have `onError`, see
