@@ -432,7 +432,9 @@ codes that a process reports are on the page of their topic.
   `/steps/{i}/outcomes/{j}/label/textKey`).
 - Every expression gets the usual syntax, type and cost diagnostics, see
   [Diagnostics](expressions.md#diagnostics).
-- **Blocks.** _(planned for M38)_ A `parallel` or `repeat` step is checked as
+- **Blocks.** A `parallel` step is checked as [Compile checks](process-blocks.md#compile-checks) says, with
+  `AXC0378`–`AXC0381`.
+- **Repeat blocks.** _(planned for M38)_ A `repeat` step is checked as
   [Compile checks](process-blocks.md#compile-checks) says.
 - A task's `assignee.users` and its `completion` are checked as [Several assignees](#steps) describes:
   - `AXC0390` at `/steps/{i}/assignee/users`: `from` is not a child collection or `references` field of

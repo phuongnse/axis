@@ -364,7 +364,9 @@ public static class DiagnosticCodes
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
     public const string TransitionCrossesBlock = "AXC0378";
-    public const string InvalidTaskCompletion = "AXC0381";
+    public const string BlockTooDeep = "AXC0379";
+    public const string InvalidParallelBranches = "AXC0380";
+    public const string InvalidCompletion = "AXC0381";
     public const string InvalidProcessVariable = "AXC0387";
     public const string UnknownProcessVariable = "AXC0388";
     public const string InvalidTaskUsers = "AXC0390";

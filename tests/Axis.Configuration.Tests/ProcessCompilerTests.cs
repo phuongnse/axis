@@ -2207,6 +2207,135 @@ public sealed class ProcessCompilerTests
         Assert.Null(result.Model);
     }
 
+    /// <summary>A parallel step <c>reviews</c> with the given JSON <paramref name="branches"/> and optional <paramref name="completion"/>, then the end step <c>done</c>.</summary>
+    private static string ParallelBlock(string branches, string? completion = null) =>
+        $$"""
+            [
+              { "name": "reviews", "type": "parallel", "next": "done", "branches": {{branches}}{{(completion is null ? "" : ", \"completion\": " + completion)}} },
+              { "name": "done", "type": "end" }
+            ]
+            """;
+
+    private const string LegalBranch = """{ "name": "legal", "start": "legalDone", "steps": [{ "name": "legalDone", "type": "end" }] }""";
+
+    /// <summary>The steps of a process that nests <paramref name="depth"/> parallel blocks, one inside the other.</summary>
+    private static string NestedBlocks(int depth, int level = 1) =>
+        level > depth
+            ? """[{ "name": "leaf", "type": "end" }]"""
+            : $$"""
+                [
+                  { "name": "p{{level}}", "type": "parallel", "next": "e{{level}}", "branches": [
+                    { "name": "b{{level}}", "start": "{{(level == depth ? "leaf" : $"p{level + 1}")}}", "steps": {{NestedBlocks(depth, level + 1)}} }
+                  ] },
+                  { "name": "e{{level}}", "type": "end" }
+                ]
+                """;
+
+    [Fact]
+    public void Blocks_nested_past_the_limit_are_reported_once_at_the_first_block_past_it()
+    {
+        using var folder = Folder(Process("Order", NestedBlocks(6), start: "p1"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.BlockTooDeep, "/steps/0" + string.Concat(Enumerable.Repeat("/branches/0/steps/0", 5))),
+            (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Fact]
+    public void Blocks_nested_to_the_limit_compile()
+    {
+        using var folder = Folder(Process("Order", NestedBlocks(5), start: "p1"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void A_parallel_step_with_no_branches_is_reported_at_its_branches()
+    {
+        using var folder = Folder(Process("Order", ParallelBlock("[]"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidParallelBranches, "/steps/0/branches"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Fact]
+    public void A_branch_without_a_start_is_reported_once_at_the_branch()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            ParallelBlock($$"""[{{LegalBranch}}, { "name": "finance", "steps": [{ "name": "financeDone", "type": "end" }] }]"""),
+            start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidParallelBranches, "/steps/0/branches/1"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Theory]
+    [InlineData("""{ "name": "legal", "start": "legalDone" }""")]
+    [InlineData("""{ "name": "legal", "start": "legalDone", "steps": [] }""")]
+    public void A_branch_without_steps_is_reported_once_at_the_branch(string branch)
+    {
+        using var folder = Folder(Process("Order", ParallelBlock($"[{branch}]"), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidParallelBranches, "/steps/0/branches/0"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Fact]
+    public void A_branch_name_that_differs_from_an_earlier_one_only_in_letter_case_is_reported_at_the_later_branch()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            ParallelBlock($$"""[{{LegalBranch}}, { "name": "Legal", "start": "otherDone", "steps": [{ "name": "otherDone", "type": "end" }] }]"""),
+            start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidParallelBranches, "/steps/0/branches/1"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Theory]
+    [InlineData("""{ "rule": "first" }""")]
+    [InlineData("""{ "rule": "count", "count": 0 }""")]
+    [InlineData("""{ "rule": "count", "count": 1.5 }""")]
+    [InlineData("""{ "rule": "count" }""")]
+    [InlineData("""{ "rule": "condition" }""")]
+    [InlineData("""{ "rule": "all", "condition": "amount > 1000" }""")]
+    public void A_wrong_parallel_completion_is_reported_once_at_the_completion(string completion)
+    {
+        using var folder = Folder(Process("Order", ParallelBlock($"[{LegalBranch}]", completion), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidCompletion, "/steps/0/completion"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Theory]
+    [InlineData("""{ "rule": "any" }""")]
+    [InlineData("""{ "rule": "count", "count": 1 }""")]
+    [InlineData("""{ "rule": "condition", "condition": "amount > 1000" }""")]
+    public void A_parallel_completion_that_fits_its_rule_compiles(string completion)
+    {
+        using var folder = Folder(Process("Order", ParallelBlock($"[{LegalBranch}]", completion), start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
     [Fact]
     public void A_branch_task_that_names_an_unknown_form_is_reported_at_its_nested_form()
     {
@@ -2366,7 +2495,7 @@ public sealed class ProcessCompilerTests
         var result = ApplicationCompiler.Compile(folder.Path);
 
         var diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal((DiagnosticCodes.InvalidTaskCompletion, "/steps/0/completion"), (diagnostic.Code, diagnostic.Path));
+        Assert.Equal((DiagnosticCodes.InvalidCompletion, "/steps/0/completion"), (diagnostic.Code, diagnostic.Path));
         Assert.Null(result.Model);
     }
 
