@@ -190,6 +190,7 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             task.Property(t => t.Step).HasColumnName("step");
             task.Property(t => t.PathId).HasColumnName("path_id");
             task.Property(t => t.Pass).HasColumnName("pass");
+            task.Property(t => t.GroupId).HasColumnName("group_id");
             task.Property(t => t.SubjectEntityId).HasColumnName("subject_entity_id");
             task.Property(t => t.SubjectId).HasColumnName("subject_id");
             task.Property(t => t.AssigneeKind).HasColumnName("assignee_kind");
@@ -215,6 +216,9 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
                 .HasConstraintName("fk_process_tasks_process_instances_process_instance_id")
                 .OnDelete(DeleteBehavior.Restrict);
             task.HasIndex(t => t.PathId).HasDatabaseName("ix_process_tasks_path_id");
+
+            // A group's tasks are found by their group id, see docs/reference/process-tables.md#tasks.
+            task.HasIndex(t => t.GroupId).HasDatabaseName("ix_process_tasks_group_id");
             task.HasOne<ProcessPathRow>()
                 .WithMany()
                 .HasForeignKey(t => t.PathId)

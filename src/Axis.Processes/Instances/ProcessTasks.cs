@@ -27,6 +27,12 @@ public static class ProcessTasks
     /// <summary>The state of a task whose deadline passed while it was open. It has no outcome.</summary>
     public const string Expired = "expired";
 
+    /// <summary>
+    /// The state of a task that its group decided without, or whose block cancelled its path. It has no outcome, see
+    /// <c>docs/reference/process-states.md#task-states</c>.
+    /// </summary>
+    public const string Closed = "closed";
+
     /// <summary>The assignee kind of a task assigned to one user id.</summary>
     public const string UserAssignee = "user";
 

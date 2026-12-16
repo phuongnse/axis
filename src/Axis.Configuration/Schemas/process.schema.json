@@ -201,7 +201,7 @@
         "atOnce": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
         "maxPasses": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
         "start": { "$ref": "#/$defs/name" },
-        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "steps": { "type": "array" },
         "skip": { "type": "boolean" }
       },
       "allOf": [
@@ -210,7 +210,8 @@
           "then": {
             "required": ["start", "steps", "next"],
             "properties": {
-              "steps": { "minItems": 1 },
+              "steps": { "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+              "skip": false,
               "branches": false,
               "completion": false,
               "otherwise": false,
@@ -242,8 +243,12 @@
               "when": false,
               "timeout": false
             }
-          },
-          "else": {
+          }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "decision" } } },
+          "then": {
+            "required": ["branches", "otherwise"],
             "properties": {
               "forEach": false,
               "times": false,
@@ -254,19 +259,8 @@
               "atOnce": false,
               "maxPasses": false,
               "start": false,
-              "steps": false
-            }
-          }
-        },
-        {
-          "if": { "required": ["type"], "properties": { "type": { "const": "end" } } },
-          "else": { "properties": { "skip": false } }
-        },
-        {
-          "if": { "required": ["type"], "properties": { "type": { "const": "decision" } } },
-          "then": {
-            "required": ["branches", "otherwise"],
-            "properties": {
+              "steps": false,
+              "skip": false,
               "completion": false,
               "branches": { "minItems": 1, "items": { "$ref": "#/$defs/branch" } },
               "process": false,
@@ -306,6 +300,17 @@
           "then": {
             "required": ["label", "assignee", "form", "outcomes"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "completion": { "$ref": "#/$defs/taskCompletion" },
               "process": false,
               "subject": false,
@@ -340,6 +345,17 @@
           "then": {
             "required": ["operation", "next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "completion": false,
               "process": false,
               "subject": false,
@@ -365,6 +381,17 @@
           "then": {
             "required": ["process", "next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "completion": false,
               "branches": false,
               "otherwise": false,
@@ -401,6 +428,17 @@
           "then": {
             "required": ["next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "branches": { "items": { "$ref": "#/$defs/parallelBranch" } },
               "completion": { "$ref": "#/$defs/completion" },
               "operation": false,
@@ -439,6 +477,16 @@
           "if": { "required": ["type"], "properties": { "type": { "const": "end" } } },
           "then": {
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
               "completion": false,
               "process": false,
               "subject": false,
@@ -479,6 +527,17 @@
           "then": {
             "required": ["next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "completion": false,
               "process": false,
               "subject": false,
@@ -517,6 +576,17 @@
             "if": { "required": ["event"], "not": { "required": ["events"] } },
             "then": { "required": ["next"] },
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
               "completion": false,
               "process": false,
               "subject": false,
