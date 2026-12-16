@@ -17,6 +17,9 @@ import { DialogFooter } from '../platform/DialogFooter'
 
 type Resource = LabelTextsValue
 
+/** The sizes of a text area that grows from three lines to ten with its text, see `multiline`. */
+const growing = { minRows: 3, maxRows: 10 }
+
 /**
  * The editor of a label, an object whose only property is `textKey`, see
  * docs/reference/studio-resource-form.md#labels. It shows one box in the author's language, a Translations… dialog
@@ -63,7 +66,11 @@ export function LabelTexts({
   if (names === undefined) {
     return (
       <div data-testid="studio-label">
-        <Input disabled aria-busy="true" />
+        {multiline === true ? (
+          <Input.TextArea disabled aria-busy="true" autoSize={growing} />
+        ) : (
+          <Input disabled aria-busy="true" />
+        )}
       </div>
     )
   }
@@ -79,12 +86,6 @@ export function LabelTexts({
     />
   )
 }
-
-/** The room the Translations button takes at a text area's end, so the text does not run under it. */
-const insideRoom = 36
-
-/** The sizes of a text area that grows from three lines to ten, see `multiline`. */
-const growing = { minRows: 3, maxRows: 10 }
 
 function LabelEditor({
   pointer,
@@ -105,6 +106,9 @@ function LabelEditor({
 }) {
   const t = useText()
   const { size, spacing } = useDesignTokens()
+  // The room the Translations button takes at a text area's end, so the text keeps clear of it,
+  // see docs/reference/actions-and-controls.md#fields.
+  const insideRoom = size.inputLine + spacing.sm
   const author = useContext(PlatformContext)?.current.locale ?? 'en'
   const draftValue = getAt(value, '/textKey')
   const draftKey = typeof draftValue === 'string' ? draftValue : ''

@@ -214,6 +214,8 @@ describe('PageEditor page', () => {
     const description = screen.getByTestId('studio-field-/description')
     const box = within(description).getByRole('textbox', { name: languageName('en', 'en') })
     expect(box).toHaveValue('Where requests wait')
+    // A page's description is a growing text area, see docs/reference/studio.md#label-texts.
+    expect(box.tagName).toBe('TEXTAREA')
     for (const before of ['/name', '/title']) {
       expect(
         screen.getByTestId(`studio-field-${before}`).compareDocumentPosition(description) &

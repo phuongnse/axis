@@ -67,7 +67,7 @@ away instead.
   texts and Cancel puts them back. The text resources' table translates many labels at once.
 - **A short text is one line.** A label, a title, a notification's subject and a field's help stay one line
   high, also in the entity designer's 320 px side panel.
-- **A text of a sentence or more grows** _(planned, #6268)_. A description, a notification's body and a
+- **A text of a sentence or more grows**. A description, a notification's body and a
   validation's message are text areas that grow from three lines to ten with their text, in the form and in
   Translations. The Translations button sits inside the box's top end corner. While the application's names
   load, such a label shows a disabled box three lines tall.

@@ -112,6 +112,15 @@ describe('LabelTexts', () => {
     }
   })
 
+  it('draws a multiline label as a disabled text area while the names load', () => {
+    renderLabel({ textKey: 'shop.title', multiline: true, withNames: false })
+
+    const box = within(screen.getByTestId('studio-label')).getByRole('textbox')
+    expect(box.tagName).toBe('TEXTAREA')
+    expect(box).toBeDisabled()
+    expect(box).toHaveAttribute('aria-busy', 'true')
+  })
+
   it('keeps a single-line box an input, as a label without multiline is', () => {
     renderLabel({ textKey: 'shop.title' })
 

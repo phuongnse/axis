@@ -1702,6 +1702,8 @@ describe('EntityDesigner', () => {
     const description = screen.getByTestId('studio-field-/description')
     const box = within(description).getByRole('textbox', { name: languageName('en', 'en') })
     expect(box).toHaveValue('What an invoice is for')
+    // A description of a sentence or more is a growing text area, see docs/reference/studio.md#label-texts.
+    expect(box.tagName).toBe('TEXTAREA')
     expect(follows(screen.getByTestId('studio-field-/name'), description)).toBe(true)
     expect(follows(screen.getByTestId('studio-field-/label'), description)).toBe(true)
     expect(follows(description, screen.getByTestId('studio-field-/displayField'))).toBe(true)
@@ -1765,6 +1767,8 @@ describe('EntityDesigner', () => {
     const onChange = renderDesigner(entityLabelled(1))
 
     const help = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help')
+    // A field's help is one line, also in the 320 px side panel, see docs/reference/studio-resource-form.md#labels.
+    expect(within(help).getByRole('textbox').tagName).toBe('INPUT')
     await userEvent.type(within(help).getByRole('textbox'), 'The code')
     await doneEntityField()
 
@@ -2781,6 +2785,11 @@ describe('EntityDesigner', () => {
     expect(router.state.location.search).toBe('?validation=totalPositive')
     expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('totalPositive')
     expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveFocus()
+    expect(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }).tagName,
+    ).toBe('TEXTAREA')
 
     await chooseOption('code', screen.getByTestId('studio-field-/validations/0/field'))
     await userEvent.clear(panel.getByRole('textbox', { name: labelOf('validations.name') }))

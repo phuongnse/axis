@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { TextProvider } from '../platform/TextProvider'
-import type { StudioNames } from '../platform/studio'
+import { languageName, type StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
+import { LabelTextsContext } from './labelTextsContext'
 import { useThemeMode } from '../platform/themeMode'
 import { emptyDescription, optionTexts } from '../test/antd'
 import { text } from '../test/texts'
@@ -565,4 +566,38 @@ describe('the texts of the identity provider editor', () => {
       }
     },
   )
+})
+
+describe('IdentityProviderEditor long texts', () => {
+  it('draws the description as a growing text area in the label context', () => {
+    const labelContext = {
+      application: 'Shop',
+      file: 'identityProviders/accounts.json',
+      name: 'accounts',
+      saved: {},
+      texts: {},
+      onTextsChange: vi.fn(),
+    }
+    render(
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <StudioNamesContext.Provider value={names}>
+              <LabelTextsContext.Provider value={labelContext}>
+                <IdentityProviderEditor
+                  value={{ ...oidc, description: { textKey: 'signIn.company.description' } }}
+                  onChange={vi.fn()}
+                />
+              </LabelTextsContext.Provider>
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>,
+    )
+
+    const box = within(screen.getByTestId('studio-field-/description')).getByRole('textbox', {
+      name: languageName('en', 'en'),
+    })
+    expect(box.tagName).toBe('TEXTAREA')
+  })
 })

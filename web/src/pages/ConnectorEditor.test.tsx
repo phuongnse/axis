@@ -7,9 +7,11 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import oauth2Fixture from '../../../tests/e2e/fixtures/studio-connector-oauth2.json'
 import { designTokensFor } from '../platform/designTokens'
 import { setAt } from '../platform/jsonPatch'
-import type { StudioBindings } from '../platform/studio'
+import { languageName, type StudioBindings, type StudioNames } from '../platform/studio'
+import { StudioNamesContext } from '../platform/studioNames'
 import { StudioBindingsContext } from '../platform/studioCatalog'
 import { TextProvider } from '../platform/TextProvider'
+import { LabelTextsContext } from './labelTextsContext'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import {
@@ -869,5 +871,39 @@ describe('ConnectorEditor blocks', () => {
       expect(root).toHaveStyle({ width: '100%' })
       expect(root.style.minWidth).toBe('')
     }
+  })
+})
+
+describe('ConnectorEditor long texts', () => {
+  it('draws the description as a growing text area in the label context', () => {
+    const labelContext = {
+      application: 'Shop',
+      file: 'connectors/purchasing.json',
+      name: 'Purchasing',
+      saved: {},
+      texts: {},
+      onTextsChange: vi.fn(),
+    }
+    render(
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <StudioNamesContext.Provider value={{ locales: ['en'], texts: [] } as unknown as StudioNames}>
+              <LabelTextsContext.Provider value={labelContext}>
+                <ConnectorEditor
+                  value={{ ...connector, description: { textKey: 'connectors.purchasing.description' } }}
+                  onChange={vi.fn()}
+                />
+              </LabelTextsContext.Provider>
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>,
+    )
+
+    const box = within(screen.getByTestId('studio-field-/description')).getByRole('textbox', {
+      name: languageName('en', 'en'),
+    })
+    expect(box.tagName).toBe('TEXTAREA')
   })
 })

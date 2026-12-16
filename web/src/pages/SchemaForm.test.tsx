@@ -1369,3 +1369,38 @@ describe('SchemaForm field widths', () => {
     expect(title).toHaveStyle({ width: '100%' })
   })
 })
+
+describe('SchemaForm long texts', () => {
+  beforeEach(() => localStorage.setItem('axis.themeMode', 'light'))
+
+  const label: JsonSchema = { type: 'object', properties: { textKey: { type: 'string' } } }
+  const schema: JsonSchema = {
+    type: 'object',
+    properties: {
+      title: label,
+      description: label,
+      message: label,
+      startCondition: { type: 'object', properties: { message: label } },
+      nested: { type: 'object', properties: { description: label } },
+    },
+  }
+  const value = {
+    title: { textKey: 'shop.title' },
+    description: { textKey: 'shop.description' },
+    message: { textKey: 'shop.message' },
+    startCondition: { message: { textKey: 'shop.start' } },
+    nested: { description: { textKey: 'shop.nested' } },
+  }
+
+  it.each([
+    ['/description', 'TEXTAREA'],
+    ['/message', 'TEXTAREA'],
+    ['/startCondition/message', 'TEXTAREA'],
+    ['/nested/description', 'TEXTAREA'],
+    ['/title', 'INPUT'],
+  ])('draws the label at %s as a %s, by its dotted path', (pointer, tag) => {
+    renderForm(schema, value)
+
+    expect(within(screen.getByTestId(`studio-group-${pointer}`)).getByRole('textbox').tagName).toBe(tag)
+  })
+})
