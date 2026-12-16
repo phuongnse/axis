@@ -1133,6 +1133,8 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     /// <summary>
     /// Resolves the assignee of a task step: the user id its <c>user</c> expression gives, or its role
     /// name. A <c>user</c> expression that fails at run time, or gives no non-blank text, fails the step.
+    /// A step with <c>users</c> fails too, because the engine does not run a task for several people yet,
+    /// see <c>docs/reference/processes.md#steps</c>.
     /// </summary>
     private static async Task<(string Kind, string Assignee)> AssignAsync(
         Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
@@ -1140,6 +1142,11 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         LoadedInstance instance,
         JsonObject input)
     {
+        if (step.Assignee.Users is not null)
+        {
+            throw Failure($"The task step '{step.Name}' gives its task to several people, which the engine does not run yet.", instance, input);
+        }
+
         if (step.Assignee.User is not { } user)
         {
             return (ProcessTasks.RoleAssignee, step.Assignee.Role!);

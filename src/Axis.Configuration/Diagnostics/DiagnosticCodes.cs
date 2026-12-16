@@ -364,6 +364,8 @@ public static class DiagnosticCodes
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
     public const string TransitionCrossesBlock = "AXC0378";
+    public const string InvalidTaskCompletion = "AXC0381";
+    public const string InvalidTaskUsers = "AXC0390";
 
     /// <summary>
     /// A <c>waitEvent</c> step does not have exactly one of <c>event</c> and a non-empty <c>events</c>, or an event

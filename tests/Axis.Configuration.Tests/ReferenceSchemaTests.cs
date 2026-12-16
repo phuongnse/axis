@@ -52,6 +52,7 @@ public sealed class ReferenceSchemaTests
         (ReferenceRelations.ProcessEntity, "process", "properties/entity", "entity"),
         (ReferenceRelations.TaskForm, "process", "properties/steps/items/properties/form", "form"),
         (ReferenceRelations.TaskRole, "process", "properties/steps/items/properties/assignee/properties/role", "role"),
+        (ReferenceRelations.TaskRole, "process", "properties/steps/items/properties/escalations/items/properties/reassign/properties/role", "role"),
         (ReferenceRelations.ConnectorCall, "process", "properties/steps/items/properties/connector/properties/name", "connector"),
         (ReferenceRelations.RaisedEvent, "process", "properties/steps/items/properties/event", "event"),
         (ReferenceRelations.AwaitedEvent, "process", "properties/steps/items/properties/event", "event"),

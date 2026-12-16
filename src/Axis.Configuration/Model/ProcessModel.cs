@@ -92,6 +92,12 @@ public sealed record TaskStepModel(
     TaskDeadlineModel? Deadline,
     IReadOnlyList<TaskEscalationModel> Escalations) : ProcessStepModel(Name)
 {
+    /// <summary>
+    /// How the task is decided when <see cref="TaskAssigneeModel.Users"/> is set, or null. See
+    /// <c>docs/reference/processes.md#steps</c>.
+    /// </summary>
+    public TaskCompletionModel? Completion { get; init; }
+
     /// <summary>The label of the task, shown in the task inbox and on the task page. It is the step's <see cref="ProcessStepModel.Label"/>, which a task always has.</summary>
     public new required TextReference Label
     {
@@ -102,9 +108,39 @@ public sealed record TaskStepModel(
 
 /// <summary>
 /// The assignee of a task: exactly one of <see cref="User"/>, a <c>text</c> expression over the
-/// subject record that gives a user id, and <see cref="Role"/>, a role name.
+/// subject record that gives a user id, <see cref="Role"/>, a role name, and <see cref="Users"/>,
+/// several people. See <c>docs/reference/processes.md#steps</c>.
 /// </summary>
-public sealed record TaskAssigneeModel(ExpressionModel? User, string? Role);
+public sealed record TaskAssigneeModel(ExpressionModel? User, string? Role)
+{
+    /// <summary>The several people the task goes to, or null. A task step has it, an escalation's reassignment does not.</summary>
+    public TaskUsersModel? Users { get; init; }
+}
+
+/// <summary>
+/// The people of a task for several people: the declared name of the child collection or <c>references</c>
+/// field of the subject they come from, and the <c>text</c> expression over one item of it that gives a user id.
+/// </summary>
+public sealed record TaskUsersModel(string From, ExpressionModel User);
+
+/// <summary>
+/// How a task for several people is decided: its rule, one of <see cref="TaskCompletionRules"/>, the
+/// <paramref name="Count"/> of the rule <c>count</c> and null for any other rule, and the declared name
+/// of the outcome taken when no outcome can win.
+/// </summary>
+public sealed record TaskCompletionModel(string Rule, int? Count, string Otherwise);
+
+/// <summary>The rules that decide a task for several people. See <c>docs/reference/processes.md#steps</c>.</summary>
+public static class TaskCompletionRules
+{
+    public const string All = "all";
+
+    public const string Any = "any";
+
+    public const string Majority = "majority";
+
+    public const string Count = "count";
+}
 
 /// <summary>An outcome of a task: its name, its label and the declared name of the step it leads to.</summary>
 public sealed record TaskOutcomeModel(string Name, TextReference Label, string Next);

@@ -81,7 +81,7 @@
         "name": { "$ref": "#/$defs/name" },
         "type": { "enum": ["decision", "task", "operation", "subProcess", "parallel", "end", "timer", "waitEvent"] },
         "branches": { "type": "array" },
-        "completion": { "$ref": "#/$defs/completion" },
+        "completion": { "type": "object" },
         "otherwise": { "$ref": "#/$defs/name" },
         "operation": { "$ref": "#/$defs/stepOperation" },
         "set": {
@@ -145,7 +145,7 @@
         },
         "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } },
         "label": { "$ref": "#/$defs/textReference" },
-        "assignee": { "$ref": "#/$defs/assignee" },
+        "assignee": { "$ref": "#/$defs/taskAssignee" },
         "form": { "$ref": "#/$defs/qualifiedName", "x-axis-reference": "form" },
         "dueIn": { "type": "string", "minLength": 1 },
         "wait": { "type": "string", "minLength": 1 },
@@ -228,7 +228,7 @@
           "then": {
             "required": ["label", "assignee", "form", "outcomes"],
             "properties": {
-              "completion": false,
+              "completion": { "$ref": "#/$defs/taskCompletion" },
               "process": false,
               "subject": false,
               "parameters": false,
@@ -324,6 +324,7 @@
             "required": ["branches", "next"],
             "properties": {
               "branches": { "minItems": 1, "items": { "$ref": "#/$defs/parallelBranch" } },
+              "completion": { "$ref": "#/$defs/completion" },
               "operation": false,
               "set": false,
               "connector": false,
@@ -628,12 +629,39 @@
         "condition": { "type": "string", "minLength": 1, "x-axis-expression": true }
       }
     },
+    "taskCompletion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": { "type": "string", "minLength": 1 },
+        "count": { "type": "number" },
+        "otherwise": { "type": "string", "minLength": 1 }
+      }
+    },
     "assignee": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "user": { "type": "string", "minLength": 1, "x-axis-expression": true },
         "role": { "type": "string", "minLength": 1, "x-axis-reference": "role" }
+      }
+    },
+    "taskUsers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "user"],
+      "properties": {
+        "from": { "$ref": "#/$defs/name" },
+        "user": { "type": "string", "minLength": 1, "x-axis-expression": true }
+      }
+    },
+    "taskAssignee": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "role": { "type": "string", "minLength": 1, "x-axis-reference": "role" },
+        "users": { "$ref": "#/$defs/taskUsers" }
       }
     },
     "escalation": {
