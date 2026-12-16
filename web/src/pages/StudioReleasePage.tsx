@@ -323,11 +323,17 @@ function ReleaseContent({
             />
           </SectionPart>
           {release.modules.length > 0 && (
-            <SectionPart testName="relaxed" heading={{ title: t('shell.studio.release.relaxed') }}>
+            <SectionPart
+              testName="relaxed"
+              heading={{ title: t('shell.studio.release.relaxed'), line: t('shell.studio.release.relaxed.line') }}
+            >
               <RelaxedPoints relaxed={first.relaxed} locale={locale} />
             </SectionPart>
           )}
-          <SectionPart testName="changes" heading={{ title: compareTitle(release, t) }}>
+          <SectionPart
+            testName="changes"
+            heading={{ title: compareTitle(release, t), line: t('shell.studio.release.changes.line') }}
+          >
             {release.previous === null || release.changes === null ? (
               <Typography.Text>{t('shell.studio.release.changes.first')}</Typography.Text>
             ) : (
@@ -346,7 +352,10 @@ function ReleaseContent({
               </>
             )}
           </SectionPart>
-          <SectionPart testName="parts" heading={{ title: t('shell.studio.release.parts') }}>
+          <SectionPart
+            testName="parts"
+            heading={{ title: t('shell.studio.release.parts'), line: t('shell.studio.release.parts.line') }}
+          >
             <AxisTable<PartRow>
               columns={partColumns}
               rowKey={(row) => row.key}
@@ -355,7 +364,10 @@ function ReleaseContent({
               emptyText={t('shell.studio.release.parts.none')}
             />
           </SectionPart>
-          <SectionPart testName="activations" heading={{ title: t('shell.studio.release.activations') }}>
+          <SectionPart
+            testName="activations"
+            heading={{ title: t('shell.studio.release.activations'), line: t('shell.studio.release.activations.line') }}
+          >
             <AxisTable<ActivationRow>
               columns={activationColumns}
               rowKey={(row) => row.key}

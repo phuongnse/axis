@@ -263,7 +263,7 @@ describe('SidePanel headings', () => {
   it('draws a part inside it as a level-three heading', () => {
     renderPanel({
       body: (
-        <SectionPart testName="p" heading={{ title: 'Part' }}>
+        <SectionPart testName="p" heading={{ title: 'Part', line: '' }}>
           <p>Part body</p>
         </SectionPart>
       ),

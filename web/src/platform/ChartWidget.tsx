@@ -138,7 +138,8 @@ export function ChartWidget({ widget, locale, pageValues }: ChartWidgetProps) {
     <Tile testId="chart-widget" busy={loading} style={{ display: 'block' }}>
       <SectionPart
         testId="chart-part"
-        heading={{ title }}
+        // The configuration gives no description, so the part has no line, see docs/reference/shell.md#layout.
+        heading={{ title, line: '' }}
         message={
           truncated && <AxisAlert data-testid="chart-truncated" kind="info" message={t('shell.chart.truncated')} />
         }

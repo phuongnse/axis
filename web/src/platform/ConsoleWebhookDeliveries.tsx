@@ -141,7 +141,10 @@ export function ConsoleWebhookDeliveries({ applications, locale }: ConsoleWebhoo
   )
 
   return (
-    <SectionPart testId="console-webhook-deliveries" heading={{ title: t('shell.console.webhooks.title') }}>
+    <SectionPart
+      testId="console-webhook-deliveries"
+      heading={{ title: t('shell.console.webhooks.title'), line: t('shell.console.webhooks.line') }}
+    >
       <AxisTable<ConsoleWebhookDelivery>
         rowKey={(row) => row.id}
         columns={columns}

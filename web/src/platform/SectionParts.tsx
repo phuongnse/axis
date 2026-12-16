@@ -100,15 +100,19 @@ const controls =
 /** The fold of a part: a fold button named by `title`, and the `summary` that shows beside the heading while closed. */
 type SectionPartFold = { open: boolean; onToggle: () => void; title: string; summary?: string }
 
-/** The heading of a part, and its line when it has one. */
-type SectionPartHeading = { title: ReactNode; line?: string; tags?: ReactNode }
+/**
+ * The heading of a part and its line. The line is `''` when the part's title comes from an application's configuration,
+ * which gives no description, so no line node is drawn, see docs/reference/shell.md#layout ('Every part has its line').
+ */
+type SectionPartHeading = { title: ReactNode; line: string; tags?: ReactNode }
 
 /** A part folds only with a heading, so TypeScript rejects `fold` without `heading`. */
 type HeadingAndFold =
   | {
       /**
-       * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
-       * heading at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
+       * The heading and its line, see docs/reference/shell.md#layout ('Every part has its line'). None for the last section
+       * of unnamed properties. `tags` are drawn beside the heading at regular weight, as `PageHeading` draws its tags, and
+       * stay outside the heading's accessible name, see
        * docs/reference/shell.md#layout ('A part's heading row').
        */
       heading: SectionPartHeading
@@ -123,7 +127,7 @@ type HeadingAndFold =
 
 /**
  * A part of a page or a Studio section, see docs/reference/shell.md#layout and docs/reference/studio-resource-form.md#sections:
- * an optional heading, its optional line and an action on the right of the heading, with no panel. A part with no
+ * an optional heading, its line and an action on the right of the heading, with no panel. A part with no
  * heading is its fields alone. Its `message`, if it has one, is drawn first in its body, under the heading and above the
  * content, see docs/reference/actions-and-controls.md#messages. It draws the `borderSubtle` rule above itself when
  * `SectionParts` says a part comes before it.
@@ -208,7 +212,7 @@ export function SectionPart({
   const headingBlock = (
     <div style={{ minWidth: 0 }}>
       {titleRow}
-      {heading?.line !== undefined && (
+      {heading !== undefined && heading.line !== '' && (
         <Typography.Text style={{ color: colour.textMuted }}>{heading.line}</Typography.Text>
       )}
     </div>

@@ -57,7 +57,7 @@ function twoParts(prefix: string) {
   return (
     <SectionParts>
       {['one', 'two'].map((name) => (
-        <SectionPart key={name} testName={`${prefix}-${name}`} heading={{ title: name }}>
+        <SectionPart key={name} testName={`${prefix}-${name}`} heading={{ title: name, line: '' }}>
           <span>Fields</span>
         </SectionPart>
       ))}

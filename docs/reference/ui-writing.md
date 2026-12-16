@@ -75,7 +75,7 @@ Each kind of text has its own shape, the same on every screen:
 | Dialog title              | The question or the task, as the finish button names it.                      | Delete the role?                                                              |
 | Field label               | A noun phrase, no period, no colon.                                           | Display field                                                                 |
 | Help text                 | One sentence that says what the field is for or what to enter, with a period. | The field that names a record in lists and pickers.                           |
-| Part's line | One short sentence that says what the part holds, with a period. _(planned, #6255)_ | How long the text may be. |
+| Part's line | One short sentence that says what the part holds, with a period. | How long the text may be. |
 | Placeholder (of an input) | Not used: what a placeholder would say goes into the help text.               |                                                                               |
 | Validation message        | What to do, as a short imperative, with a period.                             | Enter a name.                                                                 |
 | Error message             | What happened, why if known, and what to do, with a period.                   | The entity could not be saved because its name is taken. Choose another name. |

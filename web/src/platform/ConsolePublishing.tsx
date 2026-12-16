@@ -245,7 +245,10 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
   )
 
   return (
-    <SectionPart testId="console-publishing" heading={{ title: t('shell.console.publishing.title') }}>
+    <SectionPart
+      testId="console-publishing"
+      heading={{ title: t('shell.console.publishing.title'), line: t('shell.console.publishing.line') }}
+    >
       <Flex vertical gap="middle">
         <Select
           style={{ minWidth: 200, maxWidth: 400 }}

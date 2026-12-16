@@ -95,7 +95,7 @@ const widgets: Record<string, ReactElement> = {
   ),
   'SectionParts with a part with a heading and one without': (
     <SectionParts>
-      <SectionPart testName="named" heading={{ title: 'Named' }}>
+      <SectionPart testName="named" heading={{ title: 'Named', line: '' }}>
         <Input />
       </SectionPart>
       <SectionPart testName="unnamed">

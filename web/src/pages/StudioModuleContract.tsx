@@ -237,6 +237,7 @@ function Points({ values }: { values: string[] }) {
 function ContractTable<T extends object>({
   testId,
   title,
+  line,
   rows,
   columns,
   main,
@@ -244,6 +245,7 @@ function ContractTable<T extends object>({
 }: {
   testId: string
   title: string
+  line: string
   rows: T[]
   columns: {
     key: string
@@ -258,7 +260,7 @@ function ContractTable<T extends object>({
     return null
   }
   return (
-    <SectionPart testId={testId} heading={{ title }} action={main}>
+    <SectionPart testId={testId} heading={{ title, line }} action={main}>
       <AxisTable<{ key: number; row: T }>
         rowKey={(entry) => String(entry.key)}
         emptyText={t('shell.table.empty')}
@@ -716,6 +718,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-states"
           title={t('shell.studio.contract.states')}
+          line={t('shell.studio.contract.states.line')}
           rows={view.states}
           main={
             hasLifecycle ? (
@@ -763,6 +766,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-transitions"
           title={t('shell.studio.contract.transitions')}
+          line={t('shell.studio.contract.transitions.line')}
           rows={view.transitions}
           main={
             hasLifecycle ? (
@@ -829,6 +833,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-validations"
           title={t('shell.studio.contract.validations')}
+          line={t('shell.studio.contract.validations.line')}
           rows={view.validations}
           columns={[
             {
@@ -856,6 +861,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-effects"
           title={t('shell.studio.contract.effects')}
+          line={t('shell.studio.contract.effects.line')}
           rows={view.effects}
           columns={[
             {
@@ -883,6 +889,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-ceiling"
           title={t('shell.studio.contract.ceiling')}
+          line={t('shell.studio.contract.ceiling.line')}
           rows={view.ceiling}
           columns={[
             {

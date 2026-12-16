@@ -203,7 +203,7 @@ load. Once it has loaded, Live is left out when there is no live release. Live a
 Each block is a part, as a [resource form's sections](studio-resource-form.md#sections) are,
 with its title as its heading. The blocks sit a rule apart. Outside the blocks, the page holds only the heading, the description and the gaps between the blocks.
 
-- **Each block's line** _(planned, #6255)_. Each block's heading has a line saying what the block holds.
+- **Each block's line**. Each block's heading has a line saying what the block holds.
 
 ## Change list
 

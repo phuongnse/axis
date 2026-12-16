@@ -751,7 +751,8 @@ export function useRecordForm(
         <SectionPart
           key={index}
           testId={`form-group-${index}`}
-          heading={showTitle && section.titleKey !== null ? { title: t(section.titleKey) } : undefined}
+          // The configuration gives no description, so the part has no line, see docs/reference/shell.md#layout.
+          heading={showTitle && section.titleKey !== null ? { title: t(section.titleKey), line: '' } : undefined}
         >
           <ColumnGrid rowGap={spacing.lg}>
             {visible.map((entry) => {
