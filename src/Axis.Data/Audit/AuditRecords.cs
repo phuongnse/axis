@@ -39,6 +39,14 @@ public static class AuditRecords
         ORDER BY "details"->>'userId', "occurred_at" DESC, "id" DESC
         """;
 
+    private const string LastActorNamesSql =
+        """
+        SELECT DISTINCT ON ("record_id", "actor") "record_id", "actor", "actor_name"
+        FROM "axis"."audit_records"
+        WHERE "entity_id" = @entity AND "record_id" = ANY(@records) AND "actor" = ANY(@actors) AND "actor_name" IS NOT NULL
+        ORDER BY "record_id", "actor", "occurred_at" DESC, "id" DESC
+        """;
+
     /// <summary>
     /// Appends <paramref name="entry"/> in <paramref name="transaction"/>, so the audit record
     /// commits or rolls back with the caller's transaction and never on its own. Its time is the
@@ -173,6 +181,43 @@ public static class AuditRecords
         }
 
         return actions;
+    }
+
+    /// <summary>
+    /// The display name that the newest audit record of each actor stored, for the records of the entity
+    /// <paramref name="entityId"/> in <paramref name="actors"/>, which maps a record id to its actor. A record
+    /// whose actor has no audit record with a stored name is not in the result.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, string>> FindStoredActorNamesAsync(
+        NpgsqlConnection connection,
+        Guid entityId,
+        IReadOnlyDictionary<Guid, string> actors,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(actors);
+
+        var names = new Dictionary<Guid, string>();
+        if (actors.Count == 0)
+        {
+            return names;
+        }
+
+        await using var command = new NpgsqlCommand(LastActorNamesSql, connection);
+        command.Parameters.AddWithValue("entity", entityId);
+        command.Parameters.Add(new NpgsqlParameter("records", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = actors.Keys.ToArray() });
+        command.Parameters.Add(new NpgsqlParameter("actors", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = actors.Values.Distinct(StringComparer.Ordinal).ToArray() });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var record = reader.GetGuid(0);
+            if (actors.TryGetValue(record, out var actor) && string.Equals(actor, reader.GetString(1), StringComparison.Ordinal))
+            {
+                names[record] = reader.GetString(2);
+            }
+        }
+
+        return names;
     }
 
     private static NpgsqlParameter Uuid(string name, Guid? value) =>

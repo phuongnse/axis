@@ -7,6 +7,7 @@ using Axis.Configuration.Storage;
 using Axis.Configuration.Tests;
 using Axis.Data;
 using Axis.Data.Naming;
+using Axis.Data.Profiles;
 using Axis.Data.Schema;
 using Axis.Data.Storage;
 using Axis.Hosting.Problems;
@@ -243,6 +244,34 @@ public sealed class RecordApiFixture : IAsyncLifetime
             $"INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(entity.Id))} ({string.Join(", ", columns)}) VALUES ({string.Join(", ", parameters)})";
         await command.ExecuteNonQueryAsync();
         return id;
+    }
+
+    /// <summary>Gives <paramref name="userId"/> a user profile in <paramref name="tenant"/>, as a first sign-in does.</summary>
+    public async Task InsertProfileAsync(string tenant, string userId, string displayName)
+    {
+        await using var connection = await _dataSources[tenant].OpenConnectionAsync();
+        await UserProfiles.UpsertAsync(connection, userId, displayName, null, null);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="actor"/> the last updater of the record in <paramref name="tenant"/> and adds an audit record
+    /// of that actor, with <paramref name="storedName"/> as the name an older write stored.
+    /// </summary>
+    public async Task SetUpdaterAsync(string tenant, string entityName, Guid recordId, string actor, string? storedName)
+    {
+        Assert.True(Model.TryGetEntity(entityName, out var entity));
+        await using var command = _dataSources[tenant].CreateCommand(
+            $$"""
+            UPDATE {{EntityNaming.QualifiedTable(EntityNaming.Table(entity.Id))}} SET "updated_by" = @actor WHERE "id" = @record;
+            INSERT INTO axis.audit_records (id, occurred_at, actor, actor_name, action, application_id, entity_id, record_id, details)
+            VALUES (gen_random_uuid(), now(), @actor, @name::text, 'record.updated', @application, @entity, @record, '{}'::jsonb)
+            """);
+        command.Parameters.AddWithValue("actor", actor);
+        command.Parameters.AddWithValue("record", recordId);
+        command.Parameters.AddWithValue("name", (object?)storedName ?? DBNull.Value);
+        command.Parameters.AddWithValue("application", Model.Manifest.Id);
+        command.Parameters.AddWithValue("entity", entity.Id);
+        await command.ExecuteNonQueryAsync();
     }
 
     /// <summary>Deletes every row of the fixture entities in both tenants; items first, as they reference departments, and jobs before the people they list.</summary>

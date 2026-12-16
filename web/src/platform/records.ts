@@ -39,6 +39,10 @@ export type FieldLabel = string | RowLabels[] | (string | null)[]
 export interface RecordItem {
   id: string
   version: number
+  /** When the record was last changed, a system field the server leaves out when the user may not read the record. */
+  updatedAt?: string | null
+  /** The actor of the last change: a user id, a service account id or `system`. Left out like `updatedAt`. */
+  updatedBy?: string | null
   values: Record<string, FieldValue>
   /** A reference field's label, the labels of a references field's ids, and for a child collection with references the labels of each row, in row order. */
   labels: Record<string, FieldLabel>

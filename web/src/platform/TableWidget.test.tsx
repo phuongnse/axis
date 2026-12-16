@@ -326,6 +326,57 @@ describe('TableWidget', () => {
     expect(within(row).getByText(text('shell.table.no'))).toBeInTheDocument()
   })
 
+  it('ends an entity table with Updated and Updated by, which sort and filter through the record API', async () => {
+    const page = `{"items":[{"id":"${noteId}","version":2,"updatedAt":"2026-12-10T08:30:00.000000Z","updatedBy":"fia","values":{"title":"Buy paper","done":false,"dueAt":null,"category":"${categoryId}"},"labels":{"category":"Office","updatedBy":"Fiona Finance"}},{"id":"${categoryId}","version":1,"updatedAt":"2026-12-09T08:30:00.000000Z","updatedBy":"system","values":{"title":"Seeded","done":false,"dueAt":null,"category":null},"labels":{}}],"page":1,"pageSize":20,"totalCount":2}`
+    const requests = stubRecords(page)
+
+    renderWidget()
+
+    const row = await screen.findByRole('row', { name: /Buy paper/ })
+    const headers = screen.getAllByRole('columnheader')
+    expect(headers.slice(-2).map((header) => header.textContent)).toEqual([
+      text('shell.table.updated'),
+      text('shell.table.updatedBy'),
+    ])
+    expect(headers.slice(-2).filter(isSortableHeader)).toHaveLength(2)
+    expect(within(row).getByText('Fiona Finance')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('row', { name: /Seeded/ })).getByText(text('shell.table.system')),
+    ).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.table.updatedBy') }))
+    await waitFor(() => expect(search()).toBe('?sort=updatedBy'))
+    await waitFor(() => expect(requests()).toContain(`${recordsPath}?sort=updatedBy`))
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
+    expect(optionTexts(shownDropdown()!)).toContain('Updated')
+    expect(optionTexts(shownDropdown()!)).toContain('Updated by')
+  })
+
+  it('shows the id of an updater with no name as plain text', async () => {
+    stubRecords(
+      `{"items":[{"id":"${noteId}","version":2,"updatedAt":"2026-12-10T08:30:00.000000Z","updatedBy":"ghost","values":{"title":"Buy paper","done":false,"dueAt":null,"category":null},"labels":{}}],"page":1,"pageSize":20,"totalCount":1}`,
+    )
+
+    renderWidget()
+
+    const row = await screen.findByRole('row', { name: /Buy paper/ })
+    expect(within(row).getByText('ghost')).toBeInTheDocument()
+  })
+
+  it('has neither Updated nor Updated by on a data source table', async () => {
+    stubRecords(
+      `{"items":[{"id":"${noteId}","values":{"title":"Buy paper","departmentName":"Finance"},"labels":{}}],"page":1,"pageSize":10,"totalCount":1}`,
+    )
+
+    renderWidget('?pageSize=10', noteListWidget)
+
+    await screen.findByRole('row', { name: /Buy paper/ })
+    expect(screen.queryByRole('columnheader', { name: text('shell.table.updated') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: text('shell.table.updatedBy') })).not.toBeInTheDocument()
+  })
+
   it('has no Columns button, as the table widget keeps Columns off until the column chooser arrives', async () => {
     stubRecords()
 
@@ -956,7 +1007,8 @@ describe('TableWidget', () => {
       entity: { ...noteWidget.entity!, fields: [field('title', 'text', null)] },
     })
 
-    const dash = await screen.findByText('—')
+    // Updated and Updated by show the dash too, as the record gives neither.
+    const [dash] = await screen.findAllByText('—')
     expect(dash).toHaveStyle({ fontStyle: 'italic' })
     // The colour is the muted text token, not the plain text colour.
     expect(dash).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
@@ -1245,7 +1297,12 @@ describe('TableWidget', () => {
       renderWidget('', widget)
 
       const row = await screen.findByRole('row', { name: /Buy paper/ })
-      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Headline', 'Closed'])
+      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+        'Headline',
+        'Closed',
+        'Updated',
+        'Updated by',
+      ])
       expect(within(row).getByRole('link', { name: 'Buy paper' })).toHaveAttribute('href', `/e2e/noteform/${noteId}`)
     })
 
@@ -1729,7 +1786,7 @@ describe('TableWidget filter', () => {
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
     await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
-    expect(optionTexts(shownDropdown()!)).toEqual(['Headline', 'Progress'])
+    expect(optionTexts(shownDropdown()!)).toEqual(['Headline', 'Progress', 'Updated', 'Updated by'])
 
     await chooseOption('Progress')
     await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') }))
