@@ -444,9 +444,11 @@ export function groupsOf(pages) {
 
 /**
  * Asks once per group, at most `readers` at a time, and returns the findings of all groups in order. At the usage
- * limit no further group is asked: the step fails with one line that names the limit and the groups not asked.
+ * limit no further group is asked, and the findings of the groups that answered are returned. The limit then writes
+ * one warning line through `warn`, and the groups not read wait for their next turn. Any other failed answer fails
+ * the call after every group has settled.
  */
-export async function readGroups(groups, ask) {
+export async function readGroups(groups, ask, warn = (line) => console.error(line)) {
   const results = new Array(groups.length)
   let next = 0
   let limit = null
@@ -456,21 +458,26 @@ export async function readGroups(groups, ask) {
       try {
         results[i] = { findings: parseAnswer(await ask(groups[i])) }
       } catch (error) {
-        if (error instanceof UsageLimitError) limit = error
-        results[i] = { error: `${groups[i][0]}…: ${error.message}` }
+        if (error instanceof UsageLimitError) {
+          limit = error
+          results[i] = { limited: true }
+        } else {
+          results[i] = { error: `${groups[i][0]}…: ${error.message}` }
+        }
       }
     }
   })
   await Promise.all(lanes)
+  const failed = results.filter((r) => r?.error).map((r) => r.error)
   if (limit) {
-    const asked = results.filter((r) => r !== undefined).length
-    throw new Error(
-      `Stopped at the Claude subscription's usage limit (${limit.result}): ${groups.length - asked} of ${groups.length} groups were not asked.`,
-    )
+    // Spreading the array turns the holes of groups never asked into undefined, which filter would otherwise skip.
+    const unread = [...results].filter((r) => r === undefined || r.limited).length
+    const line = `Stopped at the Claude subscription's usage limit (${limit.result}): ${unread} of ${groups.length} groups were not read. Their pages are read again at their next turn.`
+    if (failed.length) throw new Error([...failed, line].join('\n'))
+    warn(`::warning::${line}`)
   }
-  const failed = results.filter((r) => r.error)
-  if (failed.length) throw new Error(failed.map((r) => r.error).join('\n'))
-  return results.flatMap((r) => r.findings)
+  if (failed.length) throw new Error(failed.join('\n'))
+  return results.flatMap((r) => r?.findings ?? [])
 }
 
 async function read(runNumber) {
