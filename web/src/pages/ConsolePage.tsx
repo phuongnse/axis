@@ -76,7 +76,10 @@ export function ConsolePage() {
       {loadFailed && <AxisAlert data-testid="console-error" kind="error" message={t('shell.console.loadFailed')} />}
       {tenant && !forbidden && (
         <SectionParts>
-          <SectionPart testId="console-tenant" heading={{ title: t('shell.console.tenant.title') }}>
+          <SectionPart
+            testId="console-tenant"
+            heading={{ title: t('shell.console.tenant.title'), line: t('shell.console.tenant.line') }}
+          >
             <Flex vertical gap="middle">
               <Flex gap="small" align="center">
                 <span>{t('shell.console.tenant.status')}</span>

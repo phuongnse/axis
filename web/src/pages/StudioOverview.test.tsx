@@ -95,6 +95,20 @@ describe('Blocks', () => {
       ).toBeInTheDocument()
     }
   })
+
+  it('gives each block its line under its title', () => {
+    renderOverview({ resources: [], history: live })
+
+    const blocks = [
+      ['shell.studio.overview.getStarted', 'shell.studio.overview.getStarted.line'],
+      ['shell.studio.overview.live', 'shell.studio.overview.live.line'],
+      ['shell.studio.overview.changes', 'shell.studio.overview.changes.line'],
+      ['shell.studio.overview.more', 'shell.studio.overview.more.line'],
+    ] as const
+    for (const [title, line] of blocks) {
+      expect(section(text(title)).getByText(text(line))).toBeInTheDocument()
+    }
+  })
 })
 
 describe('Get started', () => {

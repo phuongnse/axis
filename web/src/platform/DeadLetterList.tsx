@@ -143,7 +143,10 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
 
   return (
     <>
-      <SectionPart testId="inspector-dead-letters" heading={{ title: t('shell.inspector.deadLetters.title') }}>
+      <SectionPart
+        testId="inspector-dead-letters"
+        heading={{ title: t('shell.inspector.deadLetters.title'), line: t('shell.inspector.deadLetters.line') }}
+      >
         <AxisTable<DeadLetterItem>
           rowKey={(item) => item.id}
           columns={columns}

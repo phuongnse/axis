@@ -137,7 +137,10 @@ export function StudioPublishPage({
           </AxisFieldGroup>
         </SectionPart>
         {changes !== null && changes.diff.resources.length > 0 && (
-          <SectionPart testName="publish-changes" heading={{ title: t('shell.studio.publish.changes') }}>
+          <SectionPart
+            testName="publish-changes"
+            heading={{ title: t('shell.studio.publish.changes'), line: t('shell.studio.publish.changes.line') }}
+          >
             <StudioChanges
               files={changes.diff.resources}
               resources={resources}
