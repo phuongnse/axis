@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
+using Axis.Configuration.Resources;
 using Axis.Data.Audit;
 using Axis.Expressions.Evaluation;
 using Axis.Processes.Work;
@@ -72,31 +73,45 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// Runs an <c>end</c> step on a path: the path becomes <c>completed</c>, and when no path of its block still runs the
-    /// instance goes on to the block's <c>next</c>. The transaction locks the instance, then the block's paths, before it writes,
-    /// so two paths that end at once queue and exactly one sees every branch ended. The path's end writes no audit record. The
-    /// block's resume writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next item.
+    /// Whether the rule of a block holds with <paramref name="completed"/> branches <c>completed</c>, while some branch still runs.
+    /// Only a branch that completed counts. The rule <c>all</c> never holds here, since the block then goes on only when no
+    /// branch runs. With fewer branches than <c>count</c>, the block waits for all of them. The <paramref name="condition"/> is
+    /// checked only under the rule <c>condition</c>.
     /// </summary>
+    private static async Task<bool> RuleHoldsAsync(ParallelCompletionModel completion, int completed, Func<Task<bool>> condition, Func<ProcessStepException> unknown) =>
+        completion.Rule switch
+        {
+            StepCompletionDefinition.All => false,
+            StepCompletionDefinition.Any => completed >= 1,
+            StepCompletionDefinition.CountRule => completed >= completion.Count,
+            StepCompletionDefinition.ConditionRule => await condition(),
+            _ => throw unknown(),
+        };
+
+    /// <summary>
+    /// Runs an <c>end</c> step on a path: the path becomes <c>completed</c>. The instance goes on to the block's <c>next</c> when no
+    /// path of the block still runs, or when the block's rule (<c>any</c>, <c>count</c> or <c>condition</c>) holds, and the same
+    /// transaction then cancels the block's live paths. The caller has locked the instance, and this locks the block's paths before it
+    /// writes, so two paths that end at once queue and exactly one sees the rule hold. The path's end writes no audit record. The
+    /// block's resume writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next
+    /// item. See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    /// <param name="root">The instance as the caller locked it: waiting on the block of the path.</param>
     private async Task EndPathAsync(
         WorkItemContext context,
         ProcessModel process,
         LoadedPath path,
         ProcessStepModel step,
         LoadedInstance instance,
+        (string State, string Step, long Revision) root,
         JsonObject input,
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
         CancellationToken cancellationToken)
     {
         var block = FindBlock(process, path)!;
         if (!process.TryGetStep(block.Next, out _))
         {
             throw Failure($"The process '{process.Name}' has no step '{block.Next}'.", instance, input);
-        }
-
-        var locked = await ProcessPaths.LockInstanceAsync(context.Transaction, instance.Id, cancellationToken);
-        if (locked is not { State: ProcessStarts.Waiting } root || !string.Equals(root.Step, block.Name, StringComparison.OrdinalIgnoreCase))
-        {
-            LogPathNotRunning(instance.Id, path.Id, locked?.State);
-            return;
         }
 
         await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
@@ -113,9 +128,24 @@ internal sealed partial class ProcessStepHandler
 
         // A fresh read after the lock, so it sees the paths that ended before this one.
         var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
-        if (siblings.Any(sibling => sibling.State is ProcessStarts.Running or ProcessStarts.Waiting))
+        async Task<bool> Condition()
         {
-            return;
+            var result = await evaluate(block.Completion.Condition!);
+            return result.Error is { } error
+                ? throw ExpressionFailure($"completion condition of the block '{block.Name}'", step, error, instance, input)
+                : result.Value is true;
+        }
+
+        var live = siblings.Where(sibling => sibling.State is ProcessStarts.Running or ProcessStarts.Waiting).Select(sibling => sibling.Id).ToList();
+        if (live.Count > 0)
+        {
+            var completed = siblings.Count(sibling => sibling.State == ProcessStarts.Completed);
+            if (!await RuleHoldsAsync(block.Completion, completed, Condition, () => Failure($"The block '{block.Name}' has the unknown rule '{block.Completion.Rule}'.", instance, input)))
+            {
+                return;
+            }
+
+            await ProcessPaths.CancelAsync(context.Transaction, instance.Id, live, input, instance.Now, cancellationToken);
         }
 
         if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, block.Next, cancellationToken))
@@ -151,8 +181,8 @@ internal sealed partial class ProcessStepHandler
 
     /// <summary>
     /// Records the failure of a step of a path: the path becomes <c>failed</c> and the instance that waits on its block
-    /// fails with it, with the step's history row on the path and the <c>process.failed</c> audit record. The transaction
-    /// takes the locks of <see cref="EndPathAsync"/> in the same order. An item whose path or instance changed since writes nothing.
+    /// fails with it, with the step's history row on the path and the <c>process.failed</c> audit record. The block's other live
+    /// paths are cancelled first. The transaction takes the locks of <see cref="EndPathAsync"/> in the same order. An item whose path or instance changed since writes nothing.
     /// </summary>
     private async Task OnPathFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)
     {
@@ -170,7 +200,7 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
-        await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, path.ParentPathId, path.Block, cancellationToken);
+        var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, path.ParentPathId, path.Block, cancellationToken);
         var failure = exception as ProcessStepException;
         var revision = failure?.Revision ?? path.Revision;
         var step = failure?.Step ?? path.Step ?? path.Block;
@@ -179,6 +209,10 @@ internal sealed partial class ProcessStepHandler
             LogStaleRevision(instanceId, step, revision);
             return;
         }
+
+        // The failed branch fails its block, so the branches still running stop first, before the instance fails.
+        var live = siblings.Where(sibling => sibling.Id != pathId && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting)).Select(sibling => sibling.Id).ToList();
+        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken);
 
         if (!await ProcessSteps.TryFailWaitingAsync(context.Transaction, instanceId, root.Step, root.Revision, cancellationToken))
         {

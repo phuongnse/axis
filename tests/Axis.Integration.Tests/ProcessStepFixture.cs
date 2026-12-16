@@ -614,17 +614,17 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return (releaseId, model);
     }
 
-    /// <summary>Waits until one session of the tenant database waits on a lock, and fails when <paramref name="run"/> ends first.</summary>
-    public Task WaitUntilBlockedOnLockAsync(Task run) =>
+    /// <summary>Waits until <paramref name="sessions"/> sessions of the tenant database wait on a lock, and fails when <paramref name="run"/> ends first.</summary>
+    public Task WaitUntilBlockedOnLockAsync(Task run, int sessions = 1) =>
         Polling.WaitForAsync(
             async () =>
             {
                 var count = await AdminCountAsync(
                     "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
-                Assert.True(count == 1 || !run.IsCompleted, "The step ended before it waited on a row lock.");
+                Assert.True(count == sessions || !run.IsCompleted, "The step ended before it waited on a row lock.");
                 return count;
             },
-            count => count == 1,
+            count => count == sessions,
             "The step never waited on a row lock.",
             _lockWaitTimeout);
 

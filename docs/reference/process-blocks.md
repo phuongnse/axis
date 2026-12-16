@@ -41,7 +41,11 @@ and finance can read a contract side by side, and the process moves on when both
   - `count`: `count` branches have ended. `count` is a positive whole number. When fewer branches run than
     `count`, the block waits for all of them.
   - `condition`: a boolean `condition` is true. It is checked each time a branch ends, with the scope of a
-    decision's `when`.
+    decision's `when`. It is not checked once every branch has ended. A run-time error in it fails the
+    `end` step of the branch that ended, with the problem `expressionFailed`.
+
+  Only a branch whose path is `completed` counts toward `any` and `count`. A failed or cancelled branch
+  does not.
 - **Going on.** When its rule holds, the block goes on to `next`. When every branch has ended, the block
   goes on whatever its rule says, so no path waits for a join that never comes.
 - **Cancelling.** When the rule holds, the branches still running are cancelled, and their open tasks are
