@@ -733,18 +733,27 @@ internal static class ProcessChecker
                 Resolve(step.Next!));
         }
 
-        // A checked wait for event step has a loaded event, and a valid timeout.
+        // A checked wait for event step has a loaded event in each entry, and a valid timeout. A step written with
+        // one event has one entry.
         WaitEventStepModel BuildWaitEvent(ProcessStepDefinition step)
         {
-            var @event = findEvent(step.Event!)!;
+            IReadOnlyList<WaitEventEntryDefinition> entries = step.Events
+                ?? [new WaitEventEntryDefinition { Event = step.Event!, When = step.When, Next = step.Next! }];
             return new WaitEventStepModel(
                 step.Name,
-                @event.Name,
-                step.When is { } when ? ExpressionModel.Compile(when, ExpressionScopes.ForEventPayload(@event.Fields), ExpressionType.Boolean) : null,
+                [
+                    .. entries.Select(entry =>
+                    {
+                        var @event = findEvent(entry.Event)!;
+                        return new WaitEventEntryModel(
+                            @event.Name,
+                            entry.When is { } when ? ExpressionModel.Compile(when, ExpressionScopes.ForEventPayload(@event.Fields), ExpressionType.Boolean) : null,
+                            Resolve(entry.Next));
+                    }),
+                ],
                 step.Timeout is { } timeout && IsoDuration.TryParse(timeout.After, out var after)
                     ? new WaitTimeoutModel(after, timeout.After, Resolve(timeout.Next))
-                    : null,
-                Resolve(step.Next!));
+                    : null);
         }
 
         // A checked assignee has exactly one of user and role. A module process names a role slot, and
@@ -1149,6 +1158,12 @@ internal static class ProcessChecker
             {
                 var outcomePath = $"{path}/outcomes/{outcome}/next";
                 transitions[index].Add(new Transition(Resolve(step.Outcomes![outcome].Next, outcomePath), outcomePath));
+            }
+
+            for (var entry = 0; entry < (step.Events?.Count ?? 0); entry++)
+            {
+                var entryPath = $"{path}/events/{entry}/next";
+                transitions[index].Add(new Transition(Resolve(step.Events![entry].Next, entryPath), entryPath));
             }
 
             if (step.Deadline is { } deadline)
@@ -2305,6 +2320,11 @@ internal static class ProcessChecker
     /// its own errors, ignoring letter case, and the step then stops. The event is about
     /// <paramref name="entity"/>, unless the subject entity or the event's own entity is unknown. A
     /// <c>when</c> type-checks as a <c>boolean</c> over the payload fields of the event.
+    /// A step has exactly one of <c>event</c> and a non-empty <c>events</c>, and no <c>when</c> or <c>next</c>
+    /// beside <c>events</c>, or it is <see cref="DiagnosticCodes.InvalidWaitEventEvents"/> at the step. An entry
+    /// whose event repeats an earlier one, ignoring letter case, is the same code at the entry. Each entry's
+    /// <c>event</c> and <c>when</c> get those checks at <c>/steps/{i}/events/{j}</c>.
+    /// See <c>docs/reference/process-flow.md#wait-for-event-step</c>.
     /// </summary>
     private static void CheckWaitEvents(
         ProcessResource process,
@@ -2330,37 +2350,92 @@ internal static class ProcessChecker
                     $"{path}/timeout/after");
             }
 
-            var eventName = step.Event!;
-            if (findEvent(eventName) is not { } @event)
+            var hasEvent = step.Event is not null;
+            var hasEvents = step.Events is not null;
+            if (hasEvent == hasEvents)
             {
-                // An event file that was not loaded because of its own errors is not reported again.
-                if (!unloadedEventNames.Contains(eventName))
-                {
-                    report(
-                        DiagnosticCodes.UnknownStepEvent,
-                        $"The event '{eventName}' was not found. No loaded event has that name.",
-                        $"{path}/event");
-                }
-
+                report(
+                    DiagnosticCodes.InvalidWaitEventEvents,
+                    hasEvent
+                        ? "A 'waitEvent' step has both 'event' and 'events'. Keep one: 'event' for a single event, or 'events' for a list of events that each have their own 'next'."
+                        : "A 'waitEvent' step has neither 'event' nor 'events'. Name the event it waits for in 'event', or list several in 'events'.",
+                    path);
                 continue;
             }
 
-            references.Add(process, $"{path}/event", ReferenceRelations.AwaitedEvent, ResourceNode.Of(@event));
-
-            if (entity is not null && findEntity(@event.Entity) is { } eventEntity && !ReferenceEquals(eventEntity, entity))
+            if (step.Events is not { } events)
             {
-                report(
-                    DiagnosticCodes.WaitEventOverOtherEntity,
-                    $"The event '{@event.Name}' is about the entity '{eventEntity.Name}'. A step can wait only for an event about the process's entity '{entity.Name}'.",
-                    $"{path}/event");
+                CheckAwaited(step.Event!, step.When, path);
+                continue;
             }
 
-            if (step.When is { } when)
+            if (events.Count == 0)
             {
-                var problem = CheckExpression(process, when, ExpressionScopes.ForEventPayload(@event.Fields), ExpressionType.Boolean, $"{path}/when", references);
-                if (problem is not null)
+                report(
+                    DiagnosticCodes.InvalidWaitEventEvents,
+                    "The 'events' of a 'waitEvent' step is empty. List at least one event, each with its own 'next'.",
+                    path);
+                continue;
+            }
+
+            if (step.When is not null || step.Next is not null)
+            {
+                report(
+                    DiagnosticCodes.InvalidWaitEventEvents,
+                    $"A 'waitEvent' step with 'events' has a '{(step.When is not null ? "when" : "next")}' of its own. Move it into the entry of 'events' that it belongs to.",
+                    path);
+                continue;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var j = 0; j < events.Count; j++)
+            {
+                if (!seen.Add(events[j].Event))
                 {
-                    report(problem.Code, problem.Message, $"{path}/when");
+                    report(
+                        DiagnosticCodes.InvalidWaitEventEvents,
+                        $"The event '{events[j].Event}' is named by an earlier entry of 'events'. Name each event once and merge the entries.",
+                        $"{path}/events/{j}");
+                }
+
+                CheckAwaited(events[j].Event, events[j].When, $"{path}/events/{j}");
+            }
+
+            // The event is loaded, unless its file was not loaded because of its own errors, and is about
+            // the process's entity. A when type-checks as a boolean over the event's payload.
+            void CheckAwaited(string eventName, string? when, string basePath)
+            {
+                if (findEvent(eventName) is not { } @event)
+                {
+                    // An event file that was not loaded because of its own errors is not reported again.
+                    if (!unloadedEventNames.Contains(eventName))
+                    {
+                        report(
+                            DiagnosticCodes.UnknownStepEvent,
+                            $"The event '{eventName}' was not found. No loaded event has that name.",
+                            $"{basePath}/event");
+                    }
+
+                    return;
+                }
+
+                references.Add(process, $"{basePath}/event", ReferenceRelations.AwaitedEvent, ResourceNode.Of(@event));
+
+                if (entity is not null && findEntity(@event.Entity) is { } eventEntity && !ReferenceEquals(eventEntity, entity))
+                {
+                    report(
+                        DiagnosticCodes.WaitEventOverOtherEntity,
+                        $"The event '{@event.Name}' is about the entity '{eventEntity.Name}'. A step can wait only for an event about the process's entity '{entity.Name}'.",
+                        $"{basePath}/event");
+                }
+
+                if (when is not null)
+                {
+                    var problem = CheckExpression(process, when, ExpressionScopes.ForEventPayload(@event.Fields), ExpressionType.Boolean, $"{basePath}/when", references);
+                    if (problem is not null)
+                    {
+                        report(problem.Code, problem.Message, $"{basePath}/when");
+                    }
                 }
             }
         }

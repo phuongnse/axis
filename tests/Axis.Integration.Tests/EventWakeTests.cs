@@ -6,7 +6,7 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The wake of process instances that wait in a <c>waitEvent</c> step, by the <c>event.deliver</c> item of
 /// the event they wait for. StepApp's <c>WaitEvent</c> waits for <c>RequestNoted</c>, which has async
-/// triggers, with a <c>when</c> and a timeout. <c>WaitWatched</c> waits for <c>RequestWatched</c>, which
+/// triggers, with a <c>when</c> and a timeout. <c>WaitEither</c> waits for <c>RequestNoted</c> with a <c>when</c> or <c>RequestWatched</c>. <c>WaitWatched</c> waits for <c>RequestWatched</c>, which
 /// no trigger listens to. <c>WaitTwice</c> passes a wait for <c>RequestWatched</c> two times. A test writes
 /// the occurrence straight into the table, as the step tests do, and queues its delivery itself.
 /// </summary>
@@ -30,10 +30,36 @@ public sealed class EventWakeTests(EventDeliveryFixture fixture) : IClassFixture
         var history = await tenant.HistoryAsync(instanceId);
         Assert.Equal(["await", "await", "done"], history.Select(row => row.Step));
         var output = JsonNode.Parse(history[1].Output!)!;
-        Assert.Equal(("done", eventId), (output["next"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
+        Assert.Equal(
+            ("done", "RequestNoted", eventId),
+            (output["next"]!.GetValue<string>(), output["event"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
         Assert.Equal(1L, await MatchCountAsync(tenant, instanceId));
         Assert.Equal(0L, await tenant.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE event_id = @id", ("id", eventId)));
         Assert.Equal("""{"next": "done", "step": "await"}""", await StepCompletedDetailsAsync(tenant, instanceId));
+    }
+
+    [Fact]
+    public async Task Delivered_occurrence_of_the_second_listed_event_resumes_at_its_next_and_a_later_first_event_does_not_move_it()
+    {
+        var tenant = fixture.Tenant("a");
+        var (subjectId, instanceId) = await StartWaitingAsync(tenant, "WaitEither");
+
+        var eventId = await RaiseAndDeliverAsync(tenant, "RequestWatched", subjectId, instanceId, Watched);
+
+        Assert.Equal((ProcessStarts.Waiting, 4L, "watched", false), await tenant.InstanceAsync(instanceId));
+        var history = await tenant.HistoryAsync(instanceId);
+        Assert.Equal(["await", "await", "watched"], history.Select(row => row.Step));
+        var output = JsonNode.Parse(history[1].Output!)!;
+        Assert.Equal(
+            ("watched", "RequestWatched", eventId),
+            (output["next"]!.GetValue<string>(), output["event"]!.GetValue<string>(), output["eventId"]!.GetValue<Guid>()));
+        Assert.Equal(1L, await MatchCountAsync(tenant, instanceId));
+        var before = await SnapshotAsync(tenant, instanceId);
+
+        await RaiseAndDeliverAsync(tenant, "RequestNoted", subjectId, instanceId, Noted);
+
+        Assert.Equal(before, await SnapshotAsync(tenant, instanceId));
+        Assert.Equal(1L, await MatchCountAsync(tenant, instanceId));
     }
 
     [Fact]

@@ -333,7 +333,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
 
     /// <summary>
     /// Finds the instances that wait in a <c>waitEvent</c> step for the occurrence's event on its
-    /// record, earliest first. A step counts when its event is the occurrence's, ignoring letter case,
+    /// record, earliest first. A step counts when any of its events is the occurrence's, ignoring letter case,
     /// in the release the instance is pinned to. Only an instance created at or before the
     /// occurrence's <c>raised_at</c> counts, as a <c>waitEvent</c> step uses only occurrences raised
     /// at or after the instance's creation. An item that names an instance keeps that instance only.
@@ -374,7 +374,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             if (model.Processes.FirstOrDefault(process => process.Id == candidate.ProcessId) is { } process
                 && process.TryGetStep(candidate.Step, out var step)
                 && step is WaitEventStepModel waitStep
-                && string.Equals(waitStep.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase))
+                && waitStep.Events.Any(entry => string.Equals(entry.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase)))
             {
                 waiting.Add(candidate);
             }
@@ -457,9 +457,9 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
     }
 
     /// <summary>
-    /// Reloads the instance and, while it still waits in the listed step at the listed revision, evaluates the
-    /// step's <c>when</c> on the instance's release, records the match and resumes the instance at the
-    /// step's <c>next</c>. Returns the reason the wake was skipped, or the step it resumed at. A skip may leave writes
+    /// Reloads the instance and, while it still waits in the listed step at the listed revision, finds the
+    /// step's entry for the occurrence's event, evaluates its <c>when</c> on the instance's release, records
+    /// the match and resumes the instance at the entry's <c>next</c>. Returns the reason the wake was skipped, or the step it resumed at. A skip may leave writes
     /// in the transaction, which the caller rolls back.
     /// </summary>
     private async Task<(string? Skipped, string? Next)> ResumeAsync(
@@ -482,9 +482,15 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             return ("the step is not a waitEvent step", null);
         }
 
-        if (waitStep.When is { } when)
+        var entry = waitStep.Events.FirstOrDefault(candidate => string.Equals(candidate.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase));
+        if (entry is null)
         {
-            var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitStep.Event, StringComparison.OrdinalIgnoreCase));
+            return ("the step does not wait for this event", null);
+        }
+
+        if (entry.When is { } when)
+        {
+            var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, entry.Event, StringComparison.OrdinalIgnoreCase));
             if (awaited is null)
             {
                 return ("the release has no such event", null);
@@ -501,7 +507,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             return ("the instance already used the occurrence", null);
         }
 
-        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, instance.Step, instance.Revision, waitStep.Next, cancellationToken))
+        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, instance.Step, instance.Revision, entry.Next, cancellationToken))
         {
             return ("the instance moved on", null);
         }
@@ -513,7 +519,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
                 instance.Step,
                 instance.Revision,
                 new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
-                new JsonObject { ["next"] = waitStep.Next, ["eventId"] = occurrence.Id },
+                new JsonObject { ["next"] = entry.Next, ["event"] = entry.Event, ["eventId"] = occurrence.Id },
                 null,
                 null,
                 instance.Now),
@@ -527,7 +533,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
                 instance.SubjectEntityId,
                 instance.SubjectId,
                 instance.Id,
-                new JsonObject { ["step"] = instance.Step, ["next"] = waitStep.Next }),
+                new JsonObject { ["step"] = instance.Step, ["next"] = entry.Next }),
             cancellationToken);
         await WorkItemQueue.EnqueueAsync(
             context.Connection,
@@ -537,7 +543,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             DateTimeOffset.UtcNow,
             cancellationToken,
             processInstanceId: instance.Id);
-        return (null, waitStep.Next);
+        return (null, entry.Next);
     }
 
     /// <summary>
