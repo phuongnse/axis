@@ -10,7 +10,7 @@
     { "name": "status", "type": "text" },
     { "name": "source", "type": "text", "required": true, "maxLength": 20, "default": "'imported'" },
     { "name": "lines", "type": "child-collection", "target": "NoteLine" },
-    { "name": "createdBy", "type": "text", "maxLength": 100, "creator": true }
+    { "name": "author", "type": "text", "maxLength": 100, "creator": true }
   ],
   "validations": [
     { "name": "quantityPositive", "expression": "quantity is null or quantity >= 1", "message": { "textKey": "note.quantityPositive" }, "field": "quantity" }

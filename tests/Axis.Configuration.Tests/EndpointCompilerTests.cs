@@ -27,7 +27,7 @@ public sealed class EndpointCompilerTests
             { "name": "lines", "type": "child-collection", "target": "NoteLine" },
             { "name": "total", "type": "decimal", "expression": "amount * 2" },
             { "name": "number", "type": "text", "sequence": "NoteNumber" },
-            { "name": "createdBy", "type": "text", "creator": true }
+            { "name": "author", "type": "text", "creator": true }
           ] }
         """;
 
@@ -195,7 +195,7 @@ public sealed class EndpointCompilerTests
               "nope": "title",
               "total": "1",
               "number": "title",
-              "createdBy": "title",
+              "author": "title",
               "amount": "title",
               "title": "title",
               "TITLE": "title",
@@ -210,8 +210,8 @@ public sealed class EndpointCompilerTests
             [
                 (DiagnosticCodes.UnknownEndpointValueField, "/values/TITLE"),
                 (ExpressionDiagnosticCodes.ResultTypeMismatch, "/values/amount"),
+                (DiagnosticCodes.ReadOnlyEndpointValueField, "/values/author"),
                 (ExpressionDiagnosticCodes.UnknownName, "/values/code"),
-                (DiagnosticCodes.ReadOnlyEndpointValueField, "/values/createdBy"),
                 (DiagnosticCodes.InvalidEndpointCollectionValue, "/values/lines"),
                 (DiagnosticCodes.UnknownEndpointValueField, "/values/nope"),
                 (DiagnosticCodes.ReadOnlyEndpointValueField, "/values/number"),
@@ -233,8 +233,8 @@ public sealed class EndpointCompilerTests
     {
         using var folder = Folder()
             .With("entities/note.json", Note.Replace(
-                """{ "name": "createdBy", "type": "text", "creator": true }""",
-                """{ "name": "createdBy", "type": "text", "creator": true }, { "name": "owner", "type": "reference", "target": "Person", "match": { "field": "user", "from": "code" } }""",
+                """{ "name": "author", "type": "text", "creator": true }""",
+                """{ "name": "author", "type": "text", "creator": true }, { "name": "owner", "type": "reference", "target": "Person", "match": { "field": "user", "from": "code" } }""",
                 StringComparison.Ordinal))
             .With("entities/person.json", Person.Replace(
                 """{ "name": "name", "type": "text", "required": true }""",
