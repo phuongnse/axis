@@ -46,9 +46,9 @@ public static class ProcessTasks
             """
             INSERT INTO axis.process_tasks
                 (id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
-                 assignee_kind, assignee, form_id, due_at, state, created_at)
+                 assignee_kind, assignee, form_id, due_at, state, group_id, created_at)
             VALUES (@id, @instance, @process, @release, @application, @step, @entity, @subject,
-                    @assigneeKind, @assignee, @form, @due, @state, now())
+                    @assigneeKind, @assignee, @form, @due, @state, @group, now())
             """,
             transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction)),
             transaction);
@@ -65,6 +65,7 @@ public static class ProcessTasks
         command.Parameters.AddWithValue("form", task.FormId);
         command.Parameters.Add(new NpgsqlParameter("due", NpgsqlDbType.TimestampTz) { Value = (object?)task.DueAt?.ToUniversalTime() ?? DBNull.Value });
         command.Parameters.AddWithValue("state", Open);
+        command.Parameters.Add(new NpgsqlParameter("group", NpgsqlDbType.Uuid) { Value = (object?)task.GroupId ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -338,4 +339,11 @@ internal sealed record NewTask(
     string AssigneeKind,
     string Assignee,
     Guid FormId,
-    DateTimeOffset? DueAt);
+    DateTimeOffset? DueAt)
+{
+    /// <summary>
+    /// The group of the tasks that one step for several people made, see
+    /// <c>docs/reference/task-api.md#a-task-for-several-people</c>. Null for a task of one person.
+    /// </summary>
+    public Guid? GroupId { get; init; }
+}

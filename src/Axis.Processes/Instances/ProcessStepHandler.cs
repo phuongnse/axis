@@ -307,7 +307,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         JsonArray? read = null;
         JsonArray? changes = null;
         JsonArray? notified = null;
-        NewTask? task = null;
+        List<NewTask> tasks = [];
         TaskDeadlineModel? taskDeadline = null;
         IReadOnlyList<TaskEscalationModel> taskEscalations = [];
         NewConnectorCall? call = null;
@@ -381,8 +381,8 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = AuditActions.ProcessCompleted;
                 break;
             case TaskStepModel taskStep:
-                var (assigneeKind, assignee) = await AssignAsync(evaluate, taskStep, instance, input);
-                task = new NewTask(
+                DateTimeOffset? dueAt = taskStep.DueIn is { } dueIn ? instance.Now + dueIn : null;
+                NewTask NewPersonTask(string assigneeKind, string assignee, Guid? groupId) => new(
                     Guid.CreateVersion7(),
                     instance.Id,
                     instance.ProcessId,
@@ -394,15 +394,46 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     assigneeKind,
                     assignee,
                     taskStep.Form.Id,
-                    taskStep.DueIn is { } dueIn ? instance.Now + dueIn : null);
-                taskDeadline = taskStep.Deadline;
-                taskEscalations = taskStep.Escalations;
+                    dueAt)
+                {
+                    GroupId = groupId,
+                };
+
                 state = ProcessStarts.Waiting;
                 nextStep = step.Name;
                 decision = null;
-                output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["taskId"] = task.Id };
-                details = new JsonObject { ["step"] = step.Name, ["taskId"] = task.Id };
                 action = AuditActions.TaskCreated;
+                if (taskStep.Assignee.Users is { } users)
+                {
+                    // One task for each distinct person, in the order their people first appear in the collection.
+                    var people = await PeopleAsync(context, model, entity!, record!, taskStep, users, rowSource!, instance, input, cancellationToken);
+                    var groupId = Guid.CreateVersion7();
+                    tasks = [.. people.Select(person => NewPersonTask(ProcessTasks.UserAssignee, person, groupId))];
+                    var taskIds = new JsonArray([.. tasks.Select(newTask => (JsonNode?)JsonValue.Create(newTask.Id))]);
+                    output = new JsonObject
+                    {
+                        ["state"] = ProcessStarts.Waiting,
+                        ["groupId"] = groupId,
+                        ["taskIds"] = taskIds,
+                    };
+                    details = new JsonObject
+                    {
+                        ["step"] = step.Name,
+                        ["groupId"] = groupId,
+                        ["taskIds"] = taskIds.DeepClone(),
+                    };
+                }
+                else
+                {
+                    var (assigneeKind, assignee) = await AssignAsync(evaluate, taskStep, instance, input);
+                    var single = NewPersonTask(assigneeKind, assignee, null);
+                    tasks = [single];
+                    output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["taskId"] = single.Id };
+                    details = new JsonObject { ["step"] = step.Name, ["taskId"] = single.Id };
+                }
+
+                taskDeadline = taskStep.Deadline;
+                taskEscalations = taskStep.Escalations;
                 break;
             case CallConnectorStepModel callStep:
                 if (!process.TryGetStep(callStep.Next, out _))
@@ -749,31 +780,36 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 new JsonObject { ["version"] = written.Version });
         }
 
-        if (task is not null)
+        if (tasks.Count > 0)
         {
-            await ProcessTasks.InsertAsync(context.Transaction, task, cancellationToken);
-
-            // Escalations count from the step's time too. They are queued by their time, before the
-            // deadline, so a scenario that runs items in queue order passes them in the order of time.
-            foreach (var (escalation, index) in taskEscalations
-                .Select((escalation, index) => (escalation, index))
-                .OrderBy(pair => pair.escalation.After))
+            foreach (var task in tasks)
             {
-                await WorkItemQueue.EnqueueAsync(
-                    context.Connection,
-                    context.Transaction,
-                    context.Item.TenantId,
-                    ProcessStarts.TaskEscalateWorkItemKind,
-                    instance.Now + escalation.After,
-                    cancellationToken,
-                    processInstanceId: instance.Id,
-                    taskId: task.Id,
-                    escalation: index);
+                await ProcessTasks.InsertAsync(context.Transaction, task, cancellationToken);
+
+                // Escalations count from the step's time too. They are queued by their time, before the
+                // deadline, so a scenario that runs items in queue order passes them in the order of time.
+                // Each task of a group has its own.
+                foreach (var (escalation, index) in taskEscalations
+                    .Select((escalation, index) => (escalation, index))
+                    .OrderBy(pair => pair.escalation.After))
+                {
+                    await WorkItemQueue.EnqueueAsync(
+                        context.Connection,
+                        context.Transaction,
+                        context.Item.TenantId,
+                        ProcessStarts.TaskEscalateWorkItemKind,
+                        instance.Now + escalation.After,
+                        cancellationToken,
+                        processInstanceId: instance.Id,
+                        taskId: task.Id,
+                        escalation: index);
+                }
             }
 
             if (taskDeadline is not null)
             {
                 // The deadline counts from the step's time, as the due date does, so a scenario's clock decides it.
+                // A group's deadline sits on its first task by id, see docs/reference/task-api.md#a-task-for-several-people.
                 await WorkItemQueue.EnqueueAsync(
                     context.Connection,
                     context.Transaction,
@@ -782,7 +818,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     instance.Now + taskDeadline.After,
                     cancellationToken,
                     processInstanceId: instance.Id,
-                    taskId: task.Id);
+                    taskId: tasks.MinBy(candidate => candidate.Id.ToString("D"), StringComparer.Ordinal)!.Id);
             }
         }
 
@@ -1231,8 +1267,6 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     /// <summary>
     /// Resolves the assignee of a task step: the user id its <c>user</c> expression gives, or its role
     /// name. A <c>user</c> expression that fails at run time, or gives no non-blank text, fails the step.
-    /// A step with <c>users</c> fails too, because the engine does not run a task for several people yet,
-    /// see <c>docs/reference/processes.md#steps</c>.
     /// </summary>
     private static async Task<(string Kind, string Assignee)> AssignAsync(
         Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
@@ -1240,11 +1274,6 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         LoadedInstance instance,
         JsonObject input)
     {
-        if (step.Assignee.Users is not null)
-        {
-            throw Failure($"The task step '{step.Name}' gives its task to several people, which the engine does not run yet.", instance, input);
-        }
-
         if (step.Assignee.User is not { } user)
         {
             return (ProcessTasks.RoleAssignee, step.Assignee.Role!);
@@ -1262,6 +1291,78 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         }
 
         return (ProcessTasks.UserAssignee, id);
+    }
+
+    /// <summary>
+    /// The distinct user ids of the people of a task for several people, in the order they first appear. It evaluates
+    /// <c>users.user</c> over each row of the child collection, or over each record a <c>references</c> field
+    /// links. A user id that is null or blank, a <c>users.user</c> that fails and an empty <c>from</c> fail the step,
+    /// see <c>docs/reference/task-api.md#a-task-for-several-people</c>. Ids are compared exactly, letter case included.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> PeopleAsync(
+        WorkItemContext context,
+        ApplicationModel model,
+        EntityModel subjectEntity,
+        Record subject,
+        TaskStepModel step,
+        TaskUsersModel users,
+        RowSource rows,
+        LoadedInstance instance,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (!subjectEntity.TryGetField(users.From, out var field) || field.Type is not (FieldType.ChildCollection or FieldType.References))
+        {
+            throw Failure($"The entity '{subjectEntity.Name}' has no child collection or references field '{users.From}'.", instance, input);
+        }
+
+        var evaluators = new List<Func<ExpressionModel, Task<ExpressionEvaluationResult>>>();
+        if (field.Type == FieldType.ChildCollection)
+        {
+            evaluators.AddRange(await rows(field.Name));
+        }
+        else
+        {
+            var target = model.FindEntity(field.Target!.Id)
+                ?? throw Failure($"The release has no entity '{field.Target.Id}'.", instance, input);
+            foreach (var node in subject.Values.GetValueOrDefault(field.Name) as JsonArray ?? [])
+            {
+                var linkedId = node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed)
+                    ? parsed
+                    : throw Failure($"The references field '{field.Name}' of the step '{step.Name}' holds a value that is no record id.", instance, input);
+                var linked = await RecordQueries.GetAsync(context.Connection, model, target, linkedId, Cipher(context), cancellationToken)
+                    ?? throw Failure($"No record of '{target.Name}' has the id '{linkedId}'.", instance, input);
+                evaluators.Add(expression => RecordExpressions.EvaluateAsync(context.Connection, model, target, linked, expression, instance.Now, cancellationToken));
+            }
+        }
+
+        if (evaluators.Count == 0)
+        {
+            throw Failure($"The task step '{step.Name}' has no people, because '{field.Name}' is empty.", instance, input);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var people = new List<string>();
+        for (var index = 0; index < evaluators.Count; index++)
+        {
+            var result = await evaluators[index](users.User);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure("user of the people", step, error, instance, input);
+            }
+
+            if (result.Value is not string id || string.IsNullOrWhiteSpace(id))
+            {
+                throw Failure($"The people of the task step '{step.Name}' gave no user for item {index} of '{field.Name}'.", instance, input);
+            }
+
+            if (seen.Add(id))
+            {
+                people.Add(id);
+            }
+        }
+
+        return people;
     }
 
     /// <summary>Finds the connector and the operation a <c>callConnector</c> step names, ignoring letter case.</summary>

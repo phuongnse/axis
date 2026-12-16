@@ -110,6 +110,7 @@ The `output` column holds what each step or event wrote:
 | `decision` | `{ "next" }` |
 | `updateRecord` operation | `{ "next", "subjectVersion" }`, with the version it wrote |
 | `task` step | `{ "state": "waiting", "taskId" }`, with the task it created |
+| `task` step for several people _(planned for M38)_ | `{ "state": "waiting", "groupId", "taskIds" }`, with the group and its tasks in the order their people first appear in `from` |
 | Task completion | `{ "taskId", "outcome", "next" }`, plus `subjectVersion` when it wrote values |
 | Task whose deadline expired it | `{ "taskId", "next" }` |
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |

@@ -304,6 +304,8 @@ answered. Everything else on this page holds for each of these tasks, as for any
   for each distinct user id, all with one `group_id` and one `due_at`, because the deadline is the group's, see
   [process tables](process-tables.md#tasks). A person added later and a reassigned task keep it, see
   [add a person](task-deadlines.md#add-a-person). A `null` or blank id, and an empty list, fail the step.
+  One `task.created` audit record holds `{ "step", "groupId", "taskIds" }`. Each task gets its own
+  escalation items, and the group gets one deadline item, on its first task by id.
 - **Each answer is kept.** Every answer completes its person's task as
   [Completing a task](#completing-a-task) says, values included, and the person's outcome stays on
   their task. The transaction first locks every task of the group in id order, then the instance, then
