@@ -165,7 +165,7 @@ be kept right.
   no link, because `PersonName` needs a name. `system` shows System. Both columns have `low` priority, so they move
   under the row first on a narrow screen. On a growing table both sort, filter as a date and as text, and are
   searched when the table holds all its rows. Both appear in Columns wherever the table has it.
-- **Which tables show them** _(planned, #6251)_. Shared managed rows show both columns. Their rows are records,
+- **Which tables show them.** Shared managed rows show both columns. Their rows are records,
   definitions, people, tenants, packages, runners, connected apps or requests that are edited, toggled, approved,
   disabled or revoked over time or by several people, such as the users page and package runners. A person's own
   rows under `/account` show Updated alone, as Secrets and AI do. No column appears for append-only logs, histories,

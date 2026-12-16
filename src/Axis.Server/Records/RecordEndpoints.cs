@@ -185,7 +185,8 @@ internal static class RecordEndpoints
             return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A record filter could not be evaluated for these records.");
         }
 
-        return Results.Ok(new RecordListResponse([.. result.Items.Select(fields.Visible)], pageNumber, size, result.TotalCount));
+        var visible = await RecordUpdaterNames.ApplyAsync(connection, model.Id, [.. result.Items.Select(fields.Visible)], cancellationToken);
+        return Results.Ok(new RecordListResponse(visible, pageNumber, size, result.TotalCount));
     }
 
     // An export takes the query of the list without its paging. The grant, the filters and the field
@@ -444,7 +445,9 @@ internal static class RecordEndpoints
 
         // A computed field that is pending shows as the active release computes it. The read stores nothing.
         record = await PendingComputedReads.ApplyAsync(connection, database.ReadTransaction, application!, model, record, cancellationToken, cipher: Cipher(sensitive, tenants));
-        return Results.Ok(RecordFieldAccess.Read(application!, user.RolesIn(application!), model).Visible(record));
+        var named = await RecordUpdaterNames.ApplyAsync(
+            connection, model.Id, [RecordFieldAccess.Read(application!, user.RolesIn(application!), model).Visible(record)], cancellationToken);
+        return Results.Ok(named[0]);
     }
 
     // Every audit record that names the record is listed, whoever wrote it: the record API, a

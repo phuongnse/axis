@@ -42,6 +42,7 @@ import { RecordLink } from './RecordLink'
 import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
+import { updatedColumns } from './updatedColumns'
 import { useTableView } from './useTableView'
 import { isVisible } from './visibleWhen'
 import { setOwn } from './ownProperty'
@@ -70,6 +71,12 @@ interface LoadState {
 
 /** A table row: a record, a data source row, or a group of a grouped data source, which has no id. */
 type TableRow = Omit<RecordItem, 'id'> & { id: string | null }
+
+/** The system fields an entity table ends with, as the record API sorts and filters them. */
+const updatedViewFields: readonly Pick<FieldMetadata, 'name' | 'type'>[] = [
+  { name: 'updatedAt', type: 'date' },
+  { name: 'updatedBy', type: 'text' },
+]
 
 /** What a table reads, from its entity or its data source. */
 interface TableSource {
@@ -241,11 +248,16 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
   )
   const parameterNames = useMemo(() => parameters.map((parameter) => parameter.name), [parameters])
   const sizes = useMemo(() => tablePageSizes(defaultPageSize), [defaultPageSize])
+  // An entity table ends with Updated and Updated by, which read the record's system fields and sort and filter through
+  // the record API. A data source table has neither, because its rows carry no system fields, see
+  // docs/reference/table-widget.md and docs/reference/tables.md#tables.
+  const hasUpdated = widget.entity !== null && !widget.dataSource
+  const viewFields = useMemo(() => (hasUpdated ? [...fields, ...updatedViewFields] : fields), [hasUpdated, fields])
   const {
     view: query,
     setView,
     saved,
-  } = useTableView(fields, {
+  } = useTableView(viewFields, {
     pageSize: defaultPageSize,
     parameters: parameterNames,
     search: searchable,
@@ -532,7 +544,7 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
       }
       return <ResolvedOpenLink sitePath={sitePath} action={action} scope={scope} label={label} from={from} />
     }
-    return fields.map((field, column): AxisColumn<TableRow> => ({
+    const fieldColumns = fields.map((field, column): AxisColumn<TableRow> => ({
       key: field.name,
       dataIndex: ['values', field.name],
       title: field.labelKey ? t(field.labelKey) : field.name,
@@ -567,7 +579,27 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
         return column === 0 ? openLink(text, text, record) : text
       },
     }))
-  }, [fields, locale, rowActions, openIndex, sitePath, from, t, canvas, widget.priorities])
+    if (!hasUpdated) {
+      return fieldColumns
+    }
+    // The person's name is the record's `labels.updatedBy`. `system` and an actor with no name have none.
+    return [
+      ...fieldColumns,
+      ...updatedColumns<TableRow>(t, {
+        updatedAt: (row) => row.updatedAt ?? null,
+        updatedBy: (row) => {
+          if (row.updatedBy === null || row.updatedBy === undefined) {
+            return null
+          }
+          const name = row.labels.updatedBy
+          return row.updatedBy === 'system'
+            ? 'system'
+            : { id: row.updatedBy, name: typeof name === 'string' ? name : null }
+        },
+        viewControls: true,
+      }),
+    ]
+  }, [fields, hasUpdated, locale, rowActions, openIndex, sitePath, from, t, canvas, widget.priorities])
 
   // The row's actions other than the one its identifying cell opens. A start action runs for the row, a delete asks
   // first, a navigate action opens its page or is dropped when its path is unknown, and an action whose visibleWhen
