@@ -240,6 +240,28 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return id;
     }
 
+    /// <summary>
+    /// Links the shipment <paramref name="shipmentId"/> to <paramref name="departments"/> through its
+    /// <c>departments</c> references field, in the order given.
+    /// </summary>
+    public async Task LinkDepartmentsAsync(Guid shipmentId, params Guid[] departments)
+    {
+        Assert.True(Model.TryGetEntity("Shipment", out var shipment));
+        for (var index = 0; index < departments.Length; index++)
+        {
+            await using var command = DataSource.CreateCommand(
+                $"""
+                INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Junction(shipment.Id, "departments"))}
+                    ({EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.TargetColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)})
+                VALUES (@owner, @target, @position)
+                """);
+            command.Parameters.AddWithValue("owner", shipmentId);
+            command.Parameters.AddWithValue("target", departments[index]);
+            command.Parameters.AddWithValue("position", index);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
     /// <summary>Sets the <c>title</c> of the request <paramref name="id"/>.</summary>
     public async Task SetTitleAsync(Guid id, string title)
     {
