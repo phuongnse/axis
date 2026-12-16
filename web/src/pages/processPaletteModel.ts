@@ -11,6 +11,7 @@ export const requiredStepKeys: Record<string, Content> = {
   subProcess: { process: '', next: '' },
   timer: { wait: '', next: '' },
   waitEvent: { event: '', next: '' },
+  parallel: { branches: [{ name: 'branch1', start: '', steps: [] }], next: '' },
   end: {},
 }
 
@@ -30,6 +31,7 @@ export const paletteEntries: PaletteEntry[] = [
   { key: 'subProcess', type: 'subProcess' },
   { key: 'timer', type: 'timer' },
   { key: 'waitEvent', type: 'waitEvent' },
+  { key: 'parallel', type: 'parallel' },
   { key: 'end', type: 'end' },
 ]
 
