@@ -92,6 +92,9 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
         Assert.Equal(id, record.TenantId);
         Assert.Equal([$"host:{host}"], record.Changed);
         Assert.Equal("operator-1", await TextAsync(scenario, "SELECT actor FROM platform.audit_records WHERE command = 'tenant host verify'"));
+
+        // The publisher adds the host, so the tenant directory records the platform itself, never the operator who asked.
+        Assert.Equal("system", await TextAsync(scenario, $"SELECT updated_by FROM platform.tenants WHERE id = '{id}'"));
         await using var server = AdminScenario.CreateServer(scenario.Platform);
         Assert.NotEqual(HttpStatusCode.NotFound, await StatusAsync(server, host));
     }

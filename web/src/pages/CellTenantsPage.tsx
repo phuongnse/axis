@@ -11,6 +11,7 @@ import {
   type CellTenantPage,
   type CellTenantStatus,
   type CellTenantUsage,
+  cellActorText,
   cellTenantAddress,
   cellTenantStatusTones,
 } from '../platform/cell'
@@ -18,6 +19,7 @@ import { EmptyDash } from '../platform/EmptyValue'
 import { PageLayout } from '../platform/PageLayout'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { formatQuotaAmount } from '../platform/tenantUsage'
 import { useTableView } from '../platform/useTableView'
@@ -41,6 +43,8 @@ const tenantFields = [
   { name: 'applications', type: 'integer' },
   { name: 'emailsPerDay', type: 'integer' },
   { name: 'newestArchiveAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
+  { name: 'updatedBy', type: 'text' },
 ] as const
 
 /** An archive older than this is stale, see `docs/reference/cell-console.md#views`. The daily run leaves two hours of slack. */
@@ -50,7 +54,8 @@ const staleArchiveMs = 26 * 60 * 60 * 1000
  * The Tenants view of the cell console: one row per tenant of the cell, with its failed work, its usage against its
  * limits and the time of its newest archive, which carries a mark when it is more than 26 hours old. The server searches,
  * filters, sorts and pages the list. The table has Search, which looks in the id and the hosts, Filter on every column,
- * Columns, a sort on every column but Hosts, and a pager with a page size, all kept in the address, see
+ * Columns, a sort on every column but Hosts, and a pager with a page size, all kept in the address. It ends with Updated and
+ * Updated by, the time and the kind of actor of the tenant's last change, as plain words, see
  * `docs/reference/cell-console.md#views` and `docs/reference/tables.md#tables`. Create tenant opens the
  * dialog that creates a tenant, and the list loads again when the create job ends or Refresh is pressed.
  */
@@ -219,6 +224,14 @@ export function CellTenantsPage() {
         render: archiveCell,
         filter: { kind: 'date' },
       },
+      // The server sorts and filters these two, and the cell only gives the kind of actor, so it shows as plain words, see
+      // docs/reference/tables.md#tables.
+      ...updatedColumns<CellTenant>(t, {
+        updatedAt: (tenant) => tenant.updatedAt,
+        updatedBy: (tenant) => cellActorText(t, tenant.updatedBy),
+        viewControls: true,
+        plainActor: true,
+      }),
     ]
   }, [locale, t])
   const page = typeof tenants === 'object' ? tenants : undefined

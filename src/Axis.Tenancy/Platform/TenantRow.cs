@@ -142,6 +142,15 @@ public sealed class TenantRow
     /// <summary>The time after which the purge removes the tenant. <c>null</c> when no deletion is scheduled.</summary>
     public DateTimeOffset? DeleteAfter { get; set; }
 
+    /// <summary>When the tenant last changed. <c>null</c> for a tenant that has not changed since the column was added. See <c>docs/reference/tenant-lifecycle.md#routes</c>.</summary>
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>
+    /// The kind of actor that last changed the tenant, one of <see cref="TenantActorKinds"/>, never a person's id. <c>null</c> when
+    /// <see cref="UpdatedAt"/> is.
+    /// </summary>
+    public string? UpdatedBy { get; set; }
+
     /// <summary>The newest migration applied to the tenant database. Empty until the first migration.</summary>
     public string SchemaVersion { get; set; } = "";
 }

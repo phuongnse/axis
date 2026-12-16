@@ -560,6 +560,10 @@ namespace Axis.Tenancy.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("actor");
 
+                    b.Property<string>("ActorKind")
+                        .HasColumnType("text")
+                        .HasColumnName("actor_kind");
+
                     b.Property<DateTimeOffset?>("CheckedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("checked_at");
@@ -586,6 +590,8 @@ namespace Axis.Tenancy.Platform.Migrations
 
                     b.ToTable("tenant_host_requests", "platform", t =>
                         {
+                            t.HasCheckConstraint("ck_tenant_host_requests_actor_kind", "actor_kind IN ('operator', 'tenant-administrator')");
+
                             t.HasCheckConstraint("ck_tenant_host_requests_state", "state IN ('pending', 'verified', 'expired')");
                         });
                 });
@@ -1056,6 +1062,14 @@ namespace Axis.Tenancy.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("terms_version");
 
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
                     b.Property<long>("Version")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
@@ -1088,6 +1102,8 @@ namespace Axis.Tenancy.Platform.Migrations
                             t.HasCheckConstraint("ck_tenants_status", "status IN ('provisioning', 'active', 'suspended', 'readOnly')");
 
                             t.HasCheckConstraint("ck_tenants_terms_version", "(terms_url IS NULL) = (terms_version IS NULL)");
+
+                            t.HasCheckConstraint("ck_tenants_updated_by", "updated_by IN ('operator', 'tenant-administrator', 'system')");
                         });
                 });
 

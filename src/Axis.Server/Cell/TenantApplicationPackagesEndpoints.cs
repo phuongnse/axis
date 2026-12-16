@@ -97,6 +97,8 @@ internal static class TenantApplicationPackagesEndpoints
 
         row.ApplicationPackages = on;
         row.Version++;
+        row.UpdatedAt = DateTimeOffset.UtcNow;
+        row.UpdatedBy = TenantActorKinds.TenantAdministrator;
         await PlatformAuditRecords.WriteAsync(platform, SetCommand, open.TenantId, ["applicationPackages"], open.CallerId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();

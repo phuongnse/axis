@@ -6,6 +6,7 @@ using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
 using Axis.Tenancy;
+using Axis.Tenancy.Platform;
 using Microsoft.AspNetCore.Authentication;
 using Npgsql;
 
@@ -71,7 +72,7 @@ internal static class TenantHostsEndpoints
             return refusal!;
         }
 
-        return await CellHostRequests.RequestAsync(open.TenantId, request, open.CallerId, httpContext, dataSource, cell, cancellationToken);
+        return await CellHostRequests.RequestAsync(open.TenantId, request, open.CallerId, TenantActorKinds.TenantAdministrator, httpContext, dataSource, cell, cancellationToken);
     }
 
     // A signed-in user from the session only (401), the administrator role (403) and a cell tenant that is not a preview tenant (404).

@@ -57,10 +57,10 @@ namespace Axis.Server.CellApi;
 /// <c>GET /api/cell/tenants</c> answers one page as <c>{ items, page, pageSize, totalCount }</c>, 20 tenants by default, from the
 /// <c>page</c>, <c>pageSize</c>, <c>sort</c>, <c>search</c> and <c>filter</c> of the shared <see cref="ListQuery{T}"/>, in the record API's format.
 /// The fields are <c>id</c>, <c>status</c>, <c>application</c>, <c>hosts</c>, <c>instances</c>, <c>unknownCalls</c>, <c>deadLetters</c>,
-/// <c>storage</c>, <c>users</c>, <c>applications</c>, <c>emailsPerDay</c> and <c>newestArchiveAt</c>, and the search looks in the id and the hosts.
+/// <c>storage</c>, <c>users</c>, <c>applications</c>, <c>emailsPerDay</c>, <c>newestArchiveAt</c>, <c>updatedAt</c> and <c>updatedBy</c>, and the search looks in the id and the hosts.
 /// An undeclared field, an invalid page or an invalid page size answers <c>400</c> keyed by the parameter, after the checks of the operator
 /// policy. Without <c>sort</c> the tenants stay ordered by id, see <c>docs/reference/tenant-lifecycle.md#routes</c>. Each tenant has its <c>id</c>,
-/// <c>status</c>, <c>application</c>, <c>hosts</c>, <c>failedWork</c>, <c>usage</c>, <c>newestArchiveAt</c> and <c>deleteAfter</c>, the scheduled purge time of a
+/// <c>status</c>, <c>application</c>, <c>hosts</c>, <c>failedWork</c>, <c>usage</c>, <c>newestArchiveAt</c>, <c>updatedAt</c>, <c>updatedBy</c> and <c>deleteAfter</c>, the scheduled purge time of a
 /// <c>deleting</c> tenant and <see langword="null"/> for every other. <c>GET /api/cell/tenants/{id}</c> answers one
 /// such tenant. Both read the platform tables over the reader role. The <c>failedWork</c> is <c>{ instances, unknownCalls, deadLetters }</c>, the counts of the worker's
 /// latest hourly sample in <c>platform.tenant_usage_latest</c>, and <see langword="null"/> until the worker has counted the tenant. The <c>status</c> is <c>deleting</c> while the tenant has a scheduled deletion, whatever
@@ -68,8 +68,12 @@ namespace Axis.Server.CellApi;
 /// cell, so the list leaves it out and its id is a <c>404</c>. The <c>application</c> is the one the create job
 /// recorded on the tenant's row: the template id, or the name of the blank application, and <see langword="null"/> for a tenant that no create job made. The one tenant also answers its <c>quotas</c>: each quota key with its effective <c>value</c> and
 /// whether the tenant <c>overridden</c> it, worked out from its <c>platform.tenant_quotas</c> rows and the cell's defaults. It also
-/// answers its <c>hostRequests</c>: the newest request of each host that was asked for, as <c>{ host, state, expiresAt }</c>, ordered
-/// by host. A pending request past its expiry answers <c>expired</c>, and the token is never answered.
+/// answers its <c>hostRequests</c>: the newest request of each host that was asked for, as <c>{ host, state, expiresAt, updatedAt, updatedBy }</c>, ordered
+/// by host. A pending request past its expiry answers <c>expired</c>, and the token is never answered. The <c>updatedAt</c> of a tenant is when it last
+/// changed and its <c>updatedBy</c> is the kind of actor that changed it, <c>operator</c>, <c>tenant-administrator</c> or <c>system</c>, and both are
+/// <see langword="null"/> for a tenant that has not changed since the columns were added. The <c>updatedBy</c> of a host request is the kind of whoever asked,
+/// <c>operator</c> or <c>tenant-administrator</c>, or <see langword="null"/> for an older request. No answer ever holds the id, name or email of a person,
+/// see <c>docs/reference/tenant-lifecycle.md#routes</c>.
 /// </para>
 /// <para>
 /// <c>GET /api/cell/tenants/{id}/usage-days</c> answers the tenant's day rows of the kept 13 months as one page, <c>{ items, page, pageSize, totalCount }</c>,
@@ -240,7 +244,7 @@ internal static partial class CellEndpoints
         cell.MapPost("/tenants/{id}/exports", (string id, HttpContext http, NpgsqlDataSource dataSource, CancellationToken cancellationToken) =>
             QueueJobAsync("export", id, http, dataSource, cancellationToken));
         cell.MapPost("/tenants/{id}/hosts", (string id, CellHostRequest? request, HttpContext http, NpgsqlDataSource dataSource, CellOptions options, CancellationToken cancellationToken) =>
-            CellHostRequests.RequestAsync(id, request, http.User.FindFirst(CellOperator.IdClaim)!.Value, http, dataSource, options, cancellationToken));
+            CellHostRequests.RequestAsync(id, request, http.User.FindFirst(CellOperator.IdClaim)!.Value, TenantActorKinds.Operator, http, dataSource, options, cancellationToken));
         cell.MapGet("/tenants/{id}/exports/{exportId:guid}", GetExportAsync);
         cell.MapGet("/jobs", ListJobsAsync);
         cell.MapGet("/jobs/{id:guid}", GetJobAsync);
@@ -326,6 +330,12 @@ internal static partial class CellEndpoints
             ListColumnKind.Date,
             tenant => tenant.NewestArchiveAt is { } at ? DateOnly.FromDateTime(at.UtcDateTime) : (DateOnly?)null,
             Order: tenant => tenant.NewestArchiveAt),
+        new(
+            "updatedAt",
+            ListColumnKind.Date,
+            tenant => tenant.UpdatedAt is { } at ? DateOnly.FromDateTime(at.UtcDateTime) : (DateOnly?)null,
+            Order: tenant => tenant.UpdatedAt),
+        new("updatedBy", ListColumnKind.Text, tenant => tenant.UpdatedBy),
     ];
 
     // The fields of the job list, over platform.jobs, see docs/reference/tenant-lifecycle.md#routes. createdAt filters by its UTC day and
@@ -381,7 +391,7 @@ internal static partial class CellEndpoints
         await using var platform = Open(dataSource);
         var tenants = await platform.Tenants.AsNoTracking()
             .Where(tenant => tenant.PreviewOf == null)
-            .Select(tenant => new { tenant.Id, Status = tenant.DeleteAfter != null ? "deleting" : tenant.Status, tenant.Application, tenant.DeleteAfter })
+            .Select(tenant => new { tenant.Id, Status = tenant.DeleteAfter != null ? "deleting" : tenant.Status, tenant.Application, tenant.DeleteAfter, tenant.UpdatedAt, tenant.UpdatedBy })
             .ToListAsync(cancellationToken);
         var ids = tenants.Select(tenant => tenant.Id).ToList();
         var hosts = await ReadHostsAsync(platform, ids, cancellationToken);
@@ -401,7 +411,9 @@ internal static partial class CellEndpoints
                     latest.GetValueOrDefault(tenant.Id)?.FailedWork,
                     usage[tenant.Id],
                     archives.TryGetValue(tenant.Id, out var archive) ? archive : null,
-                    tenant.DeleteAfter))];
+                    tenant.DeleteAfter,
+                    tenant.UpdatedAt,
+                    tenant.UpdatedBy))];
         var page = query.Apply(rows);
         return Results.Ok(new CellTenantListResponse(page.Items, page.Page, page.PageSize, page.TotalCount));
     }
@@ -418,7 +430,7 @@ internal static partial class CellEndpoints
         await using var platform = Open(dataSource);
         var tenant = await platform.Tenants.AsNoTracking()
             .Where(row => row.Id == id && row.PreviewOf == null)
-            .Select(row => new { row.Id, Status = row.DeleteAfter != null ? "deleting" : row.Status, row.Application, row.DeleteAfter })
+            .Select(row => new { row.Id, Status = row.DeleteAfter != null ? "deleting" : row.Status, row.Application, row.DeleteAfter, row.UpdatedAt, row.UpdatedBy })
             .SingleOrDefaultAsync(cancellationToken);
         if (tenant is null)
         {
@@ -442,6 +454,8 @@ internal static partial class CellEndpoints
             usage[tenant.Id],
             archives.TryGetValue(tenant.Id, out var archive) ? archive : null,
             tenant.DeleteAfter,
+            tenant.UpdatedAt,
+            tenant.UpdatedBy,
             UsageDaysOf(days),
             hostRequests));
     }
@@ -600,6 +614,13 @@ internal static partial class CellEndpoints
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
+        await platform.Tenants
+            .Where(row => row.Id == id)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(row => row.UpdatedAt, DateTimeOffset.UtcNow)
+                    .SetProperty(row => row.UpdatedBy, TenantActorKinds.Operator),
+                cancellationToken);
         await PlatformAuditRecords.WriteAsync(
             platform,
             "tenant quotas set",
@@ -1218,7 +1239,8 @@ internal sealed record CellTenantUsageResponse(
 /// <summary>
 /// One tenant of the cell. <c>Application</c> is the one the create job recorded, and null for a tenant that no create job made. <c>FailedWork</c> is null until the
 /// worker has counted the tenant. <c>NewestArchiveAt</c> is null for a tenant that was never backed up. <c>DeleteAfter</c> is the scheduled purge time of a
-/// <c>deleting</c> tenant and null for every other.
+/// <c>deleting</c> tenant and null for every other. <c>UpdatedAt</c> and <c>UpdatedBy</c> are when the tenant last changed and the kind of actor that
+/// changed it, see <see cref="TenantActorKinds"/>, and null for a tenant that has not changed since they were recorded.
 /// </summary>
 internal sealed record CellTenantResponse(
     string Id,
@@ -1228,7 +1250,9 @@ internal sealed record CellTenantResponse(
     CellFailedWorkResponse? FailedWork,
     CellTenantUsageResponse Usage,
     DateTimeOffset? NewestArchiveAt,
-    DateTimeOffset? DeleteAfter);
+    DateTimeOffset? DeleteAfter,
+    DateTimeOffset? UpdatedAt,
+    string? UpdatedBy);
 
 /// <summary>A purged main tenant: when the purge removed its hosts and when its deletion is complete, 7 days later.</summary>
 internal sealed record CellDeletedTenantResponse(string Id, DateTimeOffset DeletedAt, DateTimeOffset CompleteAt);
@@ -1253,11 +1277,16 @@ internal sealed record CellTenantDetailResponse(
     CellTenantUsageResponse Usage,
     DateTimeOffset? NewestArchiveAt,
     DateTimeOffset? DeleteAfter,
+    DateTimeOffset? UpdatedAt,
+    string? UpdatedBy,
     IReadOnlyList<TenantUsageDayResponse> Days,
     IReadOnlyList<CellHostRequestStateResponse> HostRequests);
 
-/// <summary>The newest request for one host of a tenant's own: its state and when it expires, with no token.</summary>
-internal sealed record CellHostRequestStateResponse(string Host, string State, DateTimeOffset ExpiresAt);
+/// <summary>
+/// The newest request for one host of a tenant's own: its state and when it expires, when it last changed and the kind of whoever asked, with no
+/// token and no actor id. <c>UpdatedBy</c> is null for a request made before the kind was recorded.
+/// </summary>
+internal sealed record CellHostRequestStateResponse(string Host, string State, DateTimeOffset ExpiresAt, DateTimeOffset UpdatedAt, string? UpdatedBy);
 
 /// <summary>The category of the logs of the administrators route.</summary>
 internal sealed class CellAdministratorsLog;

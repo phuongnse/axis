@@ -90,6 +90,34 @@ export interface CellTenant {
   newestArchiveAt: string | null
   /** The scheduled purge time of a `deleting` tenant, and `null` for every other. */
   deleteAfter: string | null
+  /** When the tenant last changed, and `null` for a tenant that has not changed since the cell recorded it. */
+  updatedAt: string | null
+  /** The kind of actor that last changed the tenant, never a person, see `docs/reference/tenant-lifecycle.md#routes`. */
+  updatedBy: CellActorKind | null
+}
+
+/** The kind of actor that changed a tenant or asked for a host: the cell console only ever gets a kind, never a person. */
+export type CellActorKind = 'operator' | 'tenant-administrator' | 'system'
+
+/**
+ * The words of an actor kind for the console's Updated by column. `system` stays as it is, which `updatedColumns` shows as System,
+ * and `null` stays `null`, which it shows as the dash. A person never reaches the cell, so the words are plain text.
+ */
+export function cellActorText(
+  t: (key: string) => string,
+  kind: CellActorKind | string | null | undefined,
+): string | null {
+  switch (kind) {
+    case 'operator':
+      return t('shell.cell.actor.operator')
+    case 'tenant-administrator':
+      return t('shell.cell.actor.tenantAdministrator')
+    case undefined:
+    case null:
+      return null
+    default:
+      return kind
+  }
 }
 
 /** One quota of a tenant. `value` is `null` for no limit, and `overridden` is true when the tenant overrides the cell's default. */
@@ -103,7 +131,10 @@ export interface CellHostRequestState {
   host: string
   state: 'pending' | 'verified' | 'expired'
   expiresAt: string
-  /** When the request last changed and who asked. The tenant's host route answers them, and the cell console's route does not yet. */
+  /**
+   * When the request last changed and who asked. The tenant's host route gives who asked as `{ id, name }`, and the cell console's
+   * route only gives the kind, `operator` or `tenant-administrator`, or `null` for an older request.
+   */
   updatedAt?: string | null
   updatedBy?: UpdatedActor
 }

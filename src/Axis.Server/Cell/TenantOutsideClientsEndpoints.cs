@@ -139,6 +139,8 @@ internal static partial class TenantOutsideClientsEndpoints
             row.AiAllowedClients = allowed;
             row.AiClientDocumentDomains = documentDomains;
             row.Version++;
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+            row.UpdatedBy = TenantActorKinds.TenantAdministrator;
             await PlatformAuditRecords.WriteAsync(
                 platform, SetCommand, open.TenantId, ["outsideClients", "allowedClients", "clientDocumentDomains"], open.CallerId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);

@@ -3,11 +3,12 @@ import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { DialogFooter } from '../platform/DialogFooter'
 import { AxisField } from '../platform/AxisField'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { CellJobTable } from '../platform/CellJobTable'
 import {
+  cellActorText,
   cellTenantStatusTones,
   downloadCellTenantExport,
   fetchCellDeletedTenant,
@@ -126,6 +127,15 @@ export function CellTenantPage() {
   // The Idempotency-Key of each action's request that got no final answer, by tenant and action, so a retry cannot
   // queue a second job.
   const actionKeys = useRef(new Map<string, string>())
+  // The cell only gives the kind of whoever asked, which shows as plain words, so this page never asks `GET /api/me`.
+  const hostRequests = useMemo(
+    () =>
+      (tenant?.hostRequests ?? []).map((request) => ({
+        ...request,
+        updatedBy: cellActorText(t, request.updatedBy as string | null),
+      })),
+    [tenant, t],
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -422,10 +432,11 @@ export function CellTenantPage() {
         {tenant && (
           <SectionPart testName="cell-tenant-host-requests" heading={{ title: t('shell.cell.tenant.hostRequests') }}>
             <HostRequestTable
-              requests={tenant.hostRequests}
+              requests={hostRequests}
               texts="shell.cell.tenant"
               locale={locale}
               testId="cell-tenant-host-requests"
+              plainActor
             />
           </SectionPart>
         )}

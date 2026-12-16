@@ -50,7 +50,7 @@ internal static class TenantDeletion
         }
 
         await using (var update = new NpgsqlCommand(
-            "UPDATE platform.tenants SET delete_after = coalesce(delete_after, now() + interval '7 days') WHERE id = @id OR preview_of = @id",
+            "UPDATE platform.tenants SET delete_after = coalesce(delete_after, now() + interval '7 days'), updated_at = now(), updated_by = 'operator' WHERE id = @id OR preview_of = @id",
             connection,
             transaction))
         {
@@ -102,7 +102,7 @@ internal static class TenantDeletion
         }
 
         await using (var update = new NpgsqlCommand(
-            "UPDATE platform.tenants SET delete_after = NULL WHERE id = @id OR preview_of = @id",
+            "UPDATE platform.tenants SET delete_after = NULL, updated_at = now(), updated_by = 'operator' WHERE id = @id OR preview_of = @id",
             connection,
             transaction))
         {

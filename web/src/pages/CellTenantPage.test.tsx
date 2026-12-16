@@ -47,6 +47,8 @@ const acme: CellTenantDetail = {
   },
   newestArchiveAt: null,
   deleteAfter: null,
+  updatedAt: null,
+  updatedBy: null,
   quotas: {
     users: { value: 100, overridden: true },
     applications: { value: 10, overridden: false },
@@ -316,9 +318,27 @@ describe('CellTenantPage', () => {
       ok({
         ...acme,
         hostRequests: [
-          { host: 'old.acme.test', state: 'expired', expiresAt: '2026-11-01T10:00:00Z' },
-          { host: 'portal.acme.test', state: 'pending', expiresAt: '2026-11-12T10:00:00Z' },
-          { host: 'shop.acme.test', state: 'verified', expiresAt: '2026-11-05T10:00:00Z' },
+          {
+            host: 'old.acme.test',
+            state: 'expired',
+            expiresAt: '2026-11-01T10:00:00Z',
+            updatedAt: null,
+            updatedBy: null,
+          },
+          {
+            host: 'portal.acme.test',
+            state: 'pending',
+            expiresAt: '2026-11-12T10:00:00Z',
+            updatedAt: null,
+            updatedBy: null,
+          },
+          {
+            host: 'shop.acme.test',
+            state: 'verified',
+            expiresAt: '2026-11-05T10:00:00Z',
+            updatedAt: null,
+            updatedBy: null,
+          },
         ],
       }),
     )
@@ -328,14 +348,65 @@ describe('CellTenantPage', () => {
       .getAllByRole('row')
       .slice(1)
     expect(rows.map(cellTexts)).toEqual([
-      ['old.acme.test', text('shell.cell.tenant.hostRequest.state.expired'), '—'],
+      ['old.acme.test', text('shell.cell.tenant.hostRequest.state.expired'), '—', '—', '—'],
       [
         'portal.acme.test',
         text('shell.cell.tenant.hostRequest.state.pending'),
         new Date('2026-11-12T10:00:00Z').toLocaleString('en'),
+        '—',
+        '—',
       ],
-      ['shop.acme.test', text('shell.cell.tenant.hostRequest.state.verified'), '—'],
+      ['shop.acme.test', text('shell.cell.tenant.hostRequest.state.verified'), '—', '—', '—'],
     ])
+  })
+
+  it('ends host verification with Updated and Updated by, the kind of whoever asked as plain words, and never asks who the person is', async () => {
+    const fetchMock = stubRoutes(
+      ok({
+        ...acme,
+        hostRequests: [
+          {
+            host: 'old.acme.test',
+            state: 'expired',
+            expiresAt: '2026-11-01T10:00:00Z',
+            updatedAt: '2026-11-01T10:00:00Z',
+            updatedBy: 'operator',
+          },
+          {
+            host: 'shop.acme.test',
+            state: 'verified',
+            expiresAt: '2026-11-05T10:00:00Z',
+            updatedAt: '2026-11-04T08:00:00Z',
+            updatedBy: 'tenant-administrator',
+          },
+          {
+            host: 'zed.acme.test',
+            state: 'verified',
+            expiresAt: '2026-11-06T10:00:00Z',
+            updatedAt: '2026-11-04T09:00:00Z',
+            updatedBy: null,
+          },
+        ],
+      }),
+    )
+    renderPage('/tenants/acme')
+
+    const table = await screen.findByTestId('cell-tenant-host-requests')
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent)
+    expect(headers.slice(-2)).toEqual([text('shell.table.updated'), text('shell.table.updatedBy')])
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => within(row).getAllByRole('cell')[4].textContent)).toEqual([
+      text('shell.cell.actor.operator'),
+      text('shell.cell.actor.tenantAdministrator'),
+      '—',
+    ])
+    expect(within(rows[1]).getAllByRole('cell')[3].querySelector('time')?.getAttribute('datetime')).toBe(
+      '2026-11-04T08:00:00Z',
+    )
+    expect(within(rows[0]).queryByRole('link')).toBeNull()
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/me'))).toEqual([])
   })
 
   it('shows host verification, quotas and jobs as small tables with no view controls', async () => {

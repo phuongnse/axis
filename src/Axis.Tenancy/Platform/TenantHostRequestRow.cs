@@ -27,4 +27,11 @@ public sealed class TenantHostRequestRow
 
     /// <summary>Who asked for the host, such as an operator.</summary>
     public string Actor { get; set; } = "";
+
+    /// <summary>
+    /// The kind of whoever asked, <see cref="TenantActorKinds.Operator"/> or <see cref="TenantActorKinds.TenantAdministrator"/>. The
+    /// stored <see cref="Actor"/> is a bare id, so the cell console takes the kind from here. <c>null</c> for a request made before
+    /// this column existed.
+    /// </summary>
+    public string? ActorKind { get; set; }
 }

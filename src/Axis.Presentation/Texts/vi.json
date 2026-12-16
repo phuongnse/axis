@@ -572,6 +572,8 @@
   "shell.cell.tenant.hostRequest.state.pending": "Đang chờ",
   "shell.cell.tenant.hostRequest.state.verified": "Đã xác minh",
   "shell.cell.tenant.hostRequest.state.expired": "Đã hết hạn",
+  "shell.cell.actor.operator": "Người vận hành",
+  "shell.cell.actor.tenantAdministrator": "Quản trị viên tenant",
   "shell.cell.tenant.noHostRequests": "Chưa yêu cầu tên miền nào. Thêm tên miền để bắt đầu xác minh.",
   "shell.cell.tenant.close": "Đóng",
   "shell.cell.tenant.export": "Xuất…",
