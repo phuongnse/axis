@@ -431,5 +431,35 @@ public sealed record ParallelBranchModel(string Name, ExpressionModel? When, str
 /// </summary>
 public sealed record ParallelCompletionModel(string Rule, int? Count, ExpressionModel? Condition);
 
-/// <summary>An end step. An instance that reaches it is completed.</summary>
-public sealed record EndStepModel(string Name) : ProcessStepModel(Name);
+/// <summary>
+/// A repeat: its body, <see cref="Steps"/>, runs for each item, a number of times, while a condition holds or until one does, and the
+/// process then goes on at <see cref="Next"/>: see <c>docs/reference/process-blocks.md#repeat-step</c>. <see cref="Kind"/> is
+/// <c>forEach</c>, <c>times</c>, <c>while</c> or <c>until</c>, and the one matching property of <see cref="ForEachField"/> (the declared name of a
+/// field of the subject entity), <see cref="ForEachDataSource"/>, <see cref="Times"/>, <see cref="While"/> and <see cref="Until"/> is set.
+/// <see cref="Start"/> is the declared name of the body's first step, and the body's steps name only steps of the body.
+/// </summary>
+public sealed record RepeatStepModel(
+    string Name,
+    string Kind,
+    string? ForEachField,
+    DataSourceReference? ForEachDataSource,
+    ExpressionModel? Times,
+    ExpressionModel? While,
+    ExpressionModel? Until,
+    int? AtOnce,
+    string Start,
+    IReadOnlyList<ProcessStepModel> Steps,
+    ExpressionModel? StopWhen,
+    TimeSpan? WaitBetween,
+    int? MaxPasses,
+    TimeSpan? MaxTime,
+    string Next) : ProcessStepModel(Name);
+
+/// <summary>
+/// An end step. An instance that reaches it is completed. <see cref="Skip"/> is true for an end step in a repeat body that ends its pass
+/// and leaves the pass's item out of the gathered list: see <c>docs/reference/process-blocks.md#repeat-step</c>.
+/// </summary>
+public sealed record EndStepModel(string Name) : ProcessStepModel(Name)
+{
+    public bool Skip { get; init; }
+}

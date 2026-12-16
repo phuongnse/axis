@@ -44,8 +44,9 @@ namespace Axis.Configuration.Compilation;
 /// <c>timeout.next</c> is a transition.
 /// A <c>notify</c> step is checked by <see cref="CheckNotify"/>. A task's <c>escalations</c> are checked by
 /// <see cref="CheckEscalations"/>. A decision's branch names and a task's escalation names are each unique in their
-/// list, ignoring letter case. A <c>parallel</c> step's depth, branches and completion are checked by
-/// <see cref="CheckBlocks"/>, see <c>docs/reference/process-blocks.md#compile-checks</c>.
+/// list, ignoring letter case. A <c>parallel</c> step's depth, branches and completion, and a <c>repeat</c> step's depth,
+/// kind, limits and durations, are checked by <see cref="CheckBlocks"/>, see <c>docs/reference/process-blocks.md#compile-checks</c>.
+/// A repeat's <c>forEach</c> is checked by <see cref="CheckRepeatItems"/>.
 /// Every problem of a process is
 /// reported in one pass, and a root cause is reported once: a later step with a name already used
 /// is left out of the reachability, end and cycle checks, a step with a transition to an
@@ -75,6 +76,8 @@ internal static class ProcessChecker
     /// loaded. <paramref name="findPage"/> finds a loaded page by name and <paramref name="unloadedPageNames"/>
     /// holds the pages that failed to load. <paramref name="textValues"/> gives the value of a text key
     /// in each locale that has it. <paramref name="findProcess"/> finds a process by name, ignoring letter case.
+    /// <paramref name="findDataSource"/> finds a loaded data source by name, and <paramref name="unloadedDataSourceNames"/>
+    /// holds the data sources that failed to load.
     /// <paramref name="roleSlots"/> is set for the processes of a module: a task's assignee and an escalation's
     /// <c>reassign</c> then name one of the module's role slots, not a role. <paramref name="webhookEvents"/>
     /// holds the names of the events that a webhook names, and a <c>raiseEvent</c> step never maps a
@@ -100,6 +103,8 @@ internal static class ProcessChecker
         Func<string, IReadOnlyList<(string Locale, string Value)>> textValues,
         Func<string, ProcessResource?> findProcess,
         IReadOnlySet<string> unloadedProcessNames,
+        Func<string, DataSourceResource?> findDataSource,
+        IReadOnlySet<string> unloadedDataSourceNames,
         ModuleReferences moduleReferences,
         ReferenceIndexBuilder references,
         IEnumerable<ExpressionRule> rules,
@@ -136,6 +141,8 @@ internal static class ProcessChecker
                     textValues,
                     findProcess,
                     unloadedProcessNames,
+                    findDataSource,
+                    unloadedDataSourceNames,
                     moduleReferences,
                     references,
                     Report,
@@ -225,6 +232,8 @@ internal static class ProcessChecker
 
             CheckTimers(process, scope, references, Report);
 
+            CheckRepeatItems(process, entity, findDataSource, unloadedDataSourceNames, Report);
+
             CheckWaitEvents(process, entity, findEntity, findEvent, unloadedEventNames, references, Report);
 
             CheckTextKeys(process, references, diagnostics);
@@ -261,6 +270,8 @@ internal static class ProcessChecker
         Func<string, IReadOnlyList<(string Locale, string Value)>> textValues,
         Func<string, ProcessResource?> findProcess,
         IReadOnlySet<string> unloadedProcessNames,
+        Func<string, DataSourceResource?> findDataSource,
+        IReadOnlySet<string> unloadedDataSourceNames,
         ModuleReferences moduleReferences,
         ReferenceIndexBuilder references,
         Action<string, string, string> report,
@@ -325,6 +336,8 @@ internal static class ProcessChecker
             null);
 
         CheckTimers(process, scope, references, report);
+
+        CheckRepeatItems(process, null, findDataSource, unloadedDataSourceNames, report);
 
         CheckSubProcesses(process, null, scope, findEntity, findProcess, unloadedProcessNames, moduleReferences, references, report);
 
@@ -692,6 +705,7 @@ internal static class ProcessChecker
         Func<string, PinnedOperations?> findPackage,
         Func<string, PageResource?> findPage,
         Func<string, ProcessResource?> findProcess,
+        Func<string, DataSourceResource?> findDataSource,
         IEnumerable<ExpressionRule> rules,
         IReadOnlySet<string> modules,
         Func<string, string>? mapRole = null)
@@ -999,6 +1013,34 @@ internal static class ProcessChecker
             return new CreateRecordStepModel(step.Name, new EntityReference(target.Id, target.Name), Assign(target, step.Set!), Resolve(step.Next!));
         }
 
+        // A checked repeat has exactly one kind, limits that fit it, durations that parse and a body that is built like a parallel branch.
+        // See docs/reference/process-blocks.md#repeat-step.
+        RepeatStepModel BuildRepeat(ProcessStepDefinition step)
+        {
+            var field = step.ForEach?.Field is { } fieldName ? FindField(entity!, fieldName) : null;
+            var dataSource = step.ForEach?.DataSource is { } dataSourceName ? findDataSource(dataSourceName) : null;
+            var kind = step.ForEach is not null ? "forEach" : step.Times is not null ? "times" : step.While is not null ? "while" : "until";
+            return new RepeatStepModel(
+                step.Name,
+                kind,
+                field?.Name,
+                dataSource is null ? null : new DataSourceReference(dataSource.Id, dataSource.Name),
+                step.Times is { } times ? ExpressionModel.Compile(times, scope, ExpressionType.Integer) : null,
+                step.While is { } whileCondition ? Compile(whileCondition) : null,
+                step.Until is { } until ? Compile(until) : null,
+                step.AtOnce is { } atOnce ? (int)atOnce : null,
+                Resolve(step.Start!),
+                [.. step.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })],
+                step.StopWhen is { } stopWhen ? Compile(stopWhen) : null,
+                step.WaitBetween is { } waitBetween ? Duration(waitBetween) : null,
+                step.MaxPasses is { } maxPasses ? (int)maxPasses : null,
+                step.MaxTime is { } maxTime ? Duration(maxTime) : null,
+                Resolve(step.Next!));
+        }
+
+        // A checked repeat's durations parse.
+        static TimeSpan? Duration(string text) => IsoDuration.TryParse(text, out var duration) ? duration : null;
+
         // A checked notify step has a notification that is built like the one of an escalation.
         NotifyStepModel BuildNotify(ProcessStepDefinition step)
         {
@@ -1053,6 +1095,7 @@ internal static class ProcessChecker
                         ? new ParallelCompletionModel(completion.Rule!, completion.Count is { } count ? (int)count : null, completion.Condition is { } condition ? Compile(condition) : null)
                         : new ParallelCompletionModel(StepCompletionDefinition.All, null, null),
                     Resolve(step.Next!)),
+                ProcessStepDefinition.Repeat => BuildRepeat(step),
                 ProcessStepDefinition.TaskStep => BuildTask(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.CallConnector => BuildConnectorCall(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.RaiseEvent => BuildRaiseEvent(step),
@@ -1067,8 +1110,8 @@ internal static class ProcessChecker
                 ProcessStepDefinition.Timer => BuildTimer(step),
                 ProcessStepDefinition.WaitEvent => BuildWaitEvent(step),
                 ProcessStepDefinition.SubProcess => BuildSubProcess(step),
-                ProcessStepDefinition.End => new EndStepModel(step.Name),
-                _ => throw new ArgumentOutOfRangeException(nameof(process), step.Type, "The JSON Schema allows only decision, task, operation, subProcess, parallel, end, timer and waitEvent steps."),
+                ProcessStepDefinition.End => new EndStepModel(step.Name) { Skip = step.Skip ?? false },
+                _ => throw new ArgumentOutOfRangeException(nameof(process), step.Type, "The JSON Schema allows only decision, task, operation, subProcess, parallel, repeat, end, timer and waitEvent steps."),
             };
     }
 
@@ -1091,7 +1134,7 @@ internal static class ProcessChecker
     private const int MaxBlockDepth = 5;
 
     /// <summary>
-    /// Checks each <c>parallel</c> step of <paramref name="lists"/>, as <c>docs/reference/process-blocks.md#compile-checks</c> says.
+    /// Checks each <c>parallel</c> and <c>repeat</c> step of <paramref name="lists"/>, as <c>docs/reference/process-blocks.md#compile-checks</c> says.
     /// Blocks nested deeper than <see cref="MaxBlockDepth"/> are <see cref="DiagnosticCodes.BlockTooDeep"/> once, at the
     /// first such block, which is the shallowest because the lists come outer first. A step without <c>branches</c>, or with an empty list
     /// of them, is <see cref="DiagnosticCodes.InvalidParallelBranches"/> at <c>{path}/branches</c>. Each branch is that code at
@@ -1099,6 +1142,8 @@ internal static class ProcessChecker
     /// (an empty list counts) and a <c>name</c> that an earlier branch uses, ignoring letter case. A <c>completion</c> is
     /// <see cref="DiagnosticCodes.InvalidCompletion"/> at <c>{path}/completion</c> once, when its rule is unknown, the rule
     /// <c>count</c> has no positive whole <c>count</c>, or its <c>condition</c> is missing with the rule <c>condition</c> or set with another rule.
+    /// A repeat is checked by <see cref="CheckRepeat"/>. An <c>end</c> step with a <c>skip</c> in a list that is not a repeat body is
+    /// <see cref="DiagnosticCodes.SkipOutsideRepeat"/> at <c>{path}/skip</c>, whatever the value.
     /// </summary>
     private static void CheckBlocks(IReadOnlyList<StepList> lists, Action<string, string, string> report)
     {
@@ -1108,12 +1153,20 @@ internal static class ProcessChecker
             for (var index = 0; index < list.Steps.Count; index++)
             {
                 var step = list.Steps[index];
-                if (step.Type != ProcessStepDefinition.Parallel)
+                var path = $"{list.Path}/{index}";
+                if (step is { Type: ProcessStepDefinition.End, Skip: not null } && !list.RepeatBody)
+                {
+                    report(
+                        DiagnosticCodes.SkipOutsideRepeat,
+                        $"The end step '{step.Name}' has 'skip', but it is not in the body of a repeat step. Only an end step in a repeat body ends a pass and skips its item.",
+                        $"{path}/skip");
+                }
+
+                if (step.Type is not (ProcessStepDefinition.Parallel or ProcessStepDefinition.Repeat))
                 {
                     continue;
                 }
 
-                var path = $"{list.Path}/{index}";
                 if (!tooDeepReported && list.Depth + 1 > MaxBlockDepth)
                 {
                     tooDeepReported = true;
@@ -1123,11 +1176,163 @@ internal static class ProcessChecker
                         path);
                 }
 
+                if (step.Type == ProcessStepDefinition.Repeat)
+                {
+                    CheckRepeat(step, path, report);
+                    continue;
+                }
+
                 CheckBranches(step, path, report);
                 if (step.Completion is { } completion)
                 {
                     CheckBlockCompletion(completion, $"{path}/completion", report);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks the kind, limits and durations of a <c>repeat</c> step, see <c>docs/reference/process-blocks.md#repeat-step</c>. It has
+    /// exactly one of <c>forEach</c>, <c>times</c>, <c>while</c> and <c>until</c>, or it is <see cref="DiagnosticCodes.InvalidRepeatKind"/> at
+    /// the step, and its limits are then not checked. A <c>while</c> or <c>until</c> needs a positive whole <c>maxPasses</c> and takes no
+    /// <c>atOnce</c>. A <c>forEach</c> or <c>times</c> takes no <c>maxPasses</c> or <c>maxTime</c>. An <c>atOnce</c> is a positive whole number.
+    /// Each of those is <see cref="DiagnosticCodes.InvalidRepeatLimits"/> at its property. A <c>waitBetween</c>, and a <c>maxTime</c> that is not
+    /// already a wrong limit, is a positive fixed duration, or <see cref="DiagnosticCodes.InvalidTaskDueIn"/> at its property.
+    /// </summary>
+    private static void CheckRepeat(ProcessStepDefinition step, string path, Action<string, string, string> report)
+    {
+        const string DurationForm = "weeks, such as 'P2W', or days with an optional time part, such as 'P3D', 'PT4H' or 'P1DT12H'. Years and months are not allowed.";
+
+        void CheckDuration(string property, string? value)
+        {
+            if (value is not null && !IsoDuration.TryParse(value, out _))
+            {
+                report(
+                    DiagnosticCodes.InvalidTaskDueIn,
+                    $"The duration '{value}' is not valid. '{property}' is a positive ISO 8601 duration in whole numbers: {DurationForm}",
+                    $"{path}/{property}");
+            }
+        }
+
+        CheckDuration("waitBetween", step.WaitBetween);
+
+        var kinds = new[] { step.ForEach is not null, step.Times is not null, step.While is not null, step.Until is not null }.Count(set => set);
+        if (kinds != 1)
+        {
+            report(
+                DiagnosticCodes.InvalidRepeatKind,
+                $"The repeat step '{step.Name}' must have exactly one of 'forEach', 'times', 'while' and 'until'.",
+                path);
+            return;
+        }
+
+        var conditional = step.While is not null || step.Until is not null;
+        var kind = conditional ? (step.While is not null ? "while" : "until") : step.ForEach is not null ? "forEach" : "times";
+        if (conditional)
+        {
+            if (step.MaxPasses is not { } maxPasses || !IsPositiveWhole(maxPasses))
+            {
+                report(
+                    DiagnosticCodes.InvalidRepeatLimits,
+                    $"A '{kind}' repeat needs 'maxPasses', a positive whole number. It stops a condition that never changes.",
+                    $"{path}/maxPasses");
+            }
+
+            if (step.AtOnce is not null)
+            {
+                report(
+                    DiagnosticCodes.InvalidRepeatLimits,
+                    $"A '{kind}' repeat takes no 'atOnce'. Its passes run one after another. Only 'forEach' and 'times' run passes at once.",
+                    $"{path}/atOnce");
+            }
+
+            CheckDuration("maxTime", step.MaxTime);
+        }
+        else
+        {
+            if (step.MaxPasses is not null)
+            {
+                report(DiagnosticCodes.InvalidRepeatLimits, $"A '{kind}' repeat takes no 'maxPasses'. It ends when its passes run out.", $"{path}/maxPasses");
+            }
+
+            if (step.MaxTime is not null)
+            {
+                report(DiagnosticCodes.InvalidRepeatLimits, $"A '{kind}' repeat takes no 'maxTime'. It ends when its passes run out.", $"{path}/maxTime");
+            }
+
+            if (step.AtOnce is { } atOnce && !IsPositiveWhole(atOnce))
+            {
+                report(DiagnosticCodes.InvalidRepeatLimits, $"The 'atOnce' {atOnce} is not valid. It is a positive whole number.", $"{path}/atOnce");
+            }
+        }
+    }
+
+    private static bool IsPositiveWhole(decimal number) => number >= 1 && number == decimal.Truncate(number);
+
+    /// <summary>
+    /// Checks the <c>forEach</c> of each <c>repeat</c> step. A name is a child collection or a <c>references</c> field of
+    /// <paramref name="entity"/>, found ignoring letter case, and is not checked when the entity is unknown. A process without a subject
+    /// has none, so a name there is always <see cref="DiagnosticCodes.InvalidRepeatItems"/>. A <c>dataSource</c> is a loaded data source, unless its
+    /// file failed to load, which is not reported again. Reported at <c>{path}/forEach</c>.
+    /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private static void CheckRepeatItems(
+        ProcessResource process,
+        EntityResource? entity,
+        Func<string, DataSourceResource?> findDataSource,
+        IReadOnlySet<string> unloadedDataSourceNames,
+        Action<string, string, string> report)
+    {
+        foreach (var (step, path) in StepsOf(process))
+        {
+            if (step is not { Type: ProcessStepDefinition.Repeat, ForEach: { } items })
+            {
+                continue;
+            }
+
+            var forEachPath = $"{path}/forEach";
+            if (items.DataSource is { } dataSourceName)
+            {
+                if (findDataSource(dataSourceName) is null && !unloadedDataSourceNames.Contains(dataSourceName))
+                {
+                    report(
+                        DiagnosticCodes.InvalidRepeatItems,
+                        $"The data source '{dataSourceName}' was not found. No loaded data source has that name.",
+                        forEachPath);
+                }
+
+                continue;
+            }
+
+            var name = items.Field!;
+            if (process.Entity is null)
+            {
+                report(
+                    DiagnosticCodes.InvalidRepeatItems,
+                    $"The process has no subject record, so '{name}' is not a field of it. Repeat over a data source instead, or give the process an 'entity'.",
+                    forEachPath);
+                continue;
+            }
+
+            if (entity is null)
+            {
+                continue;
+            }
+
+            var field = FindField(entity, name);
+            if (field is null)
+            {
+                report(
+                    DiagnosticCodes.InvalidRepeatItems,
+                    $"The field '{name}' was not found. The entity '{entity.Name}' has no field with that name. A repeat goes over a child collection or a references field.",
+                    forEachPath);
+            }
+            else if (FieldTypes.Parse(field.Type) is not (FieldType.ChildCollection or FieldType.References))
+            {
+                report(
+                    DiagnosticCodes.InvalidRepeatItems,
+                    $"The field '{field.Name}' is not a child collection or a references field. A repeat goes over one of those, or a data source.",
+                    forEachPath);
             }
         }
     }
@@ -1350,7 +1555,7 @@ internal static class ProcessChecker
         }
 
         CheckEnds(list, transitions, duplicate, report);
-        CheckCycles(list, transitions, duplicate, report);
+        CheckCycles(list, transitions, duplicate, list.RepeatBody ? start : null, report);
     }
 
     private static void CheckReachable(
@@ -1427,10 +1632,12 @@ internal static class ProcessChecker
     /// the steps in the cycle. A <c>task</c> step waits for a person, a <c>timer</c> step waits for
     /// a time and a <c>waitEvent</c> step waits for an event, so their transitions are not followed and a loop through one is allowed. The steps are walked depth-first in file order,
     /// each step's transitions in order: the branches, then <c>otherwise</c>, then <c>next</c>, then
-    /// the outcomes. A step with two transitions to the same step is reported once.
+    /// the outcomes. A step with two transitions to the same step is reported once. In the body of a repeat step, <paramref name="bodyStart"/>
+    /// is the index of the body's start step, and a transition to it is not followed: it begins the next pass,
+    /// which the repeat's own limits end. See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
     private static void CheckCycles(
-        StepList list, List<Transition>[] transitions, bool[] duplicate, Action<string, string, string> report)
+        StepList list, List<Transition>[] transitions, bool[] duplicate, int? bodyStart, Action<string, string, string> report)
     {
         var steps = list.Steps;
         var onPath = new bool[steps.Count];
@@ -1444,7 +1651,7 @@ internal static class ProcessChecker
             path.Add(index);
             foreach (var transition in steps[index].Type is ProcessStepDefinition.TaskStep or ProcessStepDefinition.Timer or ProcessStepDefinition.WaitEvent ? [] : (IEnumerable<Transition>)transitions[index])
             {
-                if (transition.Target is not { } target)
+                if (transition.Target is not { } target || target == bodyStart)
                 {
                     continue;
                 }
@@ -1479,7 +1686,8 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c> and each parallel completion's <c>condition</c> as a boolean over
+    /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c>, each parallel completion's <c>condition</c> and
+    /// each repeat's <c>while</c>, <c>until</c> and <c>stopWhen</c> as a boolean, and each repeat's <c>times</c> as an integer, over
     /// <paramref name="scope"/>. A problem is reported at the expression with its own code.
     /// </summary>
     private static void CheckConditions(
@@ -1513,6 +1721,35 @@ internal static class ProcessChecker
             if (step.Completion?.Condition is { } condition)
             {
                 CheckCondition(condition, $"{path}/completion/condition");
+            }
+
+            if (step.Type != ProcessStepDefinition.Repeat)
+            {
+                continue;
+            }
+
+            if (step.Times is { } times)
+            {
+                var problem = CheckExpression(process, times, scope, ExpressionType.Integer, $"{path}/times", references);
+                if (problem is not null)
+                {
+                    report(problem.Code, problem.Message, $"{path}/times");
+                }
+            }
+
+            if (step.While is { } whileCondition)
+            {
+                CheckCondition(whileCondition, $"{path}/while");
+            }
+
+            if (step.Until is { } until)
+            {
+                CheckCondition(until, $"{path}/until");
+            }
+
+            if (step.StopWhen is { } stopWhen)
+            {
+                CheckCondition(stopWhen, $"{path}/stopWhen");
             }
         }
     }
@@ -2998,12 +3235,13 @@ internal static class ProcessChecker
     private sealed record OperationField(string Name, FieldType Type, bool Required, IReadOnlyList<OperationField> Fields);
 
     /// <summary>
-    /// A list of steps in the process file, the top level or one branch of a parallel step, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
+    /// A list of steps in the process file, the top level, one branch of a parallel step or the body of a repeat step, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
+    /// <paramref name="RepeatBody"/> is true for the body of a repeat step.
     /// See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
-    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string? Start, string StartPath, int Depth);
+    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string? Start, string StartPath, int Depth, bool RepeatBody = false);
 
-    /// <summary>The lists of steps of the process: the top level, then each branch of a parallel step. Outer lists come first. See <c>docs/reference/process-blocks.md#structure</c>.</summary>
+    /// <summary>The lists of steps of the process: the top level, then each branch of a parallel step and the body of each repeat step. Outer lists come first. See <c>docs/reference/process-blocks.md#structure</c>.</summary>
     private static IEnumerable<StepList> ListsOf(ProcessResource process)
     {
         var queue = new Queue<StepList>();
@@ -3015,12 +3253,18 @@ internal static class ProcessChecker
             for (var index = 0; index < list.Steps.Count; index++)
             {
                 var step = list.Steps[index];
+                var stepPath = $"{list.Path}/{index}";
+                if (step.Type == ProcessStepDefinition.Repeat)
+                {
+                    queue.Enqueue(new StepList(step.Steps ?? [], $"{stepPath}/steps", step.Start, $"{stepPath}/start", list.Depth + 1, RepeatBody: true));
+                    continue;
+                }
+
                 if (step.Type != ProcessStepDefinition.Parallel)
                 {
                     continue;
                 }
 
-                var stepPath = $"{list.Path}/{index}";
                 for (var branch = 0; branch < (step.Branches?.Count ?? 0); branch++)
                 {
                     var definition = step.Branches![branch];

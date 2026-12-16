@@ -1421,13 +1421,13 @@ internal static class ModuleChecker
         /// <summary>
         /// Gives the process its qualified name and rewrites its subject <c>entity</c> and its steps' <c>form</c>,
         /// <c>event</c>, sub-process <c>process</c> and create-record <c>entity</c>, those of the steps of its parallel branches
-        /// too, to the qualified name of a resource of the same module. An <c>entity</c> or <c>event</c> that names a module in <paramref name="declared"/>
+        /// and repeat bodies too, and a repeat's <c>forEach</c> data source, to the qualified name of a resource of the same module. An <c>entity</c> or <c>event</c> that names a module in <paramref name="declared"/>
         /// keeps its name. A <c>form</c> and a <c>process</c> name only the module's own. Any other value that
         /// contains <c>/</c> is reported, and its rewritten name is left unresolved without a second report.
         /// </summary>
         private ProcessResource Qualify(string moduleId, IReadOnlySet<string> declared, ProcessResource process, List<Diagnostic> diagnostics)
         {
-            // A parallel step holds lists of steps of its own, which name the module's resources the same way.
+            // A parallel step and a repeat step hold lists of steps of their own, which name the module's resources the same way.
             // See docs/reference/process-blocks.md#structure.
             List<ProcessStepDefinition> QualifySteps(IReadOnlyList<ProcessStepDefinition> list, string listPath) =>
                 [
@@ -1447,6 +1447,20 @@ internal static class ModuleChecker
                             Process = Rewrite(moduleId, _noModules, step.Process, process.File, process.Id, $"{path}/process", _unloadedProcessNames, diagnostics),
                             Entity = Rewrite(moduleId, declared, step.Entity, process.File, process.Id, $"{path}/entity", _unloadedEntityNames, diagnostics),
                         };
+                        if (step.Type == ProcessStepDefinition.Repeat)
+                        {
+                            return qualified with
+                            {
+                                ForEach = step.ForEach is { DataSource: { } dataSource } items
+                                    ? items with
+                                    {
+                                        DataSource = Rewrite(moduleId, _noModules, dataSource, process.File, process.Id, $"{path}/forEach/dataSource", _unloadedDataSourceNames, diagnostics),
+                                    }
+                                    : step.ForEach,
+                                Steps = step.Steps is { } body ? QualifySteps(body, $"{path}/steps") : null,
+                            };
+                        }
+
                         return step.Type == ProcessStepDefinition.Parallel && step.Branches is { } branches
                             ? qualified with
                             {

@@ -118,8 +118,9 @@ compiler can check that every path ends.
 - **Each list is checked alone.** The checks of [processes](processes.md#compile-checks) apply within each
   list of steps, at paths such as `/steps/{i}/branches/{j}/steps/{k}`. Every step of a list has a path to
   an `end` step of that list.
-- **A repeat is not a loop.** The body of a repeat is not a cycle for the loop check, because the repeat
-  ends by its own limits. See [loops](process-flow.md#loops).
+- **A repeat's pass is not a loop.** In a repeat body, a transition back to the body's `start` is not a cycle
+  for the loop check, because it begins the next pass, which the repeat's own limits end. A cycle in the
+  body that does not pass through `start` is still a cycle. See [loops](process-flow.md#loops).
 - **A failed path fails its block.** When one path of a block fails, the block cancels its other paths.
   Then it takes its own `onError`, see [error paths](processes.md#error-paths). Without one, the instance
   fails.
@@ -165,7 +166,7 @@ as the rest of the process. The block codes are on the [process diagnostic codes
 - `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule or the `as` of an outer
   repeat.
 - `AXC0386` at `/steps/{i}/skip`: an `end` step has `skip` outside a repeat body.
-- `AXC0084` at `/steps/{i}/waitBetween`: `waitBetween` is not a positive fixed-length duration.
+- `AXC0084` at `/steps/{i}/waitBetween` or `/steps/{i}/maxTime`: it is not a positive fixed-length duration.
 - `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `value` does not
   give the type its place needs.
 
