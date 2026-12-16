@@ -137,7 +137,7 @@ public sealed class ApplicationLoaderTests
         Assert.Equal(["check", "done"], process.Steps.Select(step => step.Name));
         var check = process.Steps[0];
         Assert.Equal((ProcessStepDefinition.Decision, "done"), (check.Type, check.Otherwise));
-        Assert.Equal(new DecisionBranchDefinition { Name = "branch1", When = "number is null", Next = "done" }, Assert.Single(check.Branches!));
+        Assert.Equal(new StepBranchDefinition { Name = "branch1", When = "number is null", Next = "done" }, Assert.Single(check.Branches!));
         Assert.Equal((ProcessStepDefinition.End, null, null), (process.Steps[1].Type, process.Steps[1].Branches, process.Steps[1].Otherwise));
     }
 

@@ -93,12 +93,9 @@
       "required": ["name", "type"],
       "properties": {
         "name": { "$ref": "#/$defs/name" },
-        "type": { "enum": ["decision", "task", "operation", "subProcess", "end", "timer", "waitEvent"] },
-        "branches": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/branch" }
-        },
+        "type": { "enum": ["decision", "task", "operation", "subProcess", "parallel", "end", "timer", "waitEvent"] },
+        "branches": { "type": "array" },
+        "completion": { "$ref": "#/$defs/completion" },
         "otherwise": { "$ref": "#/$defs/name" },
         "operation": { "$ref": "#/$defs/stepOperation" },
         "set": {
@@ -202,6 +199,8 @@
           "then": {
             "required": ["branches", "otherwise"],
             "properties": {
+              "completion": false,
+              "branches": { "minItems": 1, "items": { "$ref": "#/$defs/branch" } },
               "process": false,
               "subject": false,
               "parameters": false,
@@ -238,6 +237,7 @@
           "then": {
             "required": ["label", "assignee", "form", "outcomes"],
             "properties": {
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -270,6 +270,7 @@
           "then": {
             "required": ["operation", "next"],
             "properties": {
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -293,6 +294,7 @@
           "then": {
             "required": ["process", "next"],
             "properties": {
+              "completion": false,
               "branches": false,
               "otherwise": false,
               "operation": false,
@@ -323,9 +325,47 @@
           }
         },
         {
+          "if": { "required": ["type"], "properties": { "type": { "const": "parallel" } } },
+          "then": {
+            "required": ["branches", "next"],
+            "properties": {
+              "branches": { "minItems": 1, "items": { "$ref": "#/$defs/parallelBranch" } },
+              "operation": false,
+              "set": false,
+              "connector": false,
+              "input": false,
+              "output": false,
+              "retry": false,
+              "event": false,
+              "entity": false,
+              "fields": false,
+              "to": false,
+              "kind": false,
+              "channels": false,
+              "message": false,
+              "open": false,
+              "process": false,
+              "subject": false,
+              "parameters": false,
+              "assignee": false,
+              "form": false,
+              "dueIn": false,
+              "outcomes": false,
+              "deadline": false,
+              "escalations": false,
+              "wait": false,
+              "until": false,
+              "when": false,
+              "timeout": false,
+              "otherwise": false
+            }
+          }
+        },
+        {
           "if": { "required": ["type"], "properties": { "type": { "const": "end" } } },
           "then": {
             "properties": {
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -364,6 +404,7 @@
           "then": {
             "required": ["next"],
             "properties": {
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -399,6 +440,7 @@
           "then": {
             "required": ["event", "next"],
             "properties": {
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -588,6 +630,27 @@
         "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
         "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } },
         "label": { "$ref": "#/$defs/textReference" }
+      }
+    },
+    "parallelBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "start", "steps"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "start": { "$ref": "#/$defs/name" },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": { "enum": ["all", "any", "count", "condition"] },
+        "count": { "type": "integer", "minimum": 1 },
+        "condition": { "type": "string", "minLength": 1, "x-axis-expression": true }
       }
     },
     "assignee": {

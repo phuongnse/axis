@@ -382,5 +382,29 @@ public sealed record SubProcessStepModel(
 /// </summary>
 public sealed record SubProcessParameterModel(string Parameter, ExpressionModel Value);
 
+/// <summary>
+/// A block of branches that run at once. <see cref="Completion"/> says when the step is complete, and the process goes on at
+/// <see cref="Next"/>: see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelStepModel(string Name, IReadOnlyList<ParallelBranchModel> Branches, ParallelCompletionModel Completion, string Next) : ProcessStepModel(Name);
+
+/// <summary>
+/// A branch of a parallel step: its declared name, the condition that starts it or null when it always starts, the declared name of
+/// its first step and its steps. The steps hold the transitions of the branch, which name only steps of the branch:
+/// see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelBranchModel(string Name, ExpressionModel? When, string Start, IReadOnlyList<ProcessStepModel> Steps)
+{
+    /// <summary>The label of the branch, or null when it has none.</summary>
+    public TextReference? Label { get; init; }
+}
+
+/// <summary>
+/// When a parallel step is complete: the rule (<c>all</c>, <c>any</c>, <c>count</c> or <c>condition</c>), the number of branches the rule
+/// <c>count</c> needs and the condition the rule <c>condition</c> needs, each null when the rule does not use it:
+/// see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelCompletionModel(string Rule, int? Count, ExpressionModel? Condition);
+
 /// <summary>An end step. An instance that reaches it is completed.</summary>
 public sealed record EndStepModel(string Name) : ProcessStepModel(Name);

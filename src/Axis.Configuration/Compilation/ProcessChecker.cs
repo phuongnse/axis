@@ -715,9 +715,11 @@ internal static class ProcessChecker
 
         ExpressionModel Compile(string expression) => ExpressionModel.Compile(expression, scope, ExpressionType.Boolean);
 
-        // A checked process has unique step names, so a transition names exactly one step.
+        // A checked process has unique step names across every list of steps, and a transition names a step of its own list,
+        // so a name gives exactly one step.
         string Resolve(string name) =>
-            process.Steps.First(step => string.Equals(step.Name, name, StringComparison.OrdinalIgnoreCase)).Name;
+            ListsOf(process).SelectMany(list => list.Steps)
+                .First(step => string.Equals(step.Name, name, StringComparison.OrdinalIgnoreCase)).Name;
 
         // A checked set names each field once, ignoring letter case.
         List<RecordAssignmentModel> Assign(EntityResource target, IReadOnlyDictionary<string, string> set)
@@ -1034,8 +1036,22 @@ internal static class ProcessChecker
             {
                 ProcessStepDefinition.Decision => new DecisionStepModel(
                     step.Name,
-                    step.Branches!.Select(branch => new DecisionBranchModel(branch.Name, Compile(branch.When), Resolve(branch.Next)) { Label = branch.Label }).ToList(),
+                    step.Branches!.Select(branch => new DecisionBranchModel(branch.Name, Compile(branch.When!), Resolve(branch.Next!)) { Label = branch.Label }).ToList(),
                     Resolve(step.Otherwise!)),
+                ProcessStepDefinition.Parallel => new ParallelStepModel(
+                    step.Name,
+                    [
+                        .. step.Branches!.Select(branch => new ParallelBranchModel(
+                            branch.Name,
+                            branch.When is { } when ? Compile(when) : null,
+                            Resolve(branch.Start!),
+                            [.. branch.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })])
+                        { Label = branch.Label }),
+                    ],
+                    step.Completion is { } completion
+                        ? new ParallelCompletionModel(completion.Rule, completion.Count, completion.Condition is { } condition ? Compile(condition) : null)
+                        : new ParallelCompletionModel(ParallelCompletionDefinition.All, null, null),
+                    Resolve(step.Next!)),
                 ProcessStepDefinition.TaskStep => BuildTask(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.CallConnector => BuildConnectorCall(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.RaiseEvent => BuildRaiseEvent(step),
@@ -1052,7 +1068,7 @@ internal static class ProcessChecker
                 ProcessStepDefinition.WaitEvent => BuildWaitEvent(step),
                 ProcessStepDefinition.SubProcess => BuildSubProcess(step),
                 ProcessStepDefinition.End => new EndStepModel(step.Name),
-                _ => throw new ArgumentOutOfRangeException(nameof(process), step.Type, "The JSON Schema allows only decision, task, operation, subProcess, end, timer and waitEvent steps."),
+                _ => throw new ArgumentOutOfRangeException(nameof(process), step.Type, "The JSON Schema allows only decision, task, operation, subProcess, parallel, end, timer and waitEvent steps."),
             };
     }
 
@@ -1066,7 +1082,7 @@ internal static class ProcessChecker
         var (names, duplicates) = RegisterStepNames(lists, report);
         for (var list = 0; list < lists.Count; list++)
         {
-            CheckList(lists[list], names, duplicates[list], report);
+            CheckList(lists, list, names, duplicates[list], report);
         }
     }
 
@@ -1104,19 +1120,27 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks one list of steps: the branch names of each decision step and the escalation names of each
+    /// Checks the list <paramref name="listIndex"/> of <paramref name="lists"/>, the top level or one branch of a parallel
+    /// step: the branch names of each decision step and the escalation names of each
     /// task step, each unique in its list ignoring letter case, and the transitions, then walks the steps: breadth-first from
     /// the list's start for reachability, to a fixed point for the path to an end, and depth-first in
     /// file order for cycles. A transition resolves to the first step with its name in
-    /// <paramref name="names"/>.
+    /// <paramref name="names"/>, and stays in its own list: a name that another list holds is reported as a transition that
+    /// crosses a block. See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
     private static void CheckList(
-        StepList list,
+        IReadOnlyList<StepList> lists,
+        int listIndex,
         Dictionary<string, (int List, int Index)> names,
         bool[] duplicate,
         Action<string, string, string> report)
     {
+        var list = lists[listIndex];
         var steps = list.Steps;
+
+        // A step of this list that repeats the name of a step of an outer list is already reported as a duplicate name, which is
+        // the root cause of a transition that names it.
+        var duplicateNames = steps.Where((_, index) => duplicate[index]).Select(step => step.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Reports a name that an earlier element of the same list already uses, at the later element's name.
         void CheckElementNames(string element, string listPath, IEnumerable<string> elementNames)
@@ -1142,7 +1166,20 @@ internal static class ProcessChecker
         {
             if (names.TryGetValue(name, out var first))
             {
-                return first.Index;
+                if (first.List == listIndex)
+                {
+                    return first.Index;
+                }
+
+                if (!duplicateNames.Contains(name))
+                {
+                    report(
+                        DiagnosticCodes.TransitionCrossesBlock,
+                        $"The step '{name}' is at '{lists[first.List].Path}/{first.Index}', in another list of steps. A path stays in its block, so a transition names a step of its own list.",
+                        path);
+                }
+
+                return null;
             }
 
             report(DiagnosticCodes.UnknownStep, $"The step '{name}' was not found. No step of this process has that name.", path);
@@ -1155,13 +1192,20 @@ internal static class ProcessChecker
         {
             var step = steps[index];
             var path = $"{list.Path}/{index}";
-            CheckElementNames("branch", $"{path}/branches", (step.Branches ?? []).Select(branch => branch.Name));
+            if (step.Type == ProcessStepDefinition.Decision)
+            {
+                CheckElementNames("branch", $"{path}/branches", (step.Branches ?? []).Select(branch => branch.Name));
+            }
+
             CheckElementNames("escalation", $"{path}/escalations", (step.Escalations ?? []).Select(escalation => escalation.Name));
             transitions[index] = [];
-            for (var branch = 0; branch < (step.Branches?.Count ?? 0); branch++)
+            if (step.Type == ProcessStepDefinition.Decision)
             {
-                var branchPath = $"{path}/branches/{branch}/next";
-                transitions[index].Add(new Transition(Resolve(step.Branches![branch].Next, branchPath), branchPath));
+                for (var branch = 0; branch < (step.Branches?.Count ?? 0); branch++)
+                {
+                    var branchPath = $"{path}/branches/{branch}/next";
+                    transitions[index].Add(new Transition(Resolve(step.Branches![branch].Next!, branchPath), branchPath));
+                }
             }
 
             if (step.Otherwise is { } otherwise)
@@ -1329,7 +1373,7 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks the start condition and each decision <c>when</c> as a boolean over
+    /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c> and each parallel completion's <c>condition</c> as a boolean over
     /// <paramref name="scope"/>. A problem is reported at the expression with its own code.
     /// </summary>
     private static void CheckConditions(
@@ -1354,7 +1398,15 @@ internal static class ProcessChecker
             var branches = step.Branches ?? [];
             for (var branch = 0; branch < branches.Count; branch++)
             {
-                CheckCondition(branches[branch].When, $"{path}/branches/{branch}/when");
+                if (branches[branch].When is { } when)
+                {
+                    CheckCondition(when, $"{path}/branches/{branch}/when");
+                }
+            }
+
+            if (step.Completion?.Condition is { } condition)
+            {
+                CheckCondition(condition, $"{path}/completion/condition");
             }
         }
     }
@@ -2778,15 +2830,41 @@ internal static class ProcessChecker
     private sealed record OperationField(string Name, FieldType Type, bool Required, IReadOnlyList<OperationField> Fields);
 
     /// <summary>
-    /// A list of steps in the process file, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
+    /// A list of steps in the process file, the top level or one branch of a parallel step, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
     /// See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
     private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string Start, string StartPath, int Depth);
 
-    /// <summary>The lists of steps of the process, outer lists first.</summary>
+    /// <summary>The lists of steps of the process: the top level, then each branch of a parallel step. Outer lists come first. See <c>docs/reference/process-blocks.md#structure</c>.</summary>
     private static IEnumerable<StepList> ListsOf(ProcessResource process)
     {
-        yield return new StepList(process.Steps, "/steps", process.Start, "/start", 0);
+        var queue = new Queue<StepList>();
+        queue.Enqueue(new StepList(process.Steps, "/steps", process.Start, "/start", 0));
+        while (queue.Count > 0)
+        {
+            var list = queue.Dequeue();
+            yield return list;
+            for (var index = 0; index < list.Steps.Count; index++)
+            {
+                var step = list.Steps[index];
+                if (step.Type != ProcessStepDefinition.Parallel)
+                {
+                    continue;
+                }
+
+                var stepPath = $"{list.Path}/{index}";
+                for (var branch = 0; branch < (step.Branches?.Count ?? 0); branch++)
+                {
+                    var definition = step.Branches![branch];
+                    queue.Enqueue(new StepList(
+                        definition.Steps ?? [],
+                        $"{stepPath}/branches/{branch}/steps",
+                        definition.Start!,
+                        $"{stepPath}/branches/{branch}/start",
+                        list.Depth + 1));
+                }
+            }
+        }
     }
 
     /// <summary>Each step of every list of the process, with its JSON path.</summary>
