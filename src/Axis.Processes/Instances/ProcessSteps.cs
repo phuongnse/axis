@@ -230,13 +230,14 @@ internal static class ProcessSteps
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO axis.process_step_history
-                (id, process_instance_id, step, revision, input, output, decision, error, problem, read, changes, notified, started_at, finished_at, trace_id)
-            VALUES (@id, @instance, @step, @revision, @input, @output, @decision, @error, @problem, @read, @changes, @notified, @started, clock_timestamp(), @trace)
+                (id, process_instance_id, path_id, step, revision, input, output, decision, error, problem, read, changes, notified, started_at, finished_at, trace_id)
+            VALUES (@id, @instance, @path, @step, @revision, @input, @output, @decision, @error, @problem, @read, @changes, @notified, @started, clock_timestamp(), @trace)
             """,
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", Guid.CreateVersion7());
         command.Parameters.AddWithValue("instance", occurrence.InstanceId);
+        command.Parameters.Add(new NpgsqlParameter("path", NpgsqlDbType.Uuid) { Value = (object?)occurrence.PathId ?? DBNull.Value });
         command.Parameters.AddWithValue("step", occurrence.Step);
         command.Parameters.AddWithValue("revision", occurrence.Revision);
         command.Parameters.Add(new NpgsqlParameter("input", NpgsqlDbType.Jsonb) { Value = occurrence.Input.ToJsonString() });
@@ -282,7 +283,7 @@ internal sealed record LoadedInstance(
     Guid? DecisionTask);
 
 /// <summary>One occurrence of a step, as its history row records it.</summary>
-/// <param name="Revision">The instance revision the step ran at.</param>
+/// <param name="Revision">The instance revision the step ran at, or the path's revision when <paramref name="PathId"/> is set.</param>
 /// <param name="Decision">
 /// The branch a decision took, its zero-based index or <c>otherwise</c>, or the outcome a task was completed with.
 /// </param>
@@ -290,6 +291,7 @@ internal sealed record LoadedInstance(
 /// <param name="Read">The subject fields a decision's conditions read, see <c>RunValues.Read</c>, or <see langword="null"/>.</param>
 /// <param name="Changes">The subject fields a run that wrote the subject record changed (an <c>updateRecord</c> step, a task completion with values, a call's outputs or a resolve as succeeded), see <c>RunValues.Changes</c>, or <see langword="null"/>.</param>
 /// <param name="Notified">The recipients a <c>notify</c> step reached, see <c>RunValues.Notified</c>, or <see langword="null"/>.</param>
+/// <param name="PathId">The path a block started that the step ran on, or <see langword="null"/> for the root path.</param>
 internal sealed record StepOccurrence(
     Guid InstanceId,
     string Step,
@@ -302,4 +304,5 @@ internal sealed record StepOccurrence(
     StepProblem? Problem = null,
     JsonArray? Read = null,
     JsonArray? Changes = null,
-    JsonArray? Notified = null);
+    JsonArray? Notified = null,
+    Guid? PathId = null);
