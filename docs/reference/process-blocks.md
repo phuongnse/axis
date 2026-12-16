@@ -150,8 +150,9 @@ as the rest of the process. The block codes are on the [process diagnostic codes
 - `AXC0378` at a transition: a transition crosses a block boundary. A step inside a block names a step
   outside its list, or a step outside a block names a step inside it.
 - `AXC0379` at a block: blocks nest deeper than the limit.
-- `AXC0380` at `/steps/{i}/branches` or a branch: a `parallel` step has no branches, a branch has no `name`,
-  `start` or `steps`, or a branch repeats the `name` of an earlier one.
+- `AXC0380` at `/steps/{i}/branches` or a branch: a `parallel` step has no branches, a branch has no `start` or
+  `steps`, or a branch repeats the `name` of an earlier one. A branch with no `name` is `AXC0004`, as
+  [list keys](customization-layers.md#list-keys) says.
 - `AXC0381` at `/steps/{i}/completion`: the rule is unknown, `count` is not a positive whole number, a
   `condition` is missing with the rule `condition` or set with another rule, or a task's `otherwise` is
   missing or names no outcome. See [several assignees](processes.md#steps) for a task.

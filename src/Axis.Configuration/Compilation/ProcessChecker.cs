@@ -44,7 +44,8 @@ namespace Axis.Configuration.Compilation;
 /// <c>timeout.next</c> is a transition.
 /// A <c>notify</c> step is checked by <see cref="CheckNotify"/>. A task's <c>escalations</c> are checked by
 /// <see cref="CheckEscalations"/>. A decision's branch names and a task's escalation names are each unique in their
-/// list, ignoring letter case.
+/// list, ignoring letter case. A <c>parallel</c> step's depth, branches and completion are checked by
+/// <see cref="CheckBlocks"/>, see <c>docs/reference/process-blocks.md#compile-checks</c>.
 /// Every problem of a process is
 /// reported in one pass, and a root cause is reported once: a later step with a name already used
 /// is left out of the reachability, end and cycle checks, a step with a transition to an
@@ -1049,7 +1050,7 @@ internal static class ProcessChecker
                         { Label = branch.Label }),
                     ],
                     step.Completion is { } completion
-                        ? new ParallelCompletionModel(completion.Rule!, (int?)completion.Count, completion.Condition is { } condition ? Compile(condition) : null)
+                        ? new ParallelCompletionModel(completion.Rule!, completion.Count is { } count ? (int)count : null, completion.Condition is { } condition ? Compile(condition) : null)
                         : new ParallelCompletionModel(StepCompletionDefinition.All, null, null),
                     Resolve(step.Next!)),
                 ProcessStepDefinition.TaskStep => BuildTask(step),
@@ -1079,9 +1080,109 @@ internal static class ProcessChecker
     {
         var lists = ListsOf(process).ToList();
         var (names, duplicates) = RegisterStepNames(lists, report);
+        CheckBlocks(lists, report);
         for (var list = 0; list < lists.Count; list++)
         {
             CheckList(lists, list, names, duplicates[list], report);
+        }
+    }
+
+    /// <summary>The most blocks that nest, where a block at the top level is 1 deep. See <c>docs/reference/process-blocks.md#limits</c>.</summary>
+    private const int MaxBlockDepth = 5;
+
+    /// <summary>
+    /// Checks each <c>parallel</c> step of <paramref name="lists"/>, as <c>docs/reference/process-blocks.md#compile-checks</c> says.
+    /// Blocks nested deeper than <see cref="MaxBlockDepth"/> are <see cref="DiagnosticCodes.BlockTooDeep"/> once, at the
+    /// first such block, which is the shallowest because the lists come outer first. A step without <c>branches</c>, or with an empty list
+    /// of them, is <see cref="DiagnosticCodes.InvalidParallelBranches"/> at <c>{path}/branches</c>. Each branch is that code at
+    /// <c>{path}/branches/{j}</c> once, for the first of a missing <c>start</c> or <c>steps</c>
+    /// (an empty list counts) and a <c>name</c> that an earlier branch uses, ignoring letter case. A <c>completion</c> is
+    /// <see cref="DiagnosticCodes.InvalidCompletion"/> at <c>{path}/completion</c> once, when its rule is unknown, the rule
+    /// <c>count</c> has no positive whole <c>count</c>, or its <c>condition</c> is missing with the rule <c>condition</c> or set with another rule.
+    /// </summary>
+    private static void CheckBlocks(IReadOnlyList<StepList> lists, Action<string, string, string> report)
+    {
+        var tooDeepReported = false;
+        foreach (var list in lists)
+        {
+            for (var index = 0; index < list.Steps.Count; index++)
+            {
+                var step = list.Steps[index];
+                if (step.Type != ProcessStepDefinition.Parallel)
+                {
+                    continue;
+                }
+
+                var path = $"{list.Path}/{index}";
+                if (!tooDeepReported && list.Depth + 1 > MaxBlockDepth)
+                {
+                    tooDeepReported = true;
+                    report(
+                        DiagnosticCodes.BlockTooDeep,
+                        $"The block '{step.Name}' is nested {list.Depth + 1} deep. Blocks nest at most {MaxBlockDepth} deep.",
+                        path);
+                }
+
+                CheckBranches(step, path, report);
+                if (step.Completion is { } completion)
+                {
+                    CheckBlockCompletion(completion, $"{path}/completion", report);
+                }
+            }
+        }
+    }
+
+    private static void CheckBranches(ProcessStepDefinition step, string path, Action<string, string, string> report)
+    {
+        if (step.Branches is not { Count: > 0 } branches)
+        {
+            report(DiagnosticCodes.InvalidParallelBranches, $"The parallel step '{step.Name}' needs at least one branch.", $"{path}/branches");
+            return;
+        }
+
+        var firstIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < branches.Count; index++)
+        {
+            var branch = branches[index];
+            var branchPath = $"{path}/branches/{index}";
+            var name = branch.Name;
+            if (branch.Start is null)
+            {
+                report(DiagnosticCodes.InvalidParallelBranches, $"The branch '{name}' needs a 'start': the name of its first step.", branchPath);
+            }
+            else if (branch.Steps is not { Count: > 0 })
+            {
+                report(DiagnosticCodes.InvalidParallelBranches, $"The branch '{name}' needs at least one step in 'steps'.", branchPath);
+            }
+            else if (!firstIndexByName.TryAdd(name, index))
+            {
+                report(
+                    DiagnosticCodes.InvalidParallelBranches,
+                    $"The branch name '{name}' is already used by the branch at '{path}/branches/{firstIndexByName[name]}'.",
+                    branchPath);
+            }
+        }
+    }
+
+    private static void CheckBlockCompletion(StepCompletionDefinition completion, string path, Action<string, string, string> report)
+    {
+        string? problem = completion.Rule switch
+        {
+            StepCompletionDefinition.All or StepCompletionDefinition.Any or StepCompletionDefinition.CountRule or StepCompletionDefinition.ConditionRule => null,
+            _ => $"The rule '{completion.Rule}' is not valid. A parallel step's rule is 'all', 'any', 'count' or 'condition'.",
+        };
+        problem ??= completion switch
+        {
+            { Rule: StepCompletionDefinition.CountRule, Count: null } => "The rule 'count' needs a 'count'.",
+            { Rule: StepCompletionDefinition.CountRule, Count: { } count } when count < 1 || count != decimal.Truncate(count) =>
+                $"The 'count' {count} is not valid. It is a positive whole number.",
+            { Rule: StepCompletionDefinition.ConditionRule, Condition: null } => "The rule 'condition' needs a 'condition'.",
+            { Rule: not StepCompletionDefinition.ConditionRule, Condition: not null } => $"The rule '{completion.Rule}' takes no 'condition'. Only the rule 'condition' does.",
+            _ => null,
+        };
+        if (problem is not null)
+        {
+            report(DiagnosticCodes.InvalidCompletion, problem, path);
         }
     }
 
@@ -1185,7 +1286,7 @@ internal static class ProcessChecker
             return null;
         }
 
-        var start = Resolve(list.Start, list.StartPath);
+        var start = list.Start is { } startName && steps.Count > 0 ? Resolve(startName, list.StartPath) : null;
         var transitions = new List<Transition>[steps.Count];
         for (var index = 0; index < steps.Count; index++)
         {
@@ -2641,7 +2742,7 @@ internal static class ProcessChecker
     /// <c>completion</c> without <c>users</c> is the same code at <c>{path}/completion</c>. A <c>completion</c> has a rule that is
     /// <c>all</c>, <c>any</c>, <c>majority</c> or <c>count</c>, a <c>count</c> that is a positive whole number with
     /// the rule <c>count</c> and is not set with another rule, and an <c>otherwise</c> that names an outcome of the step,
-    /// ignoring letter case. Any other is <see cref="DiagnosticCodes.InvalidTaskCompletion"/>. See <c>docs/reference/processes.md#compile-checks</c>.
+    /// ignoring letter case. Any other is <see cref="DiagnosticCodes.InvalidCompletion"/>. See <c>docs/reference/processes.md#compile-checks</c>.
     /// </summary>
     private static void CheckCompletion(ProcessStepDefinition step, bool hasUsers, string path, Action<string, string, string> report)
     {
@@ -2671,32 +2772,32 @@ internal static class ProcessChecker
         switch (completion.Rule)
         {
             case null:
-                report(DiagnosticCodes.InvalidTaskCompletion, "A completion needs a 'rule': 'all', 'any', 'majority' or 'count'.", completionPath);
+                report(DiagnosticCodes.InvalidCompletion, "A completion needs a 'rule': 'all', 'any', 'majority' or 'count'.", completionPath);
                 break;
             case "condition":
-                report(DiagnosticCodes.InvalidTaskCompletion, "A task takes no 'condition' rule. Its rule is 'all', 'any', 'majority' or 'count'.", completionPath);
+                report(DiagnosticCodes.InvalidCompletion, "A task takes no 'condition' rule. Its rule is 'all', 'any', 'majority' or 'count'.", completionPath);
                 break;
             case TaskCompletionRules.Count:
                 if (completion.Count is not { } count)
                 {
-                    report(DiagnosticCodes.InvalidTaskCompletion, "The rule 'count' needs a 'count'.", completionPath);
+                    report(DiagnosticCodes.InvalidCompletion, "The rule 'count' needs a 'count'.", completionPath);
                 }
                 else if (count != decimal.Truncate(count) || count < 1 || count > int.MaxValue)
                 {
-                    report(DiagnosticCodes.InvalidTaskCompletion, $"The 'count' {count} is not valid. It is a positive whole number.", completionPath);
+                    report(DiagnosticCodes.InvalidCompletion, $"The 'count' {count} is not valid. It is a positive whole number.", completionPath);
                 }
 
                 break;
             case TaskCompletionRules.All or TaskCompletionRules.Any or TaskCompletionRules.Majority:
                 if (completion.Count is not null)
                 {
-                    report(DiagnosticCodes.InvalidTaskCompletion, $"The rule '{completion.Rule}' takes no 'count'. Only the rule 'count' does.", completionPath);
+                    report(DiagnosticCodes.InvalidCompletion, $"The rule '{completion.Rule}' takes no 'count'. Only the rule 'count' does.", completionPath);
                 }
 
                 break;
             default:
                 report(
-                    DiagnosticCodes.InvalidTaskCompletion,
+                    DiagnosticCodes.InvalidCompletion,
                     $"The rule '{completion.Rule}' is not valid. A task's rule is 'all', 'any', 'majority' or 'count'.",
                     completionPath);
                 break;
@@ -2704,12 +2805,12 @@ internal static class ProcessChecker
 
         if (completion.Otherwise is not { } otherwise)
         {
-            report(DiagnosticCodes.InvalidTaskCompletion, "A completion needs an 'otherwise': the outcome taken when no outcome can win.", completionPath);
+            report(DiagnosticCodes.InvalidCompletion, "A completion needs an 'otherwise': the outcome taken when no outcome can win.", completionPath);
         }
         else if (!step.Outcomes!.Any(outcome => string.Equals(outcome.Name, otherwise, StringComparison.OrdinalIgnoreCase)))
         {
             report(
-                DiagnosticCodes.InvalidTaskCompletion,
+                DiagnosticCodes.InvalidCompletion,
                 $"The 'otherwise' '{otherwise}' is not an outcome of the task. It names one of the step's outcomes.",
                 completionPath);
         }
@@ -2900,7 +3001,7 @@ internal static class ProcessChecker
     /// A list of steps in the process file, the top level or one branch of a parallel step, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
     /// See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
-    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string Start, string StartPath, int Depth);
+    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string? Start, string StartPath, int Depth);
 
     /// <summary>The lists of steps of the process: the top level, then each branch of a parallel step. Outer lists come first. See <c>docs/reference/process-blocks.md#structure</c>.</summary>
     private static IEnumerable<StepList> ListsOf(ProcessResource process)
@@ -2926,7 +3027,7 @@ internal static class ProcessChecker
                     queue.Enqueue(new StepList(
                         definition.Steps ?? [],
                         $"{stepPath}/branches/{branch}/steps",
-                        definition.Start!,
+                        definition.Start,
                         $"{stepPath}/branches/{branch}/start",
                         list.Depth + 1));
                 }

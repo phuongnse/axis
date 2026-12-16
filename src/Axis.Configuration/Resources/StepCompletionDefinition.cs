@@ -13,6 +13,15 @@ public sealed record StepCompletionDefinition
     /// <summary>The rule that a parallel step is complete when every started branch has ended.</summary>
     public const string All = "all";
 
+    /// <summary>The rule that a parallel step is complete when one started branch has ended.</summary>
+    public const string Any = "any";
+
+    /// <summary>The rule that a parallel step is complete when <see cref="Count"/> started branches have ended.</summary>
+    public const string CountRule = "count";
+
+    /// <summary>The rule that a parallel step is complete when its <see cref="Condition"/> is true.</summary>
+    public const string ConditionRule = "condition";
+
     /// <summary>The rule: <c>all</c>, <c>any</c>, <c>count</c> or <c>condition</c> for a parallel step, <c>all</c>, <c>any</c>, <c>majority</c> or <c>count</c> for a task. Null only in a task that gave none.</summary>
     public string? Rule { get; init; }
 
