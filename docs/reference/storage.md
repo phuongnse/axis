@@ -55,7 +55,7 @@ Core migrations shipped with Axis.
 | `axis.process_*` and the others        | `Axis.Processes`     | Process instances, steps, tasks, staged calls, events, notifications, emails, webhook deliveries, receipts and work items, see [process tables](process-tables.md#tables)                                                                                                             |
 
 The tables of `Axis.Processes` include `axis.process_instances`, `axis.process_step_history`,
-`axis.process_tasks`, `axis.connector_calls`, `axis.package_calls`, `axis.process_call_attempts` (one
+`axis.process_paths`, `axis.process_tasks`, `axis.connector_calls`, `axis.package_calls`, `axis.process_call_attempts` (one
 row per attempt and per lookup of a connector or package call), `axis.events` (one row per event
 occurrence that a step raised), `axis.process_event_matches` (one row per use of an occurrence by a
 `waitEvent` step), `axis.notifications` (one row per in-app notification and recipient),

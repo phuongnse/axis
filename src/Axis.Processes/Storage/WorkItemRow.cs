@@ -32,6 +32,9 @@ public sealed class WorkItemRow
     /// <summary>The process instance the item runs a step or a connector call of, or <see langword="null"/> for other work.</summary>
     public Guid? ProcessInstanceId { get; init; }
 
+    /// <summary>The path the row belongs to, or <see langword="null"/> for the root path, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
+    public Guid? PathId { get; init; }
+
     /// <summary>The connector call a <c>connector.call</c> item sends, or <see langword="null"/> for other work.</summary>
     public Guid? ConnectorCallId { get; init; }
 

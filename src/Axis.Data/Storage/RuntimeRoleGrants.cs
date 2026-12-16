@@ -25,6 +25,7 @@ public static class RuntimeRoleGrants
     public static readonly IReadOnlySet<string> RuntimeWrittenTables = new HashSet<string>(StringComparer.Ordinal)
     {
         "process_instances",
+        "process_paths",
         "process_step_history",
         "process_tasks",
         "process_work_items",

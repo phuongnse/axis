@@ -21,6 +21,12 @@ public sealed class ProcessTaskRow
     /// <summary>The declared name of the task step.</summary>
     public required string Step { get; init; }
 
+    /// <summary>The path the row belongs to, or <see langword="null"/> for the root path, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
+    public Guid? PathId { get; init; }
+
+    /// <summary>The <c>pass</c> of that path, or <see langword="null"/> when the path is not a pass, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
+    public int? Pass { get; init; }
+
     public required Guid SubjectEntityId { get; init; }
 
     /// <summary>The id of the subject record.</summary>

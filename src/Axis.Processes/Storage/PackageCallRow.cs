@@ -14,6 +14,12 @@ public sealed class PackageCallRow
     /// <summary>The declared name of the package operation step.</summary>
     public required string Step { get; init; }
 
+    /// <summary>The path the row belongs to, or <see langword="null"/> for the root path, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
+    public Guid? PathId { get; init; }
+
+    /// <summary>The <c>pass</c> of that path, or <see langword="null"/> when the path is not a pass, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
+    public int? Pass { get; init; }
+
     /// <summary>
     /// The instance revision the step ran at, which matches the step's history row for that run. A
     /// step stages one call per pass of a loop, and this tells the passes apart. A retry restage sets it to

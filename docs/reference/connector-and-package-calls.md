@@ -99,7 +99,7 @@ each attempt, and the outcome's, with the request itself sent between them outsi
 2. It sets the instance to `waiting` on the step.
 3. It inserts the call into `axis.connector_calls` as `pending`, with 0 attempts and the evaluated
    input. The row's id is the call's operation identity, a version 7 UUID. It stores the instance
-   revision the step ran at as `staged_revision`. A unique index on instance, step and
+   revision the step ran at as `staged_revision`. A unique index on instance, path, step and
    `staged_revision` lets a step stage one call per pass of a [loop](process-flow.md#loops).
 4. It writes the step's history row, with output `{ "state": "waiting", "operationId" }`.
 5. It writes the audit record `connector.callStaged` with the actor `system` and details
@@ -349,7 +349,7 @@ operation in place of the HTTP request:
   work item, except for a call to a customer-hosted package, which waits `pending` with no work item, so
   the worker runs no attempt of it. The compiled step says which inputs the operation requires, so
   staging reads no installed package. A required input that gives `null` fails the step. The table is
-  `axis.package_calls` and the work item kind is `package.call`. A unique index on instance, step and `staged_revision` lets a
+  `axis.package_calls` and the work item kind is `package.call`. A unique index on instance, path, step and `staged_revision` lets a
   step stage one call per pass of a [loop](process-flow.md#loops). The step writes the history row
   `{ "state": "waiting", "operationId" }` and the audit record `operation.staged`. The call also
   stores the step's retry policy and the operation's `idempotent` flag, because a worker that lacks
