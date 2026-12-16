@@ -36,8 +36,8 @@ label, or renaming an entity while keeping its `id`, never touches storage.
 | Version column                      | `version` (`bigint`)                                                                                                                                                  | 7          |
 | Computed release column             | `computed_release_id` (`uuid`, null), on tables that are not child tables                                                                                             | 19         |
 | Field column                        | `f_` + field name in lowercase                                                                                                                                        | at most 62 |
-| Created columns _(planned for M41)_ | `created_at` (`timestamptz`) and `created_by` (`text`), on tables that are not child tables                                                                           | 10         |
-| Updated columns _(planned for M41)_ | `updated_at` (`timestamptz`) and `updated_by` (`text`), on tables that are not child tables                                                                           | 10         |
+| Created columns                     | `created_at` (`timestamptz`) and `created_by` (`text`), on tables that are not child tables                                                                           | 10         |
+| Updated columns                     | `updated_at` (`timestamptz`) and `updated_by` (`text`), on tables that are not child tables                                                                           | 10         |
 | Deleted columns _(planned for M41)_ | `deleted_at` (`timestamptz`, null) and `deleted_by` (`text`, null), set while the record is in the [recycle bin](recycle-bin.md), on tables that are not child tables | 10         |
 | Primary key                         | `pk_` + table                                                                                                                                                         | 37         |
 | Unique constraint                   | `uq_` + table + `_` + hash of the column name                                                                                                                         | 54         |
@@ -138,7 +138,12 @@ The planner creates what is missing and changes an existing column only where no
   `id`, `owner_id` and `position` for a child table. `version` is added to an existing table other
   than a child table that lacks it as `bigint NOT NULL DEFAULT 1`, even when the table has rows,
   because the default fills them. `computed_release_id` is added to such a table as `uuid`, nullable
-  and with no default, so the rows are kept and stay unstamped. System columns are never compared or
+  and with no default, so the rows are kept and stay unstamped. A table other than a child table
+  also gets `created_at`, `created_by`, `updated_at` and `updated_by`, created with the table or
+  added to an existing one that lacks them, even when it has rows. They are `NOT NULL` with the
+  defaults `now()` and `'system'`, so an existing row gets the activation time and `system`. Every
+  create sets all four and every update sets the updated pair, as
+  [system fields](record-api.md#system-fields) says. System columns are never compared or
   changed otherwise: only Axis DDL creates them, and an author cannot fix them through
   configuration.
 - **Missing table.** It is created with the system columns and every field column, `NOT NULL` for

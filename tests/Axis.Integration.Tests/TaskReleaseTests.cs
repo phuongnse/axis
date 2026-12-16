@@ -76,6 +76,7 @@ public sealed class TaskReleaseTests(TaskApiFixture fixture) : IClassFixture<Tas
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(fixture.ReleaseId(TenantA), await fixture.ComputedReleaseAsync(TenantA, subject));
+        Assert.Equal("maria", await fixture.UpdatedByAsync(TenantA, subject));
     }
 
     [Fact]

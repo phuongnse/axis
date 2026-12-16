@@ -50,6 +50,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
             SELECT count(*) FROM {fixture.NoteTable}
             WHERE {Column("id")} = @id AND {Column("title")} = 'Desk' AND {Column("quantity")} = 2
               AND {Column("status")} = 'open' AND {Column("author")} = 'importer-system'
+              AND created_by = 'importer-system' AND updated_by = 'importer-system'
             """,
             ("id", recordId)));
         Assert.Equal(2L, await fixture.CountAsync(

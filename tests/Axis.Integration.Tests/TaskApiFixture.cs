@@ -479,6 +479,16 @@ public sealed class TaskApiFixture : IAsyncLifetime
         return await command.ExecuteScalarAsync() is Guid stamp ? stamp : null;
     }
 
+    /// <summary>The <c>updated_by</c> stamp of the Request <paramref name="requestId"/> in the database of <paramref name="tenant"/>.</summary>
+    public async Task<string?> UpdatedByAsync(string tenant, Guid requestId)
+    {
+        Assert.True(Model.TryGetEntity("Request", out var request));
+        await using var command = DataSource(tenant).CreateCommand(
+            $"SELECT {EntityNaming.Quote(EntityNaming.UpdatedByColumn)} FROM {EntityNaming.QualifiedTable(EntityNaming.Table(request.Id))} WHERE {Column("id")} = @id");
+        command.Parameters.AddWithValue("id", requestId);
+        return await command.ExecuteScalarAsync() as string;
+    }
+
     /// <summary>The number of rows in <c>axis.pending_computed_fields</c> of <paramref name="tenant"/>.</summary>
     public async Task<long> CountPendingComputedFieldsAsync(string tenant)
     {

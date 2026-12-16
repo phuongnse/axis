@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Data.Audit;
+using Axis.Data.Naming;
 using Axis.Policy;
 using Axis.Processes.Instances;
 
@@ -52,6 +53,35 @@ public sealed class ProcessOperationStepTests(ProcessStepFixture fixture) : ICla
                 ("action", AuditActions.RecordUpdated),
                 ("entity", RequestEntityId),
                 ("record", subjectId)));
+    }
+
+    [Fact]
+    public async Task Operation_step_changes_only_the_updated_pair_of_the_stamp_columns_as_system()
+    {
+        Assert.True(fixture.Model.TryGetEntity("Request", out var request));
+        var table = EntityNaming.QualifiedTable(EntityNaming.Table(request.Id));
+        var subjectId = await fixture.InsertRequestAsync(500m, 1);
+        await fixture.ScalarAsync(
+            $"""UPDATE {table} SET created_at = '2000-01-01', updated_at = '2000-01-01', created_by = 'someone', updated_by = 'someone' WHERE id = @id RETURNING 1""",
+            ("id", subjectId));
+        var instanceId = await fixture.StartAsync("Submit", subjectId, fixture.FirstReleaseId);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Completed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal(
+            true,
+            await fixture.ScalarAsync($"SELECT created_at = '2000-01-01' AND created_by = 'someone' FROM {table} WHERE id = @id", ("id", subjectId)));
+        Assert.Equal("system", await fixture.ScalarAsync($"SELECT updated_by FROM {table} WHERE id = @id", ("id", subjectId)));
+        Assert.Equal(
+            true,
+            await fixture.ScalarAsync(
+                $"""
+                SELECT r.updated_at = h.started_at FROM {table} r, axis.process_step_history h
+                WHERE r.id = @id AND h.process_instance_id = @instance AND h.step = 'submit'
+                """,
+                ("id", subjectId),
+                ("instance", instanceId)));
     }
 
     [Fact]

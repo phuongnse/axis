@@ -22,7 +22,7 @@ public sealed class ModuleEffectTests(ModuleEffectFixture fixture) : IClassFixtu
     {
         var id = await fixture.InsertClaimAsync("submitted", 40);
 
-        var (result, version) = await UpdateAsync(id, 1, new RecordWriteContext("approver-1", null), "approved", commit: true);
+        var (result, version) = await UpdateAsync(id, 1, new RecordWriteContext("approver-1", null, "approver-1"), "approved", commit: true);
 
         Assert.Equal(RecordWriteOutcome.Written, result.Outcome);
         var effect = Assert.Single(result.Effects);
@@ -52,7 +52,7 @@ public sealed class ModuleEffectTests(ModuleEffectFixture fixture) : IClassFixtu
 
         await using var connection = await Steps.DataSource.OpenConnectionAsync(CancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
-        var result = await RecordCommands.UpdateAsync(connection, Steps.Model, fixture.ClaimEntity, Steps.FirstReleaseId, new RecordWriteContext("approver-1", null), id, 1, [new RecordValue(amount, 50L)], [], cancellationToken: CancellationToken);
+        var result = await RecordCommands.UpdateAsync(connection, Steps.Model, fixture.ClaimEntity, Steps.FirstReleaseId, new RecordWriteContext("approver-1", null, "approver-1"), id, 1, [new RecordValue(amount, 50L)], [], cancellationToken: CancellationToken);
         await transaction.CommitAsync(CancellationToken);
 
         Assert.Equal(RecordWriteOutcome.Written, result.Outcome);
@@ -65,7 +65,7 @@ public sealed class ModuleEffectTests(ModuleEffectFixture fixture) : IClassFixtu
     {
         var id = await fixture.InsertClaimAsync("draft", 40);
 
-        var (result, version) = await UpdateAsync(id, 1, new RecordWriteContext("clerk-1", null), "submitted", commit: true);
+        var (result, version) = await UpdateAsync(id, 1, new RecordWriteContext("clerk-1", null, "clerk-1"), "submitted", commit: true);
 
         Assert.Equal(RecordWriteOutcome.Written, result.Outcome);
         Assert.Empty(result.Effects);
@@ -78,7 +78,7 @@ public sealed class ModuleEffectTests(ModuleEffectFixture fixture) : IClassFixtu
     {
         var id = await fixture.InsertClaimAsync("submitted", -1);
 
-        var (result, _) = await UpdateAsync(id, 1, new RecordWriteContext("approver-1", null), "approved", commit: false);
+        var (result, _) = await UpdateAsync(id, 1, new RecordWriteContext("approver-1", null, "approver-1"), "approved", commit: false);
 
         Assert.Equal(RecordWriteOutcome.EffectRefused, result.Outcome);
         Assert.Equal(Point, result.Point);

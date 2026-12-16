@@ -139,6 +139,19 @@ public sealed class ProcessCreateRecordStepTests(ProcessStepFixture fixture) : I
         Assert.Matches("^NOTE-[0-9]{4}$", row.Number);
         Assert.Equal((subjectId, title, title.ToUpperInvariant(), "note", "system"), (row.Request, row.Text, row.Shout, row.Kind, row.Author));
 
+        // The step creates the record in its transaction, so all four stamp columns hold the time the history stores as started_at.
+        var noteTable = EntityNaming.QualifiedTable(EntityNaming.Table(note.Id));
+        Assert.Equal(
+            true,
+            await fixture.ScalarAsync(
+                $"""
+                SELECT r.created_by = 'system' AND r.updated_by = 'system' AND r.created_at = h.started_at AND r.updated_at = h.started_at
+                FROM {noteTable} r, axis.process_step_history h
+                WHERE r.id = @record AND h.process_instance_id = @instance AND h.step = 'log'
+                """,
+                ("record", recordId),
+                ("instance", instanceId)));
+
         Assert.Equal(
             1L,
             await fixture.CountAsync(
