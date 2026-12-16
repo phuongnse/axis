@@ -126,6 +126,49 @@ export function eventText(t: (key: string) => string, step: GraphStep | undefine
   return authoredText(t, step?.eventLabelKey) ?? step?.event ?? undefined
 }
 
+const eventPrefix = 'event:'
+
+/**
+ * The name of the event a transition of a `waitEvent` step with several events is on, or `undefined` for any other
+ * transition.
+ */
+export function transitionEvent(transition: GraphTransition): string | undefined {
+  return transition.on?.startsWith(eventPrefix) ? transition.on.slice(eventPrefix.length) : undefined
+}
+
+/**
+ * The words of the events a wait waits for, joined by the locale's "or": the event of a step with one event, else the
+ * label of each entry's event, or its name where it has none. `undefined` for a step that waits for no event.
+ * See docs/reference/process-inspector-widget.md#process-graph.
+ */
+export function waitedEventsText(
+  t: (key: string) => string,
+  step: GraphStep | undefined,
+  locale: string,
+): string | undefined {
+  if (step?.event) {
+    return eventText(t, step)
+  }
+  const names = (step?.transitions ?? []).flatMap((transition) => {
+    const name = transitionEvent(transition)
+    return name === undefined ? [] : [authoredText(t, transition.labelKey) ?? name]
+  })
+  return names.length === 0 ? undefined : new Intl.ListFormat(locale, { type: 'disjunction' }).format(names)
+}
+
+/**
+ * The words of the event a wait matched, named by `name` from the history output: the label of its entry where it has
+ * one, else the entry's name. A name no entry has falls back to the step's own event, or to the name as it is.
+ */
+export function matchedEventText(t: (key: string) => string, step: GraphStep | undefined, name: string): string {
+  const lower = name.toLowerCase()
+  const entry = step?.transitions.find((transition) => transitionEvent(transition)?.toLowerCase() === lower)
+  if (entry !== undefined) {
+    return authoredText(t, entry.labelKey) ?? transitionEvent(entry) ?? name
+  }
+  return eventText(t, step) ?? name
+}
+
 /** The states of a process call, see docs/reference/process-inspection.md#instance-detail. */
 export const callStates = ['pending', 'sending', 'unknown', 'succeeded', 'failed', 'cancelled'] as const
 
@@ -262,7 +305,8 @@ export interface InstancePage {
  * A transition to the step `next`. `on` is a decision branch's index, `otherwise` for the fallback, a task outcome or
  * `timeout`, and `null` for an operation. `branch` is a decision branch's name. `labelKey` is the key of the label of a
  * branch or an outcome. `after` is a timeout's duration as the process file writes it, such as `PT1H`. Each is `null`
- * where it does not apply, see docs/reference/process-inspection.md#instance-detail.
+ * where it does not apply, see docs/reference/process-inspection.md#instance-detail. `on` is `event:<name>` for an entry
+ * of a `waitEvent` step with several events, and `labelKey` is then the key of that event's label.
  */
 export interface GraphTransition {
   next: string
@@ -275,7 +319,8 @@ export interface GraphTransition {
 /**
  * A step of the graph. `labelKey` is the key of the step's label, or `null` when it has none. `event` is the name of the
  * event a `waitEvent` step waits for or a `raiseEvent` step raises, and `eventLabelKey` the key of that event's label, or
- * `null` when it has none. Both are `null` for any other step.
+ * `null` when it has none. Both are `null` for any other step, and for a `waitEvent` step with several events, whose
+ * events are its transitions, see {@link transitionEvent}.
  */
 export interface GraphStep {
   name: string
@@ -535,7 +580,8 @@ export function transitionId(step: string, index: number): string {
  * task's created row and its completion row are one run. A run is failed when its last row has an error. The run at the
  * instance's current step takes the instance's state and has no end, and every other run is done. A current step with no
  * row yet has an open run of its own. A transition is taken when a run of its step is followed by a run of its target:
- * the only one to that target, else the one whose `on` is the run's last `decision`, else the first.
+ * the only one to that target, else the one whose `on` is the run's last `decision` or, for a wait, the one its history
+ * output names, else the first.
  */
 export function stepRuns(instance: InstanceDetail): InstanceRuns {
   const grouped: PathEntry[][] = []
@@ -605,16 +651,49 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
 }
 
 /**
+ * What a wait's last history row says it matched: the `event` of an entry, or `timeout` when the wait timed out. Only a
+ * string `event` and a `true` `timeout` are kept. `undefined` when the row holds no output or no object.
+ * See docs/reference/process-inspector-widget.md#process-graph.
+ */
+export function waitOutput(run: StepRun): { event?: string; timeout?: boolean } | undefined {
+  const output = run.entries.at(-1)?.output
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return undefined
+  }
+  const { event, timeout } = output as { event?: unknown; timeout?: unknown }
+  return {
+    ...(typeof event === 'string' ? { event } : {}),
+    ...(timeout === true ? { timeout: true } : {}),
+  }
+}
+
+/** Whether a transition's `on` is the one a run took: the same `on`, or the same `event:` name ignoring letter case. */
+function sameOn(transitionOn: string | null, on: string | null): boolean {
+  if (transitionOn === null || on === null) {
+    return transitionOn === on
+  }
+  return (
+    transitionOn === on ||
+    (transitionOn.startsWith(eventPrefix) &&
+      on.startsWith(eventPrefix) &&
+      transitionOn.slice(eventPrefix.length).toLowerCase() === on.slice(eventPrefix.length).toLowerCase())
+  )
+}
+
+/**
  * The place among its step's transitions of the one `run` took to the step `next`: the only one to that target, else the
- * one whose `on` is the run's last `decision`, else the first. `undefined` when the step has none to `next`.
+ * one whose `on` is the run's last `decision` or, for a wait, the one its history output names, else the first.
+ * `undefined` when the step has none to `next`.
  */
 function takenPlace(instance: InstanceDetail, run: StepRun, next: string): number | undefined {
   const transitions = instance.graph.steps.find((step) => step.name === run.step)?.transitions ?? []
   const leading = transitions.flatMap((transition, place) => (transition.next === next ? [place] : []))
-  const decision = run.entries.at(-1)?.decision
+  const wait = waitOutput(run)
+  const waitOn = wait?.timeout ? 'timeout' : wait?.event !== undefined ? `${eventPrefix}${wait.event}` : undefined
+  const on = run.entries.at(-1)?.decision ?? waitOn ?? null
   return leading.length === 1
     ? leading[0]
-    : (leading.find((candidate) => transitions[candidate]!.on === decision) ?? leading[0])
+    : (leading.find((candidate) => sameOn(transitions[candidate]!.on, on)) ?? leading[0])
 }
 
 /** The transition `run` took to the step `next`, chosen as {@link stepRuns} chooses the transitions taken. */

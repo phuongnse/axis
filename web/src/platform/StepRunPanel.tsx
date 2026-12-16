@@ -7,7 +7,6 @@ import { NotSet } from './EmptyValue'
 import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
 import {
-  eventText,
   processTitle,
   runParts,
   runProblem,
@@ -16,6 +15,7 @@ import {
   stateText,
   stateTone,
   takenTransition,
+  waitedEventsText,
   type InstanceDetail,
   type StepRun,
 } from './inspection'
@@ -306,7 +306,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
     terms.push({
       key: 'waitsFor',
       term: t('shell.inspector.run.waitsFor'),
-      value: eventText(t, graphStep) ?? <NotSet />,
+      value: waitedEventsText(t, graphStep, locale) ?? <NotSet />,
     })
     const timeout = graphStep.transitions.find((transition) => transition.on === 'timeout')
     if (waiting && instance.timerDueAt !== null && timeout !== undefined) {

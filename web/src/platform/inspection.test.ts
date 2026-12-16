@@ -368,6 +368,21 @@ describe('stepRuns', () => {
     expect([...taken].sort()).toEqual([transitionId('approve', 0), transitionId('register', 0)])
   })
 
+  it("marks the entry a wait's history output names, or the timeout, when several lead to the same step", () => {
+    const waitingForEither = [move('done', 'event:A'), move('done', 'event:B'), move('done', 'timeout')]
+    const withOutput = (output: unknown) =>
+      stepRuns(
+        instance({
+          state: 'completed',
+          graph: { start: 'wait', steps: [step('wait', 'waitEvent', waitingForEither), step('done', 'end', [])] },
+          path: [row('wait', 0, { output }), row('done', 2)],
+        }),
+      ).taken
+
+    expect([...withOutput({ next: 'done', event: 'B', eventId: 'x' })]).toEqual([transitionId('wait', 1)])
+    expect([...withOutput({ next: 'done', timeout: true })]).toEqual([transitionId('wait', 2)])
+  })
+
   const task = (stepName: string, second: number): InstanceTask => ({
     id: `task-${stepName}-${second}`,
     step: stepName,
