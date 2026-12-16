@@ -316,13 +316,15 @@ answered. Everything else on this page holds for each of these tasks, as for any
   two answers that agree decide it. Under `all`, two answers that differ decide it, because no outcome
   can still win, and `otherwise` is taken. An answer that does not decide it leaves the instance and
   its path as they are. It runs steps 1 to 3 and 6 of [Completing a task](#completing-a-task) and
-  writes its history row, see [History output](process-tables.md#history-output).
+  writes its history row, see [History output](process-tables.md#history-output). It deletes its own
+  pending `task.escalate` items and leaves the group's `task.deadline` item, which belongs to the group.
 - **The deciding answer.** Only the answer that decides the task also runs steps 4, 5, 7 and 8 of
   [Completing a task](#completing-a-task), for the path of the task step and on the decided outcome's
   `next`. It deletes the pending `task.escalate` and `task.deadline` items of the group, and sets
   the group's other `open` tasks to `closed`, writing the audit record `task.closed` with details
   `{ "taskId", "decidingTaskId" }` and the actor `system` for each. A `closed` task has no outcome and
-  leaves every inbox.
+  leaves every inbox. The history row's `decision` is the decided outcome, while its output's `outcome`
+  and the audit record `task.completed` keep the person's own answer, which differs under `otherwise`.
 - **Decided once.** A module contract counts the task as decided once, whatever the number of people,
   see [the deciding task](module-contracts.md#the-deciding-task).
 - **Adding a person.** A person may be added to an open task, see

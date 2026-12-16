@@ -255,6 +255,30 @@ public static class TaskQueries
     }
 
     /// <summary>
+    /// Reads every task of the group <paramref name="groupId"/>, the completed ones first in the order they were
+    /// answered, then the others in id order. The caller has already locked the group with <see cref="LockAsync"/>,
+    /// so the read sees the transaction's own writes.
+    /// </summary>
+    public static async Task<IReadOnlyList<ProcessTaskRow>> ListGroupAsync(NpgsqlTransaction transaction, Guid groupId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        await using var command = new NpgsqlCommand(
+            $"SELECT {Columns} FROM axis.process_tasks WHERE group_id = @group ORDER BY completed_at NULLS LAST, id",
+            transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction)),
+            transaction);
+        command.Parameters.AddWithValue("group", groupId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var tasks = new List<ProcessTaskRow>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            tasks.Add(ReadTask(reader));
+        }
+
+        return tasks;
+    }
+
+    /// <summary>
     /// Whether <paramref name="userId"/>, holding <paramref name="roles"/>, may act on
     /// <paramref name="task"/>: they are its assignee, or its assignee is a role they hold.
     /// </summary>

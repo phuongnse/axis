@@ -91,7 +91,7 @@ for the root path.
 | `revision` | `bigint` | The instance revision the step ran at |
 | `input` | `jsonb` | `{ "subjectId", "subjectVersion" }`: the subject record and the version the step read. For a task completion, the version its values were written over, or `null` without values. It holds no field values |
 | `output` | `jsonb`, null | What the step wrote, by step and event, as [History output](#history-output) lists. Null for a failed step |
-| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. Null for other steps and failed steps |
+| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. For the answer that decided a task for several people _(planned for M38)_ it is the decided outcome, which under `otherwise` differs from the person's own answer, and it is null for an answer that did not decide. Null for other steps and failed steps |
 | `error` | `text`, null | The error of a failed step. The exception type, or a fixed text that names the step, part, field pointer or message key. Never the exception message or a value, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `problem` | `jsonb`, null | The error of a failed step as a code with its values, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `read` | `jsonb`, null | `[{ "name", "value" }]` for a decision run: the subject fields that the conditions of its branches name, in the entity's field order, with the values the run saw. A field that the pinned release marks sensitive, and a `file` field, holds its name and no value. Null for other steps, for a decision of a process without a subject, and for rows that existed before the column. It is never copied to `output`, audit records or logs. Inspection shows it only under the [masking rule](process-inspection.md#values-and-masking) |
@@ -122,8 +122,8 @@ The `output` column holds what each step or event wrote:
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
 | Step that took an error path _(planned for M38)_ | `{ "error", "next" }` |
 | `setVariables` operation _(planned for M38)_ | `{ "next", "variables" }`, with the names of the variables it set and no value |
-| Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }` |
-| Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }` |
+| Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
+| Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |
 | `callConnector` or package operation step that staged its call | `{ "state": "waiting", "operationId" }` |
 | Call that succeeds | `{ "operationId", "outcome", "next" }`, plus `subjectVersion` when it wrote output fields |
 | Call that fails | `{ "operationId", "outcome": "failed" }` |
