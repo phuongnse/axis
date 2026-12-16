@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -8,6 +10,10 @@ public sealed class RecordEndpointTests(RecordApiFixture fixture) : IClassFixtur
 {
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
     private const string Departments = "/api/apps/RecordsApp/entities/Department/records";
+
+    private const string UtcTime = @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$";
+
+    private static readonly string[] _systemShape = ["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy", "values", "labels"];
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -32,7 +38,10 @@ public sealed class RecordEndpointTests(RecordApiFixture fixture) : IClassFixtur
         using var record = await GetJsonAsync($"{Items}/{id}", HostA);
 
         var root = record.RootElement;
-        Assert.Equal(["id", "version", "values", "labels"], root.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(_systemShape, root.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("system", root.GetProperty("createdBy").GetString());
+        Assert.Equal("system", root.GetProperty("updatedBy").GetString());
+        Assert.Matches(UtcTime, root.GetProperty("createdAt").GetString());
         Assert.Equal(id.ToString("D"), root.GetProperty("id").GetString());
         Assert.Equal(1, root.GetProperty("version").GetInt64());
         Assert.Equal(
@@ -260,6 +269,85 @@ public sealed class RecordEndpointTests(RecordApiFixture fixture) : IClassFixtur
         Assert.Empty(ItemIds(listedInB));
         Assert.Equal(0, listedInB.RootElement.GetProperty("totalCount").GetInt64());
         await AssertNotFoundAsync($"{Departments}/{id}", HostB);
+    }
+
+    [Fact]
+    public async Task Create_read_and_list_answer_the_system_fields_beside_id_and_version()
+    {
+        await fixture.ResetAsync();
+        using var fia = fixture.CreateClient().SignedInAs("fia");
+
+        Guid id;
+        string createdAt;
+        using (var created = await SendAsync(fixture.Client, HttpMethod.Post, Items, """{ "values": { "name": "Desk" } }"""))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync(CancellationToken));
+            var root = body.RootElement;
+            Assert.Equal(_systemShape, root.EnumerateObject().Select(property => property.Name));
+            Assert.Equal("requester", root.GetProperty("createdBy").GetString());
+            Assert.Equal("requester", root.GetProperty("updatedBy").GetString());
+            createdAt = root.GetProperty("createdAt").GetString()!;
+            Assert.Matches(UtcTime, createdAt);
+            Assert.Equal(createdAt, root.GetProperty("updatedAt").GetString());
+            AssertNoSystemValue(root);
+            id = root.GetProperty("id").GetGuid();
+        }
+
+        using (var updated = await SendAsync(fia, HttpMethod.Patch, $"{Items}/{id:D}", """{ "version": 1, "values": { "name": "Table" } }"""))
+        {
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+            using var body = JsonDocument.Parse(await updated.Content.ReadAsStringAsync(CancellationToken));
+            Assert.Equal(_systemShape, body.RootElement.EnumerateObject().Select(property => property.Name));
+            Assert.Equal("fia", body.RootElement.GetProperty("updatedBy").GetString());
+        }
+
+        using var read = await GetJsonAsync($"{Items}/{id:D}", HostA);
+        using var list = await GetJsonAsync(Items, HostA);
+        using var fiaRead = JsonDocument.Parse(await (await SendAsync(fia, HttpMethod.Get, $"{Items}/{id:D}", null)).Content.ReadAsStringAsync(CancellationToken));
+        var listed = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+        foreach (var record in new[] { read.RootElement, listed, fiaRead.RootElement })
+        {
+            Assert.Equal(_systemShape, record.EnumerateObject().Select(property => property.Name));
+            Assert.Equal("requester", record.GetProperty("createdBy").GetString());
+            Assert.Equal("fia", record.GetProperty("updatedBy").GetString());
+            Assert.Equal(createdAt, record.GetProperty("createdAt").GetString());
+            var updatedAt = record.GetProperty("updatedAt").GetString()!;
+            Assert.Matches(UtcTime, updatedAt);
+            Assert.True(string.CompareOrdinal(updatedAt, createdAt) >= 0);
+            AssertNoSystemValue(record);
+        }
+    }
+
+    [Fact]
+    public async Task A_values_entry_named_createdAt_is_an_unknown_field()
+    {
+        await fixture.ResetAsync();
+
+        using var response = await SendAsync(
+            fixture.Client, HttpMethod.Post, Items, """{ "values": { "name": "Desk", "createdAt": "2026-01-01T00:00:00.000000Z" } }""");
+
+        using var problem = await ReadProblemAsync(response, ProblemTypes.InvalidRequest);
+        var errors = problem.RootElement.GetProperty("errors").EnumerateObject().ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal("/values/createdAt", error.Name);
+        Assert.Equal(["Unknown property."], error.Value.EnumerateArray().Select(message => message.GetString()));
+        Assert.Equal(0, (await fixture.TableShapeAsync(TenantA, "Item")).RowCount);
+    }
+
+    private static void AssertNoSystemValue(JsonElement record)
+    {
+        var values = record.GetProperty("values");
+        foreach (var name in new[] { "createdAt", "createdBy", "updatedAt", "updatedBy" })
+        {
+            Assert.False(values.TryGetProperty(name, out _), name);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string? body)
+    {
+        using var request = Request(method, path, HostA, body);
+        return await client.SendAsync(request, CancellationToken);
     }
 
     private Task<Guid> InsertDepartmentAsync(string tenant, string name) =>

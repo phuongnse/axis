@@ -1,0 +1,9 @@
+{
+  "id": "566420ed-c652-4da4-b9b7-e3b0031778ab",
+  "kind": "role",
+  "name": "creator",
+  "formatVersion": 1,
+  "label": {
+    "textKey": "role.creator"
+  }
+}

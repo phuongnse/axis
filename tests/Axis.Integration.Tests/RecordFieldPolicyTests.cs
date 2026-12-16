@@ -31,7 +31,9 @@ public sealed class RecordFieldPolicyTests(RecordApiFixture fixture) : IClassFix
 
         using (var read = await ReadJsonAsync(await SendAsync(fia, "GET", $"{Items}/{id:D}", null)))
         {
-            Assert.Equal(["id", "version", "values", "labels"], read.RootElement.EnumerateObject().Select(property => property.Name));
+            Assert.Equal(
+                ["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy", "values", "labels"],
+                read.RootElement.EnumerateObject().Select(property => property.Name));
             Assert.Equal(
                 [("name", "\"Desk\""), ("department", $"\"{departmentId:D}\"")],
                 Values(read.RootElement));
@@ -131,6 +133,33 @@ public sealed class RecordFieldPolicyTests(RecordApiFixture fixture) : IClassFix
         Assert.Equal(departmentId.ToString("D"), own.RootElement.GetProperty("values").GetProperty("department").GetString());
         Assert.Equal("{}", own.RootElement.GetProperty("labels").GetRawText());
         Assert.Equal("""{"department":"Sales"}""", full.RootElement.GetProperty("labels").GetRawText());
+    }
+
+    [Fact]
+    public async Task A_create_without_a_read_grant_answers_no_system_fields_and_the_read_stays_denied()
+    {
+        await fixture.ResetAsync();
+        using var cora = fixture.CreateClient().SignedInAs("cora");
+        const string Departments = "/api/apps/RecordsApp/entities/Department/records";
+
+        Guid id;
+        using (var created = await SendAsync(cora, "POST", Departments, """{ "values": { "name": "Ops" } }"""))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var body = await ParseAsync(created);
+            Assert.Equal(["id", "version", "values", "labels"], body.RootElement.EnumerateObject().Select(property => property.Name));
+            Assert.Equal("{}", body.RootElement.GetProperty("values").GetRawText());
+            Assert.Equal("{}", body.RootElement.GetProperty("labels").GetRawText());
+            id = body.RootElement.GetProperty("id").GetGuid();
+        }
+
+        using (var denied = await SendAsync(cora, "GET", $"{Departments}/{id:D}", null))
+        {
+            using var problem = await ReadProblemAsync(denied, ProblemTypes.NoGrant);
+        }
+
+        using var read = await ReadJsonAsync(await SendAsync(fixture.Client, "GET", $"{Departments}/{id:D}", null));
+        Assert.Equal("cora", read.RootElement.GetProperty("createdBy").GetString());
     }
 
     [Fact]

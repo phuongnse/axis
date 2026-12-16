@@ -173,7 +173,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | The old and new value of each change | [Values in history](reference/record-audit.md#values-in-history) _(planned for M41)_ |
 | See a record as it was at a time | [A record at a time](reference/record-audit.md#a-record-at-a-time) _(planned for M41)_ |
 | Search and export of a tenant's audit records | [The tenant's audit](reference/record-audit.md#the-tenants-audit) _(planned for M41)_ |
-| When a record was last changed and by whom, as fields | [System fields](reference/record-api.md#system-fields) _(planned for M41)_ |
+| When a record was last changed and by whom, as fields | [System fields](reference/record-api.md#system-fields) |
 | Delete a record and restore it later | [Recycle bin](reference/recycle-bin.md) _(planned for M41)_ |
 | Two people never overwrite each other's changes | [Concurrency](reference/record-api.md#concurrency) |
 | Lock a record while one person edits it | _(planned for M53)_ |
