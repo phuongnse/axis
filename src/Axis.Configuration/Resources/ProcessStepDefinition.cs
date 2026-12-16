@@ -55,8 +55,11 @@ public sealed record ProcessStepDefinition
     /// <summary>The ordered branches of a decision or a parallel step, or null for any other step.</summary>
     public IReadOnlyList<StepBranchDefinition>? Branches { get; init; }
 
-    /// <summary>When a <c>parallel</c> step is complete, or null for the rule <c>all</c> and for any other step.</summary>
-    public ParallelCompletionDefinition? Completion { get; init; }
+    /// <summary>
+    /// When a <c>parallel</c> step is complete, or null for the rule <c>all</c>, and how a task for several people is
+    /// decided, or null when the task has one person. Null for any other step.
+    /// </summary>
+    public StepCompletionDefinition? Completion { get; init; }
 
     /// <summary>The step a decision takes when no branch is true, or null for any other step.</summary>
     public string? Otherwise { get; init; }

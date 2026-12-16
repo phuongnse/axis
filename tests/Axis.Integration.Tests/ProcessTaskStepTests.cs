@@ -91,6 +91,22 @@ public sealed class ProcessTaskStepTests(ProcessStepFixture fixture) : IClassFix
         Assert.Equal([AuditActions.ProcessFailed], await fixture.SystemAuditActionsAsync(instanceId));
     }
 
+    [Fact]
+    public async Task Task_step_for_several_people_fails_the_instance_with_a_fixed_error_and_stores_no_task()
+    {
+        var subjectId = await fixture.InsertShipmentAsync(("u1", 1), ("u2", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("ReviewLines", subjectId, fixture.FirstReleaseId);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Failed, 2L, "review", true), await fixture.InstanceAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Equal("The task step 'review' gives its task to several people, which the engine does not run yet.", row.Error);
+        Assert.Null(row.Output);
+        Assert.Empty(await fixture.TasksAsync(instanceId));
+        Assert.Equal([AuditActions.ProcessFailed], await fixture.SystemAuditActionsAsync(instanceId));
+    }
+
     private Task<long> WorkItemCountAsync(Guid instanceId) =>
         fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id", ("id", instanceId));
 }

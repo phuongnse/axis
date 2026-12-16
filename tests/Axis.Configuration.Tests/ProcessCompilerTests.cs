@@ -1998,6 +1998,7 @@ public sealed class ProcessCompilerTests
     [InlineData("""{ "name": "submit", "type": "decision", "branches": [{ "name": "branch1", "when": "true", "next": "done" }], "otherwise": "done", "process": "Child" }""")]
     [InlineData("""{ "name": "submit", "type": "task", "label": { "textKey": "order.review" }, "assignee": { "role": "finance" }, "form": "OrderReview", "outcomes": [{ "name": "ok", "label": { "textKey": "task.approve" }, "next": "done" }], "subject": "customer" }""")]
     [InlineData("""{ "name": "submit", "type": "end", "parameters": {} }""")]
+    [InlineData("""{ "name": "submit", "type": "decision", "branches": [{ "name": "branch1", "when": "true", "next": "done" }], "otherwise": "done", "completion": { "rule": "any" } }""")]
     [InlineData("""{ "name": "submit", "type": "subProcess", "next": "done" }""")]
     [InlineData("""{ "name": "submit", "type": "subProcess", "process": "Child" }""")]
     [InlineData("""{ "name": "submit", "type": "subProcess", "process": "not a name", "next": "done" }""")]
@@ -2152,7 +2153,7 @@ public sealed class ProcessCompilerTests
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Model);
         var block = Assert.IsType<ParallelStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
-        Assert.Equal(("reviews", "done", ParallelCompletionDefinition.All), (block.Name, block.Next, block.Completion.Rule));
+        Assert.Equal(("reviews", "done", StepCompletionDefinition.All), (block.Name, block.Next, block.Completion.Rule));
         Assert.Equal(["legal", "finance"], block.Branches.Select(branch => branch.Name));
         Assert.Null(block.Branches[0].When);
         Assert.NotNull(block.Branches[1].When);
@@ -2302,6 +2303,140 @@ public sealed class ProcessCompilerTests
 
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Model);
+    }
+
+    private const string Majority = """{ "rule": "majority", "otherwise": "reject" }""";
+
+    private const string UsersFromLines = """{ "users": { "from": "lines", "user": "approver" } }""";
+
+    /// <summary><paramref name="folder"/> with a text <c>approver</c> on <c>OrderLine</c>, and a <c>reviewers</c> references field to <c>Customer</c> on <c>Order</c>.</summary>
+    private static TemporaryFolder WithApprovers(TemporaryFolder folder) =>
+        folder
+            .With("entities/order-line.json", """
+                { "id": "11111111-1111-4111-8111-111111111112", "kind": "entity", "name": "OrderLine", "formatVersion": 1,
+                  "fields": [ { "name": "quantity", "type": "integer" }, { "name": "approver", "type": "text" } ] }
+                """)
+            .With("entities/order.json", $$"""
+                { "id": "{{OrderId}}", "kind": "entity", "name": "Order", "formatVersion": 1,
+                  "fields": [
+                    { "name": "amount", "type": "decimal" },
+                    { "name": "status", "type": "text" },
+                    { "name": "customer", "type": "reference", "target": "Customer" },
+                    { "name": "lines", "type": "child-collection", "target": "OrderLine" },
+                    { "name": "reviewers", "type": "references", "target": "Customer" }
+                  ] }
+                """);
+
+    [Theory]
+    [InlineData("""{ "users": { "from": "amount", "user": "approver" } }""", Majority, "/steps/0/assignee/users")]
+    [InlineData("""{ "users": { "from": "nope", "user": "approver" } }""", Majority, "/steps/0/assignee/users")]
+    [InlineData("""{ "users": { "from": "customer", "user": "name" } }""", Majority, "/steps/0/assignee/users")]
+    [InlineData("""{ "user": "'u1'", "users": { "from": "lines", "user": "approver" } }""", Majority, "/steps/0/assignee/users")]
+    [InlineData("""{ "role": "finance", "users": { "from": "lines", "user": "approver" } }""", Majority, "/steps/0/assignee/users")]
+    [InlineData(UsersFromLines, null, "/steps/0/assignee/users")]
+    [InlineData("""{ "user": "'u1'" }""", Majority, "/steps/0/completion")]
+    [InlineData("""{ "role": "finance" }""", Majority, "/steps/0/completion")]
+    public void A_task_for_several_people_that_is_not_well_formed_is_a_task_users_error(string assignee, string? completion, string path)
+    {
+        using var folder = WithApprovers(Folder(Process("Order", TaskSteps(assignee: assignee, completion: completion), start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidTaskUsers, path), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Theory]
+    [InlineData("""{ "rule": "condition", "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "unanimous", "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "ALL", "otherwise": "reject" }""")]
+    [InlineData("""{ "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "count", "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "count", "count": 0, "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "count", "count": 1.5, "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "count", "count": 3000000000, "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "any", "count": 2, "otherwise": "reject" }""")]
+    [InlineData("""{ "rule": "all" }""")]
+    [InlineData("""{ "rule": "all", "otherwise": "nope" }""")]
+    public void A_task_completion_that_is_not_valid_is_a_task_completion_error(string completion)
+    {
+        using var folder = WithApprovers(Folder(Process("Order", TaskSteps(assignee: UsersFromLines, completion: completion), start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidTaskCompletion, "/steps/0/completion"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_task_for_several_people_from_a_child_collection_compiles_with_its_users_and_completion()
+    {
+        using var folder = WithApprovers(Folder(Process(
+            "Order",
+            TaskSteps(assignee: UsersFromLines, completion: """{ "rule": "count", "count": 2, "otherwise": "Reject" }"""),
+            start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var review = Assert.IsType<TaskStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        Assert.Null(review.Assignee.User);
+        Assert.Null(review.Assignee.Role);
+        Assert.NotNull(review.Assignee.Users);
+        Assert.Equal("lines", review.Assignee.Users.From);
+        Assert.Equal("approver", review.Assignee.Users.User.Expression);
+        Assert.Equal(new TaskCompletionModel(TaskCompletionRules.Count, 2, "reject"), review.Completion);
+    }
+
+    [Fact]
+    public void A_task_for_several_people_from_a_references_field_compiles_with_its_users_and_completion()
+    {
+        using var folder = WithApprovers(Folder(Process(
+            "Order",
+            TaskSteps(assignee: """{ "users": { "from": "reviewers", "user": "name" } }""", completion: """{ "rule": "any", "otherwise": "reject" }"""),
+            start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var review = Assert.IsType<TaskStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        Assert.NotNull(review.Assignee.Users);
+        Assert.Equal("reviewers", review.Assignee.Users.From);
+        Assert.Equal("name", review.Assignee.Users.User.Expression);
+        Assert.Equal(new TaskCompletionModel(TaskCompletionRules.Any, null, "reject"), review.Completion);
+    }
+
+    [Fact]
+    public void A_users_user_expression_is_checked_over_one_item_of_its_collection()
+    {
+        using var folder = WithApprovers(Folder(Process(
+            "Order",
+            TaskSteps(assignee: """{ "users": { "from": "lines", "user": "quantity" } }""", completion: Majority),
+            start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((ExpressionDiagnosticCodes.ResultTypeMismatch, "/steps/0/assignee/users/user"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_reassign_with_users_is_a_schema_violation()
+    {
+        using var folder = WithApprovers(Folder(Process(
+            "Order",
+            TaskSteps(escalations: """[{ "name": "remind", "after": "P1D", "reassign": { "users": { "from": "lines", "user": "approver" } } }]"""),
+            start: "review")));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.SchemaViolation && diagnostic.File == "processes/order-review.json");
+        Assert.Null(result.Model);
     }
 
     [Fact]
@@ -2816,9 +2951,11 @@ public sealed class ProcessCompilerTests
         string? dueIn = "P3D",
         string secondOutcome = "reject",
         string? deadline = null,
-        string? escalations = null)
+        string? escalations = null,
+        string? completion = null)
     {
         var due = (dueIn is null ? "" : $$""" "dueIn": "{{dueIn}}", """)
+            + (completion is null ? "" : $$""" "completion": {{completion}}, """)
             + (deadline is null ? "" : $$""" "deadline": {{deadline}}, """)
             + (escalations is null ? "" : $$""" "escalations": {{escalations}}, """);
         return $$"""
