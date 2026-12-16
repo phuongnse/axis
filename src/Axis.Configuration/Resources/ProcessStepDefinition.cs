@@ -90,7 +90,10 @@ public sealed record ProcessStepDefinition
     /// <summary>The retry policy of a <c>callConnector</c> step, or null for the defaults or for any other step.</summary>
     public RetryDefinition? Retry { get; init; }
 
-    /// <summary>The event a <c>raiseEvent</c> step raises or a <c>waitEvent</c> step waits for, or null for any other step.</summary>
+    /// <summary>
+    /// The event a <c>raiseEvent</c> step raises or a <c>waitEvent</c> step waits for, or null for any
+    /// other step. A <c>waitEvent</c> step that holds <see cref="Events"/> has none.
+    /// </summary>
     public string? Event { get; init; }
 
     /// <summary>
@@ -132,7 +135,10 @@ public sealed record ProcessStepDefinition
     /// </summary>
     public IReadOnlyDictionary<string, string>? Parameters { get; init; }
 
-    /// <summary>The step an operation, <c>subProcess</c>, <c>parallel</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any other step.</summary>
+    /// <summary>
+    /// The step an operation, <c>subProcess</c>, <c>parallel</c>, <c>timer</c> or <c>waitEvent</c> step leads to, or null for any
+    /// other step. A <c>waitEvent</c> step that holds <see cref="Events"/> has none: each entry has its own.
+    /// </summary>
     public string? Next { get; init; }
 
     /// <summary>The label of the step. A task must have one: it is shown in the task inbox and on the task page. Any other step may have one, or null.</summary>
@@ -173,9 +179,16 @@ public sealed record ProcessStepDefinition
 
     /// <summary>
     /// The expression of type <c>boolean</c> over the payload of the event a <c>waitEvent</c> step
-    /// waits for, or null when any such event ends the wait or for any other step.
+    /// waits for, or null when any such event ends the wait or for any other step. A <c>waitEvent</c>
+    /// step that holds <see cref="Events"/> has none: each entry has its own.
     /// </summary>
     public string? When { get; init; }
+
+    /// <summary>
+    /// The events a <c>waitEvent</c> step waits for, each with its own <c>when</c> and <c>next</c>, in
+    /// file order, or null when it waits for the one <see cref="Event"/> or for any other step.
+    /// </summary>
+    public IReadOnlyList<WaitEventEntryDefinition>? Events { get; init; }
 
     /// <summary>How long a <c>waitEvent</c> step waits and the step it then leads to, or null when it waits for as long as it takes or for any other step.</summary>
     public WaitTimeoutDefinition? Timeout { get; init; }

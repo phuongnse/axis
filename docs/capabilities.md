@@ -49,7 +49,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Wait for a length of time or until a moment | [Timer step](reference/process-flow.md#timer-step) |
 | Wait for an event about the record, with a timeout | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
 | Keep an event that comes before the case waits for it | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
-| Wait for the first of several events | [Wait for event step](reference/process-flow.md#wait-for-event-step) _(planned for M38)_ |
+| Wait for the first of several events | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
 | Match an event to a case by a key other than its record | _(planned for M45)_ |
 | Count due dates, deadlines, escalations and timers in working hours, skipping holidays | [Durations in working time](reference/working-time.md#durations-in-working-time) _(planned for M39)_ |
 | Wait for a calendar month or year | [D156](decisions/d156-working-time-calendars-durations-in-working-hours-and-slas.md) |

@@ -49,7 +49,7 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
 - **Waiting is a step.** A `timer` step waits for a duration or until a time. A `waitEvent` step waits
   for one event about the instance's own subject, with an optional timeout. The instance stays
   `waiting` in the database, as at a task.
-- **A `waitEvent` step may wait for the first of several events,** _(planned for M38)_ each with its
+- **A `waitEvent` step may wait for the first of several events,** each with its
   own next step.
 - **An occurrence wakes a wait once.** A wait takes the earliest unused occurrence about its subject
   raised since the instance started, and event delivery wakes it

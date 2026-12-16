@@ -928,7 +928,8 @@ internal static class ProcessInspectionEndpoints
 
     // A transition's On is text: a decision branch gives its index and the fallback gives "otherwise". A step's label key is its own
     // for every type. A decision branch's and a task outcome's transition gives the label's key, and a decision branch also its name.
-    // A wait and a raise give their event's name and label key, see docs/reference/process-inspection.md#instance-detail.
+    // A raise and a wait for one event give their event's name and label key. A wait for several events gives each event on its
+    // own transition. See docs/reference/process-inspection.md#instance-detail.
     internal static ProcessGraph Graph(ProcessModel model, IReadOnlyList<EventModel> events) =>
         new(model.Start, model.Steps.Select(step => GraphStep(step, events)).ToList());
 
@@ -964,21 +965,29 @@ internal static class ProcessInspectionEndpoints
                 EventLabelKey(events, raise.Event),
                 [Next(raise.Next)]),
             TimerStepModel timer => new(timer.Name, "timer", step.Label?.TextKey, null, null, [Next(timer.Next)]),
-            WaitEventStepModel wait => new(
-                wait.Name,
-                "waitEvent",
-                step.Label?.TextKey,
-                wait.Event,
-                EventLabelKey(events, wait.Event),
-                wait.Timeout is { } timeout
-                    ? [Next(wait.Next), new ProcessGraphTransition(timeout.Next, "timeout", null, null, timeout.AfterText)]
-                    : [Next(wait.Next)]),
+            WaitEventStepModel wait => Wait(wait, step.Label?.TextKey, events),
             CreateRecordStepModel create => Operation(step, create.Name, create.Next),
             NotifyStepModel notify => Operation(step, notify.Name, notify.Next),
             SubProcessStepModel sub => Operation(step, sub.Name, sub.Next),
             EndStepModel end => new(end.Name, "end", step.Label?.TextKey, null, null, []),
             _ => throw new InvalidOperationException($"Unexpected step type {step.GetType().Name}."),
         };
+
+    // A wait for one event shows that event on the step and one transition to its next step. A wait for several events has
+    // no step-level event: each entry is a transition with "event:<name>" as On, and the timeout transition comes last.
+    private static ProcessGraphStep Wait(WaitEventStepModel wait, string? labelKey, IReadOnlyList<EventModel> events)
+    {
+        List<ProcessGraphTransition> transitions = wait.Events.Count == 1
+            ? [Next(wait.Events[0].Next)]
+            : [.. wait.Events.Select(entry => new ProcessGraphTransition(entry.Next, $"event:{entry.Event}", null, EventLabelKey(events, entry.Event), null))];
+        if (wait.Timeout is { } timeout)
+        {
+            transitions.Add(new ProcessGraphTransition(timeout.Next, "timeout", null, null, timeout.AfterText));
+        }
+
+        var single = wait.Events.Count == 1 ? wait.Events[0].Event : null;
+        return new(wait.Name, "waitEvent", labelKey, single, single is null ? null : EventLabelKey(events, single), transitions);
+    }
 
     private static ProcessGraphStep Operation(ProcessStepModel step, string name, string next) =>
         new(name, "operation", step.Label?.TextKey, null, null, [Next(next)]);
@@ -1139,7 +1148,8 @@ internal sealed record ProcessGraph(string Start, IReadOnlyList<ProcessGraphStep
 /// <summary>
 /// A step of the graph: its type (<c>decision</c>, <c>task</c>, <c>operation</c>, <c>timer</c>, <c>waitEvent</c>, <c>end</c>), the text key of its
 /// label or null, where it leads, and the event of a <c>waitEvent</c> or a <c>raiseEvent</c> step. <paramref name="Event"/> is that event's name,
-/// and <paramref name="EventLabelKey"/> the text key of its label, or null when it has none. Both are null for any other step.
+/// and <paramref name="EventLabelKey"/> the text key of its label, or null when it has none. Both are null for any other step, and for a
+/// <c>waitEvent</c> step with two or more events, whose transitions name them instead.
 /// </summary>
 internal sealed record ProcessGraphStep(
     string Name,
@@ -1150,7 +1160,8 @@ internal sealed record ProcessGraphStep(
     IReadOnlyList<ProcessGraphTransition> Transitions);
 
 /// <summary>
-/// A transition to the step <paramref name="Next"/>, taken on a decision branch or a task outcome, or null for any other transition.
+/// A transition to the step <paramref name="Next"/>. <paramref name="On"/> says when it is taken: a decision branch's index, <c>otherwise</c>, a task
+/// outcome's name, <c>timeout</c>, or <c>event:</c> and the name of one of a <c>waitEvent</c> step's several events. It is null for any other transition.
 /// <paramref name="Branch"/> is a decision branch's name, and <paramref name="LabelKey"/> the text key of the label of the branch or the task outcome.
 /// <paramref name="After"/> is the timeout's duration as the process file writes it, on a <c>waitEvent</c> step's timeout transition. Each is null where it does not apply.
 /// </summary>

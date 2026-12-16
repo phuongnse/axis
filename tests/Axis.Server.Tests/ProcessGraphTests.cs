@@ -76,7 +76,7 @@ public sealed class ProcessGraphTests
             Start = "wait",
             Steps =
             [
-                new WaitEventStepModel("wait", "OrderPlaced", null, new WaitTimeoutModel(TimeSpan.FromDays(2), "P2D", "expired"), "done"),
+                new WaitEventStepModel("wait", [new WaitEventEntryModel("OrderPlaced", null, "done")], new WaitTimeoutModel(TimeSpan.FromDays(2), "P2D", "expired")),
                 new EndStepModel("done"),
                 new EndStepModel("expired"),
             ],
@@ -110,7 +110,7 @@ public sealed class ProcessGraphTests
             Title = new TextReference("order.title"),
             File = "processes/order-review.json",
             Start = "wait",
-            Steps = [new WaitEventStepModel("wait", "OrderPlaced", null, null, "done"), new EndStepModel("done")],
+            Steps = [new WaitEventStepModel("wait", [new WaitEventEntryModel("OrderPlaced", null, "done")], null), new EndStepModel("done")],
         };
 
         var graph = ProcessInspectionEndpoints.Graph(model, []);
@@ -131,7 +131,7 @@ public sealed class ProcessGraphTests
             Steps =
             [
                 new TimerStepModel("pause", TimeSpan.FromHours(1), null, "wait") { Label = new TextReference("step.pause") },
-                new WaitEventStepModel("wait", "OrderPlaced", null, null, "done") { Label = new TextReference("step.wait") },
+                new WaitEventStepModel("wait", [new WaitEventEntryModel("OrderPlaced", null, "done")], null) { Label = new TextReference("step.wait") },
                 new EndStepModel("done") { Label = new TextReference("step.done") },
             ],
         };
@@ -154,7 +154,7 @@ public sealed class ProcessGraphTests
             Start = "wait",
             Steps =
             [
-                new WaitEventStepModel("wait", "ordershipped", null, null, "raise"),
+                new WaitEventStepModel("wait", [new WaitEventEntryModel("ordershipped", null, "raise")], null),
                 new RaiseEventStepModel("raise", "OrderPlaced", [], "done"),
                 new EndStepModel("done"),
             ],
@@ -170,6 +170,47 @@ public sealed class ProcessGraphTests
                 new ProcessGraphStep("done", "end", null, null, null, []),
             ],
             graph.Steps,
+            new GraphStepComparer());
+    }
+
+    [Fact]
+    public void A_wait_event_step_with_two_entries_has_no_event_and_one_transition_per_entry_then_the_timeout()
+    {
+        var model = new ProcessModel
+        {
+            Id = Guid.Parse("77777777-7777-4777-8777-777777777707"),
+            Name = "OrderReview",
+            Title = new TextReference("order.title"),
+            File = "processes/order-review.json",
+            Start = "wait",
+            Steps =
+            [
+                new WaitEventStepModel(
+                    "wait",
+                    [new WaitEventEntryModel("OrderShipped", null, "shipped"), new WaitEventEntryModel("OrderPlaced", null, "placed")],
+                    new WaitTimeoutModel(TimeSpan.FromDays(2), "P2D", "expired")),
+                new EndStepModel("shipped"),
+                new EndStepModel("placed"),
+                new EndStepModel("expired"),
+            ],
+        };
+        var events = new List<EventModel> { Event("OrderShipped", "events.shipped"), Event("OrderPlaced", null) };
+
+        var graph = ProcessInspectionEndpoints.Graph(model, events);
+
+        Assert.Equal(
+            new ProcessGraphStep(
+                "wait",
+                "waitEvent",
+                null,
+                null,
+                null,
+                [
+                    new ProcessGraphTransition("shipped", "event:OrderShipped", null, "events.shipped", null),
+                    new ProcessGraphTransition("placed", "event:OrderPlaced", null, null, null),
+                    new ProcessGraphTransition("expired", "timeout", null, null, "P2D"),
+                ]),
+            graph.Steps[0],
             new GraphStepComparer());
     }
 

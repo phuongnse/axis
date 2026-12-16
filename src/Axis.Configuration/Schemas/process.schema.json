@@ -183,6 +183,10 @@
           "items": { "$ref": "#/$defs/escalation" }
         },
         "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/waitEventEntry" }
+        },
         "timeout": {
           "type": "object",
           "additionalProperties": false,
@@ -228,7 +232,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -261,7 +266,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -285,7 +291,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -320,7 +327,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -337,6 +345,7 @@
               "output": false,
               "retry": false,
               "event": false,
+              "events": false,
               "entity": false,
               "fields": false,
               "to": false,
@@ -395,7 +404,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -431,14 +441,16 @@
               "deadline": false,
               "escalations": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
         {
           "if": { "required": ["type"], "properties": { "type": { "const": "waitEvent" } } },
           "then": {
-            "required": ["event", "next"],
+            "if": { "required": ["event"], "not": { "required": ["events"] } },
+            "then": { "required": ["next"] },
             "properties": {
               "completion": false,
               "process": false,
@@ -726,6 +738,16 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "type": "string", "minLength": 1, "x-axis-expression": true }
         }
+      }
+    },
+    "waitEventEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "next"],
+      "properties": {
+        "event": { "$ref": "#/$defs/qualifiedName", "x-axis-reference": "event" },
+        "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } }
       }
     },
     "outcome": {

@@ -163,13 +163,18 @@ in any state. The body has these parts:
   - `labelKey` is the key of the step's `label`, or `null` when it has none.
   - `event` is the name of the event a `waitEvent` step waits for, or a `raiseEvent` step raises. The event is found
     by its name, ignoring letter case, in the pinned release. `eventLabelKey` is the key of that event's `label`, or
-    `null` when the event has none. Both are `null` for any other step.
+    `null` when the event has none. Both are `null` for any other step, and for a `waitEvent` step that waits for
+    two or more events, whose transitions name them.
   - `transitions` is a list of `{ "next", "on", "branch", "labelKey", "after" }`, one for each step the step
     can lead to. `on` is always text or `null`. It is the zero-based index of
     a decision branch as text, such as `"0"`, as in the history's `decision`,
     then `"otherwise"` for the fallback branch, the name of a task outcome, or
     `null` for the `next` of an operation, a `subProcess`, a timer or a `waitEvent`. A `waitEvent`
     step's timeout transition has `"timeout"`. An `end` step has none.
+  - A `waitEvent` step that waits for two or more events, listed in `events`, has one transition for each entry in
+    file order, with `on` set to `"event:<name>"`, the name as the release declares the event, and `labelKey` set
+    to the key of that event's `label`, or `null` when it has none. The timeout transition comes last. A wait for
+    one event, written as `event` or as a list with one entry, keeps the shape above.
   - A transition's `labelKey` is the key of the `label` of its decision branch or task outcome, or `null`.
     `branch` is the decision branch's name, and `null` for the fallback and every other transition.
     `after` is the timeout's duration as the process file writes it, such as `PT1H`, on a `waitEvent`
