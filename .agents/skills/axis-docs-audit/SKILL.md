@@ -16,13 +16,14 @@ it opens issues and edits only the broken links of open issues.
 
 1. `pages <run number>` picks the run's pages: every `*.md` that git tracks under `docs/` and
    `.agents/skills/`, plus `AGENTS.md`, in order, whose index modulo 4 equals the run number modulo 4,
-   so every page is read once in four runs.
+   so every page is read once in four runs, unless the usage limit stops a run.
 2. `read <run number>` splits those pages into groups of about eight. It asks Claude Code once per group,
    at most four at a time, with the tools `Read`, `Grep` and `Glob` only and no GitHub token. Each
    answer follows [reading a page](#reading-a-page) for its group and gives the findings in the script's
    JSON schema. When a group's answer fails, the step fails after every group has finished. When Claude
-   Code answers that the subscription's usage limit is reached, no further group is asked, and the step
-   fails with one line that names the limit and the groups not asked. The calls run on the Claude
+   Code answers that the subscription's usage limit is reached, no further group is asked. The step still
+   passes. It writes one warning that names the limit and the groups not read. The findings of the groups
+   that answered are filed. The pages not read wait for their next turn. The calls run on the Claude
    subscription NexKit runs on.
 3. `file <findings> <run id>`, in a job that runs no model, groups the findings, leaves out those that an
    open issue or an earlier issue of the run covers, opens at most ten issues, labels each `docs-audit`
