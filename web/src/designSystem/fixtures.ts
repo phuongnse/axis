@@ -1924,6 +1924,8 @@ export const cellTenantDetail: CellTenantDetail = {
   },
   newestArchiveAt: '2026-11-30T02:00:00+00:00',
   deleteAfter: null,
+  updatedAt: '2026-12-01T09:30:00+00:00',
+  updatedBy: 'operator',
   quotas: {
     storage: { value: 2048 * mb, overridden: false },
     users: { value: 25, overridden: true },
@@ -1931,7 +1933,15 @@ export const cellTenantDetail: CellTenantDetail = {
     emailsPerDay: { value: 500, overridden: false },
   },
   days: cellTenantDays(),
-  hostRequests: [],
+  hostRequests: [
+    {
+      host: 'portal.acme.example.com',
+      state: 'verified',
+      expiresAt: '2026-12-08T08:00:00+00:00',
+      updatedAt: '2026-12-02T10:15:00+00:00',
+      updatedBy: 'tenant-administrator',
+    },
+  ],
 }
 
 /** The first page of the usage days of {@link cellTenantDetail}, as `GET /api/cell/tenants/{id}/usage-days` answers it. */

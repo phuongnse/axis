@@ -572,6 +572,8 @@
   "shell.cell.tenant.hostRequest.state.pending": "Pending",
   "shell.cell.tenant.hostRequest.state.verified": "Verified",
   "shell.cell.tenant.hostRequest.state.expired": "Expired",
+  "shell.cell.actor.operator": "Operator",
+  "shell.cell.actor.tenantAdministrator": "Tenant administrator",
   "shell.cell.tenant.noHostRequests": "No host has been requested. Add a host to start its verification.",
   "shell.cell.tenant.close": "Close",
   "shell.cell.tenant.export": "Export…",

@@ -373,8 +373,9 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             VALUES ('a', (now() AT TIME ZONE 'UTC')::date - 1, 1, 1, 1, 1, 1, 1, 1);
             INSERT INTO platform.tenant_backups (tenant_id, last_success_at) VALUES ('a', now());
             INSERT INTO platform.tenant_bindings (tenant_id, name, kind, url) VALUES ('a', 'ReportsUrl', 'url', '{bindingUrl}');
-            INSERT INTO platform.tenant_host_requests (tenant_id, host, token, state, requested_at, expires_at, actor)
-            VALUES ('a', 'shop.a.example.test', '{requestToken}', 'pending', now(), now() + interval '7 days', 'operator-1')
+            INSERT INTO platform.tenant_host_requests (tenant_id, host, token, state, requested_at, expires_at, actor, actor_kind)
+            VALUES ('a', 'shop.a.example.test', '{requestToken}', 'pending', now(), now() + interval '7 days', 'operator-1', 'operator');
+            UPDATE platform.tenants SET updated_at = now(), updated_by = 'tenant-administrator' WHERE id = 'a'
             """);
         var tenantDatabase = new NpgsqlConnectionStringBuilder(_platform)
         {
@@ -387,7 +388,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             VALUES ('marker-user', '{userName}', '{userEmail}', 'en', now(), now())
             """,
             CancellationToken);
-        var forbidden = new List<string> { PostgreSqlServer.RolePassword, KeycloakFixture.ClientSecret, ClientSecret, bindingUrl, userName, userEmail, requestToken };
+        var forbidden = new List<string> { PostgreSqlServer.RolePassword, KeycloakFixture.ClientSecret, ClientSecret, bindingUrl, userName, userEmail, requestToken, "operator-1", "marker-user" };
         await using (var connection = new NpgsqlConnection(_platform))
         {
             await connection.OpenAsync(CancellationToken);
@@ -415,7 +416,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             "usage.storage.limit", "usage.storage.used", "usage.users.limit", "usage.users.used",
             "usage.applications.limit", "usage.applications.used", "usage.emailsPerDay.limit", "usage.emailsPerDay.used",
         ];
-        string[] tenantFields = ["id", "status", "application", "hosts[]", .. failedWork, .. usage, "newestArchiveAt", "deleteAfter"];
+        string[] tenantFields = ["id", "status", "application", "hosts[]", .. failedWork, .. usage, "newestArchiveAt", "deleteAfter", "updatedAt", "updatedBy"];
         AssertFields(
             await list.Content.ReadFromJsonAsync<JsonElement>(CancellationToken),
             [.. tenantFields.Select(field => $"items[].{field}"), "page", "pageSize", "totalCount"],
@@ -431,8 +432,46 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
                 "hostRequests[].host",
                 "hostRequests[].state",
                 "hostRequests[].expiresAt",
+                "hostRequests[].updatedAt",
+                "hostRequests[].updatedBy",
             ],
             forbidden);
+    }
+
+    [Fact]
+    public async Task The_tenant_list_sorts_by_updatedAt_and_filters_updatedBy_by_kind_code_and_refuses_other_callers()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var token = await TokenAsync(_realm, CallerClientId, ClientSecret);
+        var noRoleToken = await TokenAsync(_realm, NoRoleClientId, ClientSecret);
+        await ExecuteAsync(
+            """
+            UPDATE platform.tenants SET updated_at = now() - interval '3 days', updated_by = 'tenant-administrator' WHERE id = 'a';
+            UPDATE platform.tenants SET updated_at = now() - interval '1 day', updated_by = 'system' WHERE id = 'b';
+            UPDATE platform.tenants SET updated_at = now() - interval '10 days', updated_by = 'operator' WHERE id = 'c'
+            """);
+        var administrator = Uri.EscapeDataString("""{"all":[{"field":"updatedBy","op":"contains","value":"tenant-administrator"}]}""");
+        var system = Uri.EscapeDataString("""{"all":[{"field":"updatedBy","op":"eq","value":"system"}]}""");
+
+        using var newestFirst = await GetAsync(client, "/api/cell/tenants?sort=-updatedAt", token);
+        using var oldestFirst = await GetAsync(client, "/api/cell/tenants?sort=updatedAt", token);
+        using var byAdministrator = await GetAsync(client, $"/api/cell/tenants?filter={administrator}", token);
+        using var bySystem = await GetAsync(client, $"/api/cell/tenants?filter={system}", token);
+        using var noRole = await GetAsync(client, "/api/cell/tenants?sort=-updatedAt", noRoleToken);
+        using var anonymous = await GetAsync(client, "/api/cell/tenants?sort=-updatedAt", null);
+
+        static string[] Ids(JsonElement page) =>
+            [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()!)];
+        var newest = await newestFirst.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+        Assert.Equal(["b", "a", "c"], Ids(newest));
+        Assert.Equal("system", newest.GetProperty("items")[0].GetProperty("updatedBy").GetString());
+        Assert.Equal("tenant-administrator", newest.GetProperty("items")[1].GetProperty("updatedBy").GetString());
+        Assert.Equal(["c", "a", "b"], Ids(await oldestFirst.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)));
+        Assert.Equal(["a"], Ids(await byAdministrator.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)));
+        Assert.Equal(["b"], Ids(await bySystem.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)));
+        Assert.Equal(HttpStatusCode.Forbidden, noRole.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
     [Fact]
@@ -444,14 +483,16 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         var noRoleToken = await TokenAsync(_realm, NoRoleClientId, ClientSecret);
         await ExecuteAsync(
             """
-            INSERT INTO platform.tenant_host_requests (tenant_id, host, token, state, requested_at, expires_at, actor)
+            INSERT INTO platform.tenant_host_requests (tenant_id, host, token, state, requested_at, expires_at, actor, actor_kind)
             VALUES
-                ('b', 'shop.acme.test', 'token-1', 'expired', now() - interval '20 days', now() - interval '13 days', 'operator-1'),
-                ('b', 'shop.acme.test', 'token-2', 'pending', now(), now() + interval '7 days', 'operator-1'),
-                ('b', 'portal.acme.test', 'token-3', 'verified', now() - interval '2 days', now() + interval '5 days', 'operator-1'),
-                ('b', 'old.acme.test', 'token-4', 'pending', now() - interval '8 days', now() - interval '1 day', 'operator-1'),
-                ('c', 'other.acme.test', 'token-5', 'pending', now(), now() + interval '7 days', 'operator-1')
+                ('b', 'shop.acme.test', 'token-1', 'expired', now() - interval '20 days', now() - interval '13 days', 'operator-1', 'operator'),
+                ('b', 'shop.acme.test', 'token-2', 'pending', now(), now() + interval '7 days', 'operator-1', 'operator'),
+                ('b', 'portal.acme.test', 'token-3', 'verified', now() - interval '2 days', now() + interval '5 days', 'user-7', 'tenant-administrator'),
+                ('b', 'old.acme.test', 'token-4', 'pending', now() - interval '8 days', now() - interval '1 day', 'operator-1', NULL),
+                ('c', 'other.acme.test', 'token-5', 'pending', now(), now() + interval '7 days', 'operator-1', 'operator')
             """);
+        var newestRequestedAt = new DateTimeOffset((DateTime)(await ScalarAsync("SELECT requested_at FROM platform.tenant_host_requests WHERE token = 'token-2'"))!);
+        var oldExpiry = new DateTimeOffset((DateTime)(await ScalarAsync("SELECT expires_at FROM platform.tenant_host_requests WHERE token = 'token-4'"))!);
         var newestExpiry = new DateTimeOffset((DateTime)(await ScalarAsync("SELECT expires_at FROM platform.tenant_host_requests WHERE token = 'token-2'"))!);
 
         using var response = await GetAsync(client, "/api/cell/tenants/b", token);
@@ -464,6 +505,15 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             ["old.acme.test/expired", "portal.acme.test/verified", "shop.acme.test/pending"],
             requests.EnumerateArray().Select(item => $"{item.GetProperty("host").GetString()}/{item.GetProperty("state").GetString()}").ToArray());
         Assert.Equal(newestExpiry, requests[2].GetProperty("expiresAt").GetDateTimeOffset());
+
+        // The entry names the kind of whoever asked, never the id, and null for a request made before the kind was stored. An expired
+        // entry changed when it expired and a pending one when it was requested.
+        Assert.Equal(
+            [null, "tenant-administrator", "operator"],
+            requests.EnumerateArray().Select(item => item.GetProperty("updatedBy").GetString()).ToArray());
+        Assert.Equal(oldExpiry, requests[0].GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.Equal(newestRequestedAt, requests[2].GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.DoesNotContain("user-7", await response.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal(HttpStatusCode.Forbidden, noRole.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
@@ -807,6 +857,11 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         Assert.False(readQuotas.TryGetProperty("authoringRequests", out _));
 
         Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
+        await AssertUpdatedByOperatorAsync(await GetAsync(client, "/api/cell/tenants/b", token), TimeSpan.FromMinutes(5));
+        using var listed = await GetAsync(client, "/api/cell/tenants?search=b", token);
+        var listedB = (await listed.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == "b");
+        Assert.Equal("operator", listedB.GetProperty("updatedBy").GetString());
         AssertQuota((await remove.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("quotas"), "users", 50, false);
         var removedQuotas = (await afterRemove.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("quotas");
         AssertQuota(removedQuotas, "users", 50, false);
@@ -959,12 +1014,12 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         await using var connection = new NpgsqlConnection(_platform);
         await connection.OpenAsync(CancellationToken);
         await using var command = new NpgsqlCommand(
-            "SELECT tenant_id, host, token, state, actor, checked_at IS NULL FROM platform.tenant_host_requests", connection);
+            "SELECT tenant_id, host, token, state, actor, checked_at IS NULL, actor_kind FROM platform.tenant_host_requests", connection);
         await using var rows = await command.ExecuteReaderAsync(CancellationToken);
         Assert.True(await rows.ReadAsync(CancellationToken));
         Assert.Equal(
-            ("b", "shop.acme.test", requestToken, "pending", new JsonWebToken(token).Subject, true),
-            (rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), rows.GetBoolean(5)));
+            ("b", "shop.acme.test", requestToken, "pending", new JsonWebToken(token).Subject, true, "operator"),
+            (rows.GetString(0), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), rows.GetBoolean(5), rows.GetString(6)));
     }
 
     [Fact]
@@ -1123,6 +1178,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var tenantC = await GetAsync(client, "/api/cell/tenants/c", token);
         Assert.Equal("suspended", (await tenantB.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("status").GetString());
         Assert.Equal("active", (await tenantC.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("status").GetString());
+        await AssertUpdatedByOperatorAsync(await GetAsync(client, "/api/cell/tenants/b", token), TimeSpan.FromMinutes(5));
+        await AssertUpdatedByOperatorAsync(await GetAsync(client, "/api/cell/tenants/c", token), TimeSpan.FromMinutes(5));
 
         var operatorId = new JsonWebToken(token).Subject;
         foreach (var (id, kind, tenant) in new[] { (suspendId, "suspend", "b"), (resumeId, "resume", "c") })
@@ -2401,6 +2458,17 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("type").GetString();
 
     private static string Compact(string json) => JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json));
+
+    // A tenant that an operator changed answers the kind operator and a recent time, and never a person.
+    private static async Task AssertUpdatedByOperatorAsync(HttpResponseMessage response, TimeSpan within)
+    {
+        using (response)
+        {
+            var tenant = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+            Assert.Equal("operator", tenant.GetProperty("updatedBy").GetString());
+            Assert.True(DateTimeOffset.UtcNow - tenant.GetProperty("updatedAt").GetDateTimeOffset() < within);
+        }
+    }
 
     private async Task<object?> ScalarAsync(string sql)
     {

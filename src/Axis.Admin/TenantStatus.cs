@@ -102,7 +102,7 @@ internal static class TenantStatus
     internal static async Task<StatusChange> ChangeAsync(NpgsqlConnection connection, string id, IReadOnlyList<string> from, string to, CancellationToken cancellationToken)
     {
         await using (var update = new NpgsqlCommand(
-            "UPDATE platform.tenants SET status = @to, version = version + 1 WHERE id = @id AND status = ANY(@from)",
+            "UPDATE platform.tenants SET status = @to, version = version + 1, updated_at = now(), updated_by = 'operator' WHERE id = @id AND status = ANY(@from)",
             connection))
         {
             update.Parameters.AddWithValue("to", to);

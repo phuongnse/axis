@@ -160,7 +160,7 @@ internal sealed class TenantHostVerification(
 
         if (holder is null)
         {
-            var added = await TenantHostCommands.AddAsync(platform, Command, request.TenantId, request.Host, sitePath: null, request.Actor, cancellationToken);
+            var added = await TenantHostCommands.AddAsync(platform, Command, request.TenantId, request.Host, sitePath: null, request.Actor, TenantActorKinds.System, cancellationToken);
             if (added.Outcome != TenantSettingOutcome.Changed)
             {
                 output.WriteLine($"{request.TenantId} host stays pending: {added.Message}");

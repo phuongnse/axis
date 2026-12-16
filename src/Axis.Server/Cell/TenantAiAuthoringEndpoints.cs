@@ -88,6 +88,8 @@ internal static class TenantAiAuthoringEndpoints
 
         row.AiAuthoring = on;
         row.Version++;
+        row.UpdatedAt = DateTimeOffset.UtcNow;
+        row.UpdatedBy = TenantActorKinds.TenantAdministrator;
         await PlatformAuditRecords.WriteAsync(platform, SetCommand, open.TenantId, ["aiAuthoring"], open.CallerId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();

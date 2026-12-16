@@ -86,6 +86,7 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
 
             Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
             Assert.Equal(("allowList", Listed, ""), await StoredAsync(id));
+            Assert.Equal("tenant-administrator", await UpdatedByAsync(id));
             Assert.True(await EnabledAsync(id, Listed));
             Assert.False(await EnabledAsync(id, Other));
             Assert.Equal([("tenant outside-clients set", id, "admin", "outsideClients,allowedClients,clientDocumentDomains")], await RecordsAsync());
@@ -651,6 +652,16 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
         await using var reader = await command.ExecuteReaderAsync(CancellationToken);
         Assert.True(await reader.ReadAsync(CancellationToken));
         return (reader.GetString(0), reader.GetString(1), reader.GetString(2));
+    }
+
+    // The kind of actor that last changed the tenant. The administrator's id never reaches the column.
+    private async Task<string?> UpdatedByAsync(string id)
+    {
+        await using var connection = new NpgsqlConnection(_platform);
+        await connection.OpenAsync(CancellationToken);
+        await using var command = new NpgsqlCommand("SELECT updated_by FROM platform.tenants WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", id);
+        return await command.ExecuteScalarAsync(CancellationToken) as string;
     }
 
     private async Task<List<(string Command, string TenantId, string Actor, string Changed)>> RecordsAsync()

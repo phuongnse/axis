@@ -50,6 +50,9 @@ public sealed class TenantAdministratorHostTests(PostgreSqlFixture database, Key
         var again = await repeat.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
         Assert.Equal(token, again.GetProperty("token").GetString());
         Assert.Equal(["admin"], await ActorsAsync());
+        Assert.Equal(
+            "tenant-administrator",
+            (string?)await PostgreSqlServer.AdminScalarAsync(_platform, "SELECT actor_kind FROM platform.tenant_host_requests", CancellationToken));
 
         using var list = await client.GetAsync(new Uri("/api/tenant/hosts", UriKind.Relative), CancellationToken);
 

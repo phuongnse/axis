@@ -120,7 +120,7 @@ tenant button of the Tenants view and the actions of the Tenant view.
     its quota, with a dash while a count is missing, see [the tenant list](tenant-lifecycle.md#routes);
   - the time of the newest daily archive, marked with an Overdue `StatusTag` in `attention` when it is more than
     26 hours old, with a dash for a tenant that has no archive.
-- **Updated and Updated by** _(planned, #6251)_. The Tenants view ends with Updated, then Updated by. Both sort, filter
+- **Updated and Updated by.** The Tenants view ends with Updated, then Updated by. Both sort, filter
   and appear in Columns. Updated by shows the kind of actor as the localized word Operator, Tenant administrator or
   System, as plain text. It never goes through `PersonName`, because the console has no `GET /api/me` and no user
   pages. The fields are in [the tenant list](tenant-lifecycle.md#routes).
@@ -137,7 +137,7 @@ tenant button of the Tenants view and the actions of the Tenant view.
   - **Host verification.** Each host that the operator or a tenant administrator asked for, from the
     [tenant read](tenant-lifecycle.md#routes)'s `hostRequests`: pending with the date its request expires, verified or
     expired. The table has no view controls, so it has no Filter, see [tables](tables.md#tables).
-    - **Updated and Updated by** _(planned, #6251)_. The table ends with Updated, then Updated by, drawn with
+    - **Updated and Updated by.** The table ends with Updated, then Updated by, drawn with
       `HostRequestTable`'s `plainActor`. Updated by shows the kind of actor as the localized word Operator, Tenant
       administrator or System, as plain text and never through `PersonName`, as the Tenants view says. The fields are in
       [the tenant read](tenant-lifecycle.md#routes).

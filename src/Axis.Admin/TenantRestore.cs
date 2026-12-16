@@ -573,8 +573,8 @@ internal sealed class TenantRestore : IAsyncDisposable
             {
                 // A new realm gives the sign-in settings in the realm step, as tenant create does.
                 _row = _newRealm
-                    ? new TenantRow { Id = _id, Status = Provisioning, OidcAuthority = "", OidcClientId = "", OidcClientSecret = [], PlatformAccounts = true }
-                    : new TenantRow { Id = _id, Status = Provisioning, PlatformAccounts = true };
+                    ? new TenantRow { Id = _id, Status = Provisioning, OidcAuthority = "", OidcClientId = "", OidcClientSecret = [], PlatformAccounts = true, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = TenantActorKinds.Operator }
+                    : new TenantRow { Id = _id, Status = Provisioning, PlatformAccounts = true, UpdatedAt = DateTimeOffset.UtcNow, UpdatedBy = TenantActorKinds.Operator };
                 _platform.Tenants.Add(_row);
             }
             else

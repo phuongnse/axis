@@ -82,6 +82,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             tenant.ToTable("tenants", table =>
             {
                 table.HasCheckConstraint("ck_tenants_status", "status IN ('provisioning', 'active', 'suspended', 'readOnly')");
+                table.HasCheckConstraint("ck_tenants_updated_by", "updated_by IN ('operator', 'tenant-administrator', 'system')");
                 table.HasCheckConstraint("ck_tenants_oidc_profile", "oidc_profile IN ('standard', 'fapi2')");
                 table.HasCheckConstraint("ck_tenants_ai_outside_clients", "ai_outside_clients IN ('all', 'allowList', 'none')");
                 table.HasCheckConstraint("ck_tenants_oidc_client_key", "(oidc_client_key IS NULL) = (oidc_client_key_id IS NULL)");
@@ -97,6 +98,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             tenant.Property(t => t.Id).HasColumnName("id").ValueGeneratedNever();
             tenant.Property(t => t.Status).HasColumnName("status");
             tenant.Property(t => t.Version).HasColumnName("version").HasDefaultValue(1L);
+            tenant.Property(t => t.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
+            tenant.Property(t => t.UpdatedBy).HasColumnName("updated_by");
             tenant.Property(t => t.DatabaseHost).HasColumnName("database_host");
             tenant.Property(t => t.DatabasePort).HasColumnName("database_port");
             tenant.Property(t => t.DatabaseName).HasColumnName("database_name");
@@ -257,9 +260,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
         modelBuilder.Entity<TenantHostRequestRow>(request =>
         {
-            request.ToTable("tenant_host_requests", table => table.HasCheckConstraint(
-                "ck_tenant_host_requests_state",
-                "state IN ('pending', 'verified', 'expired')"));
+            request.ToTable("tenant_host_requests", table =>
+            {
+                table.HasCheckConstraint("ck_tenant_host_requests_state", "state IN ('pending', 'verified', 'expired')");
+                table.HasCheckConstraint("ck_tenant_host_requests_actor_kind", "actor_kind IN ('operator', 'tenant-administrator')");
+            });
             request.HasKey(r => new { r.TenantId, r.Host, r.RequestedAt }).HasName("pk_tenant_host_requests");
             request.Property(r => r.TenantId).HasColumnName("tenant_id");
             request.Property(r => r.Host).HasColumnName("host");
@@ -269,6 +274,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             request.Property(r => r.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp with time zone");
             request.Property(r => r.CheckedAt).HasColumnName("checked_at").HasColumnType("timestamp with time zone");
             request.Property(r => r.Actor).HasColumnName("actor");
+            request.Property(r => r.ActorKind).HasColumnName("actor_kind");
             request.HasIndex(r => r.Host).HasDatabaseName("ix_tenant_host_requests_host");
         });
 
