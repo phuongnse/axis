@@ -31,7 +31,7 @@ test('a record of the E2E application is created and read through the record API
       status: null,
       category: null,
       // Every create has a session now, so the creator is the signed-in user.
-      createdBy: 'requester',
+      author: 'requester',
       lines: [],
     },
     // A collection whose rows have references holds one label object per row, none here.

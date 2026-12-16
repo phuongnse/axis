@@ -747,7 +747,7 @@ public sealed class ModuleContractTests
     [InlineData("""{ "nope": "'x'" }""", "nope")]
     [InlineData("""{ "outcome": "'x'", "OUTCOME": "'y'" }""", "OUTCOME")]
     [InlineData("""{ "total": "1" }""", "total")]
-    [InlineData("""{ "createdBy": "'x'" }""", "createdBy")]
+    [InlineData("""{ "author": "'x'" }""", "author")]
     [InlineData("""{ "items": "'x'" }""", "items")]
     [InlineData("""{ "lines": "'x'" }""", "lines")]
     [InlineData("""{ "matched": "id" }""", "matched")]
@@ -905,7 +905,7 @@ public sealed class ModuleContractTests
                     { "name": "note", "type": "text" },
                     { "name": "matched", "type": "reference", "target": "Request", "match": { "field": "code", "from": "note" } },
                     { "name": "total", "type": "integer", "expression": "1 + 1" },
-                    { "name": "createdBy", "type": "text", "creator": true },
+                    { "name": "author", "type": "text", "creator": true },
                     { "name": "items", "type": "child-collection", "target": "Item" }
                   ] }
                 """)
