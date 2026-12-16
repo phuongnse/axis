@@ -1126,6 +1126,10 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("form_id");
 
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
                     b.Property<string>("Outcome")
                         .HasColumnType("text")
                         .HasColumnName("outcome");
@@ -1170,6 +1174,9 @@ namespace Axis.Processes.Storage.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_process_tasks");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_process_tasks_group_id");
 
                     b.HasIndex("PathId")
                         .HasDatabaseName("ix_process_tasks_path_id");

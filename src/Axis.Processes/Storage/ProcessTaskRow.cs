@@ -27,6 +27,12 @@ public sealed class ProcessTaskRow
     /// <summary>The <c>pass</c> of that path, or <see langword="null"/> when the path is not a pass, see <c>docs/reference/process-tables.md#paths</c>. Nothing writes it yet.</summary>
     public int? Pass { get; init; }
 
+    /// <summary>
+    /// The group that the tasks of one step for several people share, or <see langword="null"/> for a task of one person or one role,
+    /// see <c>docs/reference/process-tables.md#tasks</c>. Nothing writes it yet.
+    /// </summary>
+    public Guid? GroupId { get; init; }
+
     public required Guid SubjectEntityId { get; init; }
 
     /// <summary>The id of the subject record.</summary>
@@ -44,7 +50,7 @@ public sealed class ProcessTaskRow
     /// <summary>The creation time plus the step's <c>dueIn</c>, or <see langword="null"/> when the step has none.</summary>
     public DateTimeOffset? DueAt { get; init; }
 
-    /// <summary><c>open</c>, <c>completed</c>, <c>cancelled</c> or <c>expired</c>.</summary>
+    /// <summary><c>open</c>, <c>completed</c>, <c>cancelled</c>, <c>expired</c> or <c>closed</c>, see <c>docs/reference/process-states.md#task-states</c>.</summary>
     public required string State { get; init; }
 
     /// <summary>The name of the outcome the task was completed with, or <see langword="null"/> while it is open.</summary>
