@@ -21,6 +21,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { TextProvider } from '../platform/TextProvider'
 import { text } from '../test/texts'
 import { StudioEditor } from './StudioEditor'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 const folder = '/api/studio/apps/Desk'
 const formId = '1db765b0-483d-456b-9939-17e2a36de3b6'
@@ -233,23 +234,25 @@ function stub(
 function renderEditor() {
   render(
     <MemoryRouter initialEntries={['/studio?app=Desk&resource=ticket-edit']}>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <StudioEditor
-              application="Desk"
-              item={item}
-              resources={[item]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={(id, path) => studioResourceAddress('Desk', id, path)}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>
+      <NoticeProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <StudioNamesContext.Provider value={names}>
+              <StudioEditor
+                application="Desk"
+                item={item}
+                resources={[item]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={(id, path) => studioResourceAddress('Desk', id, path)}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeModeProvider>
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -695,6 +698,9 @@ describe('the Used on list of a form', () => {
 
     await openDesign()
     const section = await screen.findByTestId('studio-form-used-on')
+    // The list is one part, named by its heading and holding its line.
+    expect(screen.getByRole('region', { name: text('shell.studio.design.usedOn') })).toBe(section)
+    expect(within(section).getByText(text('shell.studio.design.usedOn.line'))).toBeVisible()
     const entries = await within(section).findAllByTestId('studio-form-used-on-entry')
     expect(entries).toHaveLength(2)
     expect(within(entries[0]).getByRole('link', { name: 'Tickets' })).toBeInTheDocument()

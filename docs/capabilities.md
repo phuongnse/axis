@@ -173,7 +173,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | The old and new value of each change | [Values in history](reference/record-audit.md#values-in-history) _(planned for M41)_ |
 | See a record as it was at a time | [A record at a time](reference/record-audit.md#a-record-at-a-time) _(planned for M41)_ |
 | Search and export of a tenant's audit records | [The tenant's audit](reference/record-audit.md#the-tenants-audit) _(planned for M41)_ |
-| When a record was last changed and by whom, as fields | [System fields](reference/record-api.md#system-fields) _(planned for M41)_ |
+| When a record was last changed and by whom, as fields | [System fields](reference/record-api.md#system-fields) |
 | Delete a record and restore it later | [Recycle bin](reference/recycle-bin.md) _(planned for M41)_ |
 | Two people never overwrite each other's changes | [Concurrency](reference/record-api.md#concurrency) |
 | Lock a record while one person edits it | _(planned for M53)_ |
@@ -481,7 +481,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Create or update by a key in one import | [Rows and references](reference/import-export.md#rows-and-references) |
 | Create or update by a key through the API | _(planned for M45)_ |
 | Write many records in one API call | _(planned for M45)_ |
-| Read only the records changed since a time | [Changes since a time](reference/record-api.md#changes-since-a-time) _(planned for M41)_ |
+| Read only the records changed since a time | [Changes since a time](reference/record-api.md#changes-since-a-time) |
 | Publish an OpenAPI document of an application's API | _(planned for M45)_ |
 | Query records through OData or GraphQL | _(planned for M54)_ |
 | Client libraries for an application's API | _(planned for M45)_ |
@@ -493,8 +493,8 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | --- | --- |
 | Add operations written in C#, TypeScript or Python | [What a package is](reference/extension-packages.md#what-a-package-is) |
 | Run package code in runners that reach only declared hosts | [Package runners](reference/package-runners.md#package-runners) |
-| A tenant's author writes packages that run in a sandbox | _(planned for M37)_ |
-| Run a package in the customer's own network | _(planned for M37)_ |
+| A tenant's author writes packages that run in a sandbox | [An application's packages](reference/package-runners.md#an-applications-packages) |
+| Run a package in the customer's own network | [Customer-hosted runners](reference/package-runners.md#customer-hosted-runners) |
 | Call custom code from an expression | _(planned for M45)_ |
 | Add custom widgets to pages | _(planned for M22)_ |
 

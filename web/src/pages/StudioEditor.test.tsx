@@ -1,6 +1,7 @@
 import { forEachDiagnostic, type Diagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import type { ComponentProps } from 'react'
@@ -30,6 +31,7 @@ import { text, textPattern } from '../test/texts'
 import { buildProcessGraph } from './processGraph'
 import { StudioEditor } from './StudioEditor'
 import { withAntdStyles } from '../test/antdStyles'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 // The pointer of each expression editor that draws, in order. The test that counts draws reads it.
 const draws = vi.hoisted(() => [] as string[])
@@ -111,17 +113,19 @@ function renderEditor(inset?: number) {
   )
   render(
     <MemoryRouter>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <ShellAsideHost>
-            {inset === undefined ? (
-              editor
-            ) : (
-              <ContentInsetContext.Provider value={inset}>{editor}</ContentInsetContext.Provider>
-            )}
-          </ShellAsideHost>
-        </TextProvider>
-      </ThemeModeProvider>
+      <NoticeProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <ShellAsideHost>
+              {inset === undefined ? (
+                editor
+              ) : (
+                <ContentInsetContext.Provider value={inset}>{editor}</ContentInsetContext.Provider>
+              )}
+            </ShellAsideHost>
+          </TextProvider>
+        </ThemeModeProvider>
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -253,6 +257,25 @@ describe('StudioEditor for a seed', () => {
     expect(
       within(screen.getByTestId('studio-field-/records/0/values/code')).queryByTestId('studio-seed-problem'),
     ).toBeNull()
+  })
+
+  it('counts a new row with an empty required cell on the save bar, and a click focuses that cell', async () => {
+    stub(seedContent('Order', []))
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.seed.addRecord') }))
+    const bar = screen.getByTestId('studio-save-bar')
+    await userEvent.click(within(bar).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'code' })).toHaveFocus())
+
+    await userEvent.click(within(bar).getByRole('button', { name: text('shell.studio.discard') }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('studio-save-bar')).queryByRole('button', {
+          name: text('shell.studio.jsonView.problem'),
+        }),
+      ).not.toBeInTheDocument(),
+    )
   })
 
   it('saves a patch that keeps a child collection and an unknown key of the record', async () => {
@@ -395,19 +418,21 @@ describe('StudioEditor for a scenario', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(
       <MemoryRouter>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <StudioEditor
-            application="Shop"
-            item={scenarioItem}
-            resources={[scenarioItem]}
-            path={null}
-            diagnosticPaths={[]}
-            addressOf={() => ''}
-            onSaved={vi.fn()}
-            onTextsWritten={vi.fn()}
-            onDeleted={vi.fn()}
-          />
-        </TextProvider>
+        <NoticeProvider>
+          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <StudioEditor
+              application="Shop"
+              item={scenarioItem}
+              resources={[scenarioItem]}
+              path={null}
+              diagnosticPaths={[]}
+              addressOf={() => ''}
+              onSaved={vi.fn()}
+              onTextsWritten={vi.fn()}
+              onDeleted={vi.fn()}
+            />
+          </TextProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
 
@@ -553,25 +578,30 @@ function renderResource(
 ) {
   const editor = (current: string | null) => (
     <MemoryRouter>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <ShellAsideHost>
-              <StudioEditor
-                application="Shop"
-                item={item}
-                resources={[item]}
-                path={current}
-                diagnosticPaths={diagnosticPaths}
-                addressOf={() => ''}
-                onSaved={vi.fn()}
-                onTextsWritten={onTextsWritten}
-                onDeleted={vi.fn()}
-              />
-            </ShellAsideHost>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>
+      {/* Without motion a closed notice leaves the document at once, as jsdom runs no animations. */}
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioNamesContext.Provider value={names}>
+                <ShellAsideHost>
+                  <StudioEditor
+                    application="Shop"
+                    item={item}
+                    resources={[item]}
+                    path={current}
+                    diagnosticPaths={diagnosticPaths}
+                    addressOf={() => ''}
+                    onSaved={vi.fn()}
+                    onTextsWritten={onTextsWritten}
+                    onDeleted={vi.fn()}
+                  />
+                </ShellAsideHost>
+              </StudioNamesContext.Provider>
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
+      </ConfigProvider>
     </MemoryRouter>
   )
   const { rerender } = render(editor(path))
@@ -1448,21 +1478,23 @@ describe('StudioEditor for a text resource', () => {
   function renderTexts() {
     render(
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioEditor
-              application="Shop"
-              item={enItem}
-              resources={[enItem, viItem]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={() => ''}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioEditor
+                application="Shop"
+                item={enItem}
+                resources={[enItem, viItem]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={() => ''}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
   }
@@ -1726,6 +1758,89 @@ describe('StudioEditor for a page', () => {
     await waitFor(() =>
       expect(screen.getByRole('tab', { name: text('shell.studio.design') })).toHaveAttribute('aria-selected', 'true'),
     )
+  })
+
+  describe('save messages and the "Saved." notice', () => {
+    /** Whether the message comes before the editor's tab row in the document, as it comes first on the page. */
+    function comesFirst(message: HTMLElement) {
+      const tabs = screen.getByRole('tab', { name: text('shell.studio.form') })
+      return Boolean(message.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+
+    async function editAndSave() {
+      await openFormTab()
+      await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.field.page.name') }), 'abc')
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    }
+
+    it('shows the conflict, with Reload, before the editor content', async () => {
+      const { fetchMock } = stubResource(pageItem, pageContent)
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? json({ title: 'Conflict.' }, 409) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+
+      const conflict = await screen.findByTestId('studio-conflict')
+      expect(within(conflict).getByRole('button', { name: text('shell.studio.reload') })).toBeVisible()
+      expect(comesFirst(conflict)).toBe(true)
+    })
+
+    it('counts the conflict on the save bar, and a click focuses the conflict message', async () => {
+      // A page with a title and a named widget is valid, so the JSON breaks no schema and the count is the conflict alone.
+      const { fetchMock } = stubResource(pageItem, {
+        ...pageContent,
+        title: { textKey: 'pages.home.title' },
+        widgets: [{ type: 'taskInbox', name: 'Inbox' }],
+      })
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? json({ title: 'Conflict.' }, 409) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+      await screen.findByTestId('studio-conflict')
+      await userEvent.click(within(screen.getByTestId('studio-save-bar')).getByTestId('save-bar-problems'))
+
+      await waitFor(() => expect(screen.getByTestId('studio-conflict')).toHaveFocus())
+    })
+
+    it('shows a failed save before the editor content', async () => {
+      const { fetchMock } = stubResource(pageItem, pageContent)
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' ? new Response(null, { status: 500 }) : base(input, init),
+      )
+      renderResource(pageItem, pageNames)
+
+      await editAndSave()
+
+      const failed = await screen.findByTestId('studio-save-error')
+      expect(failed).toHaveTextContent(text('shell.studio.saveFailed'))
+      expect(comesFirst(failed)).toBe(true)
+    })
+
+    it('shows "Saved." after a save and removes it after three seconds, leaving no label', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        stubResource(pageItem, pageContent)
+        renderResource(pageItem, pageNames)
+
+        await editAndSave()
+        expect(await screen.findByTestId('studio-saved')).toHaveTextContent(text('shell.studio.saved'))
+        expect(screen.getByTestId('studio-editor')).not.toContainElement(screen.getByTestId('studio-saved'))
+
+        act(() => {
+          vi.advanceTimersByTime(3500)
+        })
+        await waitFor(() => expect(screen.queryByTestId('studio-saved')).not.toBeInTheDocument())
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   it('selects the Form tab and scrolls to a field of a widget on a path', async () => {
@@ -1992,7 +2107,9 @@ describe('StudioEditor for a page', () => {
       await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
       await editJson('{')
       expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
-      expect(await screen.findByRole('button', { name: text('shell.studio.jsonView.problem') })).toBeInTheDocument()
+      expect(
+        await within(screen.getByRole('tablist')).findByRole('button', { name: text('shell.studio.jsonView.problem') }),
+      ).toBeInTheDocument()
 
       await userEvent.click(undoButton())
       expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
@@ -2119,23 +2236,25 @@ describe('StudioEditor for a form', () => {
   function renderForm() {
     render(
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioNamesContext.Provider value={formNames}>
-              <StudioEditor
-                application="Shop"
-                item={formItem}
-                resources={[formItem]}
-                path={null}
-                diagnosticPaths={[]}
-                addressOf={() => ''}
-                onSaved={vi.fn()}
-                onTextsWritten={vi.fn()}
-                onDeleted={vi.fn()}
-              />
-            </StudioNamesContext.Provider>
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioNamesContext.Provider value={formNames}>
+                <StudioEditor
+                  application="Shop"
+                  item={formItem}
+                  resources={[formItem]}
+                  path={null}
+                  diagnosticPaths={[]}
+                  addressOf={() => ''}
+                  onSaved={vi.fn()}
+                  onTextsWritten={vi.fn()}
+                  onDeleted={vi.fn()}
+                />
+              </StudioNamesContext.Provider>
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
   }
@@ -2290,22 +2409,24 @@ describe('StudioEditor for an entity', () => {
     )
     render(
       <MemoryRouter initialEntries={[`/studio?app=Shop&resource=${entityId}&fields.search=code`]}>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <StudioEditor
-              application="Shop"
-              item={resources[1]}
-              resources={[resources[1]]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={() => ''}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-            <AddressSearch />
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <StudioEditor
+                application="Shop"
+                item={resources[1]}
+                resources={[resources[1]]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={() => ''}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+              <AddressSearch />
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
     await screen.findByTestId('studio-field-/fields/0')
@@ -2818,15 +2939,22 @@ describe('StudioEditor problems in the JSON view', () => {
     return found.sort((a, b) => a.from - b.from)
   }
 
-  const problemButton = (name: string) => screen.findByRole('button', { name })
+  /**
+   * The JSON view's own count, which is in the tab row. The save bar draws the same count with the same name, so a lookup
+   * is kept to the tab row, see docs/reference/studio-resource-form.md#save-bar.
+   */
+  const problemButton = (name: string) => within(screen.getByRole('tablist')).findByRole('button', { name })
 
-  /** No problem button is on screen, whether it counts one problem in words or several by number. */
+  /** No problem button is in the tab row, whether it counts one problem in words or several by number. */
   const noProblemButton = () => {
-    expect(screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problem') })).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problems') }),
-    ).not.toBeInTheDocument()
+    const tabs = within(screen.getByRole('tablist'))
+    expect(tabs.queryByRole('button', { name: textPattern('shell.studio.jsonView.problem') })).not.toBeInTheDocument()
+    expect(tabs.queryByRole('button', { name: textPattern('shell.studio.jsonView.problems') })).not.toBeInTheDocument()
   }
+
+  /** The JSON view's count, in the tab row, with its number of problems. */
+  const problemCount = (count: number) =>
+    within(screen.getByRole('tablist')).getByRole('button', { name: text('shell.studio.jsonView.problems', { count }) })
 
   it('draws the JSON tools all as text, each named by its text', async () => {
     await openJsonTab()
@@ -2839,7 +2967,7 @@ describe('StudioEditor problems in the JSON view', () => {
       text('shell.studio.json.format'),
       text('shell.copy.copy'),
     ]) {
-      const button = screen.getByRole('button', { name })
+      const button = within(screen.getByRole('tablist')).getByRole('button', { name })
       expect(button.textContent).toBe(name)
       expect(button.querySelector('.anticon')).toBeNull()
     }
@@ -2905,10 +3033,10 @@ describe('StudioEditor problems in the JSON view', () => {
     expect(second.message).toBe(text('shell.studio.jsonView.schema.const', { value: 1 }))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
+    await userEvent.click(problemCount(2))
     expect(view.state.selection.main).toMatchObject({ from: second.from, to: second.to })
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
+    await userEvent.click(problemCount(2))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
   })
 
@@ -2927,6 +3055,20 @@ describe('StudioEditor problems in the JSON view', () => {
   describe('and the save bar', () => {
     const bar = () => screen.getByTestId('studio-save-bar')
     const nameBox = () => within(screen.getByTestId('studio-field-/name')).getByRole('textbox')
+
+    it('counts the JSON problem on the bar, and a click from the Form tab opens the JSON view at it', async () => {
+      await openJsonTab()
+      await editJson('{')
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
+
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+
+      expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true')
+      const view = await jsonView()
+      await waitFor(() => expect(marked(view)).toHaveLength(1))
+      const [problem] = marked(view)
+      await waitFor(() => expect(view.state.selection.main).toMatchObject({ from: problem.from, to: problem.to }))
+    })
 
     it('shows the bar for JSON that does not parse, with Undo, Discard and Save on', async () => {
       await openJsonTab()
@@ -2971,7 +3113,7 @@ describe('StudioEditor problems in the JSON view', () => {
       expect(nameBox()).toBeEnabled()
     })
 
-    it('brings the bar for a field edit, Undo restores the field, and a confirmed Discard restores the loaded data', async () => {
+    it('brings the bar for a field edit, Undo restores the field, and Discard puts the loaded data back at once', async () => {
       stubResource(roleItem, roleContent)
       renderResource(roleItem)
       await screen.findByTestId('studio-field-/name')
@@ -2985,12 +3127,41 @@ describe('StudioEditor problems in the JSON view', () => {
 
       await userEvent.type(name, 'y')
       await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
-      const dialog = await screen.findByRole('dialog')
-      expect(dialog).toHaveTextContent(text('shell.studio.discardConfirm'))
-      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.discard') }))
 
-      await waitFor(() => expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(nameBox()).toHaveValue('approver')
+      expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
+    })
+
+    it("brings the discarded draft back with the notice's Undo", async () => {
+      stubResource(roleItem, roleContent)
+      renderResource(roleItem)
+      await screen.findByTestId('studio-field-/name')
+      const name = nameBox()
+
+      await userEvent.type(name, 'y')
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
+      expect(nameBox()).toHaveValue('approver')
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undoDiscard') }))
+
+      expect(nameBox()).toHaveValue('approvery')
+      expect(within(bar()).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    })
+
+    it('brings the discarded draft back with Ctrl+Z', async () => {
+      stubResource(roleItem, roleContent)
+      renderResource(roleItem)
+      await screen.findByTestId('studio-field-/name')
+      const name = nameBox()
+
+      await userEvent.type(name, 'y')
+      await userEvent.click(within(bar()).getByRole('button', { name: text('shell.studio.discard') }))
+      expect(nameBox()).toHaveValue('approver')
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+      expect(nameBox()).toHaveValue('approvery')
     })
   })
 })

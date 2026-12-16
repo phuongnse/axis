@@ -88,6 +88,7 @@ import {
   routes,
   sectionWidgets,
   shellRequestId,
+  shellSaveFailedRoutes,
   ownAiConnectionId,
   shellUserId,
   signUpApplications,
@@ -463,6 +464,19 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
+      caption: 'Saved record save failed',
+      draw: () => (
+        <TypedOnMount selector="#title" text=" (revised)">
+          <ClickOnMount selector='[data-testid="form-save"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </TypedOnMount>
+      ),
+      fixtures: shellSaveFailedRoutes,
+      entry: { pathname: `/sample/request/${shellRequestId}`, state: { from: '/sample/requests' } },
+      frameHeight: shellFrameHeight,
+    },
+    {
       caption: 'Record not found',
       draw: () => <ShellPreview />,
       entry: { pathname: `/sample/request/${missingRequestId}`, state: { from: '/sample/requests' } },
@@ -748,6 +762,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&resource=${typicalEntityId}`,
     },
     {
+      caption: 'Entity field',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}&field=title`,
+    },
+    {
       caption: 'Expression dialog',
       fixtures: studioFixtures.withExpressions,
       entry: `/studio?app=${application}&resource=${typicalEntityId}&validation=amountPositive`,
@@ -844,6 +863,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.typical,
       entry: `/studio?app=${application}&kind=entity&filter=${encodeURIComponent(JSON.stringify(filterDialogFilter))}`,
       click: '[data-testid="axis-table-filter"]',
+    },
+    {
+      caption: 'Label translations',
+      fixtures: studioFixtures.multilingual,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}`,
+      click: '[data-testid="studio-field-/description"] [data-testid="studio-label"] button',
     },
   ].map(({ click, ...state }) => ({
     ...state,

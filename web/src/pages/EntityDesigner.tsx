@@ -44,7 +44,7 @@ import {
 } from '../platform/entityFields'
 import type { FieldOrigin, FieldWarning } from '../platform/entityMigrations'
 import { escapePointerSegment } from '../platform/jsonPatch'
-import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SidePanel } from '../platform/SidePanel'
 import { textIn, withoutModulePrefix } from '../platform/studio'
 import { nameFromLabel } from '../platform/labelKeys'
@@ -163,6 +163,12 @@ function fieldTexts(t: (key: string) => string, path: string) {
 function groupTexts(t: (key: string) => string, path: string) {
   const { label, help } = fieldTexts(t, path)
   return { title: label, help }
+}
+
+/** The heading and the line of a part of the field panel, from a group's title and help, see docs/reference/entity-designer.md#the-drawer-and-its-groups. */
+function partHeading(t: (key: string) => string, path: string) {
+  const { title, help } = groupTexts(t, path)
+  return { title, line: help }
 }
 
 /** The heading and the line of an entity's section, from `shell.studio.section.entity.<name>`, see docs/reference/entity-designer.md#sections. */
@@ -308,7 +314,7 @@ export function EntityDesigner({
             </div>
             <div data-testid="studio-field-/description">
               <AxisFieldGroup {...groupTexts(t, 'description')}>
-                <LabelTexts pointer="/description" value={value.description} onChange={onChange} />
+                <LabelTexts pointer="/description" value={value.description} onChange={onChange} multiline />
               </AxisFieldGroup>
             </div>
             <Picker
@@ -1248,23 +1254,23 @@ const FieldDrawer = memo(function FieldDrawer({
   const labelNeeded = problems.includes('labelNeeded')
   const nameError = problems.find((problem) => problem !== 'labelNeeded')
   const body = (
-    <PartBoundary>
-      <Flex vertical gap="middle" data-testid="studio-field-drawer" ref={setRoot} tabIndex={-1}>
-        {warning && (
-          <AxisAlert
-            kind="warning"
-            data-testid={`studio-migration-warning-${pointer}`}
-            message={t(
-              warning === 'enum'
-                ? 'shell.studio.entity.migration.enumWarning'
-                : 'shell.studio.entity.migration.uniqueWarning',
-            )}
-          />
-        )}
+    <Flex vertical gap="middle" data-testid="studio-field-drawer" ref={setRoot} tabIndex={-1}>
+      {warning && (
+        <AxisAlert
+          kind="warning"
+          data-testid={`studio-migration-warning-${pointer}`}
+          message={t(
+            warning === 'enum'
+              ? 'shell.studio.entity.migration.enumWarning'
+              : 'shell.studio.entity.migration.uniqueWarning',
+          )}
+        />
+      )}
+      <SectionParts>
         {/* Label and Help text hold their typed texts in the panel, as the copy holds the field, so only General is in the
             held context. The Validation group's messages write straight to the draft. */}
         <LabelTextsContext.Provider value={heldTexts}>
-          <AxisFieldGroup {...groupTexts(t, 'fields.group.general')}>
+          <SectionPart testName="field-general" heading={partHeading(t, 'fields.group.general')}>
             <Flex vertical gap="middle">
               <div data-testid={`studio-field-${pointer}/label`}>
                 <AxisFieldGroup
@@ -1327,7 +1333,7 @@ const FieldDrawer = memo(function FieldDrawer({
                 </AxisFieldGroup>
               </div>
             </Flex>
-          </AxisFieldGroup>
+          </SectionPart>
         </LabelTextsContext.Provider>
         <Settings
           index={index}
@@ -1343,8 +1349,8 @@ const FieldDrawer = memo(function FieldDrawer({
           onAddValidation={onAddValidation}
           onChange={onChange}
         />
-      </Flex>
-    </PartBoundary>
+      </SectionParts>
+    </Flex>
   )
 
   return readOnly ? (
@@ -1373,8 +1379,8 @@ const FieldDrawer = memo(function FieldDrawer({
 })
 
 /**
- * The settings of one field that its type takes, in the groups the type's settings, Value, Validations, and Search and
- * privacy, each with its own input and id, see docs/reference/entity-designer.md#the-drawer-and-its-groups. A group with
+ * The settings of one field that its type takes, in the parts the type's settings, Value, Validations, and Search and
+ * privacy, each with its own input and id, see docs/reference/entity-designer.md#the-drawer-and-its-groups. A part with
  * nothing to show is left out, and a pair of settings shares one row. Value is one choice of the ways the type takes, and
  * the chosen way's settings show under it, see docs/reference/entity-designer.md#settings. A Person has no Text
  * settings, and offers Input and Creator. Validations lists the validations whose `field` is this field, each a link to its
@@ -1632,10 +1638,12 @@ function Settings({
   return (
     <>
       {typeDrawn.length > 0 && (
-        <AxisFieldGroup {...groupTexts(t, `fields.group.type.${type}`)}>{stacked(typeDrawn)}</AxisFieldGroup>
+        <SectionPart testName="field-type" heading={partHeading(t, `fields.group.type.${type}`)}>
+          {stacked(typeDrawn)}
+        </SectionPart>
       )}
       {(sources.length > 1 || valueRows.length > 0) && (
-        <AxisFieldGroup {...groupTexts(t, 'fields.group.value')}>
+        <SectionPart testName="field-value" heading={partHeading(t, 'fields.group.value')}>
           {sources.length > 1 ? (
             <AxisChoiceField
               {...fieldTexts(t, 'fields.valueSource')}
@@ -1652,11 +1660,12 @@ function Settings({
           ) : (
             stacked(valueRows)
           )}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
       {name !== '' && list !== undefined && (
-        <AxisFieldGroup
-          {...groupTexts(t, 'fields.group.validation')}
+        <SectionPart
+          testName="field-validations"
+          heading={partHeading(t, 'fields.group.validation')}
           action={
             canAdd ? (
               <AxisButton role="secondary" onClick={() => onAddValidation(name)}>
@@ -1683,19 +1692,21 @@ function Settings({
               )),
             )
           )}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
       {searchDrawn.length > 0 && (
-        <AxisFieldGroup
-          {...searchTitle}
-          fold={{ open: searchOpen, onToggle: () => setSearchOpen((open) => !open) }}
-          heading={fillText(t('shell.studio.entity.searchPrivacyHeading'), {
+        <SectionPart
+          testName="field-search-privacy"
+          heading={partHeading(t, 'fields.group.searchPrivacy')}
+          fold={{
+            open: searchOpen,
+            onToggle: () => setSearchOpen((open) => !open),
             title: searchTitle.title,
             summary: searchSummary,
-          })}
+          }}
         >
           {stacked(searchDrawn)}
-        </AxisFieldGroup>
+        </SectionPart>
       )}
     </>
   )
@@ -2768,6 +2779,7 @@ function ValidationPanel({
             value={copy.message}
             onChange={changeCopy}
             invalid={messageProblem !== undefined}
+            multiline
           />
         </AxisFieldGroup>
       </div>

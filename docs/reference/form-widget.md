@@ -319,16 +319,16 @@ The form sends only what changed, and shows the server's answer where it belongs
   form. Enter in a text input acts as Next on a step before the last. A form saves through its
   [save bar](#saving), and a saved record with no change sends nothing.
 - **The save bar.** A site's form has no Save or Cancel row of its own. While the form has a change to
-  save, the [save bar](studio-resource-form.md#save-bar) shows Discard and Save. With no change it is not drawn, so a
-  new record's form shows it once the person types. A form without the grant to save shows no bar. A person who leaves by the sidebar, a reference's link or the
+  save, the [save bar](studio-resource-form.md#save-bar) shows Undo, Redo, Discard and Save. With no change it is not
+  drawn, unless a step can be redone or a Discard just happened, so a new record's form shows it once the person types. A form without the grant to save shows no bar. A person who leaves by the sidebar, a reference's link or the
   browser is asked first, by [Leave without saving?](studio.md#editor), while there is a change. A wizard's Back and Next stay under
   the step's fields, and the bar shows on its last step. On the page designer's and the form designer's canvas the form
   draws no bar, because Studio's own save bar sits at the foot of the page.
-- **Undo and Discard.** _(planned, #6249)_ The form keeps a history of its values and of its references' labels, up
+- **Undo and Discard.** The form keeps a history of its values and of its references' labels, up
   to 100 steps, as Studio's editors do. Typing in one field is one step until the field loses focus. Undo and Redo
   are off while a save runs. Discard acts at once, with no question, and a notice with Undo for ten seconds, see
   [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
-- **Problems on the save bar.** _(planned, #6249)_ The count holds the fields and cells in error, the messages above
+- **Problems on the save bar.** The count holds the fields and cells in error, the messages above
   the form and a conflict. A click opens a wizard's first step with a field in error, and focuses that field. Without
   such a field, it focuses the message above the form. The button and Ctrl+S are in
   [save bar](studio-resource-form.md#save-bar), and "Saved." is in [messages](actions-and-controls.md#messages).

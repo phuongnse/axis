@@ -13,6 +13,7 @@ import { platformCatalog, text, type TextKey } from '../test/texts'
 import { formItem } from '../test/antd'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
+import { NoticeProvider } from './NoticeProvider'
 
 vi.mock('./navigation')
 
@@ -298,8 +299,10 @@ function taskPage(outerCatalogs: TextCatalog[] = catalogs, recordPages: Record<s
 function renderPage(outerCatalogs: TextCatalog[] = catalogs, recordPages: Record<string, string> | null = null) {
   return render(
     <MemoryRouter initialEntries={[`/e2e/tasks/${taskId}`]}>
-      {taskPage(outerCatalogs, recordPages)}
-      <CurrentPath />
+      <NoticeProvider>
+        {taskPage(outerCatalogs, recordPages)}
+        <CurrentPath />
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -561,7 +564,8 @@ describe('TaskPage', () => {
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([error])
       expect(error).toHaveFocus()
-      expect(within(error).getByRole('alert')).toHaveTextContent("Must be one of the step's outcomes.")
+      expect(error).toHaveRole('alert')
+      expect(error).toHaveTextContent("Must be one of the step's outcomes.")
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -776,6 +780,32 @@ describe('TaskPage', () => {
       ).toEqual(['Approve', 'Return', 'Reject'])
     })
 
+    it('shows "Saved." after a Save that succeeds', async () => {
+      stubTaskApi({ subjects: [subject, afterSave] })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+
+      expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+    })
+
+    it('shows no "Saved." when the save is refused', async () => {
+      stubTaskApi({
+        save: {
+          status: 400,
+          body: { title: 'Invalid.', status: 400, errors: { '/values/decisionComments': ['Too long.'] } },
+        },
+      })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+
+      expect(await screen.findByText('Too long.')).toBeInTheDocument()
+      expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
+    })
+
     it('sends the saved record version with a later outcome', async () => {
       const api = stubTaskApi({ subjects: [subject, afterSave] })
       renderPage()
@@ -789,24 +819,49 @@ describe('TaskPage', () => {
       expect(api.completions().map(({ body }) => body)).toEqual(['{"outcome":"approve","version":4,"values":{}}'])
     })
 
-    it('asks before Discard, then puts back the loaded value and hides the save bar', async () => {
+    it('discards at once with no dialog, and the bar Undo brings the typed value back', async () => {
       const api = stubTaskApi()
       renderPage()
       const comments = await screen.findByLabelText('Comments')
 
       await userEvent.type(comments, 'Fine')
       await userEvent.click(
-        within(await screen.findByTestId('task-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-      )
-      expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
-      expect(comments).toHaveValue('Fine')
-      await userEvent.click(
-        within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+        within(await screen.findByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.discard'),
+        }),
       )
 
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
       await waitFor(() => expect(comments).toHaveValue(''))
-      expect(screen.queryByTestId('task-save-bar')).not.toBeInTheDocument()
+      await userEvent.click(
+        within(screen.getByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.undo'),
+        }),
+      )
+
+      await waitFor(() => expect(comments).toHaveValue('Fine'))
       expect(api.saves()).toEqual([])
+    })
+
+    it('steps the typed value back and forward with Undo, Redo, Ctrl+Z and Ctrl+Shift+Z', async () => {
+      stubTaskApi()
+      renderPage()
+      const comments = await screen.findByLabelText('Comments')
+      await userEvent.type(comments, 'Fine')
+      const undo = () => screen.getByRole('button', { name: text('shell.studio.undo') })
+      const redo = () => screen.getByRole('button', { name: text('shell.studio.redo') })
+
+      await userEvent.click(undo())
+      expect(comments).toHaveValue('')
+      await userEvent.click(redo())
+      expect(comments).toHaveValue('Fine')
+      // Redo went off with the last step, so the focus is on the field again.
+      await userEvent.click(comments)
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(comments).toHaveValue('')
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(comments).toHaveValue('Fine')
     })
 
     it('shows a 400 under the field it names', async () => {
@@ -828,6 +883,35 @@ describe('TaskPage', () => {
       expect(await screen.findByText('Too long.')).toBeInTheDocument()
       expect(screen.getByLabelText('Comments')).toHaveValue('Fine')
       expect(screen.getByTestId('task-save-bar')).toBeInTheDocument()
+    })
+
+    it('counts a 400 on the save bar, and a click focuses the field it names', async () => {
+      stubTaskApi({
+        save: {
+          status: 400,
+          body: {
+            title: 'Invalid.',
+            status: 400,
+            errors: { '/values/decisionComments': ['Too long.'] },
+          },
+        },
+      })
+      renderPage()
+      await typeComment()
+
+      await userEvent.click(await screen.findByTestId('task-save'))
+      expect(await screen.findByText('Too long.')).toBeInTheDocument()
+      // Move the focus off the field first, so the click has to bring it back.
+      await userEvent.click(document.body)
+      expect(screen.getByLabelText('Comments')).not.toHaveFocus()
+
+      await userEvent.click(
+        within(screen.getByTestId('task-save-bar')).getByRole('button', {
+          name: text('shell.studio.jsonView.problem'),
+        }),
+      )
+
+      expect(screen.getByLabelText('Comments')).toHaveFocus()
     })
 
     it('shows a 409 that names a key above the form', async () => {

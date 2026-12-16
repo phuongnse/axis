@@ -15,6 +15,7 @@ import {
   type OwnNotificationPreferences,
   type SourceName,
 } from '../platform/ownNotificationPreferences'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { browserTimeZone, timeZoneText } from '../platform/timeZones'
@@ -50,7 +51,8 @@ function withEmailChoice(source: NotificationSource, choice: EmailChoice): Notif
  * hour of the daily digest while any source is in it. Each change sends the whole preferences at once, with the
  * browser's time zone, and only the changed control is busy while the other controls wait. A `204` is announced, and any
  * other answer puts the last value back and shows an alert. A person who administers users also sees a locked row for
- * notices to administrators. See docs/reference/platform-pages.md#notifications.
+ * notices to administrators. It is one part, with its heading and line, see docs/reference/platform-pages.md#notifications and
+ * docs/reference/shell.md#layout.
  */
 export function AccountNotifications() {
   const t = useText()
@@ -205,48 +207,59 @@ export function AccountNotifications() {
     preferences !== undefined && sourceRows.some((name) => emailChoice(preferences.sources[name]) === 'digest')
 
   return (
-    <Flex vertical gap="middle">
-      <Announcement>{saved}</Announcement>
-      {loadFailed && (
-        <AxisAlert
-          data-testid="notifications-error"
-          kind="error"
-          message={t('shell.account.notifications.loadFailed')}
-        />
-      )}
-      {refused && (
-        <AxisAlert
-          data-testid="notifications-refused"
-          kind="error"
-          message={t('shell.account.notifications.refused')}
-        />
-      )}
-      {preferences && (
-        <>
-          <AxisTable<TableRow>
-            rowKey={(row) => row.name}
-            dataSource={(users ? [...sourceRows, 'administrators' as const] : sourceRows).map((name) => ({ name }))}
-            columns={columns}
-          />
-          {digesting && (
-            <AxisField
-              label={t('shell.account.notifications.digestHour')}
-              help={fillText(t('shell.account.notifications.digestHour.help'), {
-                zone: timeZoneText(browserTimeZone()),
-              })}
-            >
-              <Select<number>
-                value={preferences.digestHour}
-                disabled={busy && saving !== 'digestHour'}
-                loading={saving === 'digestHour'}
-                style={{ minWidth: 200 }}
-                options={hours.map((hour) => ({ value: hour, label: timeOfDayText(hour, locale) }))}
-                onChange={(digestHour) => change('digestHour', (current) => ({ ...current, digestHour }))}
+    <SectionParts>
+      <SectionPart
+        testId="account-notifications"
+        heading={{ title: t('shell.account.notifications.title'), line: t('shell.account.notifications.line') }}
+        message={
+          <>
+            {loadFailed && (
+              <AxisAlert
+                data-testid="notifications-error"
+                kind="error"
+                message={t('shell.account.notifications.loadFailed')}
               />
-            </AxisField>
+            )}
+            {refused && (
+              <AxisAlert
+                data-testid="notifications-refused"
+                kind="error"
+                message={t('shell.account.notifications.refused')}
+              />
+            )}
+          </>
+        }
+      >
+        <Flex vertical gap="middle">
+          <Announcement>{saved}</Announcement>
+          {preferences && (
+            <>
+              <AxisTable<TableRow>
+                rowKey={(row) => row.name}
+                dataSource={(users ? [...sourceRows, 'administrators' as const] : sourceRows).map((name) => ({ name }))}
+                columns={columns}
+              />
+              {digesting && (
+                <AxisField
+                  label={t('shell.account.notifications.digestHour')}
+                  help={fillText(t('shell.account.notifications.digestHour.help'), {
+                    zone: timeZoneText(browserTimeZone()),
+                  })}
+                >
+                  <Select<number>
+                    value={preferences.digestHour}
+                    disabled={busy && saving !== 'digestHour'}
+                    loading={saving === 'digestHour'}
+                    style={{ minWidth: 200 }}
+                    options={hours.map((hour) => ({ value: hour, label: timeOfDayText(hour, locale) }))}
+                    onChange={(digestHour) => change('digestHour', (current) => ({ ...current, digestHour }))}
+                  />
+                </AxisField>
+              )}
+            </>
           )}
-        </>
-      )}
-    </Flex>
+        </Flex>
+      </SectionPart>
+    </SectionParts>
   )
 }

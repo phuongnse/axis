@@ -2,7 +2,7 @@ import { ConfigProvider } from 'antd'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
@@ -45,16 +45,18 @@ describe('SectionPart', () => {
     expect(within(section).getByText('Contents')).toBeVisible()
   })
 
-  it('shows a heading with no line as its title alone', () => {
+  it('draws no line node for an empty line, so the heading block holds its title alone', () => {
     renderSections(
-      <SectionPart testName="live" heading={{ title: 'Online' }}>
+      <SectionPart testName="live" heading={{ title: 'Online', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
     )
 
     const section = screen.getByRole('region', { name: 'Online' })
     expect(section).toBe(screen.getByTestId('studio-section-live'))
-    expect(within(section).getByRole('heading', { name: 'Online' })).toBeVisible()
+    const title = within(section).getByRole('heading', { name: 'Online' })
+    expect(title).toBeVisible()
+    expect(title.parentElement!.childElementCount).toBe(1)
     expect(section).toHaveTextContent(/^OnlineContents$/)
   })
 
@@ -74,7 +76,7 @@ describe('SectionPart', () => {
     renderSections(
       <SectionPart
         testName="notes"
-        heading={{ title: 'Notes' }}
+        heading={{ title: 'Notes', line: '' }}
         message={<span data-testid="part-message">Not saved</span>}
       >
         <span data-testid="part-content">Contents</span>
@@ -107,15 +109,15 @@ describe('SectionPart', () => {
   it('adds nothing between the heading and its content when it has no message or an empty one', () => {
     renderSections(
       <>
-        <SectionPart testName="none" heading={{ title: 'Nothing' }}>
+        <SectionPart testName="none" heading={{ title: 'Nothing', line: '' }}>
           <span data-testid="content-none">Contents</span>
         </SectionPart>
-        <SectionPart testName="false" heading={{ title: 'False' }} message={false}>
+        <SectionPart testName="false" heading={{ title: 'False', line: '' }} message={false}>
           <span data-testid="content-false">Contents</span>
         </SectionPart>
         <SectionPart
           testName="empty"
-          heading={{ title: 'Vacant' }}
+          heading={{ title: 'Vacant', line: '' }}
           message={
             <>
               {false}
@@ -137,7 +139,7 @@ describe('SectionPart', () => {
 
   it('gives a part the test id it names in place of the section test id', () => {
     renderSections(
-      <SectionPart testId="console-tenant" heading={{ title: 'Workspace' }}>
+      <SectionPart testId="console-tenant" heading={{ title: 'Workspace', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
     )
@@ -166,7 +168,7 @@ describe('SectionPart', () => {
     renderSections(
       <SectionPart
         testName="rows"
-        heading={{ title: 'Rows' }}
+        heading={{ title: 'Rows', line: '' }}
         action={
           <>
             <AxisButton role="secondary">Insert field</AxisButton>
@@ -200,7 +202,7 @@ describe('SectionPart', () => {
 
   it('draws nothing in the heading when it has no action', () => {
     renderSections(
-      <SectionPart testName="plain" heading={{ title: 'Plain' }} action={null}>
+      <SectionPart testName="plain" heading={{ title: 'Plain', line: '' }} action={null}>
         <span>Contents</span>
       </SectionPart>,
     )
@@ -232,7 +234,11 @@ describe('SectionPart', () => {
   it('keeps the heading row spacing-lg apart, with the heading block shrinking and the action slot keeping its width', () => {
     const { spacing } = designTokensFor('light')
     renderSections(
-      <SectionPart testName="rowed" heading={{ title: 'Rowed' }} action={<button type="button">Insert</button>}>
+      <SectionPart
+        testName="rowed"
+        heading={{ title: 'Rowed', line: '' }}
+        action={<button type="button">Insert</button>}
+      >
         <span>Contents</span>
       </SectionPart>,
     )
@@ -246,7 +252,7 @@ describe('SectionPart', () => {
   it('keeps the same heading row spacing and widths with no action, the empty slot keeping its width', () => {
     const { spacing } = designTokensFor('light')
     renderSections(
-      <SectionPart testName="bare" heading={{ title: 'Bare' }}>
+      <SectionPart testName="bare" heading={{ title: 'Bare', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
     )
@@ -261,7 +267,7 @@ describe('SectionPart', () => {
     renderSections(
       <SectionPart
         testName="folding"
-        heading={{ title: 'Folding' }}
+        heading={{ title: 'Folding', line: '' }}
         fold={{ open: true, onToggle: () => {}, title: 'Folding' }}
       >
         <span>Contents</span>
@@ -274,13 +280,13 @@ describe('SectionPart', () => {
     expect(within(section).getByRole('heading', { name: 'Folding' }).parentElement).toHaveStyle({ minWidth: '0px' })
   })
 
-  it('folds when given a fold: a button before the heading opens a body that is drawn only while open', async () => {
+  it('folds when given a fold: a button after the heading opens a body that is drawn only while open', async () => {
     function Folding() {
       const [open, setOpen] = useState(false)
       return (
         <SectionPart
           testName="totals"
-          heading={{ title: 'Totals' }}
+          heading={{ title: 'Totals', line: '' }}
           fold={{ open, onToggle: () => setOpen(!open), title: 'Totals' }}
         >
           <span>Contents</span>
@@ -293,7 +299,7 @@ describe('SectionPart', () => {
     const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
     expect(show).toHaveAttribute('aria-expanded', 'false')
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
-    expect(show.compareDocumentPosition(within(section).getByRole('heading', { name: 'Totals' }))).toBe(
+    expect(within(section).getByRole('heading', { name: 'Totals' }).compareDocumentPosition(show)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
 
@@ -308,6 +314,136 @@ describe('SectionPart', () => {
     await userEvent.click(hide)
 
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+  })
+
+  describe('fold', () => {
+    function Folding({ summary, action }: { summary?: string; action?: React.ReactNode }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <SectionPart
+          testName="reach"
+          heading={{ title: 'Reach', line: '' }}
+          fold={{ open, onToggle: () => setOpen(!open), title: 'Reach', summary }}
+          action={action}
+        >
+          <span>Contents</span>
+        </SectionPart>
+      )
+    }
+
+    it('draws the fold button at the end of the heading row, after the action', () => {
+      renderSections(<Folding action={<button type="button">Insert</button>} />)
+
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const insert = within(section).getByRole('button', { name: 'Insert' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) })
+      expect(section.firstElementChild).toContainElement(show)
+      expect(insert.compareDocumentPosition(show)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(within(section).getByRole('heading', { name: 'Reach' }).compareDocumentPosition(insert)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    })
+
+    it('toggles the body when the heading row is clicked, and not when its action is', async () => {
+      const onInsert = vi.fn()
+      renderSections(
+        <Folding
+          action={
+            <button type="button" onClick={onInsert}>
+              Insert
+            </button>
+          }
+        />,
+      )
+      const section = screen.getByRole('region', { name: 'Reach' })
+      expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+      expect(within(section).getByText('Contents')).toBeVisible()
+
+      await userEvent.click(within(section).getByRole('button', { name: 'Insert' }))
+      expect(onInsert).toHaveBeenCalledTimes(1)
+      expect(within(section).getByText('Contents')).toBeVisible()
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+      expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
+    })
+
+    it('toggles once when the fold button itself is clicked', async () => {
+      renderSections(<Folding />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+
+      await userEvent.click(
+        within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) }),
+      )
+
+      expect(within(section).getByText('Contents')).toBeVisible()
+    })
+
+    it('shows "· summary" beside the heading, outside it, only while folded', async () => {
+      renderSections(<Folding summary="Off" />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const heading = within(section).getByRole('heading', { name: 'Reach' })
+
+      const summary = within(section).getByText('· Off')
+      expect(heading.contains(summary)).toBe(false)
+      expect(summary).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
+      expect(heading.nextElementSibling).toBe(summary)
+
+      await userEvent.click(heading)
+
+      expect(within(section).queryByText('· Off')).not.toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Reach' })).toBe(section)
+    })
+
+    it('leaves no gap under a closed heading row, and spacing-sm under an open one', async () => {
+      const { spacing } = designTokensFor('light')
+      renderSections(<Folding />)
+      const section = screen.getByRole('region', { name: 'Reach' })
+
+      expect(section.firstElementChild).toHaveStyle({ marginBottom: '0px' })
+
+      await userEvent.click(within(section).getByRole('heading', { name: 'Reach' }))
+
+      expect(section.firstElementChild).toHaveStyle({ marginBottom: `${spacing.sm}px` })
+    })
+
+    it('keeps the fold button on in a read-only page', async () => {
+      render(
+        <ThemeModeProvider initialMode="light">
+          <TextProvider catalogs={catalogs} development={false}>
+            <ConfigProvider componentDisabled>
+              <Folding />
+            </ConfigProvider>
+          </TextProvider>
+        </ThemeModeProvider>,
+      )
+      const section = screen.getByRole('region', { name: 'Reach' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Reach' }) })
+
+      expect(show).toBeEnabled()
+      await userEvent.click(show)
+
+      expect(within(section).getByText('Contents')).toBeVisible()
+    })
+
+    it('rejects a fold with no heading', () => {
+      renderSections(
+        // @ts-expect-error A fold needs a heading.
+        <SectionPart testName="x" fold={{ open: true, onToggle: () => {}, title: 'X' }} />,
+      )
+
+      expect(screen.getByTestId('studio-section-x')).toBeInTheDocument()
+    })
+
+    it('rejects a heading with no line', () => {
+      renderSections(
+        // @ts-expect-error A heading needs its line, even an empty one.
+        <SectionPart testName="x" heading={{ title: 'X' }} />,
+      )
+
+      expect(screen.getByTestId('studio-section-x')).toBeInTheDocument()
+    })
   })
 
   describe('HeadingAction', () => {
@@ -331,7 +467,7 @@ describe('SectionPart', () => {
 
     it('draws nothing inside a PartBoundary within the part', async () => {
       renderSections(
-        <SectionPart testName="items" heading={{ title: 'Items' }}>
+        <SectionPart testName="items" heading={{ title: 'Items', line: '' }}>
           <PartBoundary>
             <HeadingAction>
               <AxisButton role="secondary">Add item</AxisButton>
@@ -353,7 +489,7 @@ describe('SectionPart', () => {
       renderSections(
         <SectionPart
           testName="items"
-          heading={{ title: 'Items' }}
+          heading={{ title: 'Items', line: '' }}
           action={<AxisButton role="secondary">Own action</AxisButton>}
         >
           <HeadingAction>
@@ -383,7 +519,7 @@ describe('SectionPart', () => {
   it('puts a borderSubtle rule before every part but the first', () => {
     renderSections(
       ['one', 'two', 'three'].map((name) => (
-        <SectionPart key={name} testName={name} heading={{ title: name }}>
+        <SectionPart key={name} testName={name} heading={{ title: name, line: '' }}>
           <span>Contents</span>
         </SectionPart>
       )),
@@ -402,7 +538,7 @@ describe('SectionPart', () => {
   it('gives the rule no side margin with no ContentInsetContext, so it stays inside its boundary', () => {
     renderSections(
       ['one', 'two'].map((name) => (
-        <SectionPart key={name} testName={name} heading={{ title: name }}>
+        <SectionPart key={name} testName={name} heading={{ title: name, line: '' }}>
           <span>Contents</span>
         </SectionPart>
       )),
@@ -416,7 +552,7 @@ describe('SectionPart', () => {
   it('draws no extra rule for a component child that renders nothing, in the middle or at the end', () => {
     const Hidden = () => null
     const part = (name: string) => (
-      <SectionPart key={name} testName={name} heading={{ title: name }}>
+      <SectionPart key={name} testName={name} heading={{ title: name, line: '' }}>
         <span>Contents</span>
       </SectionPart>
     )
@@ -434,11 +570,11 @@ describe('SectionPart', () => {
 
   it('draws exactly one rule above the first part of a column that follows another part', () => {
     renderSections([
-      <SectionPart key="one" testName="one" heading={{ title: 'one' }}>
+      <SectionPart key="one" testName="one" heading={{ title: 'one', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
       <SectionParts key="nested">
-        <SectionPart testName="two" heading={{ title: 'two' }}>
+        <SectionPart testName="two" heading={{ title: 'two', line: '' }}>
           <span>Contents</span>
         </SectionPart>
       </SectionParts>,
@@ -450,9 +586,9 @@ describe('SectionPart', () => {
 
   it('draws no rule for a part nested in the body of another part', () => {
     renderSections([
-      <SectionPart key="one" testName="one" heading={{ title: 'one' }}>
+      <SectionPart key="one" testName="one" heading={{ title: 'one', line: '' }}>
         <SectionParts>
-          <SectionPart testName="inner" heading={{ title: 'inner' }}>
+          <SectionPart testName="inner" heading={{ title: 'inner', line: '' }}>
             <span>Contents</span>
           </SectionPart>
         </SectionParts>
@@ -464,7 +600,7 @@ describe('SectionPart', () => {
 
   it('draws no rule for a single part', () => {
     renderSections(
-      <SectionPart testName="only" heading={{ title: 'Only' }}>
+      <SectionPart testName="only" heading={{ title: 'Only', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
     )
@@ -486,7 +622,7 @@ describe('SectionPart', () => {
 
   it('draws a part with no background, border, radius or padding', () => {
     renderSections([
-      <SectionPart key="named" testName="named" heading={{ title: 'Named' }}>
+      <SectionPart key="named" testName="named" heading={{ title: 'Named', line: '' }}>
         <span>Contents</span>
       </SectionPart>,
       <SectionPart key="unnamed" testName="unnamed">

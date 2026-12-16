@@ -161,6 +161,10 @@ public sealed class TenantPackageRunnersTests(PostgreSqlFixture database, Keyclo
             Assert.Empty(item.GetProperty("packages").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, item.GetProperty("lastCallAt").ValueKind);
             Assert.True(item.GetProperty("createdAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-5));
+            Assert.True(item.GetProperty("updatedAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-5));
+            var updatedBy = item.GetProperty("updatedBy");
+            Assert.Equal("admin", updatedBy.GetProperty("id").GetString());
+            Assert.True(updatedBy.TryGetProperty("name", out _));
 
             using var revoked = await SendAsync(client, HttpMethod.Post, null, $"{Runners}/{runnerId}/revoke");
             using var after = await SendAsync(client, HttpMethod.Get);
@@ -198,6 +202,14 @@ public sealed class TenantPackageRunnersTests(PostgreSqlFixture database, Keyclo
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, notAnId.StatusCode);
             Assert.NotNull(await RevokedAtAsync(tenantDatabase, runnerId));
+
+            // The revoke sets Updated at and Updated by with the revoke time, to the administrator.
+            Assert.Equal(
+                true,
+                await PostgreSqlServer.AdminScalarAsync(
+                    tenantDatabase,
+                    $"SELECT updated_by = 'admin' AND updated_at = revoked_at FROM axis.package_runners WHERE id = '{runnerId}'",
+                    CancellationToken));
             Assert.Empty(await RunnerClientsAsync(id));
             var details = (string)(await PostgreSqlServer.AdminScalarAsync(
                 tenantDatabase,

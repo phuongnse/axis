@@ -53,4 +53,63 @@ public sealed class RecordSortTests
         Assert.True(RecordSort.TryParse(text, plain, out var accepted));
         Assert.Equal(descending, accepted.Descending);
     }
+
+    [Theory]
+    [InlineData("createdAt", false)]
+    [InlineData("-createdAt", true)]
+    [InlineData("updatedAt", false)]
+    [InlineData("-updatedBy", true)]
+    public void A_system_field_is_no_sort_unless_the_caller_opts_in(string text, bool descending)
+    {
+        Assert.False(RecordSort.TryParse(text, _entity, out var refused));
+        Assert.Null(refused);
+        Assert.False(RecordSort.TryParse(text, _entity, systemFields: false, out refused));
+        Assert.Null(refused);
+
+        Assert.True(RecordSort.TryParse(text, _entity, systemFields: true, out var accepted));
+        Assert.Equal(descending, accepted.Descending);
+        Assert.True(SystemFields.IsSystemField(accepted.Field));
+        Assert.Equal(text.TrimStart('-'), accepted.Field.Name);
+    }
+
+    [Fact]
+    public void An_opted_in_sort_gives_the_fixed_instance_of_the_system_field()
+    {
+        Assert.True(RecordSort.TryParse("updatedAt", _entity, systemFields: true, out var sort));
+
+        Assert.Same(SystemFields.UpdatedAtField, sort.Field);
+        Assert.Equal("updated_at", RecordQueries.ColumnName(sort.Field));
+    }
+
+    [Theory]
+    [InlineData("UpdatedAt")]
+    [InlineData("updated_at")]
+    public void A_system_field_is_matched_exactly_even_when_the_caller_opts_in(string text)
+    {
+        Assert.False(RecordSort.TryParse(text, _entity, systemFields: true, out var sort));
+
+        Assert.Null(sort);
+    }
+
+    [Fact]
+    public void A_field_of_the_entity_with_the_name_of_a_system_field_wins_and_keeps_its_own_column()
+    {
+        var old = Entity(Guid.Parse("4b6f0c1e-6a0e-4c47-9a53-0f5f8f8b1a04"), "Order", "entities/order.json", Field("createdBy", FieldType.Text));
+
+        Assert.True(RecordSort.TryParse("createdBy", old, systemFields: true, out var sort));
+
+        Assert.Same(old.Fields[0], sort.Field);
+        Assert.False(SystemFields.IsSystemField(sort.Field));
+        Assert.Equal(Axis.Data.Naming.EntityNaming.Column("createdBy"), RecordQueries.ColumnName(sort.Field));
+    }
+
+    [Fact]
+    public void List_statement_orders_by_the_system_column_and_then_by_id()
+    {
+        Assert.True(RecordSort.TryParse("-createdAt", _entity, systemFields: true, out var sort));
+
+        var statement = RecordQueries.ListStatement(_entity, sort, null, null, null);
+
+        Assert.Contains("ORDER BY \"r\".\"created_at\" DESC, \"r\".\"id\" ASC", statement.PageSql, StringComparison.Ordinal);
+    }
 }

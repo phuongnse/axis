@@ -49,7 +49,8 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
             $"""
             SELECT count(*) FROM {fixture.NoteTable}
             WHERE {Column("id")} = @id AND {Column("title")} = 'Desk' AND {Column("quantity")} = 2
-              AND {Column("status")} = 'open' AND {Column("createdBy")} = 'importer-system'
+              AND {Column("status")} = 'open' AND {Column("author")} = 'importer-system'
+              AND created_by = 'importer-system' AND updated_by = 'importer-system'
             """,
             ("id", recordId)));
         Assert.Equal(2L, await fixture.CountAsync(
@@ -147,7 +148,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
     [InlineData("""{ "input": { "title": "Desk", "quantity": "5", "status": "open" } }""", "/input/quantity", "Must be an integral number within the signed 64-bit range.")]
     [InlineData("""{ "input": { "quantity": 5, "status": "open" } }""", "/input/title", "Required.")]
     [InlineData("""{ "input": { "title": "Desk", "status": "open", "lines": [{ "hours": 1 }] } }""", "/input/lines/0/text", "Required.")]
-    [InlineData("""{ "input": { "title": "Desk", "status": "open", "createdBy": "someone" } }""", "/input/createdBy", "Unknown property.")]
+    [InlineData("""{ "input": { "title": "Desk", "status": "open", "author": "someone" } }""", "/input/author", "Unknown property.")]
     [InlineData("""{ "input": { "title": "Desk", "status": "open" }, "values": {} }""", "/values", "Unknown property.")]
     [InlineData("""{ "values": { "title": "Desk", "status": "open" } }""", "/input", "Required.")]
     [InlineData("""{ "input": { "title": "Desk", "quantity": 0, "status": "open" } }""", "/values/quantity", "note.quantityPositive")]

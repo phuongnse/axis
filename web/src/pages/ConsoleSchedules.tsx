@@ -107,7 +107,10 @@ export function ConsoleSchedules({ locale }: ConsoleSchedulesProps) {
   const page = typeof schedules === 'object' ? schedules : undefined
 
   return (
-    <SectionPart testId="console-schedules" heading={{ title: t('shell.console.schedules.title') }}>
+    <SectionPart
+      testId="console-schedules"
+      heading={{ title: t('shell.console.schedules.title'), line: t('shell.console.schedules.line') }}
+    >
       <AxisTable<ConsoleScheduleItem>
         rowKey={(item) => `${item.applicationId}:${item.triggerId}`}
         columns={columns}

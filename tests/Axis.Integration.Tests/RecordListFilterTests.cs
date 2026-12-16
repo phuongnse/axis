@@ -191,6 +191,99 @@ public sealed class RecordListFilterTests(RecordApiFixture fixture) : IClassFixt
         Assert.Equal(5, afterTotal);
     }
 
+    [Fact]
+    public async Task Sorting_by_updatedAt_with_an_updatedAt_filter_reads_the_records_created_or_changed_since_a_time_in_order()
+    {
+        await fixture.ResetAsync();
+        var alpha = await CreateItemAsync(fixture.Client, "A");
+        await CreateItemAsync(fixture.Client, "B");
+        var since = ((DateTime)(await fixture.ScalarAsync(TenantA, "SELECT now()"))!).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        using (var updated = await SendAsync(fixture.Client, HttpMethod.Patch, $"{Items}/{alpha:D}", """{"version":1,"values":{"quantity":2}}"""))
+        {
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+
+        await CreateItemAsync(fixture.Client, "C");
+        var filter = $$"""{"all":[{"field":"updatedAt","op":"gte","value":"{{since}}"}]}""";
+
+        var (names, total) = await OrderedListAsync(fixture.Client, $"sort=updatedAt&filter={Encode(filter)}");
+        var (everything, _) = await OrderedListAsync(fixture.Client, "sort=-updatedAt");
+
+        Assert.Equal(["A", "C"], names);
+        Assert.Equal(2, total);
+        Assert.Equal(["C", "A", "B"], everything);
+    }
+
+    [Fact]
+    public async Task A_user_who_reads_only_some_fields_sorts_and_filters_on_createdBy_and_createdAt_with_no_field_grant()
+    {
+        await fixture.ResetAsync();
+        using var fia = fixture.CreateClient().SignedInAs("fia");
+        await CreateItemAsync(fia, "First");
+        await CreateItemAsync(fixture.Client, "Other");
+        await CreateItemAsync(fia, "Second");
+
+        var (names, total) = await OrderedListAsync(fia, $"sort=-createdAt&filter={Encode("""{"all":[{"field":"createdBy","op":"eq","value":"fia"}]}""")}");
+        var (others, otherTotal) = await OrderedListAsync(fia, $"sort=createdBy&filter={Encode("""{"all":[{"field":"createdBy","op":"contains","value":"REQ"}]}""")}");
+
+        Assert.Equal(["Second", "First"], names);
+        Assert.Equal(2, total);
+        Assert.Equal(["Other"], others);
+        Assert.Equal(1, otherTotal);
+    }
+
+    [Fact]
+    public async Task A_text_operator_on_updatedAt_is_a_400_at_filter_with_the_message_of_an_operator_of_another_kind()
+    {
+        await fixture.ResetAsync();
+
+        var onDate = await ErrorAsync(fixture.Client, """{"all":[{"field":"updatedAt","op":"contains","value":"2026"}]}""");
+        var onNumber = await ErrorAsync(fixture.Client, """{"all":[{"field":"quantity","op":"contains","value":"2"}]}""");
+
+        Assert.Equal("Is not an operator of the field's kind.", onDate);
+        Assert.Equal(onNumber, onDate);
+    }
+
+    [Theory]
+    [InlineData("created_at")]
+    [InlineData("UpdatedAt")]
+    public async Task A_system_field_is_matched_exactly_in_sort_and_filter(string name)
+    {
+        await fixture.ResetAsync();
+
+        using var sort = await fixture.Client.SendAsync(Request(HttpMethod.Get, $"{Items}?sort={name}", HostA), CancellationToken);
+        var filterError = await ErrorAsync(fixture.Client, $$"""{"all":[{"field":"{{name}}","op":"empty"}]}""");
+
+        Assert.Equal(HttpStatusCode.BadRequest, sort.StatusCode);
+        Assert.Equal(Axis.Data.Records.RecordListFilter.UnusableField, filterError);
+    }
+
+    private static async Task<Guid> CreateItemAsync(HttpClient client, string name)
+    {
+        using var response = await SendAsync(client, HttpMethod.Post, Items, $$$"""{"values":{"name":"{{{name}}}"}}""");
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+        return body.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string body)
+    {
+        using var request = Request(method, path, HostA, body);
+        return await client.SendAsync(request, CancellationToken);
+    }
+
+    // The names a list holds, in the order of the response, and its totalCount.
+    private static async Task<(List<string> Names, long Total)> OrderedListAsync(HttpClient client, string query)
+    {
+        using var response = await client.SendAsync(Request(HttpMethod.Get, $"{Items}?pageSize=100&{query}", HostA), CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+        var names = body.RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("values").GetProperty("name").GetString()!)
+            .ToList();
+        return (names, body.RootElement.GetProperty("totalCount").GetInt64());
+    }
+
     private async Task SeedAsync()
     {
         await fixture.ResetAsync();

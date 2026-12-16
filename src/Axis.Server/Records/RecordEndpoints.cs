@@ -304,14 +304,16 @@ internal static class RecordEndpoints
 
     // A field the user may not read is no sort, and a hidden display field is no search. A hidden
     // searchable field is left out of the search, so neither can probe a hidden value. A filter on a
-    // field the user may not read is refused like one on an unknown field. Every invalid parameter adds an error.
+    // field the user may not read is refused like one on an unknown field. The system fields createdAt, createdBy, updatedAt
+    // and updatedBy are sort and filter names that need no grant. Every invalid parameter adds an error.
     private static (RecordSort? Order, RecordSearch? Search, RecordListFilter? Filter) ReadQuery(
         string? sort, string? search, string? filter, HttpRequest request, EntityModel model, RecordFieldAccess fields, SortedDictionary<string, string[]> errors)
     {
         RecordSort? order = null;
         RecordSearch? searched = null;
         RecordListFilter? listFilter = null;
-        if (sort is not null && (!RecordSort.TryParse(sort, model, out order) || !fields.CanRead(order.Field.Name)))
+        if (sort is not null && (!RecordSort.TryParse(sort, model, systemFields: true, out order)
+            || (!SystemFields.IsSystemField(order.Field) && !fields.CanRead(order.Field.Name))))
         {
             errors["sort"] = ["Must be a declared field name that is not sensitive, optionally preceded by '-'."];
         }
@@ -346,7 +348,7 @@ internal static class RecordEndpoints
         }
         else if (!string.IsNullOrEmpty(filter))
         {
-            if (!RecordListFilter.TryParse(filter, model, fields.CanRead, out listFilter, out var invalid))
+            if (!RecordListFilter.TryParse(filter, model, fields.CanRead, systemFields: true, out listFilter, out var invalid))
             {
                 errors["filter"] = [invalid];
             }

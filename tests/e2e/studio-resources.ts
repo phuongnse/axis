@@ -499,14 +499,18 @@ export async function pickEntityFieldType(
  * Chooses where the open field's value comes from, by the key of its option in the drawer's Value group, such as
  * `shell.studio.field.entity.fields.valueSource.sequence`, and waits until the choice shows as made, see
  * docs/reference/entity-designer.md#settings. The field's other ways and the settings of an entered value go with the
- * choice.
+ * choice. The Default editor above the options can still grow while it checks, which moves the options, so each try
+ * waits for the editors first and a click that missed is made again, see docs/testing.md#rules-for-tests.
  */
 export async function chooseValueSource(page: Page, way: ValueSource) {
   const radio = fieldDrawer(page).getByRole("radio", {
     name: new RegExp(`^${escapeRegExp(text(way))}`),
   });
-  await radio.check();
-  await expect(radio).toBeChecked();
+  await expect(async () => {
+    await waitForExpressions(page);
+    await radio.check({ timeout: 2_000 });
+    await expect(radio).toBeChecked({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /**
@@ -648,6 +652,8 @@ export async function widgetRowAction(
  */
 export async function saveResource(page: Page) {
   await doneEntityField(page);
+  // An earlier save's notice goes after three seconds, so the wait below is for this save.
+  await expect(page.getByTestId("studio-saved")).toBeHidden();
   await page
     .getByRole("button", { name: text("shell.studio.save"), exact: true })
     .click();

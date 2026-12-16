@@ -11,7 +11,7 @@
       "name": "tell",
       "type": "operation",
       "operation": "notify",
-      "to": [{ "user": "createdBy" }],
+      "to": [{ "user": "author" }],
       "channels": ["inApp"],
       "message": {
         "subject": { "textKey": "noteNotify.subject" },

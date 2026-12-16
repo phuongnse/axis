@@ -175,7 +175,8 @@ function Section({ widget, renderLeaf }: { widget: SectionWidgetMetadata; render
   return (
     <SectionPart
       testId="section-widget"
-      heading={{ title }}
+      // The configuration gives no description, so the part has no line, see docs/reference/shell.md#layout.
+      heading={{ title, line: '' }}
       fold={widget.collapsed ? { open, onToggle: () => setOpen((current) => !current), title } : undefined}
     >
       <WidgetList widgets={widget.widgets} renderLeaf={renderLeaf} pointer={listPointer(widget, 'widgets')} />

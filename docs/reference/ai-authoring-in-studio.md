@@ -465,7 +465,7 @@ muted, each `spacing-xs` from the last.
   weight, its place (`FileAtLine`) and its time muted, and its message under them in the text colour. A skipped
   scenario's name is in the text weight too. This holds wherever `StudioTestResults` shows: a request's checks, a
   package's Tests tab and a publish's or validate's scenario results.
-- **Titled results are a part** _(planned, #6255)_. Where `StudioTestResults` carries its own title, as a test run's or a contract's scenario results do, the results are a `SectionPart` with its heading and line. Where the place already names them, such as a package's Tests tab, they have no heading.
+- **Titled results are a part**. Where `StudioTestResults` carries its own title, as a test run's or a contract's scenario results do, the results are a `SectionPart` with its heading and line. Where the place already names them, such as a package's Tests tab, they have no heading.
 - A skipped contract scenario belongs to a module, so its name stays text.
 - The time is a length of time in the same words as [the History's Duration](#the-history), such as "40 s".
 - A failure adds one sentence under the name, in the same column and in the text colour. It says where and why, such as

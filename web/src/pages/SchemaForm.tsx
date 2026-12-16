@@ -442,7 +442,13 @@ function SchemaNode({
     grouped = true
     input = (
       <div data-testid={`studio-group-${pointer}`} style={groupStyle}>
-        <LabelTexts pointer={pointer} value={value} onChange={onChange} invalid={problem !== undefined} />
+        <LabelTexts
+          pointer={pointer}
+          value={value}
+          onChange={onChange}
+          invalid={problem !== undefined}
+          multiline={isLongText(path)}
+        />
       </div>
     )
   } else if (isObject && named) {
@@ -1102,6 +1108,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function escapeSegment(segment: string): string {
   return segment.replaceAll('~', '~0').replaceAll('/', '~1')
 }
+
+/**
+ * Whether a label at this dotted path is a text of a sentence or more, drawn as a growing text area, see
+ * docs/reference/studio.md#label-texts. The path has no array indices, so `transitions[].message` is
+ * `transitions.message`.
+ */
+const isLongText = (path: string) =>
+  ['description', 'message'].some((name) => path === name || path.endsWith(`.${name}`))
 
 /** Whether the schema is a label: an object whose only property is `textKey`. */
 function isLabelSchema(schema: JsonSchema): boolean {

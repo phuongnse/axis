@@ -23,4 +23,16 @@ public sealed class PackageRunnerRow
 
     /// <summary>The time the runner was revoked. It is null while the runner is not revoked.</summary>
     public DateTimeOffset? RevokedAt { get; init; }
+
+    /// <summary>
+    /// The time of the runner's last change: its creation, a package registration or its revoke, see
+    /// <c>docs/reference/tables.md#tables</c>. It is null for a runner that was stored before the column existed.
+    /// </summary>
+    public DateTimeOffset? UpdatedAt { get; init; }
+
+    /// <summary>
+    /// Who made the last change: the administrator's user id, or the runner's own client id after a package registration. It is null
+    /// for a runner that was stored before the column existed.
+    /// </summary>
+    public string? UpdatedBy { get; init; }
 }

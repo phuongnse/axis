@@ -235,7 +235,7 @@ never leave the customer, see [D148](../decisions/d148-packages-in-c-typescript-
   instance. A difference, or no such release that pins the version as customer-hosted, answers `409` naming the package
   and the version, and the instance prints that and exits with code 1. So a mismatch shows when the runner starts, and
   not at a call. The author publishes first, and the calls wait `pending` until the runner starts.
-- **Upgrades.** _(planned for M37)_ During an upgrade the customer runs both versions side by side until the old instances end.
+- **Upgrades.** _(planned for M22)_ During an upgrade the customer runs both versions side by side until the old instances end.
 - **Calls out only.** The runner connects to the tenant's host over HTTPS, and no connection goes from Axis into the
   customer's network. It gets its token from `Connect:TokenUrl` with the client credentials grant and keeps it until a
   minute before it expires. A `401` gets one fresh token and one retry, and a second `401` exits with code 1. It sends no
@@ -277,7 +277,7 @@ The `connect` command reads these settings, as environment variables with the na
   checked for its lease: a lease of another runner or an unknown one answers `404`, and a lease that has
   ended or already holds a result answers `409`. A registration is checked against the releases, and a
   manifest that differs from a pin, or has none, answers `409`, see [registering](#customer-hosted-runners).
-- **What a take gives.** _(planned for M37)_ A take gives only calls whose release pins the registered manifest of the package.
+- **What a take gives.** _(planned for M22)_ A take gives only calls whose release pins the registered manifest of the package.
 
 ## An application's packages
 
@@ -322,7 +322,7 @@ trusted code, so the platform gives it more limits than an installation's packag
 - **CPU seconds.** The worker of a cell counts the CPU seconds of each call to its runners in the tenant's
   [package run time a day](tenant-quotas.md#package-run-time-a-day), and the publisher of a cell counts those of a
   run from Studio. A customer-hosted package counts for nothing there.
-- **Plans** _(planned for M37)_. In Axis SaaS only a paid plan allows an application's packages, see
+- **Plans.** In Axis SaaS only a paid plan allows an application's packages, see
   [the catalogue](plans.md#the-catalogue).
 - **Switched on by the tenant.** The tenant's administrator turns them on, see
   [application packages](user-administration.md#application-packages), and gives each author the
@@ -373,7 +373,7 @@ trusted code, so the platform gives it more limits than an installation's packag
 ### How a package is written
 
 - **By hand.** An author edits the package's files in their own tools through the authoring API.
-- **In Studio** _(planned for M37)_. An author edits the package's files in Studio.
+- **In Studio.** An author edits the package's files in Studio.
 - **By an agent.** An agent writes the package's adapter, manifest and tests over a library that the
   author names. It does so only through an [authoring request](authoring-requests.md#states) and the
   [MCP server's tools](mcp-server.md#tools), under the plan, review and accept of

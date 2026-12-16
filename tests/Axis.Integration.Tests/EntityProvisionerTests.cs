@@ -22,6 +22,7 @@ public sealed class EntityProvisionerTests(DataDatabaseFixture database) : IClas
     private readonly Guid _orderId = Guid.NewGuid();
     private readonly Guid _supplierId = Guid.NewGuid();
     private readonly Guid _lineId = Guid.NewGuid();
+    private static readonly string[] _stampColumns = ["created_at", "created_by", "updated_at", "updated_by"];
 
     private const string NumberField = """{ "name": "number", "type": "text", "required": true, "maxLength": 20 }""";
 
@@ -150,6 +151,66 @@ public sealed class EntityProvisionerTests(DataDatabaseFixture database) : IClas
             command.Parameters.AddWithValue("id", rowId);
             Assert.Equal(1L, await command.ExecuteScalarAsync(CancellationToken));
         }
+    }
+
+    [Fact]
+    public async Task Stamp_columns_are_created_on_a_table_that_is_not_a_child_table()
+    {
+        var model = ChildModel(BaseModel());
+
+        var result = await ProvisionAsync(model);
+
+        Assert.Empty(result.Diagnostics);
+        var tables = await ReadTablesAsync(model);
+        var customer = Assert.Single(tables, table => table.Name == EntityNaming.Table(_customerId));
+        var line = Assert.Single(tables, table => table.Name == EntityNaming.Table(_lineId));
+        foreach (var name in _stampColumns)
+        {
+            Assert.True(Assert.Single(customer.Columns, column => column.Name == name).NotNull);
+            Assert.DoesNotContain(line.Columns, column => column.Name == name);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_stamp_columns_are_added_and_fill_existing_rows()
+    {
+        var model = ChildModel(BaseModel());
+        await ProvisionAsync(model);
+        var customerTable = EntityNaming.QualifiedTable(EntityNaming.Table(_customerId));
+        await using (var dataSource = NpgsqlDataSource.Create(database.ConnectionString))
+        {
+            foreach (var name in _stampColumns)
+            {
+                await ExecuteAsync(dataSource, $"""ALTER TABLE {customerTable} DROP COLUMN "{name}" """);
+            }
+        }
+
+        var rowId = await InsertCustomerAsync();
+
+        var result = await ProvisionAsync(model);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(
+            [
+                $"""ALTER TABLE {customerTable} ADD COLUMN "created_at" timestamp with time zone NOT NULL DEFAULT now()""",
+                $"""ALTER TABLE {customerTable} ADD COLUMN "created_by" text NOT NULL DEFAULT 'system'""",
+                $"""ALTER TABLE {customerTable} ADD COLUMN "updated_at" timestamp with time zone NOT NULL DEFAULT now()""",
+                $"""ALTER TABLE {customerTable} ADD COLUMN "updated_by" text NOT NULL DEFAULT 'system'""",
+            ],
+            result.Statements);
+        var table = Assert.Single(await ReadTablesAsync(model), table => table.Name == EntityNaming.Table(_customerId));
+        Assert.True(table.HasRows);
+        Assert.Equal([rowId], await ReadIdsAsync(_customerId));
+        await using var source = NpgsqlDataSource.Create(database.ConnectionString);
+        await using var command = source.CreateCommand(
+            $"""SELECT "created_by", "updated_by", "created_at" IS NOT NULL, "updated_at" IS NOT NULL FROM {customerTable} WHERE "id" = @id""");
+        command.Parameters.AddWithValue("id", rowId);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        Assert.True(await reader.ReadAsync(CancellationToken));
+        Assert.Equal("system", reader.GetString(0));
+        Assert.Equal("system", reader.GetString(1));
+        Assert.True(reader.GetBoolean(2));
+        Assert.True(reader.GetBoolean(3));
     }
 
     [Fact]
@@ -448,6 +509,10 @@ public sealed class EntityProvisionerTests(DataDatabaseFixture database) : IClas
                 new CatalogColumn("id", "uuid", NotNull: true, Unique: false, ReferencedTable: null),
                 new CatalogColumn("version", "bigint", NotNull: true, Unique: false, ReferencedTable: null),
                 new CatalogColumn("computed_release_id", "uuid", NotNull: false, Unique: false, ReferencedTable: null),
+                new CatalogColumn("created_at", "timestamp with time zone", NotNull: true, Unique: false, ReferencedTable: null),
+                new CatalogColumn("created_by", "text", NotNull: true, Unique: false, ReferencedTable: null),
+                new CatalogColumn("updated_at", "timestamp with time zone", NotNull: true, Unique: false, ReferencedTable: null),
+                new CatalogColumn("updated_by", "text", NotNull: true, Unique: false, ReferencedTable: null),
                 new CatalogColumn("f_number", "character varying(20)", NotNull: true, Unique: false, ReferencedTable: null),
                 new CatalogColumn("f_note", "text", NotNull: false, Unique: false, ReferencedTable: null),
             ],

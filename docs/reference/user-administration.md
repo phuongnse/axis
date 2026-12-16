@@ -73,28 +73,31 @@ Four routes read users, their roles and the tenant's usage. When the identity pr
   administrator. It takes `page`, `pageSize`, `sort`, `search` and `filter` in the
   [record API's format](record-api.md#paging-and-sorting), so `pageSize` is 1 to 100 and defaults to 20. The
   fields that `sort` and `filter` name are `displayName`, `email` and `provider` as text, `status` as an enum of
-  `invited`, `active` and `disabled`, and `lastSignedInAt` as a date. A time filters by its UTC day and sorts by
+  `invited`, `active` and `disabled`, and `lastSignedInAt` and `updatedAt` as dates, and `updatedBy` as text. A time filters by its UTC day and sorts by
   its instant. A search looks in `displayName` and `email`. A sort or filter on another field, and an invalid
   `page`, `pageSize` or `search`, is a `400` that names the parameter. Without `sort` the items are ordered by
   display name. The route reads every realm user on each request and pages them in the server, because the status
-  and the last sign-in come from `axis.user_profiles`. A service account is not listed. The route checks in order
+  and the last sign-in come from `axis.user_profiles`. The last change comes from the newest user-command record
+  of each person in `axis.audit_records`, so it needs no column of its own. A service account is not listed. The
+  route checks in order
   and answers `401` with nobody signed in, `403` without `Users:AdministratorRole`, `404` on a preview tenant and
   on a tenant that has no users client, such as one that signs in through an outside identity provider, and then
   `400` for the parameters. Each item has these fields:
 
-  | Field            | Value                                                                                                                       |
-  | ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
-  | `id`             | The realm user's id                                                                                                         |
-  | `displayName`    | The first and last name, or the username when the user has neither                                                          |
-  | `email`          | The user's email                                                                                                            |
-  | `provider`       | `null` for an account, otherwise the alias of the user's first federated identity                                           |
-  | `status`         | `disabled` when the realm user is disabled, `invited` when the user has no `axis.user_profiles` row, and `active` otherwise |
-  | `lastSignedInAt` | From the `axis.user_profiles` row, and `null` without it                                                                    |
-  | `updatedAt` | When an administrator last invited, resent the invitation to, disabled, enabled, reset the authenticator of, or gave or removed a role from the user, and `null` before any _(planned, #6251)_ |
-  | `updatedBy` | `{ id, name }` of that administrator, where `name` is their display name or `null` without a profile, and `null` before any _(planned, #6251)_ |
+  | Field            | Value                                                                                                                                                                                                                                                                        |
+  | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `id`             | The realm user's id                                                                                                                                                                                                                                                          |
+  | `displayName`    | The first and last name, or the username when the user has neither                                                                                                                                                                                                           |
+  | `email`          | The user's email                                                                                                                                                                                                                                                             |
+  | `provider`       | `null` for an account, otherwise the alias of the user's first federated identity                                                                                                                                                                                            |
+  | `status`         | `disabled` when the realm user is disabled, `invited` when the user has no `axis.user_profiles` row, and `active` otherwise                                                                                                                                                  |
+  | `lastSignedInAt` | From the `axis.user_profiles` row, and `null` without it                                                                                                                                                                                                                     |
+  | `updatedAt`      | When an administrator last invited, resent the invitation to, disabled, enabled, reset the authenticator of, or gave or removed a role from the user, and `null` before any                                                                                                  |
+  | `updatedBy`      | `{ id, name }` of the actor of that record. The `id` is the administrator's user id, such as `tenant create` for the first administrator, whom the command invited. The `name` is the display name of the actor's profile, or `null` without one. Both are `null` before any |
 
-- **Sorting by the last change** _(planned, #6251)_. `sort` and `filter` also take `updatedAt` as a date and
-  `updatedBy` as text, compared by name. The list answers both fields with each item, as the table above says.
+- **Sorting by the last change.** `sort` and `filter` also take `updatedAt` as a date and `updatedBy` as text,
+  compared by the shown name, or by the id when the item has no name. The list answers both fields with each item,
+  as the table above says. A search does not look in them.
 - **The roles route.** `GET /api/users/{id}/roles` answers `{ displayName, email, given, applications, platformRoles }` to an
   administrator.
   - `displayName` and `email` are as in the list route, and `email` is `null` when the person has none.
@@ -232,10 +235,10 @@ switch routes, and lists and revokes the consents through the connected apps rou
 | --------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET /api/tenant/outside-clients` | None                                                                   | `200` with `{ "outsideClients": "allowList", "allowedClients": ["<client id>"], "clientDocumentDomains": ["<domain>"] }` |
 | `PUT /api/tenant/outside-clients` | `{ "outsideClients": "allowList", "allowedClients": ["<client id>"], "clientDocumentDomains": ["<domain>"] }` | `204`                                                                             |
-| `GET /api/tenant/connected-apps`  | None                                                                   | `200` with `{ "items": [{ "clientId", "name", "lastUsedAt", "people": [{ "userId", "displayName", "email", "consentedAt" }] }] }` |
+| `GET /api/tenant/connected-apps`  | None                                                                   | `200` with `{ "items": [{ "clientId", "name", "lastUsedAt", "people": [{ "userId", "displayName", "email", "consentedAt" }], "updatedAt", "updatedBy": { "id", "name" } }] }` |
 | `POST /api/tenant/connected-apps/{clientId}/revoke` | None                                                               | `204`                                                                             |
 
-- **Updated and Updated by** _(planned, #6251)_. Each client's `updatedAt` is the newest `consentedAt` of its people,
+- **Updated and Updated by**. Each client's `updatedAt` is the newest `consentedAt` of its people,
   and `updatedBy` is `{ id, name }` of that person, from `userId` and `displayName`. The connected apps answer carries
   both with each item.
 - **The order of the checks.** A request is checked in this order: a signed-in user (`401`),
@@ -288,8 +291,6 @@ switch routes, and lists and revokes the consents through the connected apps rou
 
 ### Application packages
 
-_(planned for M37)_
-
 An administrator turns on the tenant's [application packages](package-runners.md#an-applications-packages)
 and reads whether they are on. The one switch governs both kinds of package, those that Axis runs and the
 [customer-hosted](package-runners.md#customer-hosted-runners) ones. The routes answer to an administrator with a browser session only, as the
@@ -324,7 +325,7 @@ command routes do.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/tenant/package-runners` | None | `200` with `{ "items": [{ "id", "name", "clientId", "packages": [{ "id", "version" }], "lastCallAt", "createdAt" }] }`. A revoked runner is not listed |
+| `GET /api/tenant/package-runners` | None | `200` with `{ "items": [{ "id", "name", "clientId", "packages": [{ "id", "version" }], "lastCallAt", "createdAt", "updatedAt", "updatedBy": { "id", "name" } }] }`. A revoked runner is not listed |
 | `POST /api/tenant/package-runners` | `{ "name": "..." }` | `201` with `{ "id", "clientId", "clientSecret" }` |
 | `POST /api/tenant/package-runners/{id}/revoke` | None | `204` |
 
@@ -345,9 +346,11 @@ command routes do.
 - **The runner's requests.** From the stored revoke on, the runner's requests answer `401`, see
   [customer-hosted runners](package-runners.md#customer-hosted-runners).
 - **Last call.** `lastCallAt` is the time of the runner's last take of a call. It is `null` before the first.
-- **Updated and Updated by** _(planned, #6251)_. The list also answers `updatedAt` and `updatedBy`. Creating a runner
-  sets both to the administrator, with `updatedBy` as `{ id, name }`. A package registration sets them to the
-  runner's client, as `{ id: clientId, name: null }`.
+- **Updated and Updated by**. The list also answers `updatedAt` and `updatedBy`. Creating a runner and revoking one
+  set both to the administrator, with `updatedBy` as `{ id, name }`, the name from the administrator's profile. Every
+  accepted package registration sets them to the runner's client, as `{ id: clientId, name: null }`, even when no
+  package is new. A runner stored before the columns existed answers `null` for both until its next change. A revoked
+  runner is not listed, so its revoke change is stored and never shown.
 - **Audit.** A create and a revoke each write an audit record, see [audit](#audit).
 
 ## Accounts

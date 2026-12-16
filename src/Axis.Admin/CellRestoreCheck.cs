@@ -510,7 +510,8 @@ internal static partial class CellRestoreCheck
                 release.Modules,
                 new List<Diagnostic>(),
                 run.PublisherTestLimit,
-                run.CancellationToken);
+                run.CancellationToken,
+                release.ApplicationPackages);
             passed &= test.Succeeded;
         }
 

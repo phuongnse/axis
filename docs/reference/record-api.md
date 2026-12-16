@@ -73,13 +73,17 @@ or created, because the route that reads a record by id takes that URL.
 
 ## Record shape
 
-A record answers its id, its version, the values the user may read and the labels of its
-references:
+A record answers its id, its version, its [system fields](#system-fields), the values the user may read and
+the labels of its references:
 
 ```json
 {
   "id": "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
   "version": 1,
+  "createdAt": "2026-10-06T02:00:00.123456Z",
+  "createdBy": "requester",
+  "updatedAt": "2026-10-06T02:00:00.123456Z",
+  "updatedBy": "requester",
   "values": {
     "name": "Desk",
     "quantity": 3,
@@ -113,7 +117,7 @@ every record, and a grant without `fields` covers every field. A field the
 user may not read is left out of both, so `null` still means an empty field.
 That holds for computed, sequence and creator fields too. `id` and `version`
 are always there. A user with a `create` grant and no `read` grant gets a
-create response with empty `values` and `labels`. A child entity's rows follow their owner's `fields` entry for the
+create response with empty `values` and `labels` and no [system fields](#system-fields). A child entity's rows follow their owner's `fields` entry for the
 `child-collection` field, as a whole. See
 [Authorization](security.md#authorization).
 
@@ -156,8 +160,6 @@ covers reads the whole entity table.
 
 ### System fields
 
-_(planned for M41)_
-
 Every record has four system fields, which answer beside `id` and `version` and are never entries of
 `values`:
 
@@ -179,9 +181,11 @@ Every record has four system fields, which answer beside `id` and `version` and 
   or `system`.
 - **Who sets them.** The server sets them in the write's transaction, so they hold the start time of the
   transaction, as `now()` does. A create sets `createdAt` and `createdBy`, and `updatedAt` and `updatedBy`
-  to the same values. An update, including one with an empty `values`, a process step and a
-  [restore](recycle-bin.md#restore) set `updatedAt` and `updatedBy`. The actor is the actor of the write's
+  to the same values. An update, including one with an empty `values`, and a process step set `updatedAt` and
+  `updatedBy`. The actor is the actor of the write's
   [audit record](record-audit.md#audit-records-and-history), and a seed record has `system`.
+- **Restore** _(planned for M41)_. A [restore](recycle-bin.md#restore) sets `updatedAt` and `updatedBy`, with the
+  actor of its audit record.
 - **Never written.** A body cannot set them. They are not fields, so a name in `values` that is one of
   them is an unknown field, and an entity cannot declare one, see
   [system fields](resource-files.md#system-fields).
@@ -256,10 +260,11 @@ A list takes a page, a page size, a sort, a filter and a search text in its quer
 - **Rich text** _(planned for M42)_. `search` reads a `searchable` `richText` field as its plain words: tags are
   removed and character references are decoded. So a tag name never matches, and `a &amp; b` matches `a & b`.
   See [more field types](resource-files.md#more-field-types-and-properties).
-- **System fields** _(planned for M41)_. `sort` and `filter` may name `createdAt`, `createdBy`, `updatedAt`
+- **System fields.** `sort` and `filter` may name `createdAt`, `createdBy`, `updatedAt`
   and `updatedBy`, which are not entries of `values`, see [system fields](#system-fields). `createdAt` and
   `updatedAt` are `date` fields for the operators below, and `createdBy` and `updatedBy` are `text`. They
-  need no field grant, and the names match exactly like a field name.
+  need no field grant, and the names match exactly like a field name. Only the record list takes them: a
+  platform list and a data source do not.
 - **Order.** Records are ordered by the sort column and then by `id`
   ascending, also for descending sorts. Without `sort`, they are ordered by
   `id` alone. `NULL` values follow the PostgreSQL defaults: last when
@@ -298,8 +303,6 @@ values. A single read computes the pending field on the spot.
 
 ### Changes since a time
 
-_(planned for M41)_
-
 Another system reads what changed since its last read with the list's own `filter` and `sort`, so there is
 one way to filter a list. This reads the records created or changed since the time:
 
@@ -307,15 +310,15 @@ one way to filter a list. This reads the records created or changed since the ti
 GET /api/apps/{app}/entities/{entity}/records?sort=updatedAt&filter={"all":[{"field":"updatedAt","op":"gte","value":"2026-10-06T02:00:00.000000Z"}]}
 ```
 
-- **What it finds.** A record created since the time has `updatedAt` equal to `createdAt`, so it is in. A
-  record that a [restore](recycle-bin.md#restore) brought back is in too.
+- **What it finds.** A record created since the time has `updatedAt` equal to `createdAt`, so it is in.
+- **Restore** _(planned for M41)_. A record that a [restore](recycle-bin.md#restore) brought back is in too.
 - **Where to start next.** The next read starts from the `updatedAt` of the last record of this one, with
   `gte`, so a record that shares the instant is not missed. `updatedAt` is the start time of the write's
   transaction, so a write that is still open when a read runs commits with an earlier time. A reader
   starts a little before its last `updatedAt` and treats a record it sees twice as the same record.
-- **Deletions.** A deleted record is not in the list. The bin list, filtered on `deletedAt` with `gte`, has
-  the records deleted since the time, see [the bin list](recycle-bin.md#the-bin-list). A record that was
-  purged before the read is in neither list, so a reader reads at least once in the
+- **Deletions** _(planned for M41)_. A deleted record is not in the list. The bin list, filtered on
+  `deletedAt` with `gte`, has the records deleted since the time, see [the bin list](recycle-bin.md#the-bin-list).
+  A record that was purged before the read is in neither list, so a reader reads at least once in the
   [period](recycle-bin.md#the-period).
 - **Access.** The grants, the read filters and the field checks are those of the list.
 

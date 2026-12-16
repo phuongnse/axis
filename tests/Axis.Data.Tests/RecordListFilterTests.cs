@@ -248,4 +248,93 @@ public sealed class RecordListFilterTests
         Assert.Equal(["text"], RecordListFilter.Operators["contains"].Order(StringComparer.Ordinal));
         Assert.Equal(["date", "number"], RecordListFilter.Operators["gte"].Order(StringComparer.Ordinal));
     }
+
+    private static bool ParsesSystem(string json, out RecordListFilter? filter, out string? error, Func<string, bool>? canRead = null) =>
+        RecordListFilter.TryParse(json, _entity, canRead ?? (_ => true), systemFields: true, out filter, out error);
+
+    [Theory]
+    [InlineData("createdAt")]
+    [InlineData("createdBy")]
+    [InlineData("updatedAt")]
+    [InlineData("updatedBy")]
+    public void A_system_field_is_unusable_unless_the_caller_opts_in(string field)
+    {
+        var json = $$"""{"all":[{"field":"{{field}}","op":"empty"}]}""";
+
+        Assert.Equal(RecordListFilter.UnusableField, Refusal(json));
+        Assert.False(RecordListFilter.TryParse(json, _entity, _ => true, systemFields: false, out var filter, out var error));
+        Assert.Null(filter);
+        Assert.Equal(RecordListFilter.UnusableField, error);
+    }
+
+    [Fact]
+    public void An_opted_in_filter_takes_a_system_field_with_no_grant_and_maps_it_to_its_column()
+    {
+        Assert.True(ParsesSystem(
+            """{"all":[{"field":"updatedAt","op":"gte","value":"2026-10-06T02:00:00.000000Z"},{"field":"createdBy","op":"eq","value":"fia"},{"field":"createdAt","op":"lt","value":"2026-12-01T00:00:00Z"},{"field":"updatedBy","op":"contains","value":"f"}]}""",
+            out var filter,
+            out var error,
+            canRead: _ => false));
+
+        Assert.Null(error);
+        Assert.Equal(
+            "(\"r\".\"updated_at\" >= @lf0 AND \"r\".\"created_by\" = @lf1 AND \"r\".\"created_at\" < @lf2 AND lower(\"r\".\"updated_by\") LIKE lower(@lf3))",
+            filter!.Sql("r"));
+        Assert.Empty(filter.Fields);
+    }
+
+    [Fact]
+    public void An_opted_in_filter_keeps_the_grant_check_of_the_fields_of_the_entity()
+    {
+        Assert.Equal(RecordListFilter.UnusableField, RefusalOfSystem("""{"all":[{"field":"name","op":"empty"}]}""", _ => false));
+    }
+
+    [Theory]
+    [InlineData("updatedAt", "contains")]
+    [InlineData("createdAt", "contains")]
+    [InlineData("createdBy", "gte")]
+    public void An_operator_of_another_kind_than_the_system_field_is_refused(string field, string op)
+    {
+        Assert.Equal(RecordListFilter.OperatorOfAnotherKind, RefusalOfSystem($$"""{"all":[{"field":"{{field}}","op":"{{op}}","value":"x"}]}"""));
+    }
+
+    [Fact]
+    public void A_value_that_is_no_date_time_is_refused_for_a_system_date_field()
+    {
+        Assert.NotEqual(string.Empty, RefusalOfSystem("""{"all":[{"field":"updatedAt","op":"gte","value":"yesterday"}]}"""));
+    }
+
+    [Fact]
+    public void A_system_field_is_matched_exactly_and_an_entity_field_of_the_same_name_keeps_its_own_column()
+    {
+        Assert.Equal(RecordListFilter.UnusableField, RefusalOfSystem("""{"all":[{"field":"UpdatedAt","op":"empty"}]}"""));
+
+        var old = Entity(Guid.Parse("4b6f0c1e-6a0e-4c47-9a53-0f5f8f8b1a23"), "Item", "entities/item.json", Field("createdBy", FieldType.Text));
+        Assert.True(RecordListFilter.TryParse(
+            """{"all":[{"field":"createdBy","op":"eq","value":"a"}]}""", old, _ => true, systemFields: true, out var filter, out _));
+
+        Assert.Equal($"(\"r\".\"{Axis.Data.Naming.EntityNaming.Column("createdBy")}\" = @lf0)", filter!.Sql("r"));
+        Assert.Equal(["createdBy"], filter.Fields.Select(field => field.Name));
+    }
+
+    [Fact]
+    public void List_statement_with_a_system_filter_holds_the_column_and_no_value()
+    {
+        Assert.True(ParsesSystem("""{"all":[{"field":"createdBy","op":"eq","value":"O'Brien"}]}""", out var filter, out _));
+
+        var statement = RecordQueries.ListStatement(_entity, null, null, null, filter);
+
+        foreach (var sql in new[] { statement.CountSql, statement.PageSql })
+        {
+            Assert.Contains("\"r\".\"created_by\" = @lf0", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("O'Brien", sql, StringComparison.Ordinal);
+        }
+    }
+
+    private static string RefusalOfSystem(string json, Func<string, bool>? canRead = null)
+    {
+        Assert.False(ParsesSystem(json, out var filter, out var error, canRead));
+        Assert.Null(filter);
+        return error!;
+    }
 }

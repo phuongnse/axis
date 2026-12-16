@@ -7,6 +7,7 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import type { AxisAction } from '../platform/menuActions'
 import { PageLayout } from '../platform/PageLayout'
 import { PersonName } from '../platform/PersonName'
+import { updatedColumns } from '../platform/updatedColumns'
 import { SectionParts } from '../platform/SectionParts'
 import { localized } from '../platform/site'
 import { type Term, TermList } from '../platform/TermList'
@@ -14,12 +15,11 @@ import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { fetchTenantAiAuthoring, type TenantAiAuthoring } from '../platform/tenantAiAuthoring'
 import { fetchTenantApplicationPackages, type TenantApplicationPackages } from '../platform/tenantApplicationPackages'
-import { fetchTenantHosts } from '../platform/tenantHosts'
+import { fetchTenantHosts, type TenantHostRequestState } from '../platform/tenantHosts'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { fetchPackageRunners, type PackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantAnswer, TenantRead } from '../platform/tenantRead'
 import { fetchTenantUsage, formatQuotaAmount, type TenantUsage } from '../platform/tenantUsage'
-import type { CellHostRequestState } from '../platform/cell'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
@@ -56,6 +56,8 @@ const userFields = [
   { name: 'provider', type: 'text' },
   { name: 'status', type: 'enum' },
   { name: 'lastSignedInAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
+  { name: 'updatedBy', type: 'text' },
 ] as const
 
 /** What `GET /api/users` came to: its list, a refusal or a failure to load. */
@@ -64,7 +66,7 @@ type Access = UserListResult['kind'] | 'failed'
 /** What the page read from the six tenant routes, each stored as soon as its answer arrives. */
 interface TenantReads {
   usage?: TenantRead<TenantUsage>
-  hosts?: TenantRead<CellHostRequestState[]>
+  hosts?: TenantRead<TenantHostRequestState[]>
   aiAuthoring?: TenantRead<TenantAiAuthoring>
   applicationPackages?: TenantRead<TenantApplicationPackages>
   packageRunners?: TenantRead<PackageRunner[]>
@@ -155,7 +157,8 @@ function UsersQuotaStrip({ usage }: { usage: TenantUsage }) {
  * a disabled row has Enable, and an account has Reset authenticator. Each of these asks for a confirmation, then reloads
  * the list, because a resend gives the person a new id. Refresh, in the People table's toolbar, loads the list again.
  * The People view alone holds the table and its loads, so no other view writes table settings into its address, see
- * docs/reference/platform-pages.md#users-page. It reports the kind of each answer of `GET /api/users` to the page.
+ * docs/reference/platform-pages.md#users-page. The table ends with Updated and Updated by, the time and the administrator of the newest
+ * action on the person, drawn by `updatedColumns` right before the row actions. It reports the kind of each answer of `GET /api/users` to the page.
  */
 function PeopleView({ onAccess, usage }: { onAccess: (kind: Access) => void; usage?: TenantUsage }) {
   const t = useText()
@@ -273,6 +276,12 @@ function PeopleView({ onAccess, usage }: { onAccess: (kind: Access) => void; usa
         filter: { kind: 'date' },
         render: (_value, row) => (row.lastSignedInAt ? new Date(row.lastSignedInAt).toLocaleString(locale) : null),
       },
+      // The server sorts and filters these two, so the helper's row getters are not used, see docs/reference/tables.md#tables.
+      ...updatedColumns<UserListItem>(t, {
+        updatedAt: (row) => row.updatedAt,
+        updatedBy: (row) => row.updatedBy,
+        viewControls: true,
+      }),
     ]
   }, [locale, t])
 

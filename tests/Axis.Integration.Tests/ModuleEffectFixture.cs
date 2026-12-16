@@ -99,10 +99,10 @@ public sealed class ModuleEffectFixture : IAsyncLifetime
     }
 
     /// <summary>The entries that refer to the claim <paramref name="claim"/>, as their amount, creator and status.</summary>
-    public async Task<IReadOnlyList<(long? Amount, string? CreatedBy, string Status)>> EntriesAsync(Guid claim)
+    public async Task<IReadOnlyList<(long? Amount, string? Author, string Status)>> EntriesAsync(Guid claim)
     {
         await using var command = Steps.DataSource.CreateCommand(
-            $"SELECT {Column("amount")}, {Column("createdBy")}, {Column("status")} FROM {Table("ledgers/Entry")} WHERE {Column("claim")} = @claim");
+            $"SELECT {Column("amount")}, {Column("author")}, {Column("status")} FROM {Table("ledgers/Entry")} WHERE {Column("claim")} = @claim");
         command.Parameters.AddWithValue("claim", claim);
         await using var reader = await command.ExecuteReaderAsync();
         var entries = new List<(long?, string?, string)>();

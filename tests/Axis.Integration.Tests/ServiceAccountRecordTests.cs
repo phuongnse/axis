@@ -84,13 +84,13 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var createdBody = await ReadJsonAsync(created);
         var id = createdBody.RootElement.GetProperty("id").GetGuid();
-        Assert.Equal("reporting-system", createdBody.RootElement.GetProperty("values").GetProperty("createdBy").GetString());
+        Assert.Equal("reporting-system", createdBody.RootElement.GetProperty("values").GetProperty("author").GetString());
 
         using var read = await SendAsync(HttpMethod.Get, $"{Reports}/{id:D}", token);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         using var readBody = await ReadJsonAsync(read);
         Assert.Equal("Q1", readBody.RootElement.GetProperty("values").GetProperty("title").GetString());
-        Assert.Equal("reporting-system", readBody.RootElement.GetProperty("values").GetProperty("createdBy").GetString());
+        Assert.Equal("reporting-system", readBody.RootElement.GetProperty("values").GetProperty("author").GetString());
 
         using var list = await SendAsync(HttpMethod.Get, Reports, token);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);

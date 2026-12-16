@@ -21,6 +21,7 @@ namespace Axis.Integration.Tests;
 /// so the publisher itself installs nothing. A refused build and a host that gives no answer each fail the publish at the
 /// <c>compile</c> step, store no release and write one <c>release.publishFailed</c>. Each wait ends on the request's status.
 /// A <c>test</c> that names a package sends only that package to the host as a <c>test</c> and stores each test's outcome.
+/// A scenario <c>test</c> request compiles the snapshot with the same setting, so the package of an application does not fail it with <c>AXC0148</c> when it is on.
 /// The tests use a stub shell script for Trivy, so they are skipped on Windows.
 /// </summary>
 [Collection(PackageBuilds.Name)]
@@ -370,6 +371,40 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
         Assert.Equal(1L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.audit_records WHERE action = 'release.publishFailed'"));
     }
 
+    [Fact]
+    public async Task A_scenario_test_of_an_application_with_its_own_package_compiles_with_the_setting_on_and_succeeds()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var tenant = await CreateTenantAsync(scenario);
+        var request = await QueueAsync(scenario, tenant, NoDependencies, kind: "test");
+
+        var result = await RunPublisherAsync(scenario, tenant, request, TestPackageHost.ClosedAddress(), scenarioServer: await PostgreSqlServer.ScenarioConnectionStringAsync());
+
+        result.AssertExit(0);
+        Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
+        Assert.Empty(await DiagnosticsAsync(scenario, tenant, request));
+        Assert.Equal(0L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.releases"));
+        await scenario.AssertNoSecretsAsync();
+    }
+
+    [Fact]
+    public async Task A_scenario_test_of_an_application_with_its_own_package_without_the_setting_fails_with_AXC0148_at_the_manifest()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var tenant = await CreateTenantAsync(scenario);
+        var request = await QueueAsync(scenario, tenant, NoDependencies, kind: "test");
+
+        var result = await RunPublisherAsync(
+            scenario, tenant, request, TestPackageHost.ClosedAddress(), applicationPackages: false, scenarioServer: await PostgreSqlServer.ScenarioConnectionStringAsync());
+
+        result.AssertExit(0);
+        Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
+        var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
+        Assert.Equal(DiagnosticCodes.ApplicationPackagesOff, diagnostic["code"]!.GetValue<string>());
+        Assert.Equal("packages/tools/axis-package.json", diagnostic["file"]!.GetValue<string>());
+        await scenario.AssertNoSecretsAsync();
+    }
+
     private static async Task<JsonArray> PackageTestsAsync(AdminScenario scenario, string tenant, Guid request) =>
         JsonNode.Parse((string)(await ScalarAsync(scenario, tenant, $"SELECT package_tests::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
 
@@ -388,7 +423,8 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
     }
 
     // Stores a publish of a minimal application with the package 'tools' over the runtime role, as the server does. With
-    // package set, it stores a test of that package instead, and testFile is the package's test file.
+    // package set, it stores a test of that package instead, and testFile is the package's test file. With kind set, it
+    // stores that kind of request, such as a scenario test with no package.
     private async Task<Guid> QueueAsync(
         AdminScenario scenario,
         string tenant,
@@ -396,7 +432,8 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
         bool customerHosted = false,
         string adapter = "import sys\n",
         string? package = null,
-        string? testFile = null)
+        string? testFile = null,
+        string? kind = null)
     {
         var row = await scenario.RowAsync(tenant);
         var password = AdminScenario.Cipher.Decrypt(tenant, TenantSecretFields.RuntimePassword, row.RuntimePassword).Reveal();
@@ -411,7 +448,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
             connection);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("application", _applicationId);
-        command.Parameters.AddWithValue("kind", package is null ? "publish" : "test");
+        command.Parameters.AddWithValue("kind", kind ?? (package is null ? "publish" : "test"));
         command.Parameters.Add(new NpgsqlParameter("package", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)package ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("snapshot", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = Snapshot(requirements, customerHosted, adapter, testFile) });
         await command.ExecuteNonQueryAsync(CancellationToken);
@@ -444,8 +481,9 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
         return items.ToJsonString();
     }
 
-    private static Dictionary<string, string?> PublisherSettings(string host, bool applicationPackages) => new()
+    private static Dictionary<string, string?> PublisherSettings(string host, bool applicationPackages, string? scenarioServer = null) => new()
     {
+        ["Scenarios:ServerConnectionString"] = scenarioServer,
         ["Tenancy:Source"] = "directory",
         ["Extensions:ApplicationPackages"] = applicationPackages ? "true" : "false",
         ["Extensions:Runners:Application"] = host,
@@ -453,9 +491,9 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
     };
 
     // Runs the publisher until the request is final, then stops it and returns its result.
-    private static async Task<AdminResult> RunPublisherAsync(AdminScenario scenario, string tenant, Guid request, string host, bool applicationPackages = true)
+    private static async Task<AdminResult> RunPublisherAsync(AdminScenario scenario, string tenant, Guid request, string host, bool applicationPackages = true, string? scenarioServer = null)
     {
-        var settings = PublisherSettings(host, applicationPackages);
+        var settings = PublisherSettings(host, applicationPackages, scenarioServer);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try

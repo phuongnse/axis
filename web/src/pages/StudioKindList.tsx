@@ -1,5 +1,5 @@
 import { Flex } from 'antd'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { StatusTag } from '../platform/StatusTag'
@@ -15,6 +15,7 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { updatedColumns } from '../platform/updatedColumns'
 import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
 
@@ -23,8 +24,8 @@ const listFields = [
   { name: 'name', type: 'text' },
   { name: 'description', type: 'text' },
   { name: 'status', type: 'enum' },
-  { name: 'modifiedBy', type: 'text' },
   { name: 'modifiedAt', type: 'date' },
+  { name: 'modifiedBy', type: 'text' },
 ] as const
 
 const statuses = ['new', 'changed', 'published'] as const
@@ -33,8 +34,8 @@ const statuses = ['new', 'changed', 'published'] as const
  * A kind's list in Studio: one table of the application's own resources of the kind and the module resources of the
  * modules it pins, paged on the server, see docs/reference/studio.md#kind-lists-and-module-resources. A row shows the
  * name, a link that opens the resource, with a neutral tag of the module's label for a module resource, then the
- * description, the status and who changed it last and when. The table has Search, Filter, Columns, Refresh, a sort on Name,
- * Status, Last modified by and Last modified at, and a pager with a page size, all kept in the address, see
+ * description, the status, then Updated and Updated by, which `updatedColumns` draws under the keys `modifiedAt` and `modifiedBy`.
+ * The table has Search, Filter, Columns, Refresh, a sort on Name, Status, Updated and Updated by, and a pager with a page size, all kept in the address, see
  * docs/reference/tables.md#tables. The server builds the rows in the UI locale, see
  * docs/reference/studio-resource-form.md#kind-list. The list loads again after a write (`folderRevision`), a reconnect and
  * Refresh. A failed load shows one error above the table.
@@ -55,10 +56,6 @@ export function StudioKindList({
   const query = recordQuery(view)
   const [list, setList] = useState<KindList | 'failed'>()
   const [reload, setReload] = useState(0)
-  const timeFormat = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium' }),
-    [locale],
-  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,22 +107,12 @@ export function StudioKindList({
       sorter: true,
       render: (_value, row) => (row.status === null ? null : t(`shell.studio.list.status.${row.status}`)),
     },
-    {
-      key: 'modifiedBy',
-      kind: 'freeText',
-      title: t('shell.studio.list.modifiedBy'),
-      filter: { kind: 'text' },
-      sorter: true,
-      render: (_value, row) => row.modifiedBy,
-    },
-    {
-      key: 'modifiedAt',
-      kind: 'fixed',
-      title: t('shell.studio.list.modifiedAt'),
-      filter: { kind: 'date' },
-      sorter: true,
-      render: (_value, row) => (row.modifiedAt === null ? null : timeFormat.format(new Date(row.modifiedAt))),
-    },
+    ...updatedColumns<StudioKindListItem>(t, {
+      updatedAt: (row) => row.modifiedAt,
+      updatedBy: (row) => row.modifiedBy,
+      keys: { updatedAt: 'modifiedAt', updatedBy: 'modifiedBy' },
+      viewControls: true,
+    }),
   ]
   const loaded = typeof list === 'object' ? list : undefined
 

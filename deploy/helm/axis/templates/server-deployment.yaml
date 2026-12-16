@@ -63,7 +63,7 @@ spec:
             - name: Ai__DefaultBinding
               value: {{ . | quote }}
             {{- end }}
-            # The engine is the second container of this pod and listens on loopback, not on the Compose service. No route calls it yet.
+            # The engine is the second container of this pod and listens on loopback, not on the Compose service. Studio's authoring request routes call it.
             - name: Ai__EngineUrl
               value: http://127.0.0.1:8080
             {{- range $i, $proxy := .Values.forwardedHeaders.knownProxies }}

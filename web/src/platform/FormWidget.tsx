@@ -1,5 +1,9 @@
 import { ConfigProvider, Flex, Form } from 'antd'
 import { AxisAlert } from './AxisAlert'
+import { ConflictAlert } from './ConflictAlert'
+import { focusElement } from './focusFirstError'
+import { useNotice } from './noticeContext'
+import { openSavedNotice } from './savedNotice'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { antLocaleFor } from './antLocale'
@@ -64,8 +68,9 @@ function FooterRow({ children }: { children: ReactNode }) {
  * and a field the form marks read-only. A field the user's grants do not let them write, as the
  * widget's access says, is read-only too: on a new record the `create` fields, and on a saved one
  * the `update` fields. Without the `create` or `update` grant the form has no save bar. The form has
- * no Save or Cancel row: it saves through `SaveBar`, which shows Discard and Save while there is a change, on a
- * wizard's last step, and never on a designer's canvas, see docs/reference/form-widget.md#saving. A saved
+ * no Save or Cancel row: it saves through `SaveBar`, which shows Undo, Redo, Discard and Save while there is a change, on
+ * a wizard's last step, and never on a designer's canvas. The bar stays while a step can be redone or after a Discard.
+ * Discard acts at once with an Undo notice, as the form keeps a history, see docs/reference/form-widget.md#saving. A saved
  * record shows its history below the form, and an action on the page heading for each of the widget's
  * `startProcess` actions, which lists only the processes the user may start. An action saves the changed fields, then
  * starts its process for the record. A saved record also shows an action for each `navigate` action, after the
@@ -82,7 +87,8 @@ function FooterRow({ children }: { children: ReactNode }) {
  * update send the form's name in `?form=`, so the server enforces the form's `requiredWhen`. On a new
  * record the form fills each empty field the user has not touched from the answer's `defaults`, and
  * does not send a default the user leaves unchanged. An error above the form scrolls into view and
- * takes focus, see docs/reference/form-widget.md#saving.
+ * takes focus, see docs/reference/form-widget.md#saving. After a refused save the save bar counts the problems, and a
+ * click on the count goes to the first one: a stale version's conflict counts as one and focuses its message.
  *
  * The form names the page's heading, see docs/reference/shell.md#page-header: a new record's page is headed "New {entity}",
  * and a saved record's page by its name, with the entity's label under it. The heading keeps the page's title while the
@@ -90,6 +96,7 @@ function FooterRow({ children }: { children: ReactNode }) {
  */
 export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale }: FormWidgetProps) {
   const t = useText()
+  const notice = useNotice()
   const { spacing } = useDesignTokens()
   const navigate = useNavigate()
   const location = useLocation()
@@ -120,7 +127,16 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
         : undefined,
     [formName, canSave, entity.recordsPath, recordId],
   )
-  const form = useRecordForm(entity, sections, locale, conditions)
+  const [saving, setSaving] = useState(false)
+  const [starting, setStarting] = useState(false)
+  // A designer's canvas takes no undo keys, so Studio's own Undo is not run twice.
+  const form = useRecordForm(
+    entity,
+    sections,
+    locale,
+    conditions,
+    canSave && !inCanvas ? { busy: saving || starting } : undefined,
+  )
   const steps = useFormSteps(widget.form, sections, form)
   const { start: startForm, setFormErrors } = form
   const unsaved = Object.keys(form.changed()).length > 0
@@ -128,8 +144,7 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
   useUnsavedChanges(canSave && !inCanvas && unsaved)
   const [load, setLoad] = useState<LoadState>(recordId === null ? 'ready' : 'loading')
   const [conflict, setConflict] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [starting, setStarting] = useState(false)
+  const conflictRef = useRef<HTMLElement | null>(null)
   // The record as it was last loaded or saved, which the navigate buttons read their values from.
   const [record, setRecord] = useState<RecordItem | null>(null)
   const [started, setStarted] = useState(false)
@@ -212,6 +227,8 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
     try {
       const result = await saveRecord(entity.recordsPath, recordId, body, formName)
       if (result.ok) {
+        // The notice outlives the move back to the table, see docs/reference/actions-and-controls.md#messages.
+        openSavedNotice(notice, t)
         navigate(returnTo, { state: leaveWithoutAsking })
         return
       }
@@ -394,15 +411,11 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
           )}
           {!inCanvas && name !== null && <PageName name={name} line={label} />}
           {conflict && (
-            <AxisAlert
+            <ConflictAlert
+              subject="record"
               data-testid="form-conflict"
-              kind="warning"
-              message={t('shell.form.conflict')}
-              action={
-                <AxisButton role="secondary" onClick={reload}>
-                  {t('shell.form.reload')}
-                </AxisButton>
-              }
+              focusRef={conflictRef}
+              onReload={() => void reload()}
             />
           )}
           {started && <AxisAlert data-testid="form-started" kind="success" message={t('shell.form.processStarted')} />}
@@ -451,8 +464,10 @@ export function FormWidget({ widget, sitePath, pages, recordId, returnTo, locale
       {canSave && steps.last && !inCanvas && (
         <SaveBar
           unsaved={unsaved}
+          history={form.history}
           saveable={!saving && !starting}
           busy={saving || starting}
+          problems={conflict ? { count: 1, onShow: () => focusElement(conflictRef.current) } : steps.problems}
           onDiscard={() => {
             form.discard()
             setConflict(false)

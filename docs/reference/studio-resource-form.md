@@ -67,18 +67,18 @@ away instead.
   texts and Cancel puts them back. The text resources' table translates many labels at once.
 - **A short text is one line.** A label, a title, a notification's subject and a field's help stay one line
   high, also in the entity designer's 320 px side panel.
-- **A text of a sentence or more grows** _(planned, #6268)_. A description, a notification's body and a
+- **A text of a sentence or more grows**. A description, a notification's body and a
   validation's message are text areas that grow from three lines to ten with their text, in the form and in
   Translations. The Translations button sits inside the box's top end corner. While the application's names
   load, such a label shows a disabled box three lines tall.
-- **Each language is a field** _(planned, #6268)_. Translations shows each language as a field, labelled by
+- **Each language is a field**. Translations shows each language as a field, labelled by
   the language's name in the author's language, such as "Vietnamese" for an English author and "Tiếng Việt"
   for a Vietnamese one. Its help reads "The text shown when the application is in {language}." /
   "Văn bản hiển thị khi ứng dụng dùng {language}." Fields sit `spacing-lg` apart, have no placeholder, as
   [UI writing](ui-writing.md#kinds-of-text) says, and grow as the box does.
-- **The box's language first** _(planned, #6268)_. Translations lists the language the box shows first, then
+- **The box's language first**. Translations lists the language the box shows first, then
   the application's other languages in their order.
-- **Not translated** _(planned, #6268)_. Once the box's language has words and any language of the application
+- **Not translated**. Once the box's language has words and any language of the application
   lacks them, a muted help line under the box says "Not translated into every language" / "Chưa dịch đủ các
   ngôn ngữ". `FieldHelp` draws it. The line names and counts no language, so it stays one short line, and
   Translations shows which boxes are empty. An empty optional text, such as a help, says nothing.
@@ -163,7 +163,7 @@ is shown by its own editor, and deleting it breaks nothing it uses, so it has no
 [D141](../decisions/d141-the-reference-index-and-what-uses-a-resource.md). Changing the editor's tab clears every
 table's search, filter, sort, page and page size from the address, so one tab's view never filters another's table.
 
-- **One part** _(planned, #6255)_. The tab holds one part, Used by, with its line, and the table sits in it.
+- **One part**. The tab holds one part, Used by, with its line, and the table sits in it.
 
 The tab is the [standard table](tables.md#tables), flat, with search and Filter on each column: Name as
 text, and Kind and How it is used as choices of those in the rows:
@@ -190,6 +190,8 @@ The save bar holds what acts on the whole draft. While there is something to sav
   left, where the editor gives them. Discard and Save sit on the right.
 - **While a step can be redone.** The bar stays, with Redo on and no Discard, as nothing is left to discard. Save is
   off.
+- **After a Discard.** Where the editor keeps a history, the bar stays with Undo on and no Discard until the author
+  edits again. Save is off. See [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).
 - **What counts.** JSON that does not parse is an unsaved change, so the bar and its Undo and Discard
   are there when they are needed. A click on Save opens the JSON view at the first problem and sends nothing. A change that leaves the data as it was, such as a
   space or Format, shows no bar, because nothing can be saved.
@@ -198,10 +200,10 @@ The save bar holds what acts on the whole draft. While there is something to sav
 - **Its place**. The bar draws in the shell's bar slot, as wide as the content and touching the sidebar, in Studio and
   on a site's form, see [layout](shell.md#layout) and [saving](form-widget.md#saving).
 - **Undo and Redo**. They show as icons, only where the editor gives them, so a package's workspace has none.
-- **Record forms.** _(planned, #6249)_ A site's form and a task's form give Undo and Redo too, see
+- **Record forms.** A site's form and a task's form give Undo and Redo too, see
   [saving](form-widget.md#saving).
 - **Discard**. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
-- **Problems.** _(planned, #6249)_ When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"
+- **Problems.** When a save fails or cannot run yet, the bar stays and shows the count, "1 problem"
   or "3 problems", as a subtle button in `dangerText` after Undo and Redo. It is the same button as the JSON view's
   Problems. A click goes to the first problem. That is the JSON view at its first problem, when the JSON does not
   parse or breaks the schema and another tab is open. It is the first seed cell in error, or the conflict or
@@ -233,7 +235,7 @@ The JSON view is a CodeMirror editor with JSON highlighting and line numbers.
 - **One code editor.** The JSON view is the same editor as a package's files, `CodeEditor`, with its folding, bracket
   matching and closing, indent on input, word completion and the current line, see
   [a package's files](studio-packages.md#a-packages-files).
-- **No box of its own** _(planned for M37)_. In place of a field's border and its own scroll, the JSON view has no
+- **No box of its own** _(planned for M42)_. In place of a field's border and its own scroll, the JSON view has no
   border and is as tall as its text. It keeps a least height and reaches the foot of the page, or the save bar while
   that shows, when its text is shorter, and the page scrolls once, as [scroll areas](actions-and-controls.md#scroll-areas) say.
 - **Its colours are tokens.** Names are `primaryText`, strings `text`, numbers `infoText`, `true`,
@@ -290,10 +292,10 @@ build on the same read through the [kind list route](#kind-list). Like every Stu
   resource save and reset routes record, and undo, accepting an authoring request and creating an
   application do not. The route answers them only while the file still has that version, so a file changed in
   git or by hand shows the dash rather than the wrong person. A module resource's writer is whoever last
-  wrote its layer. A record that fails is logged and never fails the write.
-- **`modifiedBy` as a person** _(planned, #6251)_. `modifiedBy` is `{ id, name }`: the writer's user id, and the
-  writer's current profile name, else the name stored with the write. The field and query keys stay `modifiedAt` and
-  `modifiedBy`, and the Updated and Updated by headers of [tables](tables.md#tables) show them.
+  wrote its layer. A record that fails is logged and never fails the write. `modifiedBy` is the writer as a person,
+  `{ id, name }`: the writer's user id, and the writer's current profile name, else the name stored with the write. The
+  field and query keys stay `modifiedAt` and `modifiedBy`, and the Updated and Updated by headers of
+  [tables](tables.md#tables) show them.
 
 ### Kind list
 
@@ -317,7 +319,7 @@ Each item is `{ id, title, locale, description, module, moduleLabel, status, mod
 - **`module` and `moduleLabel`** are the module's id and the label of the module version the application pins, else the
   id, for a module resource, and null for the folder's own.
 - **`status`, `modifiedBy` and `modifiedAt`** are as in the resource activity.
-- **The list's last two columns** _(planned, #6251)_. The list shows `modifiedAt` and `modifiedBy` under the Updated
+- **The list's last two columns.** The list shows `modifiedAt` and `modifiedBy` under the Updated
   and Updated by headers, in that order, with `modifiedBy` as `{ id, name }` as the resource activity says.
 
 The route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
@@ -327,11 +329,11 @@ which are text, `status`, which is an enum of `new`, `changed` and `published`, 
 
 - **`sort`.** One column. With none, the rows are in name order, ignoring letter case, then by id. A sort on `name`
   ignores letter case, one on `status` orders New, Changed, Published and puts a scenario, which has none, last
-  ascending, and one on `modifiedAt` orders by the full time.
+  ascending, one on `modifiedAt` orders by the full time, and one on `modifiedBy` orders by the writer's name.
 - **`search`.** Keeps the rows whose `name`, `description` or `module` contains the text, ignoring letter case. The
   `module` it compares is the label. Status is a filter and not a search term, because the search compares stored values.
 - **`filter`.** The same groups and operators as the record API. A condition on `modifiedAt` takes a day,
-  `YYYY-MM-DD`, and compares the day of the write in UTC.
+  `YYYY-MM-DD`, and compares the day of the write in UTC. A condition on `modifiedBy` compares the writer's name.
 - **`totalCount`.** How many rows match, before the page is cut. A page past the end is `200` with empty `items` and
   the real `totalCount`.
 

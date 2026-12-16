@@ -361,6 +361,20 @@ describe('the design-system shell states', () => {
     )
   }, 30000)
 
+  it('shows one problem on the save bar when the save of the saved record fails on its title', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Saved record save failed')]} />)
+
+    const problems = await screen.findByRole(
+      'button',
+      { name: text('shell.studio.jsonView.problem') },
+      { timeout: 15000 },
+    )
+    expect(problems).toBe(screen.getByTestId('save-bar-problems'))
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
   it('shows the missing-record line with a link to Requests for an id the fixtures answer 404 for', async () => {
     render(<Preview states={[state('Record not found')]} />)
 

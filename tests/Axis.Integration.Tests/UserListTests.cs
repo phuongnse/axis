@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Data.Audit;
 using Axis.Data.Profiles;
+using Axis.Data.Storage;
 using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
@@ -53,6 +56,41 @@ public sealed class UserListTests(KeycloakFixture keycloak) : IAsyncLifetime
         var auditor = Assert.Single(items, item => item.GetProperty("id").GetString() == "auditor");
         Assert.Equal("invited", auditor.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, auditor.GetProperty("lastSignedInAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task The_list_gives_the_time_and_actor_of_the_newest_administrator_action_and_sorts_and_filters_by_them()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var main = await _database.CreateDatabaseAsync("user_list_updated", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, main);
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        // Creating the client starts the server, which migrates the tenant database. The records are the ones the commands write,
+        // because the tests never change the axis realm. Each one is its own transaction, so its time is later than the last one.
+        await InsertProfileAsync(main, "administrator", "Administrator", "administrator@axis.local");
+        await AppendAsync(main, "administrator", AuditActions.UserDisabled, new JsonObject { ["userId"] = "auditor" });
+        await AppendAsync(main, "administrator", AuditActions.UserEnabled, new JsonObject { ["userId"] = "manager" });
+        await AppendAsync(main, "author", AuditActions.UserRoleGiven, UserInvitations.RoleDetails("manager", null, "author"));
+        var byName = Uri.EscapeDataString("""{"all":[{"field":"updatedBy","op":"eq","value":"Administrator"}]}""");
+
+        using var all = await GetAsync(author, "/api/users?pageSize=100", HostA);
+        using var sorted = await GetAsync(author, "/api/users?sort=updatedAt&pageSize=100", HostA);
+        using var filtered = await GetAsync(author, $"/api/users?filter={byName}&pageSize=100", HostA);
+
+        var items = all.RootElement.GetProperty("items").EnumerateArray().ToList();
+        var auditor = Assert.Single(items, item => item.GetProperty("id").GetString() == "auditor");
+        Assert.Equal(JsonValueKind.String, auditor.GetProperty("updatedAt").ValueKind);
+        Assert.Equal("administrator", auditor.GetProperty("updatedBy").GetProperty("id").GetString());
+        Assert.Equal("Administrator", auditor.GetProperty("updatedBy").GetProperty("name").GetString());
+        var manager = Assert.Single(items, item => item.GetProperty("id").GetString() == "manager");
+        Assert.Equal("author", manager.GetProperty("updatedBy").GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.Null, manager.GetProperty("updatedBy").GetProperty("name").ValueKind);
+        var requester = Assert.Single(items, item => item.GetProperty("id").GetString() == "requester");
+        Assert.Equal(JsonValueKind.Null, requester.GetProperty("updatedAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, requester.GetProperty("updatedBy").ValueKind);
+        Assert.Equal(["auditor", "manager"], Ids(sorted).Take(2));
+        Assert.Equal(["auditor"], Ids(filtered));
     }
 
     [Fact]
@@ -224,6 +262,15 @@ public sealed class UserListTests(KeycloakFixture keycloak) : IAsyncLifetime
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(CancellationToken);
         await UserProfiles.UpsertAsync(connection, userId, displayName, email, null, CancellationToken);
+    }
+
+    private static async Task AppendAsync(string connectionString, string actor, string action, JsonObject details)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+        await AuditRecords.AppendAsync(transaction, new AuditEntry(actor, action, null, null, null, null, details), CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
     }
 
     private static List<string> Ids(JsonDocument page) =>

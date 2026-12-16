@@ -9,7 +9,7 @@ import { confirmDialog, waitForDialog } from "../dialogs";
 import { pickOption, pickOptions } from "../select";
 import { approvalsApp, e2eApp } from "../server-settings";
 import { useSession } from "../sessions";
-import { openKind, openModuleResource } from "../studio-resources";
+import { openKind, openModuleResource, saveResource } from "../studio-resources";
 
 // A second server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000);
@@ -91,9 +91,8 @@ test.describe("Studio adds states and transitions to a module contract as a laye
     await addState(page, "onHold");
     await addTransition(page, "hold", "submitted", "onHold");
     await addTransition(page, "resume", "onHold", "submitted");
-    await page.getByTestId("studio-save").click();
+    await saveResource(page);
 
-    await expect(page.getByTestId("studio-saved")).toBeVisible();
     for (const name of ["onHold", "hold", "resume"]) {
       await expect(
         page.getByRole("note", { name: `${name}, added by this application`, exact: true }),
@@ -113,15 +112,32 @@ test.describe("Studio adds states and transitions to a module contract as a laye
       page.getByRole("note", { name: "onHold, added by this application", exact: true }),
     ).toBeVisible();
 
-    await addTransition(page, "fastApprove", "returned", "approved");
-    await page.getByTestId("studio-save").click();
+    let held = false;
+    // The save is held for 7 seconds, longer than Playwright's default 5-second wait. A save under the write lock can
+    // take that long, so the test must not depend on a fast server.
+    await page.route(
+      (url) => /\/api\/studio\/apps\/ApprovalsApp\/modules\/[^/]+\/resources\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== "PUT") {
+          await route.fallback();
+          return;
+        }
+        held = true;
+        await new Promise((resolve) => setTimeout(resolve, 7000));
+        await route.continue();
+      },
+    );
 
-    await expect(page.getByTestId("studio-saved")).toBeVisible();
+    await addTransition(page, "fastApprove", "returned", "approved");
+    await saveResource(page);
+
+    expect(held).toBe(true);
     await expect(
       page.getByRole("note", { name: "fastApprove, added by this application", exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId("studio-contract-diagnostics")).toContainText(
       "AXC0370",
     );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

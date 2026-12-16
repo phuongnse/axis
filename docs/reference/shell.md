@@ -94,7 +94,7 @@ their own controls where they expect them.
   that would drop text.
 - **A side panel's parts**. A side panel's parts are sections, each with its heading and a line under it. A
   `borderSubtle` rule runs between them from the panel's edge to its scrollbar.
-- **One look for a page's and a side panel's parts** _(planned, #6255)_. A side panel's parts are `SectionPart`s, as a page's are. An `AxisFieldGroup` only groups fields inside a part, such as a label's boxes or Length, with no heading or fold of its own.
+- **One look for a page's and a side panel's parts**. A side panel's parts are `SectionPart`s, as a page's are. An `AxisFieldGroup` only groups fields inside a part, such as a label's boxes or Length, with no heading or fold of its own.
 - **Collapsed sidebar.** The header's button collapses the sidebar to a narrow strip of the entries'
   icons, each centred and named by a tooltip, and opens it again. Collapsed, a group's title gives way
   to a thin rule. The button names what it does, "Collapse navigation" or "Expand navigation", and has
@@ -187,11 +187,11 @@ their own controls where they expect them.
   outside the heading's accessible name, as `PageHeading` does. The heading block shrinks and wraps, while the action
   slot keeps its width, `spacing-lg` apart.
 
-- **Titles and their descriptions** _(planned, #6255)_. From largest to smallest: the page title is `PageHeading`'s h1 at `heading4`; the side panel title is the `aside`'s h2, one step smaller; a part's heading is `SectionPart`'s h2 on a page and h3 in a side panel, at `heading5`, in heavy weight; a field group's title and a field's label are a `legend` and a `label` at body size, in medium weight. Each description sits right under what it describes, in `textMuted`: the page's line, the panel's line, the part's line and the field's help, which is smaller. The larger gap comes after the description: `spacing-sm` before a part's body and `spacing-xs` before a field's input. A closed part keeps no gap under its heading, so its rules sit evenly. The sizes live in the code.
-- **Every part has its line** _(planned, #6255)_. One short line says what the part holds, such as "How long the text may be." for Text settings, as every field has its help. A part whose title an application's configuration gives, such as a `section` widget, a form's or a detail's section, or a chart, has no line, because the configuration gives no description.
-- **Every tab and view is made of parts** _(planned, #6255)_. Every tab, and every view of a platform, console, cell or Studio page, holds one or more `SectionPart`s, single-part tabs included. It never holds a bare table or form, or a title drawn by hand. A view made of parts puts no heading of its own over them.
-- **A part's fold** _(planned, #6255)_. The chevron stands at the end of the heading row, after any action. The whole heading row opens and closes the part, as Material's expansion panel and Ant Design's `Collapse` with its icon at the end have it. The chevron points right while closed and down while open. While folded, the part shows "· <summary>" after its title in `textMuted`, such as "· Off". The summary sits outside the heading, so the region's name stays the title alone. A table's folding row keeps its fold in its first cell, see [tables](tables.md#tables), and a changed file's header keeps its fold first.
-- **A side panel's title** _(planned, #6255)_. The panel's title is an h2, with a line under it in `textMuted` when it has one. The parts in the panel have h3 headings under that title.
+- **Titles and their descriptions**. From largest to smallest: the page title is `PageHeading`'s h1 at `heading4`; the side panel title is the `aside`'s h2, one step smaller; a part's heading is `SectionPart`'s h2 on a page and h3 in a side panel, at `heading5`, in heavy weight; a field group's title and a field's label are a `legend` and a `label` at body size, in medium weight. Each description sits right under what it describes, in `textMuted`: the page's line, the panel's line, the part's line and the field's help, which is smaller. The larger gap comes after the description: `spacing-sm` before a part's body and `spacing-xs` before a field's input. A closed part keeps no gap under its heading, so its rules sit evenly. The sizes live in the code.
+- **Every part has its line**. One short line says what the part holds, such as "How long the text may be." for Text settings, as every field has its help. A part whose title an application's configuration gives, such as a `section` widget, a form's or a detail's section, or a chart, has no line, because the configuration gives no description.
+- **Every tab and view is made of parts**. Every tab, and every view of a platform, console, cell or Studio page, holds one or more `SectionPart`s, single-part tabs included. It never holds a bare table or form, or a title drawn by hand. A view made of parts puts no heading of its own over them.
+- **A part's fold**. The chevron stands at the end of the heading row, after any action. The whole heading row opens and closes the part, as Material's expansion panel and Ant Design's `Collapse` with its icon at the end have it. The chevron points right while closed and down while open. While folded, the part shows "· <summary>" after its title in `textMuted`, such as "· Off". The summary sits outside the heading, so the region's name stays the title alone. A table's folding row keeps its fold in its first cell, see [tables](tables.md#tables), and a changed file's header keeps its fold first.
+- **A side panel's title**. The panel's title is an h2, with a line under it in `textMuted` when it has one. The parts in the panel have h3 headings under that title.
 
 ## Navigation icons
 
@@ -337,7 +337,7 @@ person with no session.
 The page has two parts, each under a `heading5` title with no count beside it: "Applications", then
 "Tools", as people use the applications most.
 
-- **Applications and Tools as parts** _(planned, #6255)_. Each of the two is a `SectionPart` with its heading and its line.
+- **Applications and Tools as parts**. Each of the two is a `SectionPart` with its heading and its line.
 - **An application** is one tile across the page, in title order. A site's title is in the current
   locale, or in the site's first locale when it lacks the current one. It shows its mark, the first
   letter of its title on a `primary` tile, then its title, the `label` of its `application.json` or its
@@ -529,7 +529,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Cell console tenant, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Saved record save failed, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Cell console tenant, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -634,16 +634,17 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in thirty-one states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in thirty-three states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
-  Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
+  Overview of a new application, Entity, Entity with expressions, Entity field, Policy matrix, Releases, History,
   Revision, Release page, Package file revision, Authoring request, Authoring request with failed checks, Authoring request with changes requested, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
   Authoring request blocked part, AI requests, Ask AI without a connection, Ask AI, Publish page,
-  Problems panel with many problems and Filter dialog. Clicks in the
+  Problems panel with many problems, Filter dialog and Label translations. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
-  read their expressions back in words, over the fixtures of Typical. Releases opens the release list
+  read their expressions back in words, over the fixtures of Typical. Entity field opens the Typical entity's
+  `title` field in its side panel, over the fixtures of Typical. Releases opens the release list
   and History the revision list, over the same fixtures. Revision opens one revision's page, with its
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
   Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the
@@ -654,7 +655,7 @@ to the frame shows in every state. How previews work is in
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
   the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
-  with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
+  with an enum, a text, a date and an is not empty condition, and a nested group joined by or. Label translations opens the Request entity of an application in English, Vietnamese, Japanese and German, and its description's Translations dialog, so the untranslated line and the dialog's four language fields show.
   - **Result states.** The Authoring request state's checks ran three scenarios and the package's tests, and its review met
     every criterion and left one suggestion.
   - **AI requests state.** The AI requests state, `&state=ai-requests`, draws the AI requests table

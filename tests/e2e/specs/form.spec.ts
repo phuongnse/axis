@@ -114,7 +114,7 @@ test('a note saved by a signed-in user shows its creator read-only', async ({ pa
   )
   await openForm(page, page.getByRole('button', { name: newLabel, exact: true }))
   await expect(page).toHaveURL(/\/e2e\/noteform\/new$/)
-  await expectShown(fieldValue(page, 'createdBy'), 'Not set')
+  await expectShown(fieldValue(page, 'author'), 'Not set')
   await page.getByRole('textbox', { name: titleLabel, exact: true }).fill(title)
   await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
@@ -124,9 +124,9 @@ test('a note saved by a signed-in user shows its creator read-only', async ({ pa
     page.getByRole('row', { name: new RegExp(`${title} `) }).getByRole('link', { name: title, exact: true }),
   )
   await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(title)
-  const createdBy = fieldValue(page, 'createdBy')
-  await expectShown(createdBy, me.id)
-  await expect(createdBy.locator('input')).toHaveCount(0)
+  const author = fieldValue(page, 'author')
+  await expectShown(author, me.id)
+  await expect(author.locator('input')).toHaveCount(0)
 })
 
 test('line items are added, edited and removed in the form, in light and dark mode', async ({ page, request }) => {
@@ -438,7 +438,9 @@ test('a wizard is filled with the keyboard only: Next checks the step, Back keep
 
   await page.keyboard.press('Tab')
   await expect(back).toBeFocused()
-  // The change shows the save bar after the form, where Discard comes before Save.
+  // The change shows the save bar after the form: Undo first, as Redo is off and skipped, then Discard, then Save.
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: text('shell.studio.undo'), exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: text('shell.studio.discard'), exact: true })).toBeFocused()
   await page.keyboard.press('Tab')

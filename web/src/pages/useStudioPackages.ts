@@ -4,6 +4,7 @@ import {
   fetchStudioPackageFiles,
   ServerUnreachableError,
   type StudioPackageFileItem,
+  type StudioWriter,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
 
@@ -27,7 +28,8 @@ export interface PackageOperation {
  * One package folder under `packages/`. `label`, `language` and `version` come from its manifest. A package whose manifest is
  * missing or is not valid JSON has its id as the label, and no language or version. `files` are the paths in the package, and
  * `versions` has the version that the list gave for each of them. `operations` are the manifest's operations that have a
- * name, each with the input fields that have a name and a type, and none when the manifest lists none.
+ * name, each with the input fields that have a name and a type, and none when the manifest lists none. `updatedAt` and
+ * `updatedBy` are the last Studio write of the package's newest written file, and `null` when no file has one.
  */
 export interface PackageRow {
   id: string
@@ -37,6 +39,8 @@ export interface PackageRow {
   files: string[]
   versions: Record<string, string>
   operations: PackageOperation[]
+  updatedAt: string | null
+  updatedBy: StudioWriter | null
 }
 
 /** The packages of one application, or null when they did not load. `application` says which one they were loaded for. */
@@ -103,7 +107,13 @@ async function loadRows(
 ): Promise<PackageRow[]> {
   const filesOf = new Map<string, string[]>()
   const versionsOf = new Map<string, Record<string, string>>()
+  const newestOf = new Map<string, { updatedAt: string; updatedBy: StudioWriter | null }>()
   for (const item of items) {
+    const updatedAt = item.updatedAt ?? null
+    const newest = newestOf.get(item.package)
+    if (updatedAt !== null && (newest === undefined || Date.parse(updatedAt) > Date.parse(newest.updatedAt))) {
+      newestOf.set(item.package, { updatedAt, updatedBy: item.updatedBy ?? null })
+    }
     filesOf.set(item.package, [...(filesOf.get(item.package) ?? []), item.path])
     versionsOf.set(item.package, { ...versionsOf.get(item.package), [item.path]: item.version })
   }
@@ -119,6 +129,8 @@ async function loadRows(
         files: files.toSorted(),
         versions: versionsOf.get(id)!,
         operations: manifestOperations(manifest),
+        updatedAt: newestOf.get(id)?.updatedAt ?? null,
+        updatedBy: newestOf.get(id)?.updatedBy ?? null,
       }
     }),
   )

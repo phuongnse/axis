@@ -71,7 +71,8 @@ internal static class TenantSettingWrites
         Func<CancellationToken, Task<TenantSettingResult?>> change,
         string conflictMessage,
         CancellationToken cancellationToken,
-        string? actor = null)
+        string? actor = null,
+        string updatedBy = TenantActorKinds.Operator)
     {
         try
         {
@@ -95,9 +96,15 @@ internal static class TenantSettingWrites
 
             await platform.SaveChangesAsync(cancellationToken);
             var ids = tenantIds.ToArray();
+            var now = DateTimeOffset.UtcNow;
             await platform.Tenants
                 .Where(tenant => ids.Contains(tenant.Id))
-                .ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
+                .ExecuteUpdateAsync(
+                    set => set
+                        .SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1)
+                        .SetProperty(tenant => tenant.UpdatedAt, now)
+                        .SetProperty(tenant => tenant.UpdatedBy, updatedBy),
+                    cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return TenantSettingResult.Changed;
         }

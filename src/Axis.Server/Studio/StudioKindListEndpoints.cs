@@ -15,7 +15,7 @@ namespace Axis.Server.Studio;
 /// UI locale, its status and its last write. It takes <c>locale</c>, which is <c>en</c> when it is missing, and the record
 /// API's <c>page</c>, <c>pageSize</c>, <c>sort</c>, <c>search</c> and <c>filter</c> over the columns <c>name</c>,
 /// <c>description</c>, <c>module</c>, <c>status</c>, <c>modifiedBy</c> and <c>modifiedAt</c>, and answers 400 for an
-/// invalid one. With no sort the rows are in name order. A kind with no resources answers an empty page. It checks the
+/// invalid one. <c>modifiedBy</c> is the writer as <c>{ id, name }</c>, and it sorts and filters by the writer's name. With no sort the rows are in name order. A kind with no resources answers an empty page. It checks the
 /// session (401), the author role (403) and the application (404), reads as <see cref="StudioActivityEndpoints.ReadAsync"/>
 /// does and changes nothing.
 /// </summary>
@@ -30,6 +30,7 @@ internal static class StudioKindListEndpoints
     private static readonly string[] _statuses = ["new", "changed", "published"];
 
     // A time filters by its day in UTC, as a date column does, and sorts by its instant. A name sorts ignoring letter case.
+    // The writer filters and sorts by name, see docs/reference/studio-resource-form.md#kind-list.
     private static readonly IReadOnlyList<ListColumn<StudioKindListItem>> _columns =
     [
         new("name", ListColumnKind.Text, row => row.Title, Searchable: true, Order: row => row.Title.ToUpperInvariant()),
@@ -41,7 +42,7 @@ internal static class StudioKindListEndpoints
             row => row.Status,
             Values: _statuses,
             Order: row => row.Status is null ? null : Array.IndexOf(_statuses, row.Status)),
-        new("modifiedBy", ListColumnKind.Text, row => row.ModifiedBy),
+        new("modifiedBy", ListColumnKind.Text, row => row.ModifiedBy?.Name),
         new(
             "modifiedAt",
             ListColumnKind.Date,
@@ -142,7 +143,7 @@ internal sealed record StudioKindListItem(
     string? Module,
     string? ModuleLabel,
     string? Status,
-    string? ModifiedBy,
+    StudioWriter? ModifiedBy,
     DateTimeOffset? ModifiedAt);
 
 /// <summary>One page of a kind's list, see <see cref="StudioKindListEndpoints"/>.</summary>

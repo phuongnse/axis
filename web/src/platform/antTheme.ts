@@ -27,7 +27,8 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
   // A field with an error or a warning draws its border in the text colour, which meets 3:1 contrast in both modes.
   const errorBorder = { colorError: colour.dangerText, colorErrorBorderHover: colour.dangerText }
   const warningBorder = { colorWarning: colour.warningText, colorWarningBorderHover: colour.warningText }
-  const fieldBorder = { ...errorBorder, ...warningBorder }
+  // A focused field draws its border in focusRing, which meets 3:1 in dark mode where primary does not.
+  const fieldBorder = { ...errorBorder, ...warningBorder, activeBorderColor: colour.focusRing }
   const algorithm = [mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm, keepLink]
   // The tint Ant Design gives a selected item, which `useSelectedItemTint` reads from the theme in use.
   const selectedTint = theme.getDesignToken({ algorithm, token: { colorPrimary: seed('primary') } }).controlItemBgActive

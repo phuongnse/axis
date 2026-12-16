@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { stubWindowWidth } from '../test/windowWidth'
 import { breakpointTokens, designTokensFor, sizeTokens, spacingTokens } from './designTokens'
+import { SectionPart } from './SectionParts'
 import { SidePanel } from './SidePanel'
 import { ShellAsideContext, type ShellAsideState } from './shellAsideContext'
 import { TextProvider } from './TextProvider'
@@ -23,6 +24,7 @@ function renderPanel({
   line,
   actions,
   disabled = false,
+  body,
 }: {
   onClose?: () => void
   onEnded?: () => void
@@ -31,6 +33,7 @@ function renderPanel({
   line?: string
   actions?: ReactNode
   disabled?: boolean
+  body?: ReactNode
 } = {}) {
   aside = document.createElement('div')
   document.body.append(aside)
@@ -52,11 +55,11 @@ function renderPanel({
                 actions={actions}
                 closeTestId="panel-close"
               >
-                <p>Body text</p>
+                {body ?? <p>Body text</p>}
               </SidePanel>
             ) : (
               <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test" actions={actions}>
-                <p>Body text</p>
+                {body ?? <p>Body text</p>}
               </SidePanel>
             )}
           </ConfigProvider>
@@ -243,6 +246,31 @@ describe('SidePanel line', () => {
     expect(
       screen.getByRole('heading', { name: 'Issues' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+})
+
+describe('SidePanel headings', () => {
+  it('draws its title as a level-two heading at 18px and 26px, bold', () => {
+    renderPanel()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toHaveStyle({
+      fontSize: '18px',
+      lineHeight: '26px',
+      fontWeight: '600',
+    })
+  })
+
+  it('draws a part inside it as a level-three heading', () => {
+    renderPanel({
+      body: (
+        <SectionPart testName="p" heading={{ title: 'Part', line: '' }}>
+          <p>Part body</p>
+        </SectionPart>
+      ),
+    })
+
+    expect(screen.getByRole('heading', { level: 3, name: 'Part' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Part' })).not.toBeInTheDocument()
   })
 })
 

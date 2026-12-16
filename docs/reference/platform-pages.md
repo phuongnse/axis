@@ -85,7 +85,7 @@ Save sends the dates and the delegate with `PUT`, and End absence sends `DELETE`
 The Notifications tab shows the person's [notification preferences](notifications.md#notification-preferences)
 from `GET /api/me/notification-preferences`, and saves each change as the person makes it.
 
-- **One part** _(planned, #6255)_. The tab holds one part, Notifications, with its line. The table and Daily digest at sit in it, as Secrets and AI hold theirs.
+- **One part**. The tab holds one part, Notifications, with its line. The table and Daily digest at sit in it, as Secrets and AI hold theirs.
 
 - **Loading.** While the preferences load, the tab shows no table. When they fail to load, it shows an error
   `AxisAlert` and no table, as the Security tab does for its own loads.
@@ -136,7 +136,7 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
 - **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
   its value. Last used shows `EventTime` when the secret was used, so a person can spot unused or unexpected use, and
   `EmptyDash` when it never was. It does not say by which request.
-- **Updated** _(planned, #6251)_. Updated shows through `updatedColumns` and `EventTime`, last before the row
+- **Updated**. Updated shows through `updatedColumns` and `EventTime`, last before the row
   actions. There is no Updated by, because only the signed-in person edits these rows, as [tables](tables.md#tables)
   says.
 - **No part of the value shows.** No column, tooltip or dialog shows any part of a saved value, not even its last
@@ -185,7 +185,7 @@ that talks to a person's AI, so there is one connection system. A connection nam
   page loads the secrets with the connections, and when they fail to load, no row shows the tag.
   Last used reads as it does in Secrets. Nothing sets Last used yet, so it stays empty until the agent host uses
   connections.
-- **Updated** _(planned, #6251)_. Updated shows as it does in Secrets, through `updatedColumns` and `EventTime`, last
+- **Updated**. Updated shows as it does in Secrets, through `updatedColumns` and `EventTime`, last
   before the row actions, with no Updated by.
 - **Row action.** "Remove" with the `remove` meaning is the only one. There is no Edit icon, because the Name link opens
   Edit.
@@ -271,13 +271,13 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
   as the [list route](user-administration.md#read-routes) sends it, or "Account"), the status as a
   `StatusTag` (`invited` is `attention`, `active` is `neutral` and `disabled` is `muted`) and the last sign-in. A header sorts by its column. Columns, in the
   toolbar, chooses which columns show.
-- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by, which draws the
-  person with `PersonName`. Both sort and filter, as a date and as text, and appear in Columns, as
+- **Updated and Updated by.** The list ends with Updated, then Updated by, which draws the
+  person with `PersonName`, or the id as plain text when the actor has no profile. Both sort and filter, as a date and as text, and appear in Columns, as
   [the list route](user-administration.md#read-routes) says.
 - **Search.** The table's own Search box, in the toolbar, looks in the name and the email. A search starts
   on Enter or on the search button and goes back to page 1.
 - **Filter.** Filter, in the toolbar, filters by any column: the text of the name, the email and the
-  sign-in, the status (`invited`, `active` or `disabled`) and the day of the last sign-in. An account has no
+  sign-in, the status (`invited`, `active` or `disabled`) the day of the last sign-in, and the day and the actor of the last change. An account has no
   provider, so the filter "is empty" on Sign-in finds the accounts.
 - **Refresh.** Refresh, in the toolbar, loads the list again.
 - **Paging.** The pager says "1–20 of N" and has a page size picker.
@@ -289,11 +289,11 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
 
 ### Inviting and resending
 
-- **The roles' groups** _(planned, #6255)_. Inside Roles, each application's and the platform's roles are an `AxisFieldGroup` titled by its application, with no heading of their own.
+- **The roles' groups**. Inside Roles, each application's and the platform's roles are an `AxisFieldGroup` titled by its application, with no heading of their own.
 
 - **Invite.** The "Invite" button next to the search box opens a form with the email, the display name
   and optional roles. The email and the display name are marked required. The roles sit in a "Roles" group
-  with its help, in one section for each active application and one for the
+  with its help, in one group for each active application and one for the
   platform, as on [a user's roles](#a-users-roles). The form gets them from the
   [roles route](user-administration.md#read-routes), called with the signed-in administrator's own id,
   and uses only `applications` and `platformRoles`. When they cannot be loaded, the form says so and
@@ -420,7 +420,7 @@ be loaded." under it, and no Add a host. Its texts are `shell.users.hosts.*`, an
 - **List.** A table lists each host that the tenant asked for, sorted by host, with its state: Pending with the date the
   request expires, Verified or Expired. An empty list says that no host has been added yet. The cell console's Tenant
   view draws the same table as `HostRequestTable`, see [which widget](shared-widgets.md#which-widget).
-- **Updated and Updated by** _(planned, #6251)_. The list ends with Updated, then Updated by, as the
+- **Updated and Updated by**. The list ends with Updated, then Updated by, as the
   [tenant lifecycle](tenant-lifecycle.md#hosts-by-a-tenant-administrator) says. Neither sorts, because the table is small.
 - **Custom hosts**. One part, titled Custom hosts, has a help line that never names the tenant, the
   cell or the customer. The "Add a host…" button, with role `main`, sits in the part's `action` and opens the `HostRequestDialog`
@@ -488,7 +488,7 @@ with "The package runners could not be loaded." under them, and no Add runner. I
 - **Columns.** Name shows as plain text, because a runner has no page of its own. Packages shows each package's `id`,
   with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
   cell and a `null` last call show `EmptyDash` (`—`).
-- **Updated and Updated by** _(planned, #6251)_. The table ends with Updated, then Updated by, right before the row's
+- **Updated and Updated by**. The table ends with Updated, then Updated by, right before the row's
   Revoke action. Both come from the runner's last change. Updated by draws the person with `PersonName`. A package
   registration's client has no name, so its id shows as plain text, as [the table rule](tables.md#tables) says.
   Neither sorts, because the table is small.
@@ -553,7 +553,7 @@ choice, and "Apps with consent" still loads. Its texts are `shell.users.connecte
   that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
   consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
   loaded." in place of the rows, and the switch above still works.
-- **Updated and Updated by** _(planned, #6251)_. Updated is the newest consent of the client's people, and Updated
+- **Updated and Updated by**. Updated is the newest consent of the client's people, and Updated
   by is that person, drawn with `PersonName`. Neither sorts, because the table is small.
 - **Revoke**. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
 - **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the

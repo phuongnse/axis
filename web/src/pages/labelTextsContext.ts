@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ContextType } from 'react'
 import { PlatformContext } from './context'
-import type { LabelTextDrafts } from './draftHistory'
+import type { LabelTextDrafts } from '../platform/draftHistory'
 import { textIn } from '../platform/studio'
 import { StudioNamesContext, textsOf } from '../platform/studioNames'
 

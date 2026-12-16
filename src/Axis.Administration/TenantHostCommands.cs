@@ -26,10 +26,11 @@ public static class TenantHostCommands
         string host,
         string? sitePath = null,
         CancellationToken cancellationToken = default) =>
-        AddAsync(platform, command, tenantId, host, sitePath, actor: null, cancellationToken);
+        AddAsync(platform, command, tenantId, host, sitePath, actor: null, TenantActorKinds.Operator, cancellationToken);
 
     /// <summary>
     /// The same, for a host that a job adds. <paramref name="actor"/> names the operator behind the host, and the platform audit record carries it.
+    /// <paramref name="updatedBy"/> is the kind of actor the tenant directory records, see <see cref="TenantActorKinds"/>.
     /// </summary>
     public static async Task<TenantSettingResult> AddAsync(
         PlatformDbContext platform,
@@ -38,6 +39,7 @@ public static class TenantHostCommands
         string host,
         string? sitePath,
         string? actor,
+        string updatedBy,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(platform);
@@ -100,7 +102,8 @@ public static class TenantHostCommands
             },
             Conflict,
             cancellationToken,
-            actor);
+            actor,
+            updatedBy);
     }
 
     /// <summary>

@@ -75,6 +75,7 @@ public sealed class TenantAiAuthoringTests(PostgreSqlFixture database, KeycloakF
         Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
         Assert.False(after.GetProperty("on").GetBoolean());
         Assert.Equal(version + 1, await VersionAsync());
+        Assert.Equal(("tenant-administrator", true), await UpdatedAsync());
         Assert.Equal([("tenant ai-authoring set", "a", "admin", "aiAuthoring")], await RecordsAsync());
         var catalog = await DirectoryTenantCatalog.LoadAsync(_platform, cipher, CancellationToken);
         Assert.False(catalog.Find("a")!.AiAuthoring);
@@ -128,6 +129,17 @@ public sealed class TenantAiAuthoringTests(PostgreSqlFixture database, KeycloakF
         }
 
         return records;
+    }
+
+    // The kind of actor that last changed the tenant, and whether the time was recorded. The administrator's id never reaches the column.
+    private async Task<(string? By, bool HasTime)> UpdatedAsync()
+    {
+        await using var connection = new NpgsqlConnection(_platform);
+        await connection.OpenAsync(CancellationToken);
+        await using var command = new NpgsqlCommand("SELECT updated_by, updated_at IS NOT NULL FROM platform.tenants WHERE id = 'a'", connection);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        Assert.True(await reader.ReadAsync(CancellationToken));
+        return (reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetBoolean(1));
     }
 
     private async Task<long> VersionAsync()

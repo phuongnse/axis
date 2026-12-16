@@ -311,6 +311,10 @@ public sealed class ProcessStepFixture : IAsyncLifetime
             ?? throw new InvalidOperationException($"No request has the id '{id}'.");
     }
 
+    /// <summary>The <c>updated_by</c> stamp of the request <paramref name="id"/>.</summary>
+    public async Task<string?> UpdatedByAsync(Guid id) =>
+        await ScalarAsync($"SELECT {EntityNaming.Quote(EntityNaming.UpdatedByColumn)} FROM {RequestTable} WHERE {Column("id")} = @id", ("id", id)) as string;
+
     /// <summary>
     /// Sets the title of the request <paramref name="id"/> at <paramref name="version"/> in
     /// <paramref name="transaction"/>, as a user's record update does, with its <c>record.updated</c>

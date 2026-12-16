@@ -78,6 +78,7 @@ export function LicencesPage() {
         <SectionParts>
           <PackageList
             title={t('shell.licences.npm')}
+            line={t('shell.licences.npm.line')}
             entries={licences.npm}
             withVersions={hasVersions(licences.npm)}
             prefix="npm."
@@ -85,6 +86,7 @@ export function LicencesPage() {
           />
           <PackageList
             title={t('shell.licences.nuget')}
+            line={t('shell.licences.nuget.line')}
             entries={licences.nuget}
             withVersions={hasVersions(licences.nuget)}
             prefix="nuget."
@@ -103,12 +105,14 @@ function hasVersions(packages: LicencePackage[]): boolean {
 
 function PackageList({
   title,
+  line,
   entries,
   withVersions,
   prefix,
   testName,
 }: {
   title: string
+  line: string
   entries: LicencePackage[]
   withVersions: boolean
   prefix: string
@@ -165,7 +169,7 @@ function PackageList({
     },
   ]
   return (
-    <SectionPart testName={testName} heading={{ title }}>
+    <SectionPart testName={testName} heading={{ title, line }}>
       <AxisTable<LicencePackage>
         rowKey={(entry) => `${entry.name}/${entry.version ?? ''}/${entry.licence}`}
         view={{ query: view, onChange: setView, pageSizes }}

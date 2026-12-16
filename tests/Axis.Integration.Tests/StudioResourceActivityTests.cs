@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Data.Profiles;
 using Axis.Server.Tests;
+using Npgsql;
 
 namespace Axis.Integration.Tests;
 
@@ -125,7 +127,8 @@ public sealed class StudioResourceActivityTests : IAsyncLifetime
         var written = Item(await GetAsync(author, ActivityUrl), textId);
 
         Assert.Equal("changed", written.GetProperty("status").GetString());
-        Assert.Equal("Author User", written.GetProperty("modifiedBy").GetString());
+        Assert.Equal("author", written.GetProperty("modifiedBy").GetProperty("id").GetString());
+        Assert.Equal("Author User", written.GetProperty("modifiedBy").GetProperty("name").GetString());
         Assert.NotEqual(default, written.GetProperty("modifiedAt").GetDateTimeOffset());
 
         await File.WriteAllTextAsync(texts, (await File.ReadAllTextAsync(texts, CancellationToken)).Replace("\"One\"", "\"Two\"", StringComparison.Ordinal), CancellationToken);
@@ -135,6 +138,47 @@ public sealed class StudioResourceActivityTests : IAsyncLifetime
         Assert.Equal("changed", edited.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, edited.GetProperty("modifiedBy").ValueKind);
         Assert.Equal(JsonValueKind.Null, edited.GetProperty("modifiedAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_writers_name_is_the_one_in_the_profile_else_the_one_stored_with_the_write()
+    {
+        using var folder = new TemporaryFolder();
+        StudioReleaseHistoryTests.CopyDirectory(Path.Combine(AppContext.BaseDirectory, "Samples", "purchase-requests"), folder.Path);
+        var connectionString = await _database.CreateDatabaseAsync("studio_activity_writer_name", CancellationToken);
+        await using var factory = StudioReleaseHistoryTests.CreateFactory(connectionString, folder.Path);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var textId = ResourceId(Path.Combine(folder.Path, "texts", "en.json"));
+        var version = (await GetAsync(author, $"/api/studio/apps/PurchaseRequests/resources/{textId}")).GetProperty("version").GetString();
+        using (var patch = RecordApiFixture.Request(
+            HttpMethod.Patch,
+            $"/api/studio/apps/PurchaseRequests/resources/{textId}",
+            Host,
+            """[{ "op": "add", "path": "/texts/activity.name", "value": "One" }]""",
+            "application/json-patch+json"))
+        {
+            patch.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+            using var response = await author.SendAsync(patch, CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync(CancellationToken);
+            await UserProfiles.UpsertAsync(connection, "author", "Renamed Author", null, null, CancellationToken);
+        }
+
+        var renamed = Item(await GetAsync(author, ActivityUrl), textId).GetProperty("modifiedBy");
+
+        Assert.Equal("author", renamed.GetProperty("id").GetString());
+        Assert.Equal("Renamed Author", renamed.GetProperty("name").GetString());
+
+        await PostgreSqlServer.AdminScalarAsync(connectionString, "DELETE FROM axis.user_profiles WHERE user_id = 'author'", CancellationToken);
+
+        var deleted = Item(await GetAsync(author, ActivityUrl), textId).GetProperty("modifiedBy");
+
+        Assert.Equal("author", deleted.GetProperty("id").GetString());
+        Assert.Equal("Author User", deleted.GetProperty("name").GetString());
     }
 
     [Fact]
@@ -164,7 +208,8 @@ public sealed class StudioResourceActivityTests : IAsyncLifetime
         var saved = ModuleItem(await GetAsync(author, ModuleActivityUrl), "requests", RequestEntityId);
 
         Assert.Equal("changed", saved.GetProperty("status").GetString());
-        Assert.Equal("Author User", saved.GetProperty("modifiedBy").GetString());
+        Assert.Equal("author", saved.GetProperty("modifiedBy").GetProperty("id").GetString());
+        Assert.Equal("Author User", saved.GetProperty("modifiedBy").GetProperty("name").GetString());
         Assert.NotEqual(default, saved.GetProperty("modifiedAt").GetDateTimeOffset());
     }
 

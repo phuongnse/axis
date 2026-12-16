@@ -123,7 +123,10 @@ export function ConsoleFailedWork({ applications, locale }: ConsoleFailedWorkPro
   )
 
   return (
-    <SectionPart testId="console-failed-work" heading={{ title: t('shell.console.failedWork.title') }}>
+    <SectionPart
+      testId="console-failed-work"
+      heading={{ title: t('shell.console.failedWork.title'), line: t('shell.console.failedWork.line') }}
+    >
       <AxisTable<ConsoleFailedWorkItem>
         rowKey={(row) => row.callId ?? row.instanceId}
         columns={columns}

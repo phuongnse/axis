@@ -33,8 +33,8 @@ package's workspace as `&view=packages&package=<id>`.
   A Vitest test checks the placeholders and the manifest against its schema. A server test compiles each
   starter in an application with application packages on, and expects no diagnostic under `packages/<id>/`.
 - **Opening one.** A row opens the package's files, see [a package's files](#a-packages-files).
-- **Updated and Updated by** _(planned, #6251)_. The list ends with both, right before the row's actions. Each is
-  taken from the package's newest file write, as the authoring API's last-write bullet says.
+- **Updated and Updated by.** The list ends with Updated, then Updated by, each taken from the package's newest file write,
+  as the [authoring API's](#the-authoring-api) last-write bullet says. A package with no recorded write shows the muted dash in both.
 
 ## A package's files
 
@@ -48,7 +48,7 @@ them there.
   package's files, see Problems below, an Output tab, which shows the last build or test, see Build and Tests below,
   and a Tests tab, see Tests below. For a developer it also has a Run tab, see Run below. The tab row is a line tab row,
   in the workspace's one tab-row look.
-- **The output panel's handles** _(planned for M37)_. A handle on the explorer's end rule sets its width, from a least width to half the workspace, and a handle on the
+- **The output panel's handles** _(planned for M42)_. A handle on the explorer's end rule sets its width, from a least width to half the workspace, and a handle on the
   output panel's top rule sets its height, both drawn as the one [handle on a rule](shell.md#layout). A rule runs
   under the heading from the sidebar across.
 - **The heading.** The package's label, with its kind and version under it. The heading has no tag of a change,
@@ -77,7 +77,7 @@ them there.
   sends one [move](#the-authoring-api) that lists each file the node holds with its version, as Rename… does, so a drag
   is one revision, and open tabs follow their files. A taken name, or a file that changed since, is said in the alert
   above the workspace and the tree is read again.
-- **The chevron's place** _(planned for M37)_. A file keeps the chevron's place only in a tree that has a folder, so
+- **The chevron's place** _(planned for M42)_. A file keeps the chevron's place only in a tree that has a folder, so
   without one the files start at the explorer's edge.
 - **The files and the editor.** An open file is a tab with a dot while it is unsaved, and closing it asks before it
   discards. The tabs are line tabs in the one tab look, and their rule is level with the rule under the explorer's
@@ -88,14 +88,16 @@ them there.
   `successText`. It folds, matches and closes brackets, indents on input, completes the words of the text and
   marks the current line, in `fillSubtle`, and a matching bracket has the thin `border` outline of a search match. A
   language without a syntax tree, such as C#, folds by indentation.
-- **The editor's marks and keys** _(planned for M37)_. A build problem is marked at its line. The editor's fold column
+- **The editor's marks and keys** _(planned for M42)_. A build problem is marked at its line. The editor's fold column
   sits `spacing-sm` from the line numbers and from the gutter's rule, and shows an open fold's chevron while the
   pointer is over the gutter and a folded one always, as VS Code does. Ctrl+P opens a file by its name.
 - **Saving.** One save bar, or Ctrl+S (Cmd+S on macOS), saves every changed file, one after another. Each save uses
   the version check of [versions](authoring.md#versions), and a save over a stale version answers `409`, as it does for
   a resource. That file keeps its text and its dot, and its tab shows the notice with Reload, while the other files
-  still save. A quota refusal shows as it does for a resource.
-- **Saved.** _(planned, #6249)_ Ctrl+S is the save bar's key, see [save bar](studio-resource-form.md#save-bar). A save
+  still save. A quota refusal shows as it does for a resource. The save bar counts each file in conflict and a failed
+  save, and a click opens the first conflicted file at its message, or focuses the failed save's message, see
+  [save bar](studio-resource-form.md#save-bar).
+- **Saved.** Ctrl+S is the save bar's key, see [save bar](studio-resource-form.md#save-bar). A save
   the author asks for shows the "Saved." notice of [messages](actions-and-controls.md#messages). The save before a
   build, a test or a run shows none. Discard keeps its question, because the workspace keeps no history.
 - **The status line.** At the editor's foot, right above the output panel, it tells of the open
@@ -118,7 +120,7 @@ them there.
 - **Problems from a build or a test.** The diagnostics of a build, or of a test whose copy of the package the host
   refused, show in Problems like any other diagnostic, each opening its file at its line. They stay until the next
   build or test starts.
-- **A problem on the row** _(planned for M37)_. A problem's file at its line follows its message on the row when the
+- **A problem on the row** _(planned for M42)_. A problem's file at its line follows its message on the row when the
   row has room.
 - **Tests.** Once every file is saved, Run tests sends `POST .../test` with the package and follows the request until
   it ends. The Tests tab opens when it starts. It shows one row a test: its result as a tag alone in a column, then its
@@ -172,14 +174,16 @@ path names one as `packages/<package>/<path>`.
 
 | Route                                                                     | Response                                                                                                                                                                                                                    |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/studio/apps/{application}/package-files`                        | `200` with `{ items: [{ package, path, version }] }`, every file under `packages/` in a package folder, sorted by file                                                                                                      |
+| `GET /api/studio/apps/{application}/package-files`                        | `200` with `{ items: [{ package, path, version, updatedAt, updatedBy }] }`, every file under `packages/` in a package folder, sorted by file                                                                                |
 | `GET /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ package, path, version, content }` and the version as an `ETag`, `content` being the file's text                                                                                                              |
 | `PUT /api/studio/apps/{application}/packages/{package}/files/{**path}`    | `200` with `{ version, diagnostics }` and an `ETag`, both for a create and for a replace. The body is `{ content }` as `application/json`, with `If-None-Match: *` to create or `If-Match` of the file's version to replace |
 | `DELETE /api/studio/apps/{application}/packages/{package}/files/{**path}` | `200` with `{ diagnostics }`. It needs `If-Match` of the file's version                                                                                                                                                     |
 
-- **A file's last write** _(planned, #6251)_. Each `package-files` item also has `updatedAt` and `updatedBy`, the last
+- **A file's last write.** Each `package-files` item also has `updatedAt` and `updatedBy`, the last
   as `{ id, name }`, from Studio's write record of the file. They are given only while the file still has that version, as the
-  [resource activity](studio-resource-form.md#resource-activity) reads it.
+  [resource activity](studio-resource-form.md#resource-activity) reads it, and otherwise both are `null`. A create, a replace and a
+  move in the working folder record the writer, a move at each file's new path. A delete forgets the file's record. A write in a
+  draft records nothing, and the `?draft=` list gives a writer for a file that still has the working folder's version.
 
 Studio's package workspace needs these routes besides, see [a package's files](#a-packages-files). Each has the
 developer role and the switch as a write has, and answers `403` otherwise.
@@ -226,7 +230,7 @@ developer role and the switch as a write has, and answers `403` otherwise.
   those of the draft. A read, a write or a delete records the file's version on `main` by its path, and
   the [accept](revisions-and-drafts.md#accepting-a-draft) of the draft fails with `AXC0377` when that
   file has changed on `main` since.
-- **Publishing.** _(planned for M37)_ A publish of an application that holds a package needs the publisher
+- **Publishing.** A publish of an application that holds a package needs the publisher
   role only, and builds and scans each package that Axis runs, see
   [an application's packages](package-runners.md#an-applications-packages).
 - **The tools.** The MCP server's `list_package_files`, `read_package_file`, `write_package_file` and
@@ -244,7 +248,7 @@ developer role and the switch as a write has, and answers `403` otherwise.
   it. It ends with each problem as a [diagnostic](authoring.md#diagnostics) at its file, with `line` and `column`,
   which only a package file's diagnostic has, and with `output`, the lines the host wrote. Its `output` is an empty
   list until it ends, and `null` for every other kind of request.
-- **A Node.js package's TypeScript** _(planned for M37)_. A Node.js package's build compiles its TypeScript with its
+- **A Node.js package's TypeScript** _(planned for M22)_. A Node.js package's build compiles its TypeScript with its
   `tsconfig.json` before the checks, so an author never compiles on their own machine.
 - **A package's tests from Studio.** `POST .../test` with `{ package }` queues a `test` request for that package's
   working files, from a snapshot of the folder, as `test_package` does. Its answer has `package`, `packageTests` and

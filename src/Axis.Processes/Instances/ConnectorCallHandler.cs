@@ -966,7 +966,7 @@ internal sealed partial class ConnectorCallHandler(
         Record? updated = null;
         JsonArray? changes = null;
         IReadOnlyList<EffectRecord> effects = [];
-        var write = new RecordWriteContext(instance.AccountableUser, instance.DecisionTask);
+        var write = new RecordWriteContext(instance.AccountableUser, instance.DecisionTask, AuditActors.System);
         if (values.Count > 0)
         {
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import dayjs from 'dayjs'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
@@ -41,6 +41,7 @@ import type { ThemeMode } from './themeMode'
 import { hostileMarkup } from '../test/hostile'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { NoticeProvider } from './NoticeProvider'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -526,19 +527,21 @@ function renderForm(
   const form = (
     <NarrowWidthOverride value={narrow}>
       <MemoryRouter initialEntries={[{ pathname: path, state: { from: '/e2e/notes?pageSize=10' } }]}>
-        {/* Without motion the lookup dialog leaves the document at once, as jsdom runs no animations. */}
-        <ConfigProvider theme={{ token: { motion: false } }}>
-          <TextProvider catalogs={textCatalogs} development={false}>
-            <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
-              <RecordList value={list}>
-                <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
-                  {titled ? <PageLayout title="Memo">{formWidget}</PageLayout> : formWidget}
-                </CanvasActionsContext.Provider>
-              </RecordList>
-            </RecordPagesContext>
-          </TextProvider>
-        </ConfigProvider>
-        <CurrentLocation />
+        <NoticeProvider>
+          {/* Without motion the lookup dialog leaves the document at once, as jsdom runs no animations. */}
+          <ConfigProvider theme={{ token: { motion: false } }}>
+            <TextProvider catalogs={textCatalogs} development={false}>
+              <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
+                <RecordList value={list}>
+                  <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
+                    {titled ? <PageLayout title="Memo">{formWidget}</PageLayout> : formWidget}
+                  </CanvasActionsContext.Provider>
+                </RecordList>
+              </RecordPagesContext>
+            </TextProvider>
+          </ConfigProvider>
+          <CurrentLocation />
+        </NoticeProvider>
       </MemoryRouter>
     </NarrowWidthOverride>
   )
@@ -855,6 +858,27 @@ describe('FormWidget', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
   })
 
+  it('counts a message above the form on the save bar, and a click focuses it when no field is in error', async () => {
+    stubFetch({
+      status: 400,
+      body: '{"title":"Invalid","status":400,"errors":{"":["Save refused."]}}',
+    })
+    renderForm()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    expect(await screen.findByTestId('form-error')).toHaveFocus()
+
+    await userEvent.click(screen.getByRole('textbox', { name: 'Headline' }))
+    expect(screen.getByTestId('form-error')).not.toHaveFocus()
+    await userEvent.click(
+      within(screen.getByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.jsonView.problem'),
+      }),
+    )
+
+    expect(screen.getByTestId('form-error')).toHaveFocus()
+  })
+
   it('shows a message of the whole record, keyed at /values, above the first field', async () => {
     stubFetch({
       status: 400,
@@ -945,7 +969,8 @@ describe('FormWidget', () => {
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([error])
       expect(error).toHaveFocus()
-      expect(within(error).getByRole('alert')).toHaveTextContent('Must be a JSON object.')
+      expect(error).toHaveRole('alert')
+      expect(error).toHaveTextContent('Must be a JSON object.')
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -1022,6 +1047,25 @@ describe('FormWidget', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Changed elsewhere'))
     expect(screen.queryByTestId('form-conflict')).not.toBeInTheDocument()
     expect(requests()[2]).toEqual({ url: `${recordsPath}/${noteId}`, method: 'GET', body: undefined })
+  })
+
+  it('counts a stale version as one problem on the save bar, and a click focuses the conflict', async () => {
+    stubFetch(
+      { status: 200, body: noteJson('Buy paper', 1) },
+      { status: 409, body: '{"title":"Conflict","status":409}' },
+    )
+    renderForm(noteId)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
+    expect(await screen.findByTestId('form-conflict')).toBeInTheDocument()
+
+    await userEvent.click(
+      within(screen.getByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.jsonView.problem'),
+      }),
+    )
+
+    expect(screen.getByTestId('form-conflict')).toHaveFocus()
   })
 
   it('shows a duplicate unique value under its field', async () => {
@@ -2144,6 +2188,19 @@ describe('FormWidget', () => {
       expect(stateRequests()).toHaveLength(3)
     })
 
+    it('asks again after Undo with the restored values', async () => {
+      stubFetch()
+      const user = renderWithTimers()
+      await waitFor(() => expect(stateRequests()).toHaveLength(1))
+      await chooseStatus(user, 'closed')
+      await waitFor(() => expect(stateRequests()).toHaveLength(2))
+
+      await user.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
+
+      await waitFor(() => expect(stateRequests()).toHaveLength(3))
+      expect(stateRequests()[2].body).toEqual({ recordId: null, values: {}, touched: ['status'] })
+    })
+
     it('hides, requires and locks fields as the answer says, and drops an answer that a newer call overtook', async () => {
       let answerLate: (answer: string) => void = () => {}
       const late = new Promise<string>((resolve) => (answerLate = resolve))
@@ -2404,6 +2461,72 @@ describe('FormWidget', () => {
     expect(router.state.location.pathname).toBe('/studio')
   })
 
+  it('shows "Saved." on the table page after Save returns to it, and the form is gone', async () => {
+    stubFetch({ status: 200, body: noteJson('Buy paper', 1) }, { status: 200, body: noteJson('Buy paper!', 2) })
+    render(
+      <MemoryRouter initialEntries={[`/e2e/noteform/${noteId}`]}>
+        {/* Without motion a closed notice leaves the document at once, as jsdom runs no animations. */}
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <ThemeModeProvider>
+            <NoticeProvider>
+              <TextProvider catalogs={catalogs} development={false}>
+                <Routes>
+                  <Route
+                    path="/e2e/noteform/:id"
+                    element={
+                      <FormWidget
+                        widget={noteWidget}
+                        sitePath="e2e"
+                        pages={['Notes', 'NoteForm']}
+                        recordId={noteId}
+                        returnTo="/e2e/notes?pageSize=10"
+                        locale="en"
+                      />
+                    }
+                  />
+                  <Route
+                    path="/e2e/notes"
+                    element={
+                      <table aria-label="Notes">
+                        <tbody>
+                          <tr>
+                            <td>Buy paper!</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    }
+                  />
+                </Routes>
+              </TextProvider>
+            </NoticeProvider>
+          </ThemeModeProvider>
+        </ConfigProvider>
+      </MemoryRouter>,
+    )
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+
+    await userEvent.click(await screen.findByTestId('form-save'))
+
+    expect(await screen.findByRole('table', { name: 'Notes' })).toBeInTheDocument()
+    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.saved'))).toBeInTheDocument()
+  })
+
+  it('shows no "Saved." when the save is refused', async () => {
+    stubFetch(
+      { status: 200, body: noteJson('Buy paper', 1) },
+      { status: 400, body: '{"title":"Refused.","status":400}' },
+    )
+    renderForm(noteId)
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
+
+    await userEvent.click(await screen.findByTestId('form-save'))
+
+    await waitFor(() => expect(screen.getByTestId('form-save')).toBeEnabled())
+    expect(screen.queryByText(text('shell.studio.saved'))).not.toBeInTheDocument()
+  })
+
   it('returns to the table after a save without asking "Leave without saving?"', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) }, { status: 200, body: noteJson('Buy paper!', 2) })
     const router = renderGuardedForm()
@@ -2416,7 +2539,7 @@ describe('FormWidget', () => {
     expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
-  it('asks before Discard, then puts the typed value back and hides the save bar', async () => {
+  it('discards at once with no dialog, shows the notice, and brings the typed value back with its Undo', async () => {
     const requests = stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
     const title = await screen.findByRole('textbox', { name: 'Headline' })
@@ -2424,34 +2547,167 @@ describe('FormWidget', () => {
     await userEvent.type(title, '!')
     expect(title).toHaveValue('Buy paper!')
     await userEvent.click(
-      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-    )
-    expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
-    expect(title).toHaveValue('Buy paper!')
-    await userEvent.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.discard'),
+      }),
     )
 
-    await waitFor(() => expect(title).toHaveValue('Buy paper'))
-    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
+    expect(title).toHaveValue('Buy paper')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undoDiscard') }))
+
+    await waitFor(() => expect(title).toHaveValue('Buy paper!'))
     expect(requests()).toHaveLength(1)
   })
 
-  it('puts a new record back to its empty form on Discard', async () => {
+  it('puts a new record back to its empty form on Discard, and Undo brings the draft back', async () => {
     stubFetch()
     renderForm()
     const title = screen.getByRole('textbox', { name: 'Headline' })
 
     await userEvent.type(title, 'Draft')
     await userEvent.click(
-      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
-    )
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', {
+        name: text('shell.studio.discard'),
+      }),
     )
 
     await waitFor(() => expect(title).toHaveValue(''))
-    expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // The bar stays with Undo on until the person edits again.
+    expect(screen.getByRole('button', { name: text('shell.studio.undo') })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
+    await waitFor(() => expect(title).toHaveValue('Draft'))
+  })
+
+  describe('undo and redo', () => {
+    const undoButton = () => screen.getByRole('button', { name: text('shell.studio.undo') })
+    const redoButton = () => screen.getByRole('button', { name: text('shell.studio.redo') })
+
+    async function editTwoFields() {
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      const code = screen.getByRole('textbox', { name: 'Code' })
+      await userEvent.type(title, '!')
+      await userEvent.type(code, 'A1')
+      return { title, code }
+    }
+
+    it('steps the field values back and forward with the Undo and Redo buttons', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const { title, code } = await editTwoFields()
+      expect(redoButton()).toBeDisabled()
+
+      await userEvent.click(undoButton())
+      expect(code).toHaveValue('')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.click(undoButton())
+      expect(title).toHaveValue('Buy paper')
+      expect(undoButton()).toBeDisabled()
+
+      await userEvent.click(redoButton())
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.click(redoButton())
+      expect(code).toHaveValue('A1')
+    })
+
+    it('steps the field values back and forward with Ctrl+Z and Ctrl+Shift+Z', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const { title, code } = await editTwoFields()
+
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(code).toHaveValue('')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.keyboard('{Control>}z{/Control}')
+      expect(title).toHaveValue('Buy paper')
+
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(title).toHaveValue('Buy paper!')
+      await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+      expect(code).toHaveValue('A1')
+    })
+
+    it('undoes several characters typed in one field as one step', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+
+      await userEvent.type(title, ' now please')
+      expect(title).toHaveValue('Buy paper now please')
+      await userEvent.click(undoButton())
+
+      expect(title).toHaveValue('Buy paper')
+      expect(undoButton()).toBeDisabled()
+    })
+
+    it('does not undo a key pressed with the focus outside the form', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      ;(document.activeElement as HTMLElement).blur()
+
+      await userEvent.keyboard('{Control>}z{/Control}')
+
+      expect(title).toHaveValue('Buy paper!')
+    })
+
+    it('is off while a save runs, and Ctrl+Z then changes nothing', async () => {
+      const pending = new Promise<string>(() => undefined)
+      const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === '/api/me') {
+          return new Response('{}', { status: 401 })
+        }
+        if (input.includes('/history?')) {
+          return new Response(historyJson, { status: 200 })
+        }
+        if (init?.method === 'PATCH') {
+          return new Response(await pending, { status: 200 })
+        }
+        return new Response(noteJson('Buy paper', 1), { status: 200 })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      await userEvent.click(await screen.findByTestId('form-save'))
+
+      await waitFor(() => expect(undoButton()).toBeDisabled())
+      expect(redoButton()).toBeDisabled()
+      await userEvent.keyboard('{Control>}z{/Control}')
+
+      expect(title).toHaveValue('Buy paper!')
+    })
+
+    it('clears the save error under the field that Undo changes', async () => {
+      stubFetch(
+        { status: 200, body: noteJson('Buy paper', 1) },
+        { status: 400, body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Required."]}}' },
+      )
+      renderForm(noteId)
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
+      await userEvent.type(title, '!')
+      await userEvent.click(await screen.findByTestId('form-save'))
+      expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Required.')
+
+      await userEvent.click(undoButton())
+
+      expect(title).toHaveValue('Buy paper')
+      expect(screen.queryByTestId('field-error-title')).not.toBeInTheDocument()
+    })
+
+    it('puts a cleared reference and its label back with Undo', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId)
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.form.clear') }))
+      expect(screen.getByLabelText('Group')).toHaveValue('')
+
+      await userEvent.click(undoButton())
+
+      expect(screen.getByLabelText('Group')).toHaveValue('Office')
+    })
   })
 
   it('draws no save bar inside a designer canvas, whichever change is made', async () => {
@@ -2706,6 +2962,28 @@ describe('FormWidget', () => {
       expect(title).toHaveAttribute('aria-invalid', 'true')
     })
 
+    it('counts a field refused on an earlier step, and a click on the last step opens that step and focuses the field', async () => {
+      stateAnswers = [emptyStateJson, emptyStateJson, emptyStateJson]
+      stubFetch({
+        status: 400,
+        body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Too long."]}}',
+      })
+      const user = await renderSteps()
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
+      await user.type(await screen.findByLabelText('Priority'), '5')
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
+      expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Too long.')
+
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
+      const bar = await screen.findByTestId('form-save-bar')
+      await user.click(within(bar).getByRole('button', { name: text('shell.studio.jsonView.problem') }))
+
+      expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
+      const title = screen.getByRole('textbox', { name: 'Headline' })
+      expect(title).toHaveFocus()
+      expect(title).toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('keeps the focus on an error above the form when a failed save also opens the step of a field error', async () => {
       stateAnswers = [emptyStateJson, emptyStateJson]
       stubFetch({
@@ -2718,7 +2996,8 @@ describe('FormWidget', () => {
       await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
 
       expect(await screen.findByTestId('form-error')).toHaveFocus()
-      expect(within(screen.getByTestId('form-error')).getByRole('alert')).toHaveTextContent('Save refused.')
+      expect(screen.getByTestId('form-error')).toHaveRole('alert')
+      expect(screen.getByTestId('form-error')).toHaveTextContent('Save refused.')
       expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
       const title = screen.getByRole('textbox', { name: 'Headline' })
       expect(title).toHaveAttribute('aria-invalid', 'true')

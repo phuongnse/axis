@@ -5,7 +5,8 @@ import { ConfigProvider } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import raw from '../../../src/Axis.Configuration/Schemas/process.schema.json'
-import type { StudioNames } from '../platform/studio'
+import { languageName, type StudioNames } from '../platform/studio'
+import { StudioNamesContext } from '../platform/studioNames'
 import { TextProvider } from '../platform/TextProvider'
 import { setAt } from '../platform/jsonPatch'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
@@ -24,6 +25,7 @@ import { escapeRegExp } from '../test/textPattern'
 import { platformCatalog, text, type TextKey } from '../test/texts'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { forbiddenOperationKeys, operationJsonOnlyKeys, withOperation } from './operationKeys'
+import { LabelTextsContext } from './labelTextsContext'
 import { ProcessEditor } from './ProcessEditor'
 
 const names: StudioNames = {
@@ -196,6 +198,35 @@ function renderEditor(known = true, value: Record<string, unknown> = process, on
     </ConfigProvider>,
   )
   return onChange
+}
+
+/** Renders the editor in a resource's label context, so each label draws its own box, see docs/reference/studio.md#label-texts. */
+function renderWithLabelTexts(value: Record<string, unknown>) {
+  const labelContext = {
+    application: 'Shop',
+    file: 'processes/approve.json',
+    name: 'Approve',
+    saved: {},
+    texts: {},
+    onTextsChange: vi.fn(),
+  }
+  render(
+    <ThemeModeProvider>
+      <ThemeRoot>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
+          <StudioNamesContext.Provider value={names}>
+            <LabelTextsContext.Provider value={labelContext}>
+              <ExpressionCheckContext.Provider
+                value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
+              >
+                <ProcessEditor schema={schema} value={value} onChange={vi.fn()} />
+              </ExpressionCheckContext.Provider>
+            </LabelTextsContext.Provider>
+          </StudioNamesContext.Provider>
+        </TextProvider>
+      </ThemeRoot>
+    </ThemeModeProvider>,
+  )
 }
 
 /** Renders the editor over a draft that the edits change, and shows the draft as JSON in `draft`. */
@@ -422,6 +453,15 @@ describe('A notify step', () => {
   const render = (value: Record<string, unknown> = notify) =>
     renderEditor(false, { ...process, steps: [value, { name: 'done', type: 'end' }] })
   const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
+
+  it('draws the body as a growing text area and the subject as one line, in the label context', () => {
+    renderWithLabelTexts({ ...process, steps: [notify, { name: 'done', type: 'end' }] })
+
+    const box = (pointer: string) =>
+      within(screen.getByTestId(`studio-field-${pointer}`)).getByRole('textbox', { name: languageName('en', 'en') })
+    expect(box('/steps/0/message/body').tagName).toBe('TEXTAREA')
+    expect(box('/steps/0/message/subject').tagName).toBe('INPUT')
+  })
 
   it('writes a recipient to its pointer and switches its kind', async () => {
     const onChange = render()

@@ -3,6 +3,10 @@ import { Flex, Modal, Tabs } from 'antd'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
+import { ConflictAlert } from '../platform/ConflictAlert'
+import { focusElement } from '../platform/focusFirstError'
+import { useNotice } from '../platform/noticeContext'
+import { openSavedNotice } from '../platform/savedNotice'
 import { AxisButton, AxisButtonGroup } from '../platform/AxisButton'
 import { DialogFooter } from '../platform/DialogFooter'
 import { CodeBlock } from '../platform/CodeBlock'
@@ -168,6 +172,7 @@ function Workspace({
   onRefresh: () => void
 }) {
   const t = useText()
+  const notice = useNotice()
   const { generation, lost, reconnecting } = useStudioConnection()
   const tokens = useDesignTokens()
   const { colour, spacing, size } = tokens
@@ -199,11 +204,41 @@ function Workspace({
   }
   const unsavedCount = Object.keys(files).filter(isUnsaved).length
   const saveable = Object.keys(files).some((path) => isUnsaved(path) && !conflicts[path]) && !saving && !reconnecting
+  // The files in conflict, and the failed save, are the problems the save bar counts while something is unsaved.
+  const conflicted = open.filter((path) => isUnsaved(path) && conflicts[path])
+  const problemCount = unsavedCount > 0 ? conflicted.length + (saveError !== null ? 1 : 0) : 0
+  // The conflict alert of the active file and the failed-save alert, which the save bar's count focuses.
+  const activeConflictRef = useRef<HTMLElement>(null)
+  const saveErrorRef = useRef<HTMLElement>(null)
+  // Set when the count opens a conflicted file that is not active, so its alert takes the focus once it is drawn.
+  const pendingConflictFocus = useRef(false)
 
   const openFile = (path: string) => {
     setOpen((current) => (current.includes(path) ? current : [...current, path]))
     setActive(path)
   }
+
+  /**
+   * The save bar's count goes to the first conflicted file and focuses its alert, else to the failed save's alert, see
+   * docs/reference/studio-resource-form.md#save-bar.
+   */
+  const showFirstProblem = () => {
+    const [first] = conflicted
+    if (first === undefined) {
+      focusElement(saveErrorRef.current)
+    } else if (first === active) {
+      focusElement(activeConflictRef.current)
+    } else {
+      pendingConflictFocus.current = true
+      setActive(first)
+    }
+  }
+  useEffect(() => {
+    if (pendingConflictFocus.current) {
+      pendingConflictFocus.current = false
+      focusElement(activeConflictRef.current)
+    }
+  })
 
   // Reads each open file that is not read yet, so a tab opens at once and its text follows when it has arrived.
   useEffect(() => {
@@ -541,7 +576,9 @@ function Workspace({
       {!canDevelop && (
         <AxisAlert data-testid="studio-package-read-only" kind="info" message={t('shell.studio.packages.readOnly')} />
       )}
-      {saveError !== null && <AxisAlert data-testid="studio-package-save-error" kind="error" message={saveError} />}
+      {saveError !== null && (
+        <AxisAlert data-testid="studio-package-save-error" kind="error" focusRef={saveErrorRef} message={saveError} />
+      )}
       <div
         style={{ display: 'grid', gridTemplateColumns: `${explorerWidth}px minmax(0, 1fr)`, borderTop: rule }}
         data-testid="studio-package-workspace"
@@ -600,15 +637,11 @@ function Workspace({
                     ) : (
                       <>
                         {conflicts[path] && (
-                          <AxisAlert
+                          <ConflictAlert
+                            subject="file"
                             data-testid="studio-package-conflict"
-                            kind="warning"
-                            message={t('shell.studio.conflict')}
-                            action={
-                              <AxisButton role="secondary" onClick={() => void reload(path)}>
-                                {t('shell.studio.reload')}
-                              </AxisButton>
-                            }
+                            focusRef={path === active ? activeConflictRef : undefined}
+                            onReload={() => void reload(path)}
                           />
                         )}
                         <Suspense fallback={null}>
@@ -793,7 +826,15 @@ function Workspace({
           unsaved={unsavedCount > 0}
           saveable={saveable}
           busy={saving}
-          onSave={() => void saveAll()}
+          problems={{ count: problemCount, onShow: showFirstProblem }}
+          // Only the save the author asks for confirms; the save before a build, a test or a run does not.
+          onSave={() =>
+            void saveAll().then((saved) => {
+              if (saved) {
+                openSavedNotice(notice, t)
+              }
+            })
+          }
           onDiscard={() =>
             setFiles((current) =>
               Object.fromEntries(

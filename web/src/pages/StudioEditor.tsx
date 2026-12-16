@@ -1,5 +1,8 @@
 import { ConfigProvider, Flex, message, Modal, Tabs } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
+import { ConflictAlert } from '../platform/ConflictAlert'
+import { useNotice } from '../platform/noticeContext'
+import { openSavedNotice } from '../platform/savedNotice'
 import {
   lazy,
   Suspense,
@@ -34,6 +37,8 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { SectionParts } from '../platform/SectionParts'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { SaveBar } from '../platform/SaveBar'
+import { ProblemsButton } from '../platform/ProblemsButton'
+import { focusElement } from '../platform/focusFirstError'
 import { QuotaRefusedError } from '../platform/quota'
 import { savedRecordIds, seedColumns, seedFieldsOf, seedProblems, type SeedField } from '../platform/seedValues'
 import {
@@ -57,7 +62,9 @@ import {
 import { useStudioConnection } from '../platform/studioConnection'
 import { StudioBindingsContext, StudioCatalogContext, StudioRelaxedContext } from '../platform/studioCatalog'
 import { StudioNamesContext, textsOf } from '../platform/studioNames'
-import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
+import { loadKindSchema, loadKindValidator, type JsonSchema } from '../platform/studioSchemas'
+import { jsonProblems } from './jsonProblems'
+import type { ValidateFunction } from 'ajv'
 import { useCopy } from '../platform/useCopy'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
@@ -76,10 +83,14 @@ import {
   recordStep,
   redoStep,
   removedItem,
+  typingStep,
   undoStep,
+  useUndoShortcuts,
+  type DraftHistory,
   type DraftSnapshot,
   type LabelTextDrafts,
-} from './draftHistory'
+} from '../platform/draftHistory'
+import { openUndoNotice } from '../platform/undoNotice'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import type { JsonViewHandle } from './JsonView'
@@ -150,21 +161,6 @@ function textKeysOf(value: unknown, keys = new Set<string>()): Set<string> {
   return keys
 }
 
-/** The step key of an edit made while a text box has focus, so typing in one box is one step. Else `null`. */
-function typingStep(key: string): string | null {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement)) {
-    return null
-  }
-  const text =
-    active instanceof HTMLTextAreaElement ||
-    (active instanceof HTMLInputElement &&
-      !['checkbox', 'radio', 'button', 'submit'].includes(active.type) &&
-      active.getAttribute('role') !== 'combobox') ||
-    active.closest('[contenteditable="true"]') !== null
-  return text ? key : null
-}
-
 /** Whether the form points to the JSON view for this field, as it does for a `oneOf`, a map or an unknown node. */
 function isJsonOnlyField(field: HTMLElement): boolean {
   return field.querySelector(':scope > [data-testid="studio-json-only"]') !== null
@@ -206,8 +202,10 @@ export interface StudioEditorHandle {
  * Every kind has Undo and Redo on the save bar, which shows while there is something to save or a step can be redone,
  * and as Ctrl+Z and Ctrl+Shift+Z (Cmd on macOS), for up to 100 steps of its draft on all its tabs. Typing in one box is one
  * step, and a load of the file clears the history. JSON that does not parse is an unsaved change, and a click on Save opens the JSON view at the first problem and sends
- * nothing. While it has an error the Form and Design tabs are read-only and the editor ignores every edit from them. Discard
- * asks first and puts back the loaded resource. A removed row asks nothing and shows a notice with Undo.
+ * nothing. While something is unsaved, the save bar counts the problems, the JSON errors and schema breaks, the wrong seed cells, a conflict
+ * and a failed save, and a click on the count goes to the first of them, see docs/reference/studio-resource-form.md#save-bar. While it has an error the Form and Design tabs are read-only and the editor ignores every edit from them. Discard
+ * acts at once as one step of the history, and puts back the loaded resource, with a notice that offers Undo, see
+ * docs/reference/actions-and-controls.md#undo-rather-than-confirm. A removed row asks nothing and shows the same kind of notice.
  * A form's Design tab shows a Used on list above its canvas, with the pages and process steps that use the form, and an entry is a
  * link to the resource at its path, built by `addressOf`.
  * Every resource but the application has a Used by tab, which lists the resources that use it and loads only when it opens.
@@ -250,13 +248,14 @@ export function StudioEditor({
 }) {
   const t = useText()
   const tokens = useDesignTokens()
-  const { size, colour } = tokens
+  const { size } = tokens
   const inset = useContext(ContentInsetContext)
   const names = useContext(StudioNamesContext) ?? null
   const { generation, reconnecting, lost } = useStudioConnection()
   const rootRef = useRef<HTMLDivElement>(null)
   const jsonViewRef = useRef<JsonViewHandle>(null)
   const [messageApi, messageHolder] = message.useMessage()
+  const notice = useNotice()
   const { copy: copyText } = useCopy()
   const dirtyRef = useRef(false)
   const [loaded, setLoaded] = useState<Loaded>()
@@ -267,12 +266,25 @@ export function StudioEditor({
   const [jsonText, setJsonText] = useState<string | null>(null)
   const [jsonInvalid, setJsonInvalid] = useState(false)
   const shownJson = jsonText ?? JSON.stringify(draft, null, 2)
-  // The problems that the JSON view marks, syntax errors and schema breaks.
-  const [jsonProblems, setJsonProblems] = useState(0)
+  // The validator of the kind, which counts the JSON's schema breaks.
+  const [kindValidator, setKindValidator] = useState<{ kind: string; validate: ValidateFunction | undefined }>()
+  useEffect(() => {
+    let live = true
+    void loadKindValidator(item.kind).then((validate) => {
+      if (live) setKindValidator({ kind: item.kind, validate })
+    })
+    return () => {
+      live = false
+    }
+  }, [item.kind])
+  // The problems the JSON view marks, syntax errors and schema breaks, as the view counts them while it is drawn.
+  const [jsonProblemsShown, setJsonProblems] = useState(0)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // The conflict and save-error alerts, which the save bar's count focuses, see docs/reference/studio-resource-form.md#save-bar.
+  const conflictRef = useRef<HTMLElement>(null)
+  const saveErrorRef = useRef<HTMLElement>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
@@ -280,6 +292,16 @@ export function StudioEditor({
   const [tab, setTab] = useState<'design' | 'form' | 'json' | 'usedBy'>(
     item.kind === 'page' || item.kind === 'form' || item.kind === 'process' ? 'design' : 'form',
   )
+  // The view reports no count once its tab closes, so off the JSON tab the editor counts the same problems from the text.
+  // The save bar's count then holds on every tab, see docs/reference/studio-resource-form.md#save-bar.
+  const jsonProblemsHidden = useMemo(
+    () =>
+      tab === 'json'
+        ? 0
+        : jsonProblems(shownJson, kindValidator?.kind === item.kind ? kindValidator.validate : undefined, t).length,
+    [tab, shownJson, kindValidator, item.kind, t],
+  )
+  const jsonCount = tab === 'json' ? jsonProblemsShown : jsonProblemsHidden
   const [searchParams, setSearchParams] = useSearchParams()
   const [formDrawn, setFormDrawn] = useState(false)
   const [seenPath, setSeenPath] = useState<string | null>(null)
@@ -306,7 +328,7 @@ export function StudioEditor({
   const [questions, setQuestions] = useState<FieldQuestion[]>()
   // The pages and process steps that use a form, or `failed` when their references did not load.
   const [usedOn, setUsedOn] = useState<FormUse[] | 'failed'>()
-  const [history, setHistory] = useState(emptyHistory)
+  const [history, setHistory] = useState<DraftHistory>(emptyHistory)
   // The label texts of the draft by key, which Save writes, and the texts this editor wrote, which stand in for the
   // names until they load again.
   const [labelTexts, setLabelTexts] = useState<LabelTextDrafts>({})
@@ -332,7 +354,6 @@ export function StudioEditor({
     setJsonText(null)
     setJsonInvalid(false)
     setConflict(false)
-    setSaved(false)
     setSaveError(null)
     setHistory(emptyHistory)
     setLabelTexts({})
@@ -354,7 +375,6 @@ export function StudioEditor({
     if (item.kind === 'entity') {
       setOrigins(matchOrigins(loaded!.content, snapshot.draft))
     }
-    setSaved(false)
     setSaveError(null)
     messageApi.destroy('studio-removed')
   }
@@ -392,28 +412,15 @@ export function StudioEditor({
     setDraft((current) => setAt(current, pointer, value) as Content)
     setJsonText(null)
     setJsonInvalid(false)
-    setSaved(false)
     setSaveError(null)
     if (removed) {
       const name = isContent(removed.item) && typeof removed.item.name === 'string' ? removed.item.name : null
-      void messageApi.open({
+      openUndoNotice(messageApi, {
         key: 'studio-removed',
-        duration: 10,
-        content: (
-          <>
-            {name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name)}{' '}
-            <AxisButton
-              role="subtle"
-              aria-label={t('shell.studio.undoRemoval')}
-              onClick={() => {
-                messageApi.destroy('studio-removed')
-                latest.current.undo()
-              }}
-            >
-              {t('shell.studio.undo')}
-            </AxisButton>
-          </>
-        ),
+        message: name === null ? t('shell.studio.removedRow') : t('shell.studio.removedNamed').replace('{name}', name),
+        undoName: t('shell.studio.undoRemoval'),
+        undoText: t('shell.studio.undo'),
+        onUndo: () => latest.current.undo(),
       })
     }
   }
@@ -425,8 +432,23 @@ export function StudioEditor({
     }
     setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, typingStep(pointer)))
     setLabelTexts((current) => ({ ...current, [key]: texts }))
-    setSaved(false)
     setSaveError(null)
+  }
+
+  /**
+   * Discards the draft at once, as one history step, so Undo brings it back. It puts back the loaded resource, and keeps the
+   * field names the author changed, as Undo does. The save bar shows the notice that offers Undo.
+   */
+  function discard() {
+    setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, null))
+    setDraft(loaded!.content)
+    setOrigins(loadedOrigins(loaded!.content))
+    setJsonText(null)
+    setJsonInvalid(false)
+    setConflict(false)
+    setSaveError(null)
+    setLabelTexts({})
+    messageApi.destroy('studio-removed')
   }
 
   const undo = () => step(undoStep)
@@ -510,47 +532,15 @@ export function StudioEditor({
 
   // Studio takes the undo keys before the browser's own undo and CodeMirror's. They work inside the editor and when
   // nothing has focus, which is where a mouse drop leaves it.
-  useEffect(() => {
-    // The save bar draws in the shell's bar slot, outside the editor's root, see docs/reference/shell.md#layout.
-    const inside = (target: EventTarget | null) =>
+  // The save bar draws in the shell's bar slot, outside the editor's root, see docs/reference/shell.md#layout.
+  useUndoShortcuts(
+    (target) =>
       target === document.body ||
       (target instanceof Node && rootRef.current?.contains(target) === true) ||
-      (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null)
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.key.toLowerCase() !== 'z' ||
-        !inside(event.target)
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (event.shiftKey) {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    const onBeforeInput = (event: InputEvent) => {
-      if ((event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') || !inside(event.target)) {
-        return
-      }
-      event.preventDefault()
-      if (event.inputType === 'historyRedo') {
-        latest.current.redo()
-      } else {
-        latest.current.undo()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    document.addEventListener('beforeinput', onBeforeInput, true)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('beforeinput', onBeforeInput, true)
-    }
-  }, [])
+      (target instanceof Element && target.closest('[data-shell-bar-slot]') !== null),
+    () => latest.current.undo(),
+    () => latest.current.redo(),
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -762,6 +752,8 @@ export function StudioEditor({
     })
   }, [names, draft, labelTexts, writtenTexts])
   const unsaved = patch.length > 0 || changedTexts.length > 0 || jsonInvalid
+  // The problems the save bar counts while something is unsaved. A resource saved with a problem shows no count until it is edited.
+  const problemCount = unsaved ? jsonCount + problems.size + (conflict ? 1 : 0) + (saveError !== null ? 1 : 0) : 0
 
   useEffect(() => {
     dirtyRef.current = unsaved
@@ -802,9 +794,12 @@ export function StudioEditor({
 
   /** Shows the problem that a click on Save found, once its tab is drawn. */
   function showPendingProblem() {
+    // A freshly drawn view has no marks until its lint has run, so the jump waits until it reports a problem.
     if (pendingProblem.current === 'json' && tab === 'json') {
-      jsonViewRef.current?.nextProblem()
-      pendingProblem.current = null
+      if (jsonViewRef.current !== null && jsonProblemsShown > 0) {
+        jsonViewRef.current.nextProblem()
+        pendingProblem.current = null
+      }
     } else if (pendingProblem.current === 'seed' && tab === 'form' && formDrawn) {
       focusFirstSeedProblem(rootRef.current, problems)
       pendingProblem.current = null
@@ -839,7 +834,6 @@ export function StudioEditor({
     messageApi.destroy('studio-removed')
     setHistory((h) => recordStep(h, { draft, jsonText, texts: labelTexts }, typingStep('#json')))
     setJsonText(text)
-    setSaved(false)
     setSaveError(null)
     let parsed: unknown
     try {
@@ -885,18 +879,41 @@ export function StudioEditor({
   }
 
   /**
+   * Opens the tab of a kind of problem, at its first problem: the JSON view at its first mark, or the form at its first wrong
+   * seed cell. A tab that is open already draws nothing new, so no render follows, and the problem is shown at once.
+   */
+  function showFirstProblem(kind: 'json' | 'seed') {
+    pendingProblem.current = kind
+    openTab(kind === 'json' ? 'json' : 'form')
+    showPendingProblem()
+  }
+
+  /**
    * A click on Save. JSON that does not parse is shown first, because the form then shows the last valid draft, whose
    * seed problems may be stale. A wrong seed cell opens the form at that cell. Nothing is sent while either shows.
    * See docs/reference/actions-and-controls.md#fields.
    */
   function checkAndSave() {
     if (jsonInvalid || problems.size > 0) {
-      pendingProblem.current = jsonInvalid ? 'json' : 'seed'
-      openTab(jsonInvalid ? 'json' : 'form')
-      // A tab that is open already draws nothing new, so no render follows.
-      showPendingProblem()
+      showFirstProblem(jsonInvalid ? 'json' : 'seed')
     } else {
       void save()
+    }
+  }
+
+  /**
+   * The save bar's count goes to the first problem: a JSON mark, else a wrong seed cell, else the conflict or the failed save
+   * message, which takes the focus, see docs/reference/studio-resource-form.md#save-bar.
+   */
+  function showFirstBarProblem() {
+    if (jsonCount > 0) {
+      showFirstProblem('json')
+    } else if (problems.size > 0) {
+      showFirstProblem('seed')
+    } else if (conflict) {
+      focusElement(conflictRef.current)
+    } else {
+      focusElement(saveErrorRef.current)
     }
   }
 
@@ -941,7 +958,7 @@ export function StudioEditor({
         onTextsWritten(result.diagnostics)
       }
       if (changes.length === 0 && operations.length === 0) {
-        setSaved(true)
+        openSavedNotice(notice, t)
         return
       }
       let version: string
@@ -983,7 +1000,7 @@ export function StudioEditor({
       setOrigins(loadedOrigins(final))
       setTouched([])
       setJsonText(null)
-      setSaved(true)
+      openSavedNotice(notice, t)
       onSaved(diagnostics, created)
     } catch (error) {
       if (error instanceof ServerUnreachableError) {
@@ -1185,6 +1202,26 @@ export function StudioEditor({
         <StudioBindingsContext.Provider value={bindings}>
           <Flex vertical gap="small" data-testid="studio-editor" ref={rootRef} onBlur={() => setHistory(endStep)}>
             {messageHolder}
+            {(conflict || saveError !== null || deleteFailed) && (
+              // The tab row pulls up by `spacing.sm`, so the messages keep that gap below them, see
+              // docs/reference/actions-and-controls.md#messages.
+              <Flex vertical gap={tokens.spacing.sm} style={{ marginBottom: tokens.spacing.sm }}>
+                {conflict && (
+                  <ConflictAlert
+                    subject="file"
+                    data-testid="studio-conflict"
+                    focusRef={conflictRef}
+                    onReload={() => void reload()}
+                  />
+                )}
+                {saveError !== null && (
+                  <AxisAlert data-testid="studio-save-error" kind="error" focusRef={saveErrorRef} message={saveError} />
+                )}
+                {deleteFailed && (
+                  <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />
+                )}
+              </Flex>
+            )}
             <ExpressionCheckContext.Provider value={checkContext}>
               <LabelTextsContext.Provider value={labelContext}>
                 <Tabs
@@ -1195,17 +1232,7 @@ export function StudioEditor({
                     tab === 'json' ? (
                       // A group of actions is all text or all icons, see docs/reference/actions-and-controls.md#buttons.
                       <AxisActionRow align="center">
-                        {jsonProblems > 0 && (
-                          <AxisButton
-                            role="subtle"
-                            style={{ color: colour.dangerText }}
-                            onClick={() => jsonViewRef.current?.nextProblem()}
-                          >
-                            {jsonProblems === 1
-                              ? t('shell.studio.jsonView.problem')
-                              : t('shell.studio.jsonView.problems').replace('{count}', String(jsonProblems))}
-                          </AxisButton>
-                        )}
+                        <ProblemsButton count={jsonCount} onClick={() => jsonViewRef.current?.nextProblem()} />
                         <AxisButton role="subtle" onClick={() => jsonViewRef.current?.openFind()}>
                           {t('shell.studio.json.find')}
                         </AxisButton>
@@ -1345,25 +1372,6 @@ export function StudioEditor({
                 />
               </LabelTextsContext.Provider>
             </ExpressionCheckContext.Provider>
-            {conflict && (
-              <AxisAlert
-                data-testid="studio-conflict"
-                kind="warning"
-                message={t('shell.studio.conflict')}
-                action={
-                  <AxisButton role="secondary" onClick={reload}>
-                    {t('shell.studio.reload')}
-                  </AxisButton>
-                }
-              />
-            )}
-            {saveError !== null && <AxisAlert data-testid="studio-save-error" kind="error" message={saveError} />}
-            {deleteFailed && (
-              <AxisAlert data-testid="studio-delete-error" kind="error" message={t('shell.studio.deleteFailed')} />
-            )}
-            <AxisActionRow align="center">
-              {saved && <span data-testid="studio-saved">{t('shell.studio.saved')}</span>}
-            </AxisActionRow>
             {questions && (
               <EntityMigrationQuestions
                 questions={questions}
@@ -1420,11 +1428,9 @@ export function StudioEditor({
               }}
               saveable={unsaved && !conflict && !saving && !reconnecting}
               busy={saving}
-              onDiscard={() => {
-                adopt(loaded)
-                messageApi.destroy('studio-removed')
-              }}
+              onDiscard={discard}
               onSave={checkAndSave}
+              problems={{ count: problemCount, onShow: showFirstBarProblem }}
               data-testid="studio-save-bar"
               saveTestId="studio-save"
             />

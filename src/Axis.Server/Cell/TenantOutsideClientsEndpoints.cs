@@ -32,7 +32,8 @@ namespace Axis.Server.CellApi;
 /// </para>
 /// <para>
 /// <c>GET /api/tenant/connected-apps</c> answers each outside client that holds a consent, with the people who consented and the
-/// client's last use. A failure at the identity provider is a <c>502</c> with a fixed title.
+/// client's last use. Each client also has <c>updatedAt</c>, its newest consent, and <c>updatedBy</c>, the person who gave it. A failure at
+/// the identity provider is a <c>502</c> with a fixed title.
 /// </para>
 /// <para>
 /// <c>POST /api/tenant/connected-apps/{clientId}/revoke</c> needs an outside client of the realm (<c>404</c>). It sets the client's revoke
@@ -138,6 +139,8 @@ internal static partial class TenantOutsideClientsEndpoints
             row.AiAllowedClients = allowed;
             row.AiClientDocumentDomains = documentDomains;
             row.Version++;
+            row.UpdatedAt = DateTimeOffset.UtcNow;
+            row.UpdatedBy = TenantActorKinds.TenantAdministrator;
             await PlatformAuditRecords.WriteAsync(
                 platform, SetCommand, open.TenantId, ["outsideClients", "allowedClients", "clientDocumentDomains"], open.CallerId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -208,14 +211,23 @@ internal static partial class TenantOutsideClientsEndpoints
         var connection = await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
         var lastUses = await McpClients.ListLastUsesAsync(connection, [.. consented.Select(group => group.Key)], cancellationToken);
         return Results.Ok(new TenantConnectedAppsResponse(
-            [.. consented.Select(group => new TenantConnectedApp(
-                group.Key,
-                names[group.Key],
-                lastUses.GetValueOrDefault(group.Key),
-                [.. group
+            [.. consented.Select(group =>
+            {
+                var people = group
                     .OrderBy(consent => consent.ConsentedAt)
                     .ThenBy(consent => consent.UserId, StringComparer.Ordinal)
-                    .Select(consent => new TenantConnectedAppPerson(consent.UserId, consent.DisplayName, consent.Email, consent.ConsentedAt))]))]));
+                    .ToList();
+
+                // Updated is the newest consent, and Updated by is the person who gave it.
+                var newest = people[^1];
+                return new TenantConnectedApp(
+                    group.Key,
+                    names[group.Key],
+                    lastUses.GetValueOrDefault(group.Key),
+                    [.. people.Select(consent => new TenantConnectedAppPerson(consent.UserId, consent.DisplayName, consent.Email, consent.ConsentedAt))],
+                    newest.ConsentedAt,
+                    new UpdatedActorItem(newest.UserId, newest.DisplayName));
+            })]));
     }
 
     private static async Task<IResult> RevokeConnectedAppAsync(
@@ -354,8 +366,17 @@ internal sealed record TenantOutsideClientsResponse(string OutsideClients, IRead
 /// <summary>The answer of <c>GET /api/tenant/connected-apps</c>.</summary>
 internal sealed record TenantConnectedAppsResponse(IReadOnlyList<TenantConnectedApp> Items);
 
-/// <summary>An outside MCP client with a consent. <c>Name</c> and <c>LastUsedAt</c> are <c>null</c> when the client has no name and was never used.</summary>
-internal sealed record TenantConnectedApp(string ClientId, string? Name, DateTimeOffset? LastUsedAt, IReadOnlyList<TenantConnectedAppPerson> People);
+/// <summary>
+/// An outside MCP client with a consent. <c>Name</c> and <c>LastUsedAt</c> are <c>null</c> when the client has no name and was never used.
+/// <c>UpdatedAt</c> is the newest consent and <c>UpdatedBy</c> the person who gave it, see <c>docs/reference/tables.md#tables</c>.
+/// </summary>
+internal sealed record TenantConnectedApp(
+    string ClientId,
+    string? Name,
+    DateTimeOffset? LastUsedAt,
+    IReadOnlyList<TenantConnectedAppPerson> People,
+    DateTimeOffset UpdatedAt,
+    UpdatedActorItem UpdatedBy);
 
 /// <summary>A person who consented to an outside MCP client.</summary>
 internal sealed record TenantConnectedAppPerson(string UserId, string DisplayName, string? Email, DateTimeOffset ConsentedAt);

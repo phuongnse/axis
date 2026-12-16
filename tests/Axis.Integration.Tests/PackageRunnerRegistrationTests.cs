@@ -258,19 +258,40 @@ public sealed class PackageRunnerRegistrationTests(PostgreSqlFixture database, K
             using var admin = PackageRunnerServer.Client(factory, id).SignedInAs("admin");
             var runner = await _server.CreateRunnerAsync(admin, id);
             using var client = PackageRunnerServer.Client(factory, id);
+            var (createdBy, createdAt) = await UpdatedAsync(tenantDatabase, runner.Id);
 
             using var first = await PackageRunnerServer.RegisterAsync(client, runner.Token, _sumManifest);
+            var (registeredBy, registeredAt) = await UpdatedAsync(tenantDatabase, runner.Id);
             using var repeated = await PackageRunnerServer.RegisterAsync(client, runner.Token, _sumManifest, _sumManifest);
+            var (repeatedBy, repeatedAt) = await UpdatedAsync(tenantDatabase, runner.Id);
 
             Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
             Assert.Equal([("tools", "1.0.0")], await StoredPackagesAsync(admin));
+
+            // The creation was the administrator's. Every accepted registration, a repeat too, is the runner's own client.
+            Assert.Equal("admin", createdBy);
+            Assert.Equal(await ClientIdAsync(tenantDatabase, runner.Id), registeredBy);
+            Assert.Equal(registeredBy, repeatedBy);
+            Assert.True(registeredAt > createdAt);
+            Assert.True(repeatedAt > registeredAt);
         }
         finally
         {
             await _server.DeleteRealmAsync(id);
         }
     }
+
+    private static async Task<(string? By, DateTimeOffset At)> UpdatedAsync(string tenantDatabase, Guid runnerId) =>
+        (
+            (string?)await PostgreSqlServer.AdminScalarAsync(
+                tenantDatabase, $"SELECT updated_by FROM axis.package_runners WHERE id = '{runnerId}'", CancellationToken),
+            new DateTimeOffset((DateTime)(await PostgreSqlServer.AdminScalarAsync(
+                tenantDatabase, $"SELECT updated_at FROM axis.package_runners WHERE id = '{runnerId}'", CancellationToken))!));
+
+    private static async Task<string?> ClientIdAsync(string tenantDatabase, Guid runnerId) =>
+        (string?)await PostgreSqlServer.AdminScalarAsync(
+            tenantDatabase, $"SELECT client_id FROM axis.package_runners WHERE id = '{runnerId}'", CancellationToken);
 
     // The packages of the administrator's one runner list, as id and version.
     private static async Task<List<(string Id, string Version)>> StoredPackagesAsync(HttpClient admin)

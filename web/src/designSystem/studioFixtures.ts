@@ -149,7 +149,7 @@ function entityList(folder: Folder): {
       module: null,
       moduleLabel: null,
       status: statuses[index % statuses.length],
-      modifiedBy: index === 0 ? 'Linh Nguyen' : null,
+      modifiedBy: index === 0 ? { id: 'linh', name: 'Linh Nguyen' } : null,
       modifiedAt: index === 0 ? '2026-11-02T09:30:00Z' : null,
     })),
     page: 1,
@@ -1254,6 +1254,80 @@ const withExpressions: Record<string, FixtureRoute> = {
     ({ type: null, fields: [], functions: [] } satisfies ExpressionScope),
 }
 
+/** The locales of the application in the Label translations state: English, Vietnamese, Japanese and German. */
+const multilingualLocales = ['en', 'vi', 'ja', 'de']
+
+/**
+ * The texts that Vietnamese, Japanese and German translate, by key. A text with no entry here is English only. A text that
+ * lacks one of these locales is not translated into it yet, which the Label translations state shows.
+ */
+const multilingualTranslations: Record<string, Record<string, string>> = {
+  'application.title': { vi: 'Yêu cầu mua hàng', ja: '購買依頼', de: 'Einkaufsanforderungen' },
+  'application.description': {
+    vi: 'Yêu cầu mua hàng và phê duyệt chúng.',
+    ja: '購入を依頼し、承認します。',
+    de: 'Einkäufe anfordern und genehmigen.',
+  },
+  'request.label': { vi: 'Yêu cầu mua hàng', ja: '購買依頼', de: 'Einkaufsanforderung' },
+  'request.title': { vi: 'Tiêu đề', ja: 'タイトル' },
+  'request.amount': { vi: 'Số tiền', ja: '金額', de: 'Betrag' },
+  'supplier.label': { vi: 'Nhà cung cấp', ja: 'サプライヤー', de: 'Lieferant' },
+  'supplier.title': { vi: 'Tiêu đề', ja: 'タイトル', de: 'Titel' },
+  'supplier.amount': { vi: 'Số tiền', ja: '金額', de: 'Betrag' },
+  'category.label': { vi: 'Danh mục', ja: 'カテゴリー', de: 'Kategorie' },
+  'category.title': { vi: 'Tiêu đề', de: 'Titel' },
+  'category.amount': { vi: 'Số tiền', ja: '金額', de: 'Betrag' },
+  'requestList.title': { vi: 'Yêu cầu', ja: '依頼一覧', de: 'Anfragen' },
+  'request.sections.details': { vi: 'Chi tiết', ja: '詳細', de: 'Details' },
+  'requestApproval.review': { vi: 'Xem xét yêu cầu', ja: '依頼を確認', de: 'Anfrage prüfen' },
+  'task.approve': { vi: 'Phê duyệt', ja: '承認', de: 'Genehmigen' },
+  'task.reject': { vi: 'Từ chối', ja: '却下' },
+}
+
+/**
+ * The Request entity of the Label translations state: Typical's, with a description that the designer draws as a label box.
+ */
+function multilingualEntityResource(): StudioResource {
+  const typical = entityResource(typicalFolder, 0)
+  return {
+    ...typical,
+    content: { ...typical.content, description: { textKey: 'request.description' } },
+  }
+}
+
+/**
+ * The names of the Label translations state: Typical's, in four locales. The description of Request is in English and
+ * Vietnamese only, so its label box shows the untranslated line.
+ */
+function multilingualNames(): StudioNames {
+  const own = names(typicalFolder)
+  return {
+    ...own,
+    locales: multilingualLocales,
+    texts: [
+      ...own.texts.map((text) => ({ ...text, texts: { ...text.texts, ...multilingualTranslations[text.key] } })),
+      {
+        key: 'request.description',
+        texts: {
+          [locale]: 'A purchase that a person asks for, with its amount and the supplier who sells it.',
+          vi: 'Một khoản mua mà người dùng yêu cầu, gồm số tiền và nhà cung cấp bán hàng đó.',
+        },
+        usedBy: 1,
+      },
+    ],
+  }
+}
+
+/**
+ * The routes of the Label translations state: Typical's, with the Request entity's description and the names in four
+ * locales. Its description's Translations button opens the dialog with a field for each language.
+ */
+const multilingual: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  [`${folderPath}/resources/${typicalEntityId}`]: () => multilingualEntityResource(),
+  [`${folderPath}/names`]: () => multilingualNames(),
+}
+
 /** The plan the author approved: a summary, the three changes that the draft makes to the package's files and two criteria. */
 const approvedPlan = {
   summary: 'Raise the first approval limit to 1000, and move the review limit into its own file.',
@@ -1949,6 +2023,7 @@ export const studioFixtures = {
   askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,
   withExpressions,
+  multilingual,
   empty: { [appsPath]: () => ({ items: [] }) satisfies { items: StudioApplication[] } },
   loading: { [appsPath]: () => new Promise<never>(() => {}) },
   failed: { [appsPath]: () => new Response(null, { status: 500 }) },

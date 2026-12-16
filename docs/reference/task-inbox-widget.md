@@ -112,9 +112,9 @@ form of its step over the subject record and a button for each outcome.
   keys, show as a completion's do. A `409` with no keys shows that the task is completed, and a `403` that it is
   assigned to someone else. While the form has a change, a link, Back or the browser asks
   [Leave without saving?](studio.md#editor) on every step.
-- **Undo, Discard and problems.** _(planned, #6249)_ The task's form has Undo and Redo on the save bar. Discard acts
-  at once and shows a notice with Undo for ten seconds, as a site's form does. The bar shows its problems too, see
-  [saving](form-widget.md#saving).
+- **Undo and Discard.** The task's form has Undo and Redo on the save bar. Discard acts at once and shows a notice
+  with Undo for ten seconds, as a site's form does, see [saving](form-widget.md#saving).
+- **Problems.** The bar shows the task's problems too, see [saving](form-widget.md#saving).
 - **A missing task.** A task that the task API answers `404` for shows under the inbox page's
   heading "This task does not exist, or you cannot open it." ("Công việc này không tồn tại hoặc bạn không có quyền
   mở.", `shell.task.notFound`), and one link, Go to Tasks (`shell.record.goToList`). `RecordNotFound` draws it and

@@ -45,6 +45,7 @@ import {
   entityFieldButton,
   entityFieldLink,
   entityFieldNames,
+  fieldPanelPart,
   openEntityField,
   openSearchPrivacy,
 } from '../test/entityFields'
@@ -1469,7 +1470,7 @@ describe('EntityDesigner', () => {
       expect(await screen.findByTestId('studio-field-drawer')).toHaveFocus()
     })
 
-    it('gives the groups of the field drawer no page inset, and the groups of the General section the inset of the page', async () => {
+    it("gives the groups of the field drawer the panel's inset, not the page's, and the groups of the General section the inset of the page", async () => {
       const value = entity({ fields: [...entity().fields.slice(0, 2), { name: 'note', type: 'text' }] })
       renderRouted(
         <ContentInsetContext.Provider value={24}>
@@ -1483,7 +1484,8 @@ describe('EntityDesigner', () => {
       const generalInsets = within(screen.getByTestId('studio-section-general')).getAllByTestId('content-inset')
 
       expect(drawerInsets.length).toBeGreaterThan(0)
-      drawerInsets.forEach((inset) => expect(inset).toHaveTextContent(/^0$/))
+      // The side panel's inset, 12, which the parts' rules reach past, so none of the page's 24 reaches the drawer.
+      drawerInsets.forEach((inset) => expect(inset).toHaveTextContent(/^12$/))
       expect(generalInsets.length).toBeGreaterThan(0)
       generalInsets.forEach((inset) => expect(inset).toHaveTextContent(/^24$/))
     })
@@ -1702,6 +1704,8 @@ describe('EntityDesigner', () => {
     const description = screen.getByTestId('studio-field-/description')
     const box = within(description).getByRole('textbox', { name: languageName('en', 'en') })
     expect(box).toHaveValue('What an invoice is for')
+    // A description of a sentence or more is a growing text area, see docs/reference/studio.md#label-texts.
+    expect(box.tagName).toBe('TEXTAREA')
     expect(follows(screen.getByTestId('studio-field-/name'), description)).toBe(true)
     expect(follows(screen.getByTestId('studio-field-/label'), description)).toBe(true)
     expect(follows(description, screen.getByTestId('studio-field-/displayField'))).toBe(true)
@@ -1765,6 +1769,8 @@ describe('EntityDesigner', () => {
     const onChange = renderDesigner(entityLabelled(1))
 
     const help = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help')
+    // A field's help is one line, also in the 320 px side panel, see docs/reference/studio-resource-form.md#labels.
+    expect(within(help).getByRole('textbox').tagName).toBe('INPUT')
     await userEvent.type(within(help).getByRole('textbox'), 'The code')
     await doneEntityField()
 
@@ -2781,6 +2787,11 @@ describe('EntityDesigner', () => {
     expect(router.state.location.search).toBe('?validation=totalPositive')
     expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('totalPositive')
     expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveFocus()
+    expect(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }).tagName,
+    ).toBe('TEXTAREA')
 
     await chooseOption('code', screen.getByTestId('studio-field-/validations/0/field'))
     await userEvent.clear(panel.getByRole('textbox', { name: labelOf('validations.name') }))
@@ -3332,15 +3343,19 @@ describe('EntityDesigner', () => {
   })
 })
 
-/** The titles of the groups in the drawer, in order, without those of the groups inside them. */
+/** The titles of the parts of the field panel, in order, each one a level-three heading, see docs/reference/entity-designer.md#the-drawer-and-its-groups. */
 function groupTitles(drawer: HTMLElement): string[] {
-  const body = within(drawer).getByTestId('studio-field-drawer')
-  return (
-    Array.from(body.children)
-      .filter((child) => child.tagName === 'FIELDSET')
-      // A group's title is the first element with an id in its legend, the one its fieldset is named by.
-      .map((group) => group.querySelector('legend [id]')?.textContent ?? '')
-  )
+  return within(drawer)
+    .getAllByRole('heading', { level: 3 })
+    .map((heading) => heading.textContent ?? '')
+}
+
+/** Checks that a part's folded summary shows beside its heading, outside it, and that the part is named by its title alone. */
+function expectFoldSummary(part: HTMLElement, title: string, summary: string) {
+  const shown = within(part).getByText(`· ${summary}`)
+  expect(shown).toBeVisible()
+  expect(within(part).getByRole('heading', { level: 3 })).not.toContainElement(shown)
+  expect(part).toHaveAccessibleName(title)
 }
 
 describe('the groups of the field drawer', () => {
@@ -3354,24 +3369,23 @@ describe('the groups of the field drawer', () => {
     const drawer = await openEntityField(1)
 
     expect(groupTitles(drawer)).toEqual(['General', 'Text settings', 'Value', 'Validations', 'Search and privacy'])
-    const settings = within(drawer).getByRole('group', {
-      name: text('shell.studio.field.entity.fields.group.type.text'),
-    })
+    fieldPanelPart(drawer, text('shell.studio.field.entity.fields.group.general'))
+    const settings = fieldPanelPart(drawer, text('shell.studio.field.entity.fields.group.type.text'))
     expect(
       within(settings).getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxLength') }),
     ).toHaveValue('20')
     // Required and Unique are Input's, under Value, and no limit of the text is.
-    const value = within(drawer).getByRole('group', { name: text('shell.studio.field.entity.fields.group.value') })
+    const value = fieldPanelPart(drawer, text('shell.studio.field.entity.fields.group.value'))
     expect(value).toContainElement(screen.getByTestId('studio-field-/fields/1/required'))
     expect(
-      within(
-        within(drawer).getByRole('group', { name: text('shell.studio.field.entity.fields.group.validation') }),
-      ).queryByRole('spinbutton'),
+      within(fieldPanelPart(drawer, text('shell.studio.field.entity.fields.group.validation'))).queryByRole(
+        'spinbutton',
+      ),
     ).toBeNull()
 
-    // Search and privacy starts folded, with "Off" after its title, and draws none of its fields.
-    const group = within(drawer).getByRole('group', { name: searchPrivacy })
-    expect(within(group).getByText(`${searchPrivacy} · ${text('shell.studio.entity.searchPrivacyOff')}`)).toBeVisible()
+    // Search and privacy starts folded, with "Off" after its title outside the heading, and draws none of its fields.
+    const part = fieldPanelPart(drawer, searchPrivacy)
+    expectFoldSummary(part, searchPrivacy, text('shell.studio.entity.searchPrivacyOff'))
     expect(showSearchPrivacy()).toHaveAttribute('aria-expanded', 'false')
     expect(within(drawer).queryByRole('checkbox', { name: labelOf('fields.sensitive') })).toBeNull()
     expect(within(drawer).queryByRole('checkbox', { name: labelOf('fields.searchable') })).toBeNull()
@@ -3384,14 +3398,46 @@ describe('the groups of the field drawer', () => {
 
     const drawer = await openEntityField(0)
 
-    const group = within(drawer).getByRole('group', { name: searchPrivacy })
-    expect(within(group).getByText(`${searchPrivacy} · Searchable, Sensitive`)).toBeVisible()
+    expectFoldSummary(fieldPanelPart(drawer, searchPrivacy), searchPrivacy, 'Searchable, Sensitive')
     await userEvent.click(showSearchPrivacy())
     expect(within(drawer).getByRole('checkbox', { name: labelOf('fields.sensitive') })).toBeChecked()
     // Searchable is a checkbox with its label on the right, and Exact lookup shows with Sensitive on.
     expect(within(drawer).getByRole('checkbox', { name: labelOf('fields.searchable') })).toBeChecked()
     expect(within(drawer).getByRole('checkbox', { name: labelOf('fields.exactLookup') })).toBeChecked()
     expect(within(drawer).queryByRole('switch')).toBeNull()
+  })
+
+  it('runs the rule above each part after the first to the panel edges, through the inset of the panel', async () => {
+    renderDesigner(entity())
+
+    const drawer = await openEntityField(1)
+
+    // Five parts draw four rules. Each rule's negative side margin is the panel's inset, so it reaches the panel's edges.
+    const rules = within(drawer).getAllByRole('separator')
+    expect(rules).toHaveLength(4)
+    for (const rule of rules) {
+      expect(rule).toHaveStyle({ margin: '0 -12px' })
+    }
+  })
+
+  it('lets a read-only designer open and close Search and privacy, whose fold stays enabled', async () => {
+    renderDesigner(entity(), vi.fn(), names, true)
+
+    const drawer = await openEntityField(1)
+    expectFoldSummary(
+      fieldPanelPart(drawer, searchPrivacy),
+      searchPrivacy,
+      text('shell.studio.entity.searchPrivacyOff'),
+    )
+    expect(showSearchPrivacy()).toBeEnabled()
+
+    await userEvent.click(showSearchPrivacy())
+
+    expect(within(drawer).getByRole('checkbox', { name: labelOf('fields.sensitive') })).toBeDisabled()
+    const hide = screen.getByRole('button', { name: text('shell.section.hide', { title: searchPrivacy }) })
+    expect(hide).toBeEnabled()
+    await userEvent.click(hide)
+    expect(within(drawer).queryByRole('checkbox', { name: labelOf('fields.sensitive') })).toBeNull()
   })
 
   it('shows a boolean field with no group of the type, and a reference field with a Value group for Matched', async () => {
@@ -3447,9 +3493,7 @@ describe('the groups of the field drawer', () => {
       '10',
     )
     // Range and Digits are in the type's group, not in Value.
-    const typeGroup = within(decimal).getByRole('group', {
-      name: text('shell.studio.field.entity.fields.group.type.decimal'),
-    })
+    const typeGroup = fieldPanelPart(decimal, text('shell.studio.field.entity.fields.group.type.decimal'))
     expect(typeGroup).toContainElement(range)
 
     const integer = await openEntityField(1)
@@ -3669,7 +3713,7 @@ describe('the groups of the field drawer', () => {
     })
     const validations = [validation('first', 'total'), validation('second', 'code'), validation('third', 'total')]
     const group = (drawer: HTMLElement) =>
-      within(drawer).getByRole('group', { name: text('shell.studio.field.entity.fields.group.validation') })
+      fieldPanelPart(drawer, text('shell.studio.field.entity.fields.group.validation'))
 
     it('lists only the validations whose field is this field, each a link, and the Validations section lists every one', async () => {
       renderDesigner(entity({ validations }))
@@ -3703,12 +3747,15 @@ describe('the groups of the field drawer', () => {
       await waitFor(() => expect(screen.queryByTestId('studio-field-panel')).toBeNull())
     })
 
-    it('puts Add validation on the group title row as a secondary button, and opens a new validation set to this field', async () => {
+    it('puts Add validation on the part heading row as a secondary button, and opens a new validation set to this field', async () => {
       const onChange = renderDesigner(entity({ validations: [validations[0]] }))
 
       const drawer = await openEntityField(0)
-      const add = within(group(drawer)).getByRole('button', { name: text('shell.studio.entity.addValidation') })
-      expect(group(drawer).querySelector('legend')).toContainElement(add)
+      const part = group(drawer)
+      const add = within(part).getByRole('button', { name: text('shell.studio.entity.addValidation') })
+      // The heading row is a part's first element, and the button sits in it, beside the heading.
+      expect(part.firstElementChild).toContainElement(add)
+      expect(part.firstElementChild).toContainElement(within(part).getByRole('heading', { level: 3 }))
       expect(buttonVariant(add)).toBe('outlined')
 
       await userEvent.click(add)
@@ -3834,7 +3881,7 @@ describe('where the value of a field comes from', () => {
     renderDesigner(entity({ fields: [{ name: 'code', type: 'text', required: true }] }))
     const drawer = await openEntityField(0)
 
-    const value = within(drawer).getByRole('group', { name: labelOf('fields.group.value') })
+    const value = fieldPanelPart(drawer, labelOf('fields.group.value'))
     const choice = within(value).getByRole('radiogroup', { name: labelOf('fields.valueSource') })
     // The settings of the chosen way follow it, under its own radio, and the other ways show none.
     expect(follows(radio(drawer, 'Input'), within(value).getByTestId('studio-field-/fields/0/required'))).toBe(true)
@@ -4188,14 +4235,11 @@ describe('the texts of the entity designer', () => {
     }
   })
 
-  it.each(['noValidationAtField', 'searchPrivacyHeading', 'searchPrivacyOff'])(
-    'has the text %s in English and Vietnamese',
-    (key) => {
-      for (const catalogue of [platformEnglish, platformVietnamese] as Record<string, string>[]) {
-        expect(catalogue[`shell.studio.entity.${key}`]).toBeTruthy()
-      }
-    },
-  )
+  it.each(['noValidationAtField', 'searchPrivacyOff'])('has the text %s in English and Vietnamese', (key) => {
+    for (const catalogue of [platformEnglish, platformVietnamese] as Record<string, string>[]) {
+      expect(catalogue[`shell.studio.entity.${key}`]).toBeTruthy()
+    }
+  })
 
   it.each(['general', 'fields', 'validations', 'indexes'])(
     'has a title and a line for the %s section in English and Vietnamese',

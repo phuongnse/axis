@@ -446,7 +446,10 @@ describe('the list of objects', () => {
       0,
       (list) => (
         <SectionParts>
-          <SectionPart testName="modules" heading={{ title: text('shell.studio.section.application.modules') }}>
+          <SectionPart
+            testName="modules"
+            heading={{ title: text('shell.studio.section.application.modules'), line: '' }}
+          >
             {list}
           </SectionPart>
         </SectionParts>

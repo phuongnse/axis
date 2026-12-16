@@ -162,6 +162,8 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
     "Saved record": (state) =>
       state.getByRole("button", { name: "Submit for approval", exact: true }),
     "Saved record with a change": (state) => state.getByTestId("form-save-bar"),
+    "Saved record save failed": (state) =>
+      state.getByTestId("save-bar-problems"),
     "Record not found": (state) => state.getByTestId("record-not-found"),
     Task: (state) =>
       state.getByRole("group", {
@@ -968,6 +970,7 @@ const framedPreviews: Record<
       "Overview of a new application",
       "Entity",
       "Entity with expressions",
+      "Entity field",
       "Policy matrix",
       "Releases",
       "History",
@@ -988,6 +991,7 @@ const framedPreviews: Record<
       "Publish page",
       "Problems panel with many problems",
       "Filter dialog",
+      "Label translations",
     ],
     pickedInState: true,
   },
@@ -1065,11 +1069,11 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
     .poll(() => pageFrame.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 
+  // Delete is the page's own button. A click by dispatch keeps the frame scrolled, where Playwright would scroll it back.
   await page
-    .getByTestId("studio-save-bar")
-    .getByRole("button", { name: text("shell.studio.discard"), exact: true })
-    .click();
-  const dialog = await waitForDialog(page, text("shell.studio.discardConfirm"));
+    .getByRole("button", { name: text("shell.studio.delete.button"), exact: true })
+    .dispatchEvent("click");
+  const dialog = await waitForDialog(page, text("shell.studio.deleteConfirm"));
 
   const dialogBox = await dialog.boundingBox();
   const screenBox = await screen.boundingBox();
@@ -1725,6 +1729,33 @@ for (const mode of modes) {
     expect(recording.errors).toEqual([]);
   });
 }
+
+test("the label translations state opens the description's Translations dialog with a field for each language, in order, and the untranslated notice", async ({
+  page,
+}) => {
+  const recording = await openHarness(
+    page,
+    "?preview=studio&mode=light&state=label-translations",
+  );
+  // The dialog lists the box's language first, then the application's other languages in their order.
+  const dialog = await waitForDialog(
+    page,
+    text("shell.studio.label.translationsTitle"),
+  );
+  const boxes = dialog.getByRole("textbox");
+  await expect(boxes).toHaveCount(4);
+  const languages = ["English", "Vietnamese", "Japanese", "German"];
+  for (const [index, language] of languages.entries()) {
+    await expect(boxes.nth(index)).toHaveAccessibleName(language);
+  }
+  // Japanese and German lack the description's text, so one general line shows under its box.
+  await expect(
+    page
+      .getByTestId("studio-field-/description")
+      .getByTestId("studio-label-not-translated"),
+  ).toBeVisible();
+  expect(recording.errors).toEqual([]);
+});
 
 test("the bundle sets window.Axis with one mount for each preview", async ({
   page,

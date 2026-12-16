@@ -190,7 +190,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **An action on an input's value**. It is an icon inside the input, at its end, such as Clear, Copy, Show
   password or a label's Translations. The icon is an `AxisButton` with `inside`, as tall as the input's line, so the
   input stays as tall as every other input.
-- **An action on a text area's value** _(planned, #6268)_. In a text area that grows, such as a long label's, the
+- **An action on a text area's value**. In a text area that grows, such as a long label's, the
   icon sits inside its top end corner. The text keeps clear of it by `size.inputLine + spacing.sm`.
 - **An action on a select's value**. It is an icon joined after the select, such as a reference's Open, the
   two as wide as the field.
@@ -257,7 +257,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   table's **New key** box does.
 - **AxisFieldGroup's required**. `AxisFieldGroup` takes `required`, which draws the shared required mark
   after its title.
-- **A group of fields has no fold or heading of its own** _(planned, #6255)_. `AxisFieldGroup` groups fields inside a part and takes no `fold` or `heading`. A group that folds, or needs a heading and a line, is a `SectionPart`, see [layout](shell.md#layout).
+- **A group of fields has no fold or heading of its own**. `AxisFieldGroup` groups fields inside a part and takes no `fold` or `heading`. A group that folds, or needs a heading and a line, is a `SectionPart`, see [layout](shell.md#layout).
 - **One way to the first error**. A refused action that submits what a person typed, such as Save, Add, Done or Next,
   moves the focus to the first box in error and scrolls it into view. `AxisForm` sets
   `scrollToFirstError={{ focus: true }}`, as the form widget and the filter bar do, and a Vitest check refuses a form
@@ -327,10 +327,10 @@ person reads it before the content it is about.
   `SectionPart`'s message.
 - **An AI request's step.** The Result step puts the accept's status or its conflict first in its body, above the
   checks and the review.
-- **A Studio editor's save messages** _(planned, #6249)_. A resource's editor, a module's editor and a module
+- **A Studio editor's save messages.** A resource's editor, a module's editor and a module
   contract's page put a stale version's conflict, with Reload, a failed save and a failed delete first, above
   their content, as a package's workspace does.
-- **A save's confirmation** _(planned, #6249)_. A save that a person asks for and that succeeds shows "Saved." as a
+- **A save's confirmation.** A save that a person asks for and that succeeds shows "Saved." as a
   success notice for three seconds. It never stays on screen as a label. A new save replaces the notice rather
   than stacking another. The notice outlives the move a save makes, such as a site's form going back to its table.
   A save that Axis makes by itself, such as a package's save before a build, a test or a run, shows none.
@@ -601,9 +601,9 @@ Whether an action asks first follows from whether a person can take it back.
 - **Every resource's editor keeps a history.** Undo and Redo, icons in the
   [save bar](studio-resource-form.md#save-bar) with Ctrl+Z and Ctrl+Shift+Z, step through every change
   of the draft, on every resource kind.
-- **A record's form keeps a history too.** _(planned, #6249)_ A site's form and a task's form have Undo and
+- **A record's form keeps a history too.** A site's form and a task's form have Undo and
   Redo on the save bar, with the same keys, see [saving](form-widget.md#saving).
-- **Discard is undone where the editor keeps a history.** _(planned, #6249)_ Discard puts the draft back as it
+- **Discard is undone where the editor keeps a history.** Discard puts the draft back as it
   started, at once, as one step of the history, and asks nothing. A notice reads "Changes discarded." with Undo
   for ten seconds. The bar's Undo and Ctrl+Z bring the changes back too.
 - **What cannot be taken back is confirmed.** In an editor without a history, such as a [package's files](studio-packages.md#a-packages-files), Discard

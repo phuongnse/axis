@@ -530,6 +530,14 @@ describe('AccountPage', () => {
       expect(screen.getByRole('heading', { level: 1, name: text('shell.account.title') })).toBeVisible()
     })
 
+    it('is one part named Notifications, with its line', async () => {
+      await openNotifications()
+
+      const part = await screen.findByRole('region', { name: text('shell.account.notifications.title') })
+      expect(within(part).getByText(text('shell.account.notifications.line'))).toBeVisible()
+      expect(within(part).getByRole('table')).toBeVisible()
+    })
+
     it('shows a row for each source, each control named by its row and column', async () => {
       await openNotifications()
 

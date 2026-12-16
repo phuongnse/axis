@@ -163,7 +163,10 @@ export function ConsoleDeadLetters({ applications, locale }: ConsoleDeadLettersP
   const page = typeof letters === 'object' ? letters : undefined
 
   return (
-    <SectionPart testId="console-dead-letters" heading={{ title: t('shell.console.deadLetters.title') }}>
+    <SectionPart
+      testId="console-dead-letters"
+      heading={{ title: t('shell.console.deadLetters.title'), line: t('shell.console.deadLetters.line') }}
+    >
       <AxisTable<ConsoleDeadLetterItem>
         rowKey={(item) => item.id}
         columns={columns}

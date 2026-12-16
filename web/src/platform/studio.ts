@@ -616,11 +616,17 @@ export async function fetchStudioNames(application: string, signal?: AbortSignal
   return (await response.json()) as StudioNames
 }
 
-/** One file of an application's package, as `GET .../package-files` lists it. `version` is the SHA-256 of its bytes. */
+/**
+ * One file of an application's package, as `GET .../package-files` lists it. `version` is the SHA-256 of its bytes.
+ * `updatedAt` and `updatedBy` are the file's last Studio write, and `null` unless the file still has the version that the
+ * write left, see docs/reference/studio-packages.md#the-authoring-api.
+ */
 export interface StudioPackageFileItem {
   package: string
   path: string
   version: string
+  updatedAt: string | null
+  updatedBy: StudioWriter | null
 }
 
 /** The path of a package file's route, each segment of the id and the path encoded. */
@@ -881,6 +887,12 @@ export async function saveStudioRunInputs(
   return { status: 'saved', version: ((await response.json()) as { version: string }).version }
 }
 
+/** The writer of a Studio write: the user id, and the profile name, else the name stored with the write, see docs/reference/studio-resource-form.md#resource-activity. */
+export interface StudioWriter {
+  id: string
+  name: string
+}
+
 /**
  * One resource of the folder or of a module the application uses, as `GET .../resource-activity` answers it. `titles` and
  * `descriptions` are set for a module resource only, see docs/reference/studio-resource-form.md#resource-activity.
@@ -891,7 +903,7 @@ export interface StudioResourceActivityItem {
   status: 'new' | 'changed' | 'published' | null
   titles: Record<string, string> | null
   descriptions: Record<string, string> | null
-  modifiedBy: string | null
+  modifiedBy: StudioWriter | null
   modifiedAt: string | null
 }
 
@@ -921,7 +933,7 @@ export interface StudioKindListItem {
   module: string | null
   moduleLabel: string | null
   status: 'new' | 'changed' | 'published' | null
-  modifiedBy: string | null
+  modifiedBy: StudioWriter | null
   modifiedAt: string | null
 }
 

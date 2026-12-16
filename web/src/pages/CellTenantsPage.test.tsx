@@ -54,6 +54,8 @@ const acme: CellTenant = {
   },
   newestArchiveAt: hoursAgo(30),
   deleteAfter: null,
+  updatedAt: '2026-12-01T09:30:00Z',
+  updatedBy: 'operator',
 }
 const beta: CellTenant = {
   id: 'beta',
@@ -64,6 +66,8 @@ const beta: CellTenant = {
   usage: noUsage,
   newestArchiveAt: null,
   deleteAfter: null,
+  updatedAt: null,
+  updatedBy: null,
 }
 const gamma: CellTenant = {
   id: 'gamma',
@@ -74,7 +78,12 @@ const gamma: CellTenant = {
   usage: noUsage,
   newestArchiveAt: hoursAgo(2),
   deleteAfter: null,
+  updatedAt: '2026-12-02T09:30:00Z',
+  updatedBy: 'tenant-administrator',
 }
+
+// The publisher adds a verified host, so a tenant changed by the platform itself shows System.
+const delta: CellTenant = { ...gamma, id: 'delta', updatedAt: '2026-12-03T09:30:00Z', updatedBy: 'system' }
 
 const tenantPage = (items: CellTenant[], totalCount = items.length) => ({ items, page: 1, pageSize: 20, totalCount })
 
@@ -364,6 +373,8 @@ describe('CellTenantsPage', () => {
       'shell.cell.tenants.applications',
       'shell.cell.tenants.emailsToday',
       'shell.cell.tenants.newestArchive',
+      'shell.table.updated',
+      'shell.table.updatedBy',
     ]
     await openDropdown()
     expect([...allOptionTexts()].sort()).toEqual(titles.map((key) => text(key)).sort())
@@ -413,6 +424,52 @@ describe('CellTenantsPage', () => {
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('id'))
     expect(queryOf(urls.at(-1)!).get('page')).toBeNull()
     expect(address()).toBe('?sort=id')
+  })
+
+  it('ends with Updated and Updated by, shows the kind of actor as plain words and never asks who the person is', async () => {
+    const urls = stubTenants(200, [acme, beta, gamma, delta])
+    renderPage()
+
+    await loadedTable()
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
+    expect(headers.slice(-2)).toEqual([text('shell.table.updated'), text('shell.table.updatedBy')])
+    const updated = headers.indexOf(text('shell.table.updated'))
+    const rows = dataRows()
+    expect(within(rows[0]).getAllByRole('cell')[updated].querySelector('time')?.getAttribute('datetime')).toBe(
+      acme.updatedAt,
+    )
+    const actors = rows.map((row) => within(row).getAllByRole('cell')[updated + 1])
+    expect(actors.map((cell) => cell.textContent)).toEqual([
+      text('shell.cell.actor.operator'),
+      '—',
+      text('shell.cell.actor.tenantAdministrator'),
+      text('shell.table.system'),
+    ])
+    for (const cell of actors) {
+      expect(within(cell).queryByRole('link')).toBeNull()
+    }
+    expect(within(rows[1]).getAllByRole('cell')[updated]).toHaveTextContent('—')
+    expect(urls.filter((url) => url.startsWith('/api/me'))).toEqual([])
+  })
+
+  it('sorts both closing columns from the header', async () => {
+    const urls = stubTenants(200, [acme, beta, gamma])
+    renderPage()
+
+    await loadedTable()
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.table.updated') }))
+    await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('updatedAt'))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.table.updatedBy') }))
+    await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('updatedBy'))
+  })
+
+  it('sends a filter on Updated by as the text typed, which the server compares with the kind code', async () => {
+    const filter = JSON.stringify({ all: [{ field: 'updatedBy', op: 'contains', value: 'operator' }] })
+    const urls = stubTenants(200, [acme])
+    renderPage(vi.fn(), `/?${new URLSearchParams({ filter })}`)
+
+    await loadedTable()
+    expect(queryOf(urls[0]).get('filter')).toBe(filter)
   })
 
   it('has no sort on the hosts, which are a list', async () => {

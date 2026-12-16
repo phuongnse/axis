@@ -27,18 +27,20 @@ function barProps({ undoable = true, redoable = false, ...props }: BarOptions, h
   }
 }
 
+/** Draws the bar with its handlers, and returns them with `rerender`, which draws the bar again with other props. */
 function renderBar(options: BarOptions = {}) {
   const handlers = { onUndo: vi.fn(), onRedo: vi.fn(), onDiscard: vi.fn(), onSave: vi.fn() }
-  render(
+  const view = (props: BarOptions) => (
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <main>
-          <SaveBar {...barProps(options, handlers)} />
+          <SaveBar {...barProps(props, handlers)} />
         </main>
       </TextProvider>
-    </ThemeModeProvider>,
+    </ThemeModeProvider>
   )
-  return handlers
+  const result = render(view(options))
+  return { ...handlers, rerender: (next: BarOptions) => result.rerender(view(next)) }
 }
 
 describe('SaveBar', () => {
@@ -167,7 +169,7 @@ describe('SaveBar', () => {
   })
 
   it('asks before Discard, and Cancel leaves the changes', async () => {
-    const { onDiscard } = renderBar()
+    const { onDiscard } = renderBar({ history: undefined })
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
@@ -178,7 +180,7 @@ describe('SaveBar', () => {
   })
 
   it('finishes the Discard dialog in a solid red Discard', async () => {
-    renderBar()
+    renderBar({ history: undefined })
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
@@ -189,13 +191,68 @@ describe('SaveBar', () => {
   })
 
   it('discards once the dialog is confirmed with Discard', async () => {
-    const { onDiscard } = renderBar()
+    const { onDiscard } = renderBar({ history: undefined })
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.discard') }))
 
     expect(onDiscard).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Discard with history', () => {
+  it('discards at once with no dialog, and shows a notice with Undo', async () => {
+    const { onDiscard } = renderBar()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+
+    expect(onDiscard).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.discarded'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.studio.undoDiscard') })).toBeInTheDocument()
+  })
+
+  it('calls onUndo once from the notice, and closes the notice', async () => {
+    const { onUndo } = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.undoDiscard') }))
+
+    expect(onUndo).toHaveBeenCalledOnce()
+    await waitFor(() => expect(screen.queryByText(text('shell.studio.discarded'))).not.toBeInTheDocument())
+  })
+
+  it('keeps the bar after a Discard, with Undo on, no Discard and Save off', async () => {
+    const bar = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+
+    bar.rerender({ unsaved: false, saveable: false })
+
+    const drawn = screen.getByTestId('studio-save-bar')
+    expect(within(drawn).getByRole('button', { name: text('shell.studio.undo') })).toBeEnabled()
+    expect(within(drawn).queryByRole('button', { name: text('shell.studio.discard') })).not.toBeInTheDocument()
+    expect(within(drawn).getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
+  })
+
+  it('closes the notice and brings Discard back once something is unsaved again', async () => {
+    const bar = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+    bar.rerender({ unsaved: false, saveable: false })
+
+    bar.rerender({ unsaved: true, saveable: true })
+
+    await waitFor(() => expect(screen.queryByText(text('shell.studio.discarded'))).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: text('shell.studio.discard') })).toBeInTheDocument()
+  })
+
+  it('is not drawn after a Discard once the history has nothing to undo', async () => {
+    const bar = renderBar()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
+
+    bar.rerender({ unsaved: false, saveable: false, undoable: false })
+
+    expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
   })
 })
 
@@ -235,7 +292,7 @@ describe('Ctrl+S and Cmd+S while the bar shows', () => {
   })
 
   it('stops the browser dialog inside an open dialog but does not save', async () => {
-    const { onSave } = renderBar()
+    const { onSave } = renderBar({ history: undefined })
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
 
@@ -246,7 +303,7 @@ describe('Ctrl+S and Cmd+S while the bar shows', () => {
   })
 
   it('saves again once the Discard dialog is cancelled, as a closed dialog stays in the page', async () => {
-    const { onSave } = renderBar()
+    const { onSave } = renderBar({ history: undefined })
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
@@ -277,5 +334,62 @@ describe('Ctrl+S and Cmd+S while the bar shows', () => {
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
     expect(fireEvent.keyDown(document.body, { key: 's', ctrlKey: true })).toBe(true)
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('problems on the bar', () => {
+  const problemButton = (name: string) => within(screen.getByTestId('studio-save-bar')).getByRole('button', { name })
+
+  it('shows "1 problem" and "3 problems" after Undo and Redo, before Discard and Save', () => {
+    const onShow = vi.fn()
+    const { rerender } = renderBar({ problems: { count: 1, onShow } })
+
+    const oneProblem = problemButton(text('shell.studio.jsonView.problem'))
+    const undo = within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.undo') })
+    expect(undo.compareDocumentPosition(oneProblem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      oneProblem.compareDocumentPosition(problemButton(text('shell.studio.discard'))) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    rerender({ problems: { count: 3, onShow } })
+    expect(problemButton(text('shell.studio.jsonView.problems', { count: 3 }))).toBeInTheDocument()
+  })
+
+  it('stays shown with nothing unsaved while a count is above zero, with no Discard', () => {
+    renderBar({ unsaved: false, saveable: false, problems: { count: 3, onShow: vi.fn() } })
+
+    expect(screen.getByTestId('studio-save-bar')).toBeInTheDocument()
+    expect(problemButton(text('shell.studio.jsonView.problems', { count: 3 }))).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).queryByRole('button', { name: text('shell.studio.discard') }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.save') }),
+    ).toBeDisabled()
+  })
+
+  it('is not shown with nothing unsaved and a count of zero', () => {
+    renderBar({ unsaved: false, history: undefined, problems: { count: 0, onShow: vi.fn() } })
+
+    expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
+  })
+
+  it('draws the count without history', () => {
+    renderBar({ history: undefined, problems: { count: 1, onShow: vi.fn() } })
+
+    expect(problemButton(text('shell.studio.jsonView.problem'))).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-save-bar')).queryByRole('button', { name: text('shell.studio.undo') }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('calls onShow on a click on the count', async () => {
+    const onShow = vi.fn()
+    renderBar({ problems: { count: 1, onShow } })
+
+    await userEvent.click(screen.getByTestId('save-bar-problems'))
+
+    expect(onShow).toHaveBeenCalledTimes(1)
   })
 })

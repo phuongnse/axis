@@ -1,3 +1,4 @@
+using Axis.Data.Profiles;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
 using Axis.Studio;
@@ -8,7 +9,8 @@ namespace Axis.Server.Studio;
 /// <summary>
 /// Records who wrote each file of an application folder in Studio, with the version the write left, in
 /// <c>axis.resource_writes</c>, and reads those rows back for <c>GET .../resource-activity</c>, see
-/// <c>docs/reference/studio-resource-form.md#resource-activity</c>. A record is made after the file is written, and a
+/// <c>docs/reference/studio-resource-form.md#resource-activity</c>, and for <c>GET .../package-files</c>, see
+/// <c>docs/reference/studio-packages.md#the-authoring-api</c>. A record is made after the file is written, and a
 /// failed record is logged and never fails the write. A folder whose manifest has no UUID <c>id</c> records nothing.
 /// </summary>
 internal static partial class StudioWriteRecords
@@ -64,6 +66,64 @@ internal static partial class StudioWriteRecords
         }
     }
 
+    /// <summary>
+    /// Forgets the record of each of <paramref name="files"/>, so a later file at the same path is not credited to the old writer.
+    /// A failed delete is logged and never fails the write.
+    /// </summary>
+    public static async Task ForgetAsync(HttpContext httpContext, string folder, IReadOnlyList<string> files)
+    {
+        if (files.Count == 0 || StudioFolder.ReadManifest(folder)?.Id is not { } applicationId)
+        {
+            return;
+        }
+
+        try
+        {
+            var cancellationToken = httpContext.RequestAborted;
+            var connection = await httpContext.RequestServices.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
+            await using var delete = new NpgsqlCommand(
+                "DELETE FROM axis.resource_writes WHERE application_id = @application AND file = ANY(@files)", connection);
+            delete.Parameters.AddWithValue("application", applicationId);
+            delete.Parameters.AddWithValue("files", files.ToArray());
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch (NpgsqlException exception)
+        {
+            LogRecordFailed(
+                httpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Axis.Server.Studio.StudioWriteRecords"),
+                exception);
+        }
+    }
+
+    /// <summary>
+    /// The writer and the time of each of <paramref name="files"/>, each a path of the folder with its current version, by
+    /// file. A file is left out unless its record has that version, so a file changed outside Studio names no writer. The
+    /// writer's name is the current profile name, else the name stored with the write.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, (StudioWriter Writer, DateTimeOffset WrittenAt)>> WritersAsync(
+        NpgsqlConnection connection, string folder, IReadOnlyCollection<(string File, string Version)> files, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, (StudioWriter, DateTimeOffset)>(StringComparer.Ordinal);
+        if (files.Count == 0 || StudioFolder.ReadManifest(folder)?.Id is not { } applicationId)
+        {
+            return result;
+        }
+
+        var writes = await ReadAsync(connection, applicationId, cancellationToken);
+        var matched = files
+            .Where(item => writes.TryGetValue(item.File, out var write) && write.Version == item.Version)
+            .Select(item => (item.File, Write: writes[item.File]))
+            .ToList();
+        var names = await UserProfiles.FindDisplayNamesAsync(
+            connection, [.. matched.Select(item => item.Write.UserId).Distinct()], cancellationToken);
+        foreach (var (file, write) in matched)
+        {
+            result[file] = (new StudioWriter(write.UserId, names.GetValueOrDefault(write.UserId) ?? write.UserName), write.WrittenAt);
+        }
+
+        return result;
+    }
+
     /// <summary>The recorded writes of an application, by file.</summary>
     public static async Task<IReadOnlyDictionary<string, Write>> ReadAsync(
         NpgsqlConnection connection, Guid applicationId, CancellationToken cancellationToken)
@@ -86,3 +146,9 @@ internal static partial class StudioWriteRecords
     [LoggerMessage(LogLevel.Warning, "The writer of a Studio write could not be recorded.")]
     private static partial void LogRecordFailed(ILogger logger, Exception exception);
 }
+
+/// <summary>
+/// The writer of a Studio write: the user id, and the profile name, else the name stored with the write, see
+/// <c>docs/reference/studio-resource-form.md#resource-activity</c>.
+/// </summary>
+internal sealed record StudioWriter(string Id, string Name);

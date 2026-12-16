@@ -270,7 +270,8 @@ export function DetailWidget({ widget, sitePath, recordId, locale, namesPage }: 
             <SectionPart
               key={index}
               testId={`detail-section-${index}`}
-              heading={section.titleKey !== null ? { title: t(section.titleKey) } : undefined}
+              // The configuration gives no description, so the part has no line, see docs/reference/shell.md#layout.
+              heading={section.titleKey !== null ? { title: t(section.titleKey), line: '' } : undefined}
             >
               <TermList
                 terms={section.fields.map(({ field, width }) => ({

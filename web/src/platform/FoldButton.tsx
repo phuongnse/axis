@@ -13,6 +13,7 @@ export function FoldButton({
   values,
   controls,
   size,
+  disabled,
 }: {
   open: boolean
   onToggle: () => void
@@ -22,11 +23,14 @@ export function FoldButton({
   /** The id of the body the fold opens. */
   controls?: string
   size?: 'small'
+  /** Set to `false` for a fold that stays on in a read-only page, such as a part's. */
+  disabled?: boolean
 }) {
   return (
     <AxisButton
       role="subtle"
       size={size}
+      disabled={disabled}
       icon={<Chevron point={open ? 'down' : 'right'} />}
       nameKey={open ? names.hide : names.show}
       nameValues={values}

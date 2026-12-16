@@ -146,6 +146,18 @@ describe('UserPage', () => {
     expect(within(page).getByTestId('user-email')).toBeVisible()
   })
 
+  it('gives the platform section its own line, and each application section one that differs from it', async () => {
+    stubRoles()
+    const page = await openAnn()
+    await within(page).findByText('Purchasing')
+
+    const platform = within(within(page).getByRole('region', { name: text('shell.users.roles.platform') }))
+    expect(platform.getByText(text('shell.users.roles.platform.line'))).toBeVisible()
+    const application = within(within(page).getByRole('region', { name: 'Purchasing' }))
+    expect(application.getByText(text('shell.users.roles.application.line'))).toBeVisible()
+    expect(application.queryByText(text('shell.users.roles.platform.line'))).not.toBeInTheDocument()
+  })
+
   it('offers the developer role and shows it on a person who holds it', async () => {
     stubRoles()
     const page = await openAnn()

@@ -19,6 +19,7 @@ import { StudioPageCanvas } from './StudioPageCanvas'
 import { editJson, jsonText } from '../test/jsonView'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { platformCatalog, text } from '../test/texts'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 // The drag library draws as it is, and the test calls the drop handler that the page designer gives it, because jsdom
 // has no layout to hit-test.
@@ -194,24 +195,26 @@ function LocationProbe() {
 function renderEditor(provided: StudioNames = names) {
   render(
     <MemoryRouter initialEntries={['/studio?app=Shop&resource=dashboard']}>
-      <ThemeModeProvider>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <StudioNamesContext.Provider value={provided}>
-            <StudioEditor
-              application="Shop"
-              item={item}
-              resources={[item]}
-              path={null}
-              diagnosticPaths={[]}
-              addressOf={() => ''}
-              onSaved={vi.fn()}
-              onTextsWritten={vi.fn()}
-              onDeleted={vi.fn()}
-            />
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeModeProvider>
-      <LocationProbe />
+      <NoticeProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <StudioNamesContext.Provider value={provided}>
+              <StudioEditor
+                application="Shop"
+                item={item}
+                resources={[item]}
+                path={null}
+                diagnosticPaths={[]}
+                addressOf={() => ''}
+                onSaved={vi.fn()}
+                onTextsWritten={vi.fn()}
+                onDeleted={vi.fn()}
+              />
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeModeProvider>
+        <LocationProbe />
+      </NoticeProvider>
     </MemoryRouter>,
   )
 }
@@ -244,20 +247,22 @@ describe('a module page', () => {
 
     render(
       <MemoryRouter>
-        <ThemeModeProvider>
-          <TextProvider catalogs={[platformCatalog]} development={false}>
-            <StudioNamesContext.Provider value={names}>
-              <StudioPageCanvas
-                application="Shop"
-                module="checklists"
-                resourceId={pageId}
-                draft={draft}
-                selected=""
-                onSelect={vi.fn()}
-              />
-            </StudioNamesContext.Provider>
-          </TextProvider>
-        </ThemeModeProvider>
+        <NoticeProvider>
+          <ThemeModeProvider>
+            <TextProvider catalogs={[platformCatalog]} development={false}>
+              <StudioNamesContext.Provider value={names}>
+                <StudioPageCanvas
+                  application="Shop"
+                  module="checklists"
+                  resourceId={pageId}
+                  draft={draft}
+                  selected=""
+                  onSelect={vi.fn()}
+                />
+              </StudioNamesContext.Provider>
+            </TextProvider>
+          </ThemeModeProvider>
+        </NoticeProvider>
       </MemoryRouter>,
     )
 

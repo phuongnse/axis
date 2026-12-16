@@ -38,6 +38,7 @@ import {
 } from '../test/antd'
 import { cancelEntityField, doneEntityField, openEntityField } from '../test/entityFields'
 import { platformCatalog, text, textPattern } from '../test/texts'
+import { NoticeProvider } from '../platform/NoticeProvider'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
 
@@ -375,8 +376,10 @@ function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
           <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim }}>
             <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
               <MemoryRouter initialEntries={[entry]}>
-                <StudioPage />
-                <Location />
+                <NoticeProvider>
+                  <StudioPage />
+                  <Location />
+                </NoticeProvider>
               </MemoryRouter>
             </ShellAsideContext.Provider>
           </ShellSidebarContext.Provider>
@@ -411,10 +414,12 @@ function renderGuardedPage(entries: string[]) {
                 <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim: () => () => {} }}>
                   <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
                     <UnsavedChangesGuard>
-                      <StudioPage />
-                      <Location />
-                      <Link to="/">Home</Link>
-                      <LeaveWithoutSaving />
+                      <NoticeProvider>
+                        <StudioPage />
+                        <Location />
+                        <Link to="/">Home</Link>
+                        <LeaveWithoutSaving />
+                      </NoticeProvider>
                     </UnsavedChangesGuard>
                   </ShellAsideContext.Provider>
                 </ShellSidebarContext.Provider>
@@ -637,7 +642,9 @@ describe('StudioPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
     await editJson('{ "name": ')
 
-    expect(await screen.findByRole('button', { name: text('shell.studio.jsonView.problem') })).toBeInTheDocument()
+    expect(
+      await within(screen.getByRole('tablist')).findByRole('button', { name: text('shell.studio.jsonView.problem') }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0)
@@ -2011,7 +2018,9 @@ describe('StudioPage publishing', () => {
     expect(
       await screen.findByText('Everything below goes live as a new release, in place of release 3.'),
     ).toBeInTheDocument()
-    const group = screen.getByRole('group', { name: text('shell.studio.publish.release') })
+    // The release is a part named by its heading, with its line.
+    const group = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+    expect(within(group).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
     expect(within(group).getByRole('textbox', { name: text('shell.studio.publish.label') })).toHaveAttribute(
       'maxlength',
       '100',
@@ -2190,8 +2199,8 @@ describe('StudioPage publishing', () => {
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
       expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
-      const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
+      const release = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+      expect(within(release).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
       // The release is the first part, so it draws no rule. The changes draw one between them.
       expect(release.previousElementSibling).toBeNull()
       const rule = sectionOf().previousElementSibling
@@ -2222,8 +2231,8 @@ describe('StudioPage publishing', () => {
       expect(await screen.findByText(text('shell.studio.publish.first'))).toBeVisible()
       expect(screen.queryByTestId('studio-section-publish-changes')).toBeNull()
       // The release part stays on its own, with no rule above it.
-      const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
+      const release = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+      expect(within(release).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
       expect(release.previousElementSibling).toBeNull()
       expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/releases/live/diff'))).toEqual([])
     })

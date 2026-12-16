@@ -175,7 +175,9 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     const { section } = renderResults(request({ kind: 'publish', status: 'succeeded', scenarios: [skipped, finance] }))
 
     expect(section).toHaveAttribute('data-status', 'succeeded')
-    expect(screen.getByRole('heading', { name: text('shell.studio.tests.contractTitle') })).toBeInTheDocument()
+    // The contract scenarios are a part named by their heading, with the contract line.
+    const part = screen.getByRole('region', { name: text('shell.studio.tests.contractTitle') })
+    expect(within(part).getByText(text('shell.studio.tests.contractLine'))).toBeVisible()
     const rows = screen.getAllByTestId('studio-test-result')
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveAttribute('data-outcome', 'skipped')
@@ -289,14 +291,17 @@ describe('StudioTestResults of a package test', () => {
     expect(row).not.toHaveTextContent('sec')
   })
 
-  it('draws the heading unless titled is off', () => {
+  it('draws the results as a part with its heading and line unless titled is off', () => {
     const { section } = renderResults(packageTest())
-    expect(within(section).getByRole('heading', { name: text('shell.studio.tests.title') })).toBeInTheDocument()
+    const part = within(section).getByRole('region', { name: text('shell.studio.tests.title') })
+    expect(within(part).getByText(text('shell.studio.tests.line'))).toBeInTheDocument()
   })
 
-  it('has no heading when titled is off', () => {
+  it('has no heading and no part when titled is off', () => {
     const { section } = renderResults(packageTest(), { titled: false })
     expect(within(section).queryByRole('heading')).not.toBeInTheDocument()
+    expect(within(section).queryByRole('region')).not.toBeInTheDocument()
+    expect(within(section).getAllByTestId('studio-test-result')[0]).toBeInTheDocument()
   })
 
   it('says no test ran when an ended run has none', () => {

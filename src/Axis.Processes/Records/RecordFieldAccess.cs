@@ -19,14 +19,17 @@ public sealed class RecordFieldAccess
     private readonly Dictionary<string, HashSet<string>> _rowLabelled;
     private readonly HashSet<string> _sets;
     private readonly HashSet<string> _setLabelled;
+    private readonly bool _readsRecord;
 
     private RecordFieldAccess(
+        bool readsRecord,
         IReadOnlySet<string>? readable,
         HashSet<string> labelled,
         Dictionary<string, HashSet<string>> rowLabelled,
         HashSet<string> sets,
         HashSet<string> setLabelled)
     {
+        _readsRecord = readsRecord;
         Readable = readable;
         _labelled = labelled;
         _rowLabelled = rowLabelled;
@@ -71,7 +74,8 @@ public sealed class RecordFieldAccess
             }
         }
 
-        return new RecordFieldAccess(readable, labelled, rowLabelled, sets, setLabelled);
+        var readsRecord = PolicyEvaluator.Access(application, held, model, PolicyAction.Read).Granted;
+        return new RecordFieldAccess(readsRecord, readable, labelled, rowLabelled, sets, setLabelled);
     }
 
     /// <summary>The reference fields of <paramref name="child"/> whose label the user may read.</summary>
@@ -113,12 +117,16 @@ public sealed class RecordFieldAccess
     public bool CanRead(string name) => CanRead(Readable, name);
 
     /// <summary>
-    /// <paramref name="record"/> with only the values the user may read, in their order, and only
-    /// the labels they may see.
+    /// <paramref name="record"/> with only the values the user may read, in their order, only
+    /// the labels they may see, and the system fields only for a user with a <c>read</c> grant.
     /// </summary>
     public Record Visible(Record record) =>
         record with
         {
+            CreatedAt = _readsRecord ? record.CreatedAt : null,
+            CreatedBy = _readsRecord ? record.CreatedBy : null,
+            UpdatedAt = _readsRecord ? record.UpdatedAt : null,
+            UpdatedBy = _readsRecord ? record.UpdatedBy : null,
             Values = record.Values
                 .Where(value => CanRead(value.Key))
                 .ToDictionary(value => value.Key, value => value.Value, StringComparer.Ordinal),
