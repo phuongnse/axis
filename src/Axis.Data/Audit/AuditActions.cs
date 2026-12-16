@@ -37,6 +37,8 @@ public static class AuditActions
 
     public const string TaskExpired = "task.expired";
 
+    public const string TaskClosed = "task.closed";
+
     public const string ConnectorCallStaged = "connector.callStaged";
 
     public const string ConnectorCalled = "connector.called";
