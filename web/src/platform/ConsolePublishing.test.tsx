@@ -351,6 +351,22 @@ describe('ConsolePublishing', () => {
     expect(calls.at(-1)?.url).toContain('sort=-requestedAt')
   })
 
+  it('has no heading of its own: the picker sits above two parts, each with its heading and line', async () => {
+    stubServer(() => answer(leave))
+    renderView()
+
+    const picker = await screen.findByRole('combobox', { name: text('shell.console.publishing.application') })
+    expect(screen.queryByRole('heading', { name: 'Publishing' })).toBeNull()
+    const releases = await screen.findByRole('region', { name: text('shell.console.publishing.releases') })
+    const requests = screen.getByRole('region', { name: text('shell.console.publishing.requests') })
+    expect(within(releases).getByText(text('shell.console.publishing.releases.line'))).toBeVisible()
+    expect(within(requests).getByText(text('shell.console.publishing.requests.line'))).toBeVisible()
+    expect(within(releases).getByTestId('console-publishing-releases')).toBeInTheDocument()
+    expect(within(requests).getByTestId('console-publishing-requests')).toBeInTheDocument()
+    expect(picker.compareDocumentPosition(releases) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(releases.compareDocumentPosition(requests) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('offers no publish or activate command and sends nothing but GET requests', async () => {
     const calls = stubServer(() => answer(leave))
     renderView()

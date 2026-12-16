@@ -3,6 +3,7 @@ import { type ReactNode, useContext } from 'react'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
 import { formatDuration } from '../platform/formatValue'
+import { SectionPart } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import type {
   StudioPackageTestResult,
@@ -35,6 +36,8 @@ import { ResourceReference } from './ResourceReference'
  * time when the host sent it, all on one line. A failure's message goes under them in the text colour. An ended run with
  * no test says that no test ran. With `titled` false the section has no heading, for a place that is named already, such
  * as the Tests tab. See docs/reference/studio-packages.md#a-packages-files.
+ * With `titled` the results are one part, with its heading and line, see docs/reference/ai-authoring-in-studio.md#scenario-results
+ * and docs/reference/shell.md#layout.
  */
 export function StudioTestResults({
   request,
@@ -51,37 +54,46 @@ export function StudioTestResults({
   const pending = request.status === 'queued' || request.status === 'running'
   const scenarios = request.scenarios ?? []
   const packageTests = request.packageTests ?? null
+  const isTest = request.kind === 'test'
+  const content = pending ? (
+    <Typography.Text type="secondary">{t('shell.studio.tests.pending')}</Typography.Text>
+  ) : packageTests !== null ? (
+    packageTests.length === 0 ? (
+      <EmptyState text={t('shell.studio.tests.noPackageTests')} />
+    ) : (
+      <ResultList>
+        {packageTests.map((test, index) => (
+          <ResultItem key={`${index}:${test.name}`} outcome={test.outcome}>
+            <PackageTestRow test={test} packageId={request.package ?? ''} fileAddressOf={fileAddressOf} />
+          </ResultItem>
+        ))}
+      </ResultList>
+    )
+  ) : scenarios.length === 0 ? (
+    <EmptyState text={t('shell.studio.tests.none')} />
+  ) : (
+    <ResultList>
+      {scenarios.map((scenario) => (
+        <ResultItem key={scenario.file} outcome={scenario.outcome}>
+          <ScenarioRow scenario={scenario} scenarioAddressOf={scenarioAddressOf} />
+        </ResultItem>
+      ))}
+    </ResultList>
+  )
   return (
     <section data-testid="studio-test-results" data-status={request.status}>
-      {titled && (
-        <Typography.Title level={5}>
-          {t(request.kind === 'test' ? 'shell.studio.tests.title' : 'shell.studio.tests.contractTitle')}
-        </Typography.Title>
-      )}
-      {pending ? (
-        <Typography.Text type="secondary">{t('shell.studio.tests.pending')}</Typography.Text>
-      ) : packageTests !== null ? (
-        packageTests.length === 0 ? (
-          <EmptyState text={t('shell.studio.tests.noPackageTests')} />
-        ) : (
-          <ResultList>
-            {packageTests.map((test, index) => (
-              <ResultItem key={`${index}:${test.name}`} outcome={test.outcome}>
-                <PackageTestRow test={test} packageId={request.package ?? ''} fileAddressOf={fileAddressOf} />
-              </ResultItem>
-            ))}
-          </ResultList>
-        )
-      ) : scenarios.length === 0 ? (
-        <EmptyState text={t('shell.studio.tests.none')} />
+      {titled ? (
+        <SectionPart
+          testName="test-results"
+          heading={{
+            title: t(isTest ? 'shell.studio.tests.title' : 'shell.studio.tests.contractTitle'),
+            line: t(isTest ? 'shell.studio.tests.line' : 'shell.studio.tests.contractLine'),
+          }}
+        >
+          {content}
+        </SectionPart>
       ) : (
-        <ResultList>
-          {scenarios.map((scenario) => (
-            <ResultItem key={scenario.file} outcome={scenario.outcome}>
-              <ScenarioRow scenario={scenario} scenarioAddressOf={scenarioAddressOf} />
-            </ResultItem>
-          ))}
-        </ResultList>
+        content
       )}
     </section>
   )

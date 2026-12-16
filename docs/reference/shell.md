@@ -189,7 +189,7 @@ their own controls where they expect them.
 
 - **Titles and their descriptions**. From largest to smallest: the page title is `PageHeading`'s h1 at `heading4`; the side panel title is the `aside`'s h2, one step smaller; a part's heading is `SectionPart`'s h2 on a page and h3 in a side panel, at `heading5`, in heavy weight; a field group's title and a field's label are a `legend` and a `label` at body size, in medium weight. Each description sits right under what it describes, in `textMuted`: the page's line, the panel's line, the part's line and the field's help, which is smaller. The larger gap comes after the description: `spacing-sm` before a part's body and `spacing-xs` before a field's input. A closed part keeps no gap under its heading, so its rules sit evenly. The sizes live in the code.
 - **Every part has its line**. One short line says what the part holds, such as "How long the text may be." for Text settings, as every field has its help. A part whose title an application's configuration gives, such as a `section` widget, a form's or a detail's section, or a chart, has no line, because the configuration gives no description.
-- **Every tab and view is made of parts** _(planned, #6255)_. Every tab, and every view of a platform, console, cell or Studio page, holds one or more `SectionPart`s, single-part tabs included. It never holds a bare table or form, or a title drawn by hand. A view made of parts puts no heading of its own over them.
+- **Every tab and view is made of parts**. Every tab, and every view of a platform, console, cell or Studio page, holds one or more `SectionPart`s, single-part tabs included. It never holds a bare table or form, or a title drawn by hand. A view made of parts puts no heading of its own over them.
 - **A part's fold**. The chevron stands at the end of the heading row, after any action. The whole heading row opens and closes the part, as Material's expansion panel and Ant Design's `Collapse` with its icon at the end have it. The chevron points right while closed and down while open. While folded, the part shows "· <summary>" after its title in `textMuted`, such as "· Off". The summary sits outside the heading, so the region's name stays the title alone. A table's folding row keeps its fold in its first cell, see [tables](tables.md#tables), and a changed file's header keeps its fold first.
 - **A side panel's title**. The panel's title is an h2, with a line under it in `textMuted` when it has one. The parts in the panel have h3 headings under that title.
 
@@ -337,7 +337,7 @@ person with no session.
 The page has two parts, each under a `heading5` title with no count beside it: "Applications", then
 "Tools", as people use the applications most.
 
-- **Applications and Tools as parts** _(planned, #6255)_. Each of the two is a `SectionPart` with its heading and its line.
+- **Applications and Tools as parts**. Each of the two is a `SectionPart` with its heading and its line.
 - **An application** is one tile across the page, in title order. A site's title is in the current
   locale, or in the site's first locale when it lacks the current one. It shows its mark, the first
   letter of its title on a `primary` tile, then its title, the `label` of its `application.json` or its

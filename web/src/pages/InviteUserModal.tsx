@@ -25,8 +25,8 @@ function sameRole(left: RoleChange, right: RoleChange) {
 }
 
 /**
- * The form that invites a person: the email, the display name and optional roles, one section for each active application
- * and one for the platform. The roles come from the roles route, called with the signed-in administrator's own id, and
+ * The form that invites a person: the email, the display name and optional roles, one titled group for each active
+ * application and one for the platform, all inside the Roles group. The roles come from the roles route, called with the signed-in administrator's own id, and
  * only the roles that can be given are used. When they cannot be loaded, the form says so and still invites without
  * roles. OK validates the form and asks for a confirmation, which names the email, the name and the roles. Confirming
  * calls the invite route. `onInvited` runs after the invitation is sent. A refusal shows its reason and keeps the form
@@ -180,26 +180,29 @@ export function InviteUserModal({
           </AxisForm>
           {sections.length > 0 && (
             <AxisFieldGroup title={t('shell.users.invite.roles')} help={t('shell.users.invite.roles.help')}>
-              {sections.map((section) => (
-                <section key={section.key} aria-label={section.title}>
-                  <Typography.Title level={5}>{section.title}</Typography.Title>
-                  <Flex vertical gap="small">
-                    {section.roles.map((role) => {
-                      const change: RoleChange =
-                        section.applicationId === undefined ? { role } : { applicationId: section.applicationId, role }
-                      return (
-                        <Checkbox
-                          key={role}
-                          checked={chosen.some((existing) => sameRole(existing, change))}
-                          onChange={(event) => toggle(change, event.target.checked)}
-                        >
-                          {role}
-                        </Checkbox>
-                      )
-                    })}
-                  </Flex>
-                </section>
-              ))}
+              <Flex vertical gap="middle">
+                {sections.map((section) => (
+                  <AxisFieldGroup key={section.key} title={section.title} help="">
+                    <Flex vertical gap="small">
+                      {section.roles.map((role) => {
+                        const change: RoleChange =
+                          section.applicationId === undefined
+                            ? { role }
+                            : { applicationId: section.applicationId, role }
+                        return (
+                          <Checkbox
+                            key={role}
+                            checked={chosen.some((existing) => sameRole(existing, change))}
+                            onChange={(event) => toggle(change, event.target.checked)}
+                          >
+                            {role}
+                          </Checkbox>
+                        )
+                      })}
+                    </Flex>
+                  </AxisFieldGroup>
+                ))}
+              </Flex>
             </AxisFieldGroup>
           )}
         </Flex>
