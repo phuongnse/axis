@@ -976,12 +976,14 @@ describe('UsersPage', () => {
     const form = await fillInvitation()
     expect(requested(fetchMock)).toContain('/api/users/me/roles')
     await userEvent.click(
-      within(await within(form).findByRole('region', { name: 'Purchasing' })).getByRole('checkbox', {
+      within(await within(form).findByRole('group', { name: 'Purchasing' })).getByRole('checkbox', {
         name: 'approver',
       }),
     )
+    // The platform's roles are a group inside Roles, not a part of their own.
+    expect(within(form).queryByRole('region', { name: text('shell.users.roles.platform') })).toBeNull()
     await userEvent.click(
-      within(within(form).getByRole('region', { name: text('shell.users.roles.platform') })).getByRole('checkbox', {
+      within(within(form).getByRole('group', { name: text('shell.users.roles.platform') })).getByRole('checkbox', {
         name: 'operator',
       }),
     )
@@ -1014,12 +1016,12 @@ describe('UsersPage', () => {
     const form = await fillInvitation(true)
     const words: Record<string, string> = platformVietnamese
     await userEvent.click(
-      within(await within(form).findByRole('region', { name: 'Purchasing' })).getByRole('checkbox', {
+      within(await within(form).findByRole('group', { name: 'Purchasing' })).getByRole('checkbox', {
         name: 'approver',
       }),
     )
     await userEvent.click(
-      within(within(form).getByRole('region', { name: words['shell.users.roles.platform'] })).getByRole('checkbox', {
+      within(within(form).getByRole('group', { name: words['shell.users.roles.platform'] })).getByRole('checkbox', {
         name: 'operator',
       }),
     )

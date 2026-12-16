@@ -362,7 +362,8 @@ describe('ConsolePage', () => {
       ['shell.console.tenant.title', 'console-tenant'],
       ['shell.console.failedWork.title', 'console-failed-work'],
       ['shell.console.webhooks.title', 'console-webhook-deliveries'],
-      ['shell.console.publishing.title', 'console-publishing'],
+      ['shell.console.publishing.releases', 'console-release-history'],
+      ['shell.console.publishing.requests', 'console-publish-requests'],
       ['shell.console.deadLetters.title', 'console-dead-letters'],
       ['shell.console.schedules.title', 'console-schedules'],
     ] as const

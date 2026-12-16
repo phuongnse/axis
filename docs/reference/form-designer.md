@@ -151,7 +151,7 @@ relations. Each entry shows its resource as a link named by its title, with its 
 its relation in the Used by tab's words. It loads once when the form opens, so it can be stale like the `usedBy`
 counts. The link goes to the resource at the reference's path, and Ctrl+click opens it in a new tab.
 
-- **One part** _(planned, #6255)_. Used on is a part with its heading and line, above the canvas.
+- **One part**. Used on is a part with its heading and line, above the canvas.
 
 ## Module forms
 

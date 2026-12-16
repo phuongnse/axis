@@ -2018,7 +2018,9 @@ describe('StudioPage publishing', () => {
     expect(
       await screen.findByText('Everything below goes live as a new release, in place of release 3.'),
     ).toBeInTheDocument()
-    const group = screen.getByRole('group', { name: text('shell.studio.publish.release') })
+    // The release is a part named by its heading, with its line.
+    const group = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+    expect(within(group).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
     expect(within(group).getByRole('textbox', { name: text('shell.studio.publish.label') })).toHaveAttribute(
       'maxlength',
       '100',
@@ -2197,8 +2199,8 @@ describe('StudioPage publishing', () => {
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
       expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
-      const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
+      const release = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+      expect(within(release).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
       // The release is the first part, so it draws no rule. The changes draw one between them.
       expect(release.previousElementSibling).toBeNull()
       const rule = sectionOf().previousElementSibling
@@ -2229,8 +2231,8 @@ describe('StudioPage publishing', () => {
       expect(await screen.findByText(text('shell.studio.publish.first'))).toBeVisible()
       expect(screen.queryByTestId('studio-section-publish-changes')).toBeNull()
       // The release part stays on its own, with no rule above it.
-      const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
+      const release = screen.getByRole('region', { name: text('shell.studio.publish.release') })
+      expect(within(release).getByText(text('shell.studio.publish.release.line'))).toBeVisible()
       expect(release.previousElementSibling).toBeNull()
       expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/releases/live/diff'))).toEqual([])
     })

@@ -698,6 +698,9 @@ describe('the Used on list of a form', () => {
 
     await openDesign()
     const section = await screen.findByTestId('studio-form-used-on')
+    // The list is one part, named by its heading and holding its line.
+    expect(screen.getByRole('region', { name: text('shell.studio.design.usedOn') })).toBe(section)
+    expect(within(section).getByText(text('shell.studio.design.usedOn.line'))).toBeVisible()
     const entries = await within(section).findAllByTestId('studio-form-used-on-entry')
     expect(entries).toHaveLength(2)
     expect(within(entries[0]).getByRole('link', { name: 'Tickets' })).toBeInTheDocument()

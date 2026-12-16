@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { sortByName } from '../platform/listOrder'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import {
   fetchResourceReferences,
   relationTextKey,
@@ -79,7 +80,8 @@ function usedByRows(
 /**
  * The Used by tab of a resource: the resources that use it, each by its label as a link that opens it at the path of
  * the reference. It has Search, Filter on each column and Columns, and a pager with a page-size picker, see
- * docs/reference/studio-resource-form.md#used-by. It loads when the tab mounts.
+ * docs/reference/studio-resource-form.md#used-by. It loads when the tab mounts. The table is the tab's one part, with its
+ * heading and line, see docs/reference/shell.md#layout.
  */
 export function StudioUsedBy({
   application,
@@ -169,15 +171,22 @@ export function StudioUsedBy({
   ]
 
   return (
-    <AxisTable<UsedByRow>
-      testId="studio-used-by"
-      columns={columns}
-      rowKey={(row) => row.key}
-      dataSource={rows}
-      view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
-      loading={usedBy === undefined && !failed}
-      emptyText={t('shell.studio.usedBy.none')}
-      failure={failed ? <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} /> : undefined}
-    />
+    <SectionParts>
+      <SectionPart
+        testName="used-by"
+        heading={{ title: t('shell.studio.usedBy'), line: t('shell.studio.usedBy.line') }}
+      >
+        <AxisTable<UsedByRow>
+          testId="studio-used-by"
+          columns={columns}
+          rowKey={(row) => row.key}
+          dataSource={rows}
+          view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
+          loading={usedBy === undefined && !failed}
+          emptyText={t('shell.studio.usedBy.none')}
+          failure={failed ? <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} /> : undefined}
+        />
+      </SectionPart>
+    </SectionParts>
   )
 }

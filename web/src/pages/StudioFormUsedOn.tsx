@@ -1,6 +1,7 @@
 import { Flex, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { EmptyState } from '../platform/EmptyState'
+import { SectionPart } from '../platform/SectionParts'
 import {
   relationTextKey,
   type StudioReference,
@@ -20,7 +21,8 @@ export type FormUse = StudioReference & { node: Extract<StudioReferenceNode, { t
 /**
  * The pages and process steps that use a form. An entry is its resource as a link, with its kind muted, and then its
  * relation in words, as the Used by tab says it. The link goes to the resource at the reference's path, built by
- * `addressOf`, and opens in a new tab with Ctrl+click, see docs/reference/actions-and-controls.md#opening-things.
+ * `addressOf`, and opens in a new tab with Ctrl+click, see docs/reference/actions-and-controls.md#opening-things. The list
+ * is one part, with its heading and line, see docs/reference/shell.md#layout.
  */
 export function StudioFormUsedOn({
   entries,
@@ -37,8 +39,10 @@ export function StudioFormUsedOn({
     return null
   }
   return (
-    <section data-testid="studio-form-used-on">
-      <Typography.Title level={5}>{t('shell.studio.design.usedOn')}</Typography.Title>
+    <SectionPart
+      testId="studio-form-used-on"
+      heading={{ title: t('shell.studio.design.usedOn'), line: t('shell.studio.design.usedOn.line') }}
+    >
       {entries === 'failed' ? (
         <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} />
       ) : entries.length === 0 ? (
@@ -59,6 +63,6 @@ export function StudioFormUsedOn({
           ))}
         </ul>
       )}
-    </section>
+    </SectionPart>
   )
 }

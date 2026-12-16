@@ -134,6 +134,16 @@ describe('StudioUsedBy', () => {
     expect(within(table).getByRole('link', { name: 'Department' })).toBeInTheDocument()
   })
 
+  it('is one part named Used by, with its line, that holds the table', async () => {
+    stubReferences()
+    renderTab()
+
+    const table = await loadedTable()
+    const part = screen.getByRole('region', { name: text('shell.studio.usedBy') })
+    expect(within(part).getByText(text('shell.studio.usedBy.line'))).toBeVisible()
+    expect(within(part).getByTestId('studio-used-by')).toBe(table)
+  })
+
   it('shows the kind and the use of each resource in words, with no file, path or relation code', async () => {
     stubReferences()
     renderTab()

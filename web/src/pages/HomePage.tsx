@@ -8,6 +8,7 @@ import { signInCardState, startSignIn, type SignInCardState } from '../platform/
 import { fetchCurrentUser, type CurrentUser } from '../platform/currentUser'
 import { EmptyState } from '../platform/EmptyState'
 import { navigationIcon } from '../platform/navigationIcons'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SiteMark } from '../platform/SiteMark'
 import { useShellLegalLinks } from '../platform/shellLegalLinks'
 import { applicationTitle, fetchSites, localized, type SiteLegal, type SiteListItem } from '../platform/site'
@@ -103,16 +104,12 @@ function ToolTile({ to, icon, title, description }: { to: string; icon: string; 
 
 function Tools({ user }: { user: CurrentUser }) {
   const t = useText()
-  const { spacing } = useDesignTokens()
   const grid = useHomeGrid()
   if (!user.studio && !user.console && !user.users) {
     return null
   }
   return (
-    <Flex vertical gap={spacing.md}>
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        {t('shell.home.tools.title')}
-      </Typography.Title>
+    <SectionPart testId="home-tools" heading={{ title: t('shell.home.tools.title'), line: t('shell.home.tools.line') }}>
       <div data-testid="home-grid" style={grid}>
         {user.studio && (
           <ToolTile
@@ -139,7 +136,7 @@ function Tools({ user }: { user: CurrentUser }) {
           />
         )}
       </div>
-    </Flex>
+    </SectionPart>
   )
 }
 
@@ -221,12 +218,14 @@ function Applications({ sites, locale }: { sites: SiteListItem[] | 'failed'; loc
   }
 
   return (
-    <Flex vertical gap={spacing.md}>
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        {t('shell.home.applications.title')}
-      </Typography.Title>
-      {body}
-    </Flex>
+    <SectionPart
+      testId="home-applications"
+      heading={{ title: t('shell.home.applications.title'), line: t('shell.home.applications.line') }}
+    >
+      <Flex vertical gap={spacing.md}>
+        {body}
+      </Flex>
+    </SectionPart>
   )
 }
 
@@ -275,8 +274,10 @@ export function HomePage() {
   return (
     <Flex vertical gap={spacing.lg}>
       <TileFocusStyle />
-      <Applications sites={loaded.sites} locale={locale} />
-      {loaded.user !== 'failed' && <Tools user={loaded.user} />}
+      <SectionParts>
+        <Applications sites={loaded.sites} locale={locale} />
+        {loaded.user !== 'failed' && <Tools user={loaded.user} />}
+      </SectionParts>
     </Flex>
   )
 }

@@ -163,7 +163,7 @@ is shown by its own editor, and deleting it breaks nothing it uses, so it has no
 [D141](../decisions/d141-the-reference-index-and-what-uses-a-resource.md). Changing the editor's tab clears every
 table's search, filter, sort, page and page size from the address, so one tab's view never filters another's table.
 
-- **One part** _(planned, #6255)_. The tab holds one part, Used by, with its line, and the table sits in it.
+- **One part**. The tab holds one part, Used by, with its line, and the table sits in it.
 
 The tab is the [standard table](tables.md#tables), flat, with search and Filter on each column: Name as
 text, and Kind and How it is used as choices of those in the rows:

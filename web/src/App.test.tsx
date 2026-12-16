@@ -654,16 +654,24 @@ describe('App', () => {
 
     renderApp()
 
-    const applications = await screen.findByRole('heading', { name: text('shell.home.applications.title') })
-    const tools = await screen.findByRole('heading', { name: text('shell.home.tools.title') })
+    // Applications and Tools are two parts, each a region named by its heading and holding its line.
+    const applications = await screen.findByRole('region', { name: text('shell.home.applications.title') })
+    const tools = await screen.findByRole('region', { name: text('shell.home.tools.title') })
     const main = screen.getByRole('main')
     expect(screen.queryByText('Open an application below to start working.')).not.toBeInTheDocument()
     expect(within(main).queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
-    // Nothing sits beside a heading: the next element is the first tile or the grid, not a count.
-    expect(applications.textContent).toBe(text('shell.home.applications.title'))
-    expect(applications.nextElementSibling).toBe(screen.getAllByRole('region')[0])
-    expect(tools.textContent).toBe(text('shell.home.tools.title'))
-    expect(tools.nextElementSibling).toBe(screen.getAllByTestId('home-grid').at(-1))
+    expect(within(applications).getByText(text('shell.home.applications.line'))).toBeVisible()
+    expect(within(tools).getByText(text('shell.home.tools.line'))).toBeVisible()
+    const applicationsHeading = within(applications).getByRole('heading', {
+      name: text('shell.home.applications.title'),
+    })
+    const toolsHeading = within(tools).getByRole('heading', { name: text('shell.home.tools.title') })
+    // Nothing sits beside a heading: its text is the title alone, and the line comes next, not a count.
+    expect(applicationsHeading.textContent).toBe(text('shell.home.applications.title'))
+    expect(applicationsHeading.nextElementSibling).toHaveTextContent(text('shell.home.applications.line'))
+    expect(toolsHeading.textContent).toBe(text('shell.home.tools.title'))
+    expect(toolsHeading.nextElementSibling).toHaveTextContent(text('shell.home.tools.line'))
+    expect(within(tools).getByTestId('home-grid')).toBeVisible()
     expect(applications.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId('card-page-card')).not.toBeInTheDocument()
   })
