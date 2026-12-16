@@ -260,10 +260,11 @@ A list takes a page, a page size, a sort, a filter and a search text in its quer
 - **Rich text** _(planned for M42)_. `search` reads a `searchable` `richText` field as its plain words: tags are
   removed and character references are decoded. So a tag name never matches, and `a &amp; b` matches `a & b`.
   See [more field types](resource-files.md#more-field-types-and-properties).
-- **System fields** _(planned for M41)_. `sort` and `filter` may name `createdAt`, `createdBy`, `updatedAt`
+- **System fields.** `sort` and `filter` may name `createdAt`, `createdBy`, `updatedAt`
   and `updatedBy`, which are not entries of `values`, see [system fields](#system-fields). `createdAt` and
   `updatedAt` are `date` fields for the operators below, and `createdBy` and `updatedBy` are `text`. They
-  need no field grant, and the names match exactly like a field name.
+  need no field grant, and the names match exactly like a field name. Only the record list takes them: a
+  platform list and a data source do not.
 - **Order.** Records are ordered by the sort column and then by `id`
   ascending, also for descending sorts. Without `sort`, they are ordered by
   `id` alone. `NULL` values follow the PostgreSQL defaults: last when
@@ -302,8 +303,6 @@ values. A single read computes the pending field on the spot.
 
 ### Changes since a time
 
-_(planned for M41)_
-
 Another system reads what changed since its last read with the list's own `filter` and `sort`, so there is
 one way to filter a list. This reads the records created or changed since the time:
 
@@ -311,15 +310,15 @@ one way to filter a list. This reads the records created or changed since the ti
 GET /api/apps/{app}/entities/{entity}/records?sort=updatedAt&filter={"all":[{"field":"updatedAt","op":"gte","value":"2026-10-06T02:00:00.000000Z"}]}
 ```
 
-- **What it finds.** A record created since the time has `updatedAt` equal to `createdAt`, so it is in. A
-  record that a [restore](recycle-bin.md#restore) brought back is in too.
+- **What it finds.** A record created since the time has `updatedAt` equal to `createdAt`, so it is in.
+- **Restore** _(planned for M41)_. A record that a [restore](recycle-bin.md#restore) brought back is in too.
 - **Where to start next.** The next read starts from the `updatedAt` of the last record of this one, with
   `gte`, so a record that shares the instant is not missed. `updatedAt` is the start time of the write's
   transaction, so a write that is still open when a read runs commits with an earlier time. A reader
   starts a little before its last `updatedAt` and treats a record it sees twice as the same record.
-- **Deletions.** A deleted record is not in the list. The bin list, filtered on `deletedAt` with `gte`, has
-  the records deleted since the time, see [the bin list](recycle-bin.md#the-bin-list). A record that was
-  purged before the read is in neither list, so a reader reads at least once in the
+- **Deletions** _(planned for M41)_. A deleted record is not in the list. The bin list, filtered on
+  `deletedAt` with `gte`, has the records deleted since the time, see [the bin list](recycle-bin.md#the-bin-list).
+  A record that was purged before the read is in neither list, so a reader reads at least once in the
   [period](recycle-bin.md#the-period).
 - **Access.** The grants, the read filters and the field checks are those of the list.
 

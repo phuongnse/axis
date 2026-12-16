@@ -723,10 +723,11 @@ Every record has four system fields that the server keeps, so an entity does not
 - **Reserved.** An entity field named `createdAt`, `createdBy`, `updatedAt` or `updatedBy`, ignoring letter
   case, is `AXC0392`, at `/fields/{i}/name`.
 - **Where they are used.** The record API answers them, see
-  [system fields](record-api.md#system-fields). A migration and a seed never set them.
-- **Sort, filter, data sources and expressions** _(planned for M41)_. A `sort`, a `filter`, a data source path and
-  an expression name them as they name a field, with no new syntax, because the names are plain. The record API
-  filters them, and a [data source](data-sources.md#resource-shape) may project, filter and sort on them.
+  [system fields](record-api.md#system-fields). A record list's `sort` and `filter` name them as they name a
+  field, with no new syntax, because the names are plain, see
+  [paging and sorting](record-api.md#paging-and-sorting). A migration and a seed never set them.
+- **Data sources and expressions** _(planned for M41)_. A data source path and an expression name them as they
+  name a field. A [data source](data-sources.md#resource-shape) may project, filter and sort on them.
 - **Why they are not fields.** A field is a declared column that a body writes and a release changes by a
   migration. The system fields are the same in every entity and are never written, so a release never
   needs a migration for them.

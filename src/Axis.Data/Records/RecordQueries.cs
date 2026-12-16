@@ -216,7 +216,7 @@ public static class RecordQueries
         var id = $"{row}.{EntityNaming.Quote(EntityNaming.IdColumn)}";
         var order = sort is null
             ? $"{id} ASC"
-            : $"{row}.{EntityNaming.Quote(EntityNaming.Column(sort.Field.Name))} {(sort.Descending ? "DESC" : "ASC")}, {id} ASC";
+            : $"{row}.{EntityNaming.Quote(ColumnName(sort.Field))} {(sort.Descending ? "DESC" : "ASC")}, {id} ASC";
         return new RecordListStatement(
             $"SELECT count(*) FROM {table} AS {row}{where}",
             $"SELECT {SelectList(entity, RowAlias)} FROM {table} AS {row}{LabelJoins(entity, RowAlias)}{where} ORDER BY {order} LIMIT @limit OFFSET @offset");
@@ -653,6 +653,30 @@ public static class RecordQueries
 
     private static IEnumerable<FieldModel> Files(EntityModel entity) =>
         Columns(entity).Where(field => field.Type == FieldType.File);
+
+    /// <summary>
+    /// The column of <paramref name="field"/> in the entity table. One of the fixed instances of <see cref="SystemFields.Fields"/>
+    /// maps to its system column, found by reference and never by name. Any other field has the column of its name.
+    /// </summary>
+    internal static string ColumnName(FieldModel field)
+    {
+        if (ReferenceEquals(field, SystemFields.CreatedAtField))
+        {
+            return EntityNaming.CreatedAtColumn;
+        }
+
+        if (ReferenceEquals(field, SystemFields.CreatedByField))
+        {
+            return EntityNaming.CreatedByColumn;
+        }
+
+        if (ReferenceEquals(field, SystemFields.UpdatedAtField))
+        {
+            return EntityNaming.UpdatedAtColumn;
+        }
+
+        return ReferenceEquals(field, SystemFields.UpdatedByField) ? EntityNaming.UpdatedByColumn : EntityNaming.Column(field.Name);
+    }
 
     /// <summary>
     /// The fields stored in a column of the entity table, in declaration order. A child collection

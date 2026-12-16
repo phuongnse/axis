@@ -481,7 +481,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Create or update by a key in one import | [Rows and references](reference/import-export.md#rows-and-references) |
 | Create or update by a key through the API | _(planned for M45)_ |
 | Write many records in one API call | _(planned for M45)_ |
-| Read only the records changed since a time | [Changes since a time](reference/record-api.md#changes-since-a-time) _(planned for M41)_ |
+| Read only the records changed since a time | [Changes since a time](reference/record-api.md#changes-since-a-time) |
 | Publish an OpenAPI document of an application's API | _(planned for M45)_ |
 | Query records through OData or GraphQL | _(planned for M54)_ |
 | Client libraries for an application's API | _(planned for M45)_ |
