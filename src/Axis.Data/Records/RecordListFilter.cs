@@ -11,7 +11,7 @@ namespace Axis.Data.Records;
 /// The <c>filter</c> of a record list: conditions in nested groups of All or Any, which keep only the
 /// records that match them. The format and the operators are in the record API reference, under paging
 /// and sorting. A condition compares one field of a kind that has a column, is not sensitive and that
-/// the user may read. Every value is a parameter, never part of the SQL.
+/// the user may read. A record list may also compare the system fields, which need no grant. Every value is a parameter, never part of the SQL.
 /// </summary>
 public sealed class RecordListFilter
 {
@@ -79,14 +79,23 @@ public sealed class RecordListFilter
     /// without conditions gets one message. <paramref name="error"/> never holds text of <paramref name="json"/>.
     /// </summary>
     public static bool TryParse(
-        string json, EntityModel entity, Func<string, bool> canRead, out RecordListFilter? filter, [NotNullWhen(false)] out string? error)
+        string json, EntityModel entity, Func<string, bool> canRead, out RecordListFilter? filter, [NotNullWhen(false)] out string? error) =>
+        TryParse(json, entity, canRead, systemFields: false, out filter, out error);
+
+    /// <summary>
+    /// As the overload without <paramref name="systemFields"/>. When it is <see langword="true"/> and no field of the entity
+    /// has the name, an exact match of <c>createdAt</c>, <c>createdBy</c>, <c>updatedAt</c> or <c>updatedBy</c> is a field
+    /// of the filter too. <paramref name="canRead"/> is not asked about it.
+    /// </summary>
+    public static bool TryParse(
+        string json, EntityModel entity, Func<string, bool> canRead, bool systemFields, out RecordListFilter? filter, [NotNullWhen(false)] out string? error)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(canRead);
 
         filter = null;
-        var parser = new Parser(entity, canRead);
+        var parser = new Parser(entity, canRead, systemFields);
         JsonDocument document;
         try
         {
@@ -119,7 +128,7 @@ public sealed class RecordListFilter
 
     /// <summary>The condition, wrapped in parentheses, that the row aliased <paramref name="rowAlias"/> matches. Its values are <c>@lf0</c>, <c>@lf1</c>, ….</summary>
     internal string Sql(string rowAlias) =>
-        Sql(field => $"{EntityNaming.Quote(rowAlias)}.{EntityNaming.Quote(EntityNaming.Column(field.Name))}");
+        Sql(field => $"{EntityNaming.Quote(rowAlias)}.{EntityNaming.Quote(RecordQueries.ColumnName(field))}");
 
     /// <summary>
     /// The condition, wrapped in parentheses, over the column expression that <paramref name="column"/> gives for each field, for
@@ -254,7 +263,7 @@ public sealed class RecordListFilter
         }
     }
 
-    private sealed class Parser(EntityModel entity, Func<string, bool> canRead)
+    private sealed class Parser(EntityModel entity, Func<string, bool> canRead, bool systemFields)
     {
         private int _nodes;
 
@@ -330,9 +339,14 @@ public sealed class RecordListFilter
                 return Fail<Condition>(Malformed);
             }
 
+            var fieldName = field.Value.GetString();
             var column = RecordQueries.Columns(entity).FirstOrDefault(candidate =>
-                !candidate.Sensitive && string.Equals(candidate.Name, field.Value.GetString(), StringComparison.Ordinal));
-            if (column is null || !canRead(column.Name) || Kind(column.Type) is not { } kind)
+                !candidate.Sensitive && string.Equals(candidate.Name, fieldName, StringComparison.Ordinal));
+            var system = column is null && systemFields
+                ? SystemFields.Fields.FirstOrDefault(candidate => string.Equals(candidate.Name, fieldName, StringComparison.Ordinal))
+                : null;
+            column ??= system;
+            if (column is null || (system is null && !canRead(column.Name)) || Kind(column.Type) is not { } kind)
             {
                 return Fail<Condition>(UnusableField);
             }
