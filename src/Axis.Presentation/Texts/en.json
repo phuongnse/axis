@@ -2966,6 +2966,7 @@
   "shell.studio.problems.severity.error": "Error",
   "shell.studio.problems.severity.warning": "Warning",
   "shell.studio.problems.title": "Problems",
+  "shell.part.foldSummary": "· {summary}",
   "shell.sidePanel.resize": "Resize panel",
   "shell.sidePanel.cancel": "Cancel",
   "shell.sidePanel.done": "Done",

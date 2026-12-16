@@ -3,8 +3,22 @@ import { Children, createContext, Fragment, isValidElement, useContext, useId, u
 import { TitleRowActions } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { FoldButton } from './FoldButton'
+import { fillText } from './fillText'
 import { HeadingActionSlot } from './headingActionSlot'
+import { SectionHeadingLevel } from './sectionHeadingLevel'
+import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
+
+/** A closed part's summary, drawn beside its heading in `textMuted`, see docs/reference/shell.md#layout ('A part's fold'). */
+function FoldSummary({ summary }: { summary: string }) {
+  const t = useText()
+  const { colour } = useDesignTokens()
+  return (
+    <Typography.Text style={{ color: colour.textMuted }}>
+      {fillText(t('shell.part.foldSummary'), { summary })}
+    </Typography.Text>
+  )
+}
 
 /** Whether the part that reads it draws a `borderSubtle` rule above itself. */
 const RuleAbove = createContext(false)
@@ -79,6 +93,34 @@ export function MessageBlock({ children }: { children: ReactNode }) {
  */
 type SectionPartName = { testName: string; testId?: undefined } | { testId: string; testName?: undefined }
 
+/** What a click on a part's heading row leaves alone: a control keeps its own behaviour. */
+const controls =
+  'button, a, input, select, textarea, label, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="combobox"], [role="tab"]'
+
+/** The fold of a part: a fold button named by `title`, and the `summary` that shows beside the heading while closed. */
+type SectionPartFold = { open: boolean; onToggle: () => void; title: string; summary?: string }
+
+/** The heading of a part, and its line when it has one. */
+type SectionPartHeading = { title: ReactNode; line?: string; tags?: ReactNode }
+
+/** A part folds only with a heading, so TypeScript rejects `fold` without `heading`. */
+type HeadingAndFold =
+  | {
+      /**
+       * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
+       * heading at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
+       * docs/reference/shell.md#layout ('A part's heading row').
+       */
+      heading: SectionPartHeading
+      /**
+       * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
+       * at the end of the heading row, named by `title`, and a body that is drawn only while `open`. While closed, `summary`
+       * shows as its summary text beside the heading, see docs/reference/shell.md#layout ('A part's fold').
+       */
+      fold?: SectionPartFold
+    }
+  | { heading?: undefined; fold?: undefined }
+
 /**
  * A part of a page or a Studio section, see docs/reference/shell.md#layout and docs/reference/studio-resource-form.md#sections:
  * an optional heading, its optional line and an action on the right of the heading, with no panel. A part with no
@@ -91,7 +133,10 @@ type SectionPartName = { testName: string; testId?: undefined } | { testId: stri
  * border, and a `main` action keeps its border too, see docs/reference/actions-and-controls.md#buttons. Its rule reaches past the shell's content inset to the
  * page area's edges, and stays inside where the inset is 0, see docs/reference/shell.md#layout ('Parts a rule apart').
  * The heading row keeps the heading block and the action `spacing-lg` apart. A long heading line wraps inside its block, and
- * the action keeps its width, see docs/reference/shell.md#layout ('A part's heading row').
+ * the action keeps its width, see docs/reference/shell.md#layout ('A part's heading row'). The title is a level-two heading on
+ * a page and a level-three one in a side panel, see `SectionHeadingLevel`. A part that folds draws its fold button at the end
+ * of the row, after the action. It stays on in a read-only page, and a click on the row outside a control toggles it, see
+ * docs/reference/shell.md#layout ('A part's fold'). A closed part leaves no gap under its heading row.
  */
 export function SectionPart({
   testName,
@@ -102,32 +147,23 @@ export function SectionPart({
   busy,
   message,
   children,
-}: SectionPartName & {
-  /**
-   * The heading, and its line when it has one. None for the last section of unnamed properties. `tags` are drawn beside the
-   * h2 at regular weight, as `PageHeading` draws its tags, and stay outside the heading's accessible name, see
-   * docs/reference/shell.md#layout ('A part's heading row').
-   */
-  heading?: { title: ReactNode; line?: string; tags?: ReactNode }
-  /**
-   * Makes the part fold, for a section marked `collapsed`, see docs/reference/container-widgets.md#sections: a fold button
-   * before the heading, named by `title`, and a body that is drawn only while `open`. Needs a `heading`.
-   */
-  fold?: { open: boolean; onToggle: () => void; title: string }
-  /**
-   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
-   * the part draws on the heading row.
-   */
-  action?: ReactNode
-  /** Sets `aria-busy` on the part while its body loads. */
-  busy?: boolean
-  /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
-  message?: ReactNode
-  children?: ReactNode
-}) {
+}: SectionPartName &
+  HeadingAndFold & {
+    /**
+     * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
+     * the part draws on the heading row.
+     */
+    action?: ReactNode
+    /** Sets `aria-busy` on the part while its body loads. */
+    busy?: boolean
+    /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
+    message?: ReactNode
+    children?: ReactNode
+  }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)
   const inset = useContext(ContentInsetContext)
+  const level = useContext(SectionHeadingLevel)
   const headingId = useId()
   const bodyId = useId()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -144,28 +180,43 @@ export function SectionPart({
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
   const body = fold ? <div id={bodyId}>{fold.open && drawn}</div> : drawn
-  // Level two for the outline, at the 16px and 24px that a level-five heading has.
+  // Level two on a page and level three in a side panel for the outline, at 16px and 24px, see docs/reference/shell.md#layout.
   const title = (
-    <Typography.Title id={headingId} level={2} style={{ margin: 0, fontSize: 16, lineHeight: '24px' }}>
+    <Typography.Title
+      id={headingId}
+      level={level}
+      style={{ margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 600 }}
+    >
       {heading?.title}
     </Typography.Title>
   )
-  // The tags sit beside the h2, outside it, so the region's name is the title alone, as `PageHeading` does.
+  const summary = fold && !fold.open && fold.summary ? <FoldSummary summary={fold.summary} /> : null
+  // The tags and the folded summary sit beside the heading, outside it, so the region's name is the title alone, as
+  // `PageHeading` does.
+  const hasTags = heading?.tags !== undefined && heading.tags !== null
   const titleRow =
-    heading?.tags === undefined || heading.tags === null ? (
-      title
-    ) : (
+    hasTags || summary ? (
       <Flex align="center" gap="small">
         {title}
-        {heading.tags}
+        {hasTags ? heading.tags : null}
+        {summary}
       </Flex>
+    ) : (
+      title
     )
   // `minWidth: 0` lets a long heading line wrap inside its block instead of pushing the action out.
   const headingBlock = (
     <div style={{ minWidth: 0 }}>
       {titleRow}
-      {heading?.line !== undefined && <Typography.Text type="secondary">{heading.line}</Typography.Text>}
+      {heading?.line !== undefined && (
+        <Typography.Text style={{ color: colour.textMuted }}>{heading.line}</Typography.Text>
+      )}
     </div>
+  )
+  const actionSlot = hasAction ? (
+    <TitleRowActions>{action}</TitleRowActions>
+  ) : (
+    <div ref={setSlot} style={{ flexShrink: 0 }} />
   )
   // Negative side margins reach the edges of the content area, see docs/reference/shell.md#layout. Inside a boundary the
   // inset is 0, so no margin is set.
@@ -189,24 +240,43 @@ export function SectionPart({
     <>
       {rule}
       <section aria-labelledby={headingId} data-testid={dataTestId} aria-busy={busy}>
-        <Flex justify="space-between" align="flex-start" gap={spacing.lg} style={{ marginBottom: spacing.sm }}>
+        <Flex
+          justify="space-between"
+          align="flex-start"
+          gap={spacing.lg}
+          style={{ marginBottom: fold && !fold.open ? 0 : spacing.sm, cursor: fold ? 'pointer' : undefined }}
+          onClick={
+            fold
+              ? (event) => {
+                  // A click on the row outside a control toggles the fold, see docs/reference/shell.md#layout ('A part's fold').
+                  // React passes a click from a portal, such as a dialog the action opened, up to here, so it counts only
+                  // inside the row's own DOM.
+                  const target = event.target as Element
+                  if (!event.currentTarget.contains(target)) return
+                  const control = target.closest(controls)
+                  if (control && event.currentTarget.contains(control)) return
+                  fold.onToggle()
+                }
+              : undefined
+          }
+        >
+          {headingBlock}
           {fold ? (
-            // Left child of the row, so it takes `minWidth: 0` too, and a long heading line wraps here as well.
-            <Flex align="center" gap="small" style={{ minWidth: 0 }}>
-              {/* Outside the heading, so the region's name from the heading holds no button name. */}
+            <Flex align="center" gap="small" style={{ flexShrink: 0 }}>
+              {actionSlot}
+              {/* Outside the heading, so the region's name from the heading holds no button name. It stays on in a read-only page. */}
               <FoldButton
                 open={fold.open}
                 onToggle={fold.onToggle}
                 names={{ show: 'shell.section.show', hide: 'shell.section.hide' }}
                 values={{ title: fold.title }}
                 controls={bodyId}
+                disabled={false}
               />
-              {headingBlock}
             </Flex>
           ) : (
-            headingBlock
+            actionSlot
           )}
-          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} style={{ flexShrink: 0 }} />}
         </Flex>
         {body}
       </section>

@@ -2966,6 +2966,7 @@
   "shell.studio.problems.severity.error": "Lỗi",
   "shell.studio.problems.severity.warning": "Cảnh báo",
   "shell.studio.problems.title": "Vấn đề",
+  "shell.part.foldSummary": "· {summary}",
   "shell.sidePanel.resize": "Đổi độ rộng khung",
   "shell.sidePanel.cancel": "Hủy",
   "shell.sidePanel.done": "Xong",
