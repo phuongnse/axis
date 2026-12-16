@@ -1318,6 +1318,14 @@ public static partial class ApplicationCompiler
                     $"{path}/name");
             }
 
+            if (SystemFields.Names.Contains(field.Name))
+            {
+                Report(
+                    DiagnosticCodes.SystemFieldName,
+                    $"The field name '{field.Name}' is reserved for a system field, which the server sets on every record.",
+                    $"{path}/name");
+            }
+
             CheckTextKey(field.Label, entity, $"{path}/label", references, diagnostics);
 
             // An author cannot edit a pinned module's files, so a warning there could never be fixed.

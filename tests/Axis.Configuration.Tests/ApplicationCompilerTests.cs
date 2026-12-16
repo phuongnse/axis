@@ -534,6 +534,51 @@ public sealed class ApplicationCompilerTests
     }
 
     [Theory]
+    [InlineData("createdAt")]
+    [InlineData("CREATEDAT")]
+    [InlineData("createdBy")]
+    [InlineData("CreatedBy")]
+    [InlineData("updatedAt")]
+    [InlineData("UpdatedAt")]
+    [InlineData("updatedBy")]
+    [InlineData("UPDATEDBY")]
+    public void A_field_named_like_a_system_field_is_reserved_in_any_letter_case(string name)
+    {
+        using var folder = new TemporaryFolder()
+            .With("application.json", Manifest)
+            .With("order.json", Entity(
+                "Order",
+                $$"""{ "name": "number", "type": "text" }, { "name": "{{name}}", "type": "text" }"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.SystemFieldName, "order.json", "/fields/1/name", Guid.Parse(OrderId)),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path, diagnostic.ResourceId));
+        Assert.Contains($"'{name}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_field_named_like_a_system_field_is_reserved_in_a_child_entity()
+    {
+        const string LineId = "11111111-1111-4111-8111-111111111119";
+        using var folder = new TemporaryFolder()
+            .With("application.json", Manifest)
+            .With("order.json", Entity("Order", """{ "name": "lines", "type": "child-collection", "target": "Line" }"""))
+            .With("line.json", Entity("Line", """{ "name": "updatedBy", "type": "text" }""", LineId));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.SystemFieldName, "line.json", "/fields/0/name"),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Theory]
     [InlineData("[]")]
     [InlineData("""["draft", "draft"]""")]
     public void Enum_values_must_be_a_non_empty_list_without_duplicates(string values)
