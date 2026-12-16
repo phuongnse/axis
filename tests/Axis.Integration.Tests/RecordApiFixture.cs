@@ -40,6 +40,7 @@ namespace Axis.Integration.Tests;
 /// holds only a read filter that is <c>false</c>, and <c>faye</c> holds a read filter that
 /// overflows for some items and one that matches items of the Finance department. <c>eve</c> may read
 /// and export the items that have a status, without some of their fields, and export a grouped data source.
+/// <c>cora</c> holds only <c>create</c> on departments, so she may create a record and not read it.
 /// <see cref="Client"/> is signed in as <c>requester</c>.
 /// </summary>
 public sealed class RecordApiFixture : IAsyncLifetime
@@ -195,6 +196,7 @@ public sealed class RecordApiFixture : IAsyncLifetime
                 new TestIdentity("ada", "Ada Assigned", "assigned"),
                 new TestIdentity("abe", "Abe Assigned", "assigned"),
                 new TestIdentity("kai", "Kai Keyed", "keyed"),
+                new TestIdentity("cora", "Cora Creator", "creator"),
                 new TestIdentity(SqlTextUser, "Mallory", "filtered"));
         });
         _client = _factory.CreateClient().SignedInAs("requester");

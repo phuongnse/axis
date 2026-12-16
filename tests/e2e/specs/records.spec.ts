@@ -17,9 +17,17 @@ test('a record of the E2E application is created and read through the record API
   const read = await request.get(`/api/apps/E2eApp/entities/Note/records/${record.id}`)
 
   expect(read.status()).toBe(200)
-  expect(await read.json()).toEqual({
+  const body = await read.json()
+  // The times are UTC with six fraction digits and Z, and a create sets both to the same instant.
+  expect(body.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/)
+  expect(body.updatedAt).toBe(body.createdAt)
+  expect(body).toEqual({
     id: record.id,
     version: 1,
+    createdAt: body.createdAt,
+    createdBy: 'requester',
+    updatedAt: body.createdAt,
+    updatedBy: 'requester',
     values: {
       title: 'Smoke test',
       code: null,

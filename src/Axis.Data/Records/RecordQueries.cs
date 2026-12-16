@@ -593,7 +593,8 @@ public static class RecordQueries
     internal static string Table(EntityModel entity) => EntityNaming.QualifiedTable(EntityNaming.Table(entity.Id));
 
     /// <summary>
-    /// The id, the version, then every column field in declaration order, all of the row named
+    /// The id, the version, the four system fields of
+    /// <see href="docs/reference/record-api.md#system-fields">system fields</see>, then every column field in declaration order, all of the row named
     /// <paramref name="alias"/>; decimals as text so no digit is lost, and a sensitive field as its stored bytes. Then the display field of
     /// each reference's target, then the name, media type and size of each file field's file, both
     /// joined by <see cref="LabelJoins"/>.
@@ -604,6 +605,10 @@ public static class RecordQueries
         return string.Join(", ", [
             row + EntityNaming.Quote(EntityNaming.IdColumn),
             row + EntityNaming.Quote(EntityNaming.VersionColumn),
+            row + EntityNaming.Quote(EntityNaming.CreatedAtColumn),
+            row + EntityNaming.Quote(EntityNaming.CreatedByColumn),
+            row + EntityNaming.Quote(EntityNaming.UpdatedAtColumn),
+            row + EntityNaming.Quote(EntityNaming.UpdatedByColumn),
             .. Columns(entity).Select(field => row + ColumnSql(field)),
             .. References(entity).Select((field, index) =>
                 $"{EntityNaming.Quote(LabelAlias(index))}.{EntityNaming.Quote(EntityNaming.Column(field.TargetDisplayField!))}"),
@@ -668,13 +673,13 @@ public static class RecordQueries
         for (var index = 0; index < columns.Count; index++)
         {
             var field = columns[index];
-            var ordinal = index + 2;
+            var ordinal = index + 6;
             values[field.Name] = reader.IsDBNull(ordinal) ? null : ReadStoredValue(reader, ordinal, field, storedValues);
         }
 
         // A null reference, or a target whose display column is NULL, has no label.
         var labels = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
-        var labelOrdinal = columns.Count + 2;
+        var labelOrdinal = columns.Count + 6;
         foreach (var field in References(entity))
         {
             if (!reader.IsDBNull(labelOrdinal))
@@ -686,8 +691,17 @@ public static class RecordQueries
         }
 
         ReadFiles(reader, labelOrdinal, Files(entity).ToList(), values);
-        return new Record(reader.GetGuid(0), reader.GetInt64(1), values, labels);
+        return new Record(reader.GetGuid(0), reader.GetInt64(1), values, labels)
+        {
+            CreatedAt = ReadTime(reader, 2),
+            CreatedBy = reader.GetString(3),
+            UpdatedAt = ReadTime(reader, 4),
+            UpdatedBy = reader.GetString(5),
+        };
     }
+
+    private static string ReadTime(NpgsqlDataReader reader, int ordinal) =>
+        reader.GetFieldValue<DateTime>(ordinal).ToString(DateTimeFormat, CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Replaces the id of each file field in <paramref name="values"/> by <c>{ id, name, mediaType, size }</c>,

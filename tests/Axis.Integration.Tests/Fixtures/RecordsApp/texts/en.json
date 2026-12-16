@@ -65,6 +65,7 @@
     "role.failing": "Failing",
     "role.exporter": "Exporter",
     "role.assigned": "Assigned",
-    "role.keyed": "Keyed"
+    "role.keyed": "Keyed",
+    "role.creator": "Creator"
   }
 }

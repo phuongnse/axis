@@ -1,0 +1,10 @@
+{
+  "id": "884d69b2-6951-40cc-abe9-d59615c0918c",
+  "kind": "policy",
+  "name": "CreatorAccess",
+  "formatVersion": 1,
+  "roles": ["creator"],
+  "grants": [
+    { "name": "departmentCreate", "entity": "Department", "actions": ["create"] }
+  ]
+}
