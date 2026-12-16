@@ -254,7 +254,8 @@ and operations, and where each is described:
     `otherwise`. The rules are `all`, `any`, `majority` and `count`, and `count` also needs a `count`, a
     positive whole number. `all` decides when every person chooses one outcome. `any` decides on the first
     answer. `majority` decides when more than half choose one outcome, and `count` when `count` people do.
-    `otherwise` names one of the task's outcomes, which is taken when no outcome can still win. The task is
+    `otherwise` names one of the task's outcomes, which is taken when no outcome can still win. A task takes
+    no `condition` rule, and takes `count` only with the rule `count`. The task is
     decided as soon as no answer still to come can change its outcome, and the open tasks of the others are
     then closed.
 
@@ -433,8 +434,16 @@ codes that a process reports are on the page of their topic.
   [Diagnostics](expressions.md#diagnostics).
 - **Blocks.** _(planned for M38)_ A `parallel` or `repeat` step is checked as
   [Compile checks](process-blocks.md#compile-checks) says.
-- **Several assignees.** _(planned for M38)_ A task's `users` and its `completion` are checked with `AXC0390`
-  and `AXC0381`, see [Several assignees](#steps).
+- A task's `assignee.users` and its `completion` are checked as [Several assignees](#steps) describes:
+  - `AXC0390` at `/steps/{i}/assignee/users`: `from` is not a child collection or `references` field of
+    the subject, `users` sits beside `user` or `role` (then `AXC0081` is not reported), or the task has no
+    `completion`. It is `AXC0390` at `/steps/{i}/completion` when a task has a `completion` and no `users`.
+  - `AXC0381` at `/steps/{i}/completion`: the `rule` is missing or is not `all`, `any`, `majority` or
+    `count`, so `condition` is refused. `count` is missing, or is not a positive whole number, with the
+    rule `count`, or is set with another rule. `otherwise` is missing or names no outcome, ignoring
+    letter case.
+  - `users.user` gives `text` over the fields of one item of `from`. A problem is reported at
+    `/steps/{i}/assignee/users/user` with its expression code, such as `AXC0048` for a number.
 - **Variables.** _(planned for M38)_ A variable's declaration is checked with `AXC0387`, and a `setVariables`
   key with `AXC0388`, see [Variables](#variables).
 - **Error paths.** _(planned for M38)_ An `onError` entry is checked with `AXC0389`, see

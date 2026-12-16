@@ -747,12 +747,24 @@ internal static class ProcessChecker
                 Resolve(step.Next!));
         }
 
-        // A checked assignee has exactly one of user and role. A module process names a role slot, and
-        // mapRole gives the application role the slot maps to.
-        TaskAssigneeModel BuildAssignee(TaskAssigneeDefinition assignee) =>
-            new(
+        // A checked assignee has exactly one of user, role and users. A module process names a role slot, and
+        // mapRole gives the application role the slot maps to. The users of a checked assignee come from a
+        // collection of the scope, and user is compiled over one of its items.
+        TaskAssigneeModel BuildAssignee(TaskAssigneeDefinition assignee)
+        {
+            if (assignee.Users is { } users)
+            {
+                scope.TryGetCollection(users.From, out var collection);
+                return new TaskAssigneeModel(null, null)
+                {
+                    Users = new TaskUsersModel(collection!.Name, ExpressionModel.Compile(users.User, collection.Items, ExpressionType.Text)),
+                };
+            }
+
+            return new TaskAssigneeModel(
                 assignee.User is { } user ? ExpressionModel.Compile(user, scope, ExpressionType.Text) : null,
                 assignee.Role is { } role && mapRole is not null ? mapRole(role) : assignee.Role);
+        }
 
         // A checked notification has recipients that each have one kind, a loaded page when it opens one, and
         // parameters that each name a parameter of that page once.
@@ -813,7 +825,8 @@ internal static class ProcessChecker
             return new TaskEscalationModel(after, escalation.Reassign is { } reassign ? BuildAssignee(reassign) : null, notify);
         }
 
-        // A checked task has exactly one of user and role, a loaded form and a valid dueIn.
+        // A checked task has exactly one of user, role and users, a loaded form and a valid dueIn. A task with users
+        // has a completion whose otherwise names one of its outcomes, ignoring letter case.
         TaskStepModel BuildTask(ProcessStepDefinition step)
         {
             var form = findForm(step.Form!)!;
@@ -830,6 +843,12 @@ internal static class ProcessChecker
                 [.. (step.Escalations ?? []).Select(BuildEscalation)])
             {
                 Label = step.Label!,
+                Completion = step.Completion is { } completion
+                    ? new TaskCompletionModel(
+                        completion.Rule!,
+                        completion.Rule == TaskCompletionRules.Count ? (int)completion.Count! : null,
+                        step.Outcomes!.First(outcome => string.Equals(outcome.Name, completion.Otherwise, StringComparison.OrdinalIgnoreCase)).Name)
+                    : null,
             };
         }
 
@@ -2371,6 +2390,10 @@ internal static class ProcessChecker
     /// one of <c>user</c> and <c>role</c>, a <c>user</c> expression that gives <c>text</c> over
     /// <paramref name="scope"/>, and a <c>role</c> that <paramref name="findRole"/> finds, compared
     /// exactly, unless its file was not loaded. The expression is not checked when the subject entity is unknown.
+    /// A task step may have <c>users</c> instead, which <paramref name="entity"/> is the subject of, and is null for a
+    /// reassignment: <c>users</c> beside <c>user</c> or <c>role</c> is <see cref="DiagnosticCodes.InvalidTaskUsers"/>
+    /// at <c>{path}/users</c>, so is a <c>from</c> that is not a child collection or <c>references</c> field of the subject,
+    /// and <c>users.user</c> gives <c>text</c> over one item of <c>from</c>, see <c>docs/reference/processes.md#compile-checks</c>.
     /// In a module process, <paramref name="roleSlots"/> is set and a <c>role</c> must be one of its slots,
     /// compared exactly. Any other name is <see cref="DiagnosticCodes.ModuleTaskRoleNotSlot"/>, and no role is looked up.
     /// </summary>
@@ -2378,6 +2401,7 @@ internal static class ProcessChecker
         ProcessResource process,
         TaskAssigneeDefinition assignee,
         string path,
+        EntityResource? entity,
         ExpressionScope? scope,
         Func<string, RoleResource?> findRole,
         IReadOnlySet<string> unloadedRoleNames,
@@ -2385,7 +2409,11 @@ internal static class ProcessChecker
         Action<string, string, string> report,
         (string ModuleId, IReadOnlySet<string> Slots)? roleSlots = null)
     {
-        if ((assignee.User is null) == (assignee.Role is null))
+        if (assignee.Users is { } users)
+        {
+            CheckUsers(process, users, assignee.User is not null || assignee.Role is not null, path, entity, scope, references, report);
+        }
+        else if ((assignee.User is null) == (assignee.Role is null))
         {
             report(DiagnosticCodes.InvalidTaskAssignee, "A task's assignee must have exactly one of 'user' and 'role'.", path);
         }
@@ -2427,10 +2455,144 @@ internal static class ProcessChecker
     }
 
     /// <summary>
+    /// Checks the <c>users</c> of a task's assignee written under <paramref name="path"/>/users. It is
+    /// <see cref="DiagnosticCodes.InvalidTaskUsers"/> when it sits beside <c>user</c> or <c>role</c>
+    /// (<paramref name="beside"/>), or when <c>from</c> is not a child collection or <c>references</c> field of
+    /// <paramref name="entity"/>, unless that field's target was not loaded, which is reported already.
+    /// <c>user</c> gives <c>text</c> over one item of <c>from</c>. Nothing is checked against the subject
+    /// when it is unknown. See <c>docs/reference/processes.md#compile-checks</c>.
+    /// </summary>
+    private static void CheckUsers(
+        ProcessResource process,
+        TaskUsersDefinition users,
+        bool beside,
+        string path,
+        EntityResource? entity,
+        ExpressionScope? scope,
+        ReferenceIndexBuilder references,
+        Action<string, string, string> report)
+    {
+        if (beside)
+        {
+            report(
+                DiagnosticCodes.InvalidTaskUsers,
+                "A task's assignee must have exactly one of 'user', 'role' and 'users'. 'users' cannot sit beside 'user' or 'role'.",
+                $"{path}/users");
+        }
+
+        if (scope is null)
+        {
+            return;
+        }
+
+        if (!scope.TryGetCollection(users.From, out var collection))
+        {
+            // A collection whose target entity was not loaded is not in the scope, and its own file is reported.
+            var field = entity?.Fields.FirstOrDefault(candidate => string.Equals(candidate.Name, users.From, StringComparison.OrdinalIgnoreCase));
+            if (field is null || field.Target is null || FieldTypes.Parse(field.Type) is not (FieldType.ChildCollection or FieldType.References))
+            {
+                report(
+                    DiagnosticCodes.InvalidTaskUsers,
+                    $"'{users.From}' is not a child collection or references field of the process's subject. 'users.from' names one of them.",
+                    $"{path}/users");
+            }
+
+            return;
+        }
+
+        var problem = CheckExpression(process, users.User, collection.Items, ExpressionType.Text, $"{path}/users/user", references);
+        if (problem is not null)
+        {
+            report(problem.Code, problem.Message, $"{path}/users/user");
+        }
+    }
+
+    /// <summary>
+    /// Checks the <c>completion</c> of a task step written under <paramref name="path"/>/completion, which only a
+    /// task with <c>users</c> has: <paramref name="hasUsers"/> says whether it does. A task with <c>users</c> and no
+    /// <c>completion</c> is <see cref="DiagnosticCodes.InvalidTaskUsers"/> at <c>{path}/assignee/users</c>, a
+    /// <c>completion</c> without <c>users</c> is the same code at <c>{path}/completion</c>. A <c>completion</c> has a rule that is
+    /// <c>all</c>, <c>any</c>, <c>majority</c> or <c>count</c>, a <c>count</c> that is a positive whole number with
+    /// the rule <c>count</c> and is not set with another rule, and an <c>otherwise</c> that names an outcome of the step,
+    /// ignoring letter case. Any other is <see cref="DiagnosticCodes.InvalidTaskCompletion"/>. See <c>docs/reference/processes.md#compile-checks</c>.
+    /// </summary>
+    private static void CheckCompletion(ProcessStepDefinition step, bool hasUsers, string path, Action<string, string, string> report)
+    {
+        if (step.Completion is not { } completion)
+        {
+            if (hasUsers)
+            {
+                report(
+                    DiagnosticCodes.InvalidTaskUsers,
+                    "A task for several people needs a 'completion' that says how the task is decided.",
+                    $"{path}/assignee/users");
+            }
+
+            return;
+        }
+
+        var completionPath = $"{path}/completion";
+        if (!hasUsers)
+        {
+            report(
+                DiagnosticCodes.InvalidTaskUsers,
+                "A task has a 'completion' only when its assignee has 'users'. A task for one person is decided by that person.",
+                completionPath);
+            return;
+        }
+
+        switch (completion.Rule)
+        {
+            case null:
+                report(DiagnosticCodes.InvalidTaskCompletion, "A completion needs a 'rule': 'all', 'any', 'majority' or 'count'.", completionPath);
+                break;
+            case "condition":
+                report(DiagnosticCodes.InvalidTaskCompletion, "A task takes no 'condition' rule. Its rule is 'all', 'any', 'majority' or 'count'.", completionPath);
+                break;
+            case TaskCompletionRules.Count:
+                if (completion.Count is not { } count)
+                {
+                    report(DiagnosticCodes.InvalidTaskCompletion, "The rule 'count' needs a 'count'.", completionPath);
+                }
+                else if (count != decimal.Truncate(count) || count < 1 || count > int.MaxValue)
+                {
+                    report(DiagnosticCodes.InvalidTaskCompletion, $"The 'count' {count} is not valid. It is a positive whole number.", completionPath);
+                }
+
+                break;
+            case TaskCompletionRules.All or TaskCompletionRules.Any or TaskCompletionRules.Majority:
+                if (completion.Count is not null)
+                {
+                    report(DiagnosticCodes.InvalidTaskCompletion, $"The rule '{completion.Rule}' takes no 'count'. Only the rule 'count' does.", completionPath);
+                }
+
+                break;
+            default:
+                report(
+                    DiagnosticCodes.InvalidTaskCompletion,
+                    $"The rule '{completion.Rule}' is not valid. A task's rule is 'all', 'any', 'majority' or 'count'.",
+                    completionPath);
+                break;
+        }
+
+        if (completion.Otherwise is not { } otherwise)
+        {
+            report(DiagnosticCodes.InvalidTaskCompletion, "A completion needs an 'otherwise': the outcome taken when no outcome can win.", completionPath);
+        }
+        else if (!step.Outcomes!.Any(outcome => string.Equals(outcome.Name, otherwise, StringComparison.OrdinalIgnoreCase)))
+        {
+            report(
+                DiagnosticCodes.InvalidTaskCompletion,
+                $"The 'otherwise' '{otherwise}' is not an outcome of the task. It names one of the step's outcomes.",
+                completionPath);
+        }
+    }
+
+    /// <summary>
     /// Checks the <c>escalations</c> of each task step. Each <c>after</c> is a positive fixed duration,
     /// and shorter than the step's <c>deadline.after</c> when the step has a deadline and both are valid.
     /// An escalation has at least one of <c>reassign</c> and <c>notify</c>. A <c>reassign</c> is checked like
-    /// a task's assignee by <see cref="CheckAssignee"/>, which names a role slot in a module process, and a <c>notify</c> like a <c>notify</c> step by
+    /// a task's assignee by <see cref="CheckAssignee"/>, which names a role slot in a module process, and takes only <c>user</c> or <c>role</c>, and a <c>notify</c> like a <c>notify</c> step by
     /// <see cref="CheckNotify"/>. The escalations are not checked when the process has no subject, which
     /// is reported already. They may be in any order of <c>after</c>.
     /// </summary>
@@ -2490,7 +2652,7 @@ internal static class ProcessChecker
 
                 if (definition.Reassign is { } reassign)
                 {
-                    CheckAssignee(process, reassign, $"{path}/reassign", scope, findRole, unloadedRoleNames, references, report, roleSlots);
+                    CheckAssignee(process, reassign, $"{path}/reassign", null, scope, findRole, unloadedRoleNames, references, report, roleSlots);
                 }
 
                 if (definition.Notify is { } notify)
@@ -2519,8 +2681,9 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks each task step: its assignee has exactly one of <c>user</c> and <c>role</c>, a
-    /// <c>user</c> expression gives <c>text</c> over <paramref name="scope"/>, and a <c>role</c> is
+    /// Checks each task step: its assignee has exactly one of <c>user</c>, <c>role</c> and <c>users</c>, a
+    /// <c>user</c> expression gives <c>text</c> over <paramref name="scope"/>, its <c>users</c> and <c>completion</c> are
+    /// checked by <see cref="CheckAssignee"/> and <see cref="CheckCompletion"/>, and a <c>role</c> is
     /// a role <paramref name="findRole"/> finds, compared exactly, unless its file was not loaded. In a module
     /// process (<paramref name="roleSlots"/> set) a <c>role</c> is one of the module's role slots instead. Its
     /// form is a loaded form whose entity is <paramref name="entity"/>. Its <c>dueIn</c>, when set, is a positive
@@ -2550,7 +2713,8 @@ internal static class ProcessChecker
                 continue;
             }
 
-            CheckAssignee(process, step.Assignee!, $"{path}/assignee", scope, findRole, unloadedRoleNames, references, report, roleSlots);
+            CheckAssignee(process, step.Assignee!, $"{path}/assignee", entity, scope, findRole, unloadedRoleNames, references, report, roleSlots);
+            CheckCompletion(step, step.Assignee!.Users is not null, path, report);
 
             var formName = step.Form!;
             if (findForm(formName) is { } form)

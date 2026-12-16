@@ -48,8 +48,8 @@ A task step may add `escalations`, which reassign the task or notify people afte
   `AXC0280` at `/steps/{i}/escalations/{j}`. A missing `name` is `AXC0004`, and a later escalation
   with a name already used in the task, ignoring letter case, is `AXC0359` at
   `/steps/{i}/escalations/{j}/name`. A [customization layer](customization-layers.md#list-keys) finds
-  an escalation by its `name`. `reassign` has the shape and the checks of `assignee`, reported under
-  `.../reassign`. `notify` has the shape and the checks of the
+  an escalation by its `name`. `reassign` has the shape and the checks of `assignee` with `user` or `role` only, never `users`,
+  reported under `.../reassign`. `notify` has the shape and the checks of the
   [`notify` operation](notifications.md#notify-operation), without `next`, reported under
   `.../notify`. The compiler keeps escalations in file order and does not require them to be in
   order of `after`. An escalation does not end the task.

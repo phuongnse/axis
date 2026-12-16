@@ -131,6 +131,9 @@ public sealed record ProcessStepDefinition
     /// <summary>Who a task is assigned to, or null for any other step.</summary>
     public TaskAssigneeDefinition? Assignee { get; init; }
 
+    /// <summary>How a task for several people is decided, or null when the task has one person or for any other step.</summary>
+    public TaskCompletionDefinition? Completion { get; init; }
+
     /// <summary>The form a task shows over the subject record, or null for any other step.</summary>
     public string? Form { get; init; }
 
