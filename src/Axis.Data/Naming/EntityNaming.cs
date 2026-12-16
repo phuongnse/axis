@@ -20,6 +20,18 @@ public static class EntityNaming
     /// <summary>The row version column of every entity table except a child table, starting at 1 for each row.</summary>
     public const string VersionColumn = "version";
 
+    /// <summary>The time a record was created, in every entity table except a child table.</summary>
+    public const string CreatedAtColumn = "created_at";
+
+    /// <summary>The actor that created a record, in every entity table except a child table.</summary>
+    public const string CreatedByColumn = "created_by";
+
+    /// <summary>The time a record was last changed, in every entity table except a child table.</summary>
+    public const string UpdatedAtColumn = "updated_at";
+
+    /// <summary>The actor that last changed a record, in every entity table except a child table.</summary>
+    public const string UpdatedByColumn = "updated_by";
+
     /// <summary>
     /// The nullable column of every entity table except a child table that holds the id of the release
     /// that computed the row's stored computed values. A row written before the column existed is null.

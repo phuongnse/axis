@@ -101,13 +101,21 @@ public static class RecordCommands
         await using var command = new NpgsqlCommand { Connection = connection };
         command.Parameters.AddWithValue("id", recordId);
         command.Parameters.AddWithValue("release", releaseId);
+        command.Parameters.AddWithValue("actor", context.Actor);
+
+        // A create stamps the start time of the transaction and the actor of its audit record, in the created
+        // and updated columns, as docs/reference/entity-tables.md#tables-and-columns says.
         var columns = new List<string>
         {
             EntityNaming.Quote(EntityNaming.IdColumn),
             EntityNaming.Quote(EntityNaming.VersionColumn),
             EntityNaming.Quote(EntityNaming.ComputedReleaseColumn),
+            EntityNaming.Quote(EntityNaming.CreatedAtColumn),
+            EntityNaming.Quote(EntityNaming.CreatedByColumn),
+            EntityNaming.Quote(EntityNaming.UpdatedAtColumn),
+            EntityNaming.Quote(EntityNaming.UpdatedByColumn),
         };
-        var placeholders = new List<string> { "@id", "1", "@release" };
+        var placeholders = new List<string> { "@id", "1", "@release", "now()", "@actor", "now()", "@actor" };
         for (var index = 0; index < sealedValues.Count; index++)
         {
             columns.Add(EntityNaming.Quote(sealedValues[index].Column));
@@ -206,6 +214,7 @@ public static class RecordCommands
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("version", version);
         command.Parameters.AddWithValue("release", releaseId);
+        command.Parameters.AddWithValue("actor", context.Actor);
         var assignments = new List<string>();
         for (var index = 0; index < sealedValues.Count; index++)
         {
@@ -218,6 +227,10 @@ public static class RecordCommands
             .All(field => rows.Any(collection => collection.Collection.Name == field.Name));
         assignments.Add(recomputesEveryRow ? $"{stamp} = @release" : $"{stamp} = CASE WHEN {stamp} = @release THEN @release END");
         assignments.Add($"{versionColumn} = {versionColumn} + 1");
+
+        // An update, also one with empty values, stamps the updated pair only.
+        assignments.Add($"{EntityNaming.Quote(EntityNaming.UpdatedAtColumn)} = now()");
+        assignments.Add($"{EntityNaming.Quote(EntityNaming.UpdatedByColumn)} = @actor");
         command.CommandText = WithLabels(
             entity,
             $"UPDATE {table} SET {string.Join(", ", assignments)} WHERE {idColumn} = @id AND {versionColumn} = @version RETURNING *");

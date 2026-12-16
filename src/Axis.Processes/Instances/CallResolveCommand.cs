@@ -296,7 +296,7 @@ public static class CallResolveCommand
     {
         var (pinned, subject) = (target.Pinned, target.Subject);
         Record? updated = null;
-        var write = new RecordWriteContext(userId, null);
+        var write = new RecordWriteContext(userId, null, userId);
 
         // An instance without a subject has no record to read or write. A step of such a process maps no
         // outputs, so there are no values either.

@@ -161,7 +161,7 @@ public static class TaskCompletionCommand
         IReadOnlyList<string> fields = [];
         SubjectWrite? subject = null;
         JsonArray? changes = null;
-        var write = new RecordWriteContext(actor.Id, task.Id);
+        var write = new RecordWriteContext(actor.Id, task.Id, actor.Id);
         if (body.Input is { } input)
         {
             var (failure, written) = await WriteValuesAsync(
@@ -279,7 +279,7 @@ public static class TaskCompletionCommand
 
         // The body reader accepts a save only with values, so there is an input to write.
         var input = body.Input!;
-        var write = new RecordWriteContext(actor.Id, null);
+        var write = new RecordWriteContext(actor.Id, null, actor.Id);
         var (failure, written) = await WriteValuesAsync(
             connection, transaction, tenantId, release, entity, form, task, input, write, cipher, loggerFactory, cancellationToken);
         if (failure is not null)

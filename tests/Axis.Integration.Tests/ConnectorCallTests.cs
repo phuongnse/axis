@@ -30,6 +30,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         var record = await tenant.RequestAsync(subjectId);
         Assert.Equal("PO-1", record.Values["comment"]!.GetValue<string>());
         Assert.Equal(2L, record.Version);
+        Assert.Equal("system", await tenant.UpdatedByAsync(subjectId));
         var settled = await CallAsync(tenant, callId);
         Assert.Equal((ConnectorCalls.Succeeded, 1, (int?)200, (string?)null), (settled.State, settled.Attempts, settled.LastStatus, settled.LastError));
 

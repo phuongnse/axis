@@ -73,6 +73,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
         var record = await fixture.RequestAsync(subjectId);
         Assert.Equal(5L, record.Values["total"]!.GetValue<long>());
         Assert.Equal(2L, record.Version);
+        Assert.Equal("system", await tenant.UpdatedByAsync(subjectId));
         Assert.Equal((PackageCalls.Succeeded, 1, (string?)null, (string?)null), await CallAsync(callId));
 
         // The call keeps the values its operation returned, though its input is cleared.

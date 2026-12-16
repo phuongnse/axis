@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Data.Naming;
 using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
@@ -43,6 +44,14 @@ public sealed class ProcessResolveTests(SampleAppFixture fixture) : IClassFixtur
         Assert.Equal("succeeded", await CallStateAsync(call));
         Assert.NotNull(await fixture.ScalarAsync("SELECT settled_at FROM axis.connector_calls WHERE id = @id", ("id", call)));
         Assert.Equal("PO-RESOLVED-1", (await NumbersAsync(requester, subject)).PurchaseOrderNumber);
+
+        // The resolve writes the output into the record as the user who resolved the call.
+        var table = (string)(await fixture.ScalarAsync(
+            "SELECT table_name FROM information_schema.columns WHERE table_schema = 'entities' AND column_name = @column",
+            ("column", EntityNaming.Column("purchaseOrderNumber"))))!;
+        Assert.Equal(
+            "finance-reviewer",
+            await fixture.ScalarAsync($"SELECT updated_by FROM {EntityNaming.QualifiedTable(table)} WHERE id = @id", ("id", subject)));
 
         await RunToEndAsync(instance);
 

@@ -238,7 +238,7 @@ internal static class InboundEndpoints
             return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, failures));
         }
 
-        var write = new RecordWriteContext(caller.Id, null);
+        var write = new RecordWriteContext(caller.Id, null, caller.Id);
         var result = await RecordCommands.CreateAsync(connection, application, entity, active.ReleaseId, write, computed.Values, computed.Rows, id: recordId, cipher: cipher, cancellationToken: cancellationToken);
         if (result is not { Outcome: RecordWriteOutcome.Written, Record: { } record })
         {

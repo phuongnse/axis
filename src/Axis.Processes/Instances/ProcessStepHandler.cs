@@ -590,7 +590,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         AuditEntry? recordAudit = null;
         Record? updated = null;
         IReadOnlyList<EffectRecord> effects = [];
-        var write = new RecordWriteContext(instance.AccountableUser, instance.DecisionTask);
+        var write = new RecordWriteContext(instance.AccountableUser, instance.DecisionTask, AuditActors.System);
         if (assignments is not null)
         {
             var result = await RecordCommands.SetAsync(context.Connection, model, entity!, instance.ReleaseId, write, stored!, assignments, instance.Now, cipher: Cipher(context), cancellationToken: cancellationToken);

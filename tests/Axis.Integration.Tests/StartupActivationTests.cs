@@ -185,6 +185,14 @@ public sealed class StartupActivationTests(PostgreSqlFixture database, KeycloakF
         Assert.Equal(2L, await ScalarAsync(a, $"SELECT count(*) FROM {table}"));
         Assert.Equal(2L, await ScalarAsync(b, $"SELECT count(*) FROM {table}"));
 
+        // A seed writes system. The record edited through the API in database a carries its editor in updated_by only.
+        Assert.Equal(
+            true,
+            await ScalarAsync(b, $"SELECT bool_and(created_by = 'system' AND updated_by = 'system') FROM {table}"));
+        Assert.Equal("requester", await ScalarAsync(a, $"SELECT updated_by FROM {table} WHERE id = '{_firstSeedId}'"));
+        Assert.Equal("system", await ScalarAsync(a, $"SELECT created_by FROM {table} WHERE id = '{_firstSeedId}'"));
+        Assert.Equal("system", await ScalarAsync(a, $"SELECT updated_by FROM {table} WHERE id = '{_secondSeedId}'"));
+
         await using (var factory = CreateFactory(a, b, folder.Path, new LogCollector()))
         {
             using var client = factory.CreateClient().SignedInAs("requester");

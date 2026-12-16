@@ -88,6 +88,56 @@ public sealed class RecordWriteEndpointTests(RecordApiFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task Create_stamps_all_four_stamp_columns_with_the_time_and_actor_of_its_audit_record()
+    {
+        await fixture.ResetAsync();
+        Assert.True(fixture.Model.TryGetEntity("Item", out var item));
+        var table = EntityNaming.QualifiedTable(EntityNaming.Table(item.Id));
+
+        var id = await CreateItemAsync(HostA, """{ "name": "Desk" }""");
+
+        var audit = $"""SELECT occurred_at FROM axis.audit_records WHERE record_id = '{id}' AND action = 'record.created'""";
+        var actor = $"""SELECT actor FROM axis.audit_records WHERE record_id = '{id}' AND action = 'record.created'""";
+        Assert.NotNull(await fixture.ScalarAsync(TenantA, actor));
+        Assert.NotEqual("system", await fixture.ScalarAsync(TenantA, actor));
+        foreach (var (time, by) in new[] { ("created_at", "created_by"), ("updated_at", "updated_by") })
+        {
+            Assert.Equal(true, await fixture.ScalarAsync(TenantA, $"""SELECT {time} = ({audit}) FROM {table} WHERE id = '{id}'"""));
+            Assert.Equal(true, await fixture.ScalarAsync(TenantA, $"""SELECT {by} = ({actor}) FROM {table} WHERE id = '{id}'"""));
+        }
+    }
+
+    [Fact]
+    public async Task Update_and_an_update_with_empty_values_change_only_the_updated_pair()
+    {
+        await fixture.ResetAsync();
+        Assert.True(fixture.Model.TryGetEntity("Item", out var item));
+        var table = EntityNaming.QualifiedTable(EntityNaming.Table(item.Id));
+        var id = await CreateItemAsync(HostA, """{ "name": "Desk" }""");
+        await fixture.ExecuteAsync(
+            TenantA,
+            $"""UPDATE {table} SET created_at = '2000-01-01', updated_at = '2000-01-01', created_by = 'someone', updated_by = 'someone' WHERE id = '{id}'""");
+
+        string Latest(string column) =>
+            $"""(SELECT {column} FROM axis.audit_records WHERE record_id = '{id}' AND action = 'record.updated' ORDER BY occurred_at DESC LIMIT 1)""";
+
+        var bodies = new[] { """{ "version": 1, "values": { "quantity": 5 } }""", """{ "version": 2, "values": {} }""" };
+        foreach (var body in bodies)
+        {
+            await fixture.ExecuteAsync(TenantA, $"""UPDATE {table} SET updated_at = '2000-01-01', updated_by = 'someone' WHERE id = '{id}'""");
+
+            using var updated = await PatchJsonAsync(id, body, HttpStatusCode.OK);
+
+            Assert.Equal(true, await fixture.ScalarAsync(TenantA, $"""SELECT created_at = '2000-01-01' AND created_by = 'someone' FROM {table} WHERE id = '{id}'"""));
+            Assert.Equal(
+                true,
+                await fixture.ScalarAsync(
+                    TenantA,
+                    $"""SELECT updated_at = {Latest("occurred_at")} AND updated_by = {Latest("actor")} AND updated_by <> 'someone' FROM {table} WHERE id = '{id}'"""));
+        }
+    }
+
+    [Fact]
     public async Task Create_and_update_stamp_the_row_with_the_active_release()
     {
         await fixture.ResetAsync();

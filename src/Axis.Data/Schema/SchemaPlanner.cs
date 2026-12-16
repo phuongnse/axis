@@ -21,6 +21,25 @@ public static class SchemaPlanner
     // The version column definition, rendered the same in CREATE TABLE and ADD COLUMN.
     private static readonly string _versionDefinition = $"{EntityNaming.Quote(EntityNaming.VersionColumn)} bigint NOT NULL DEFAULT 1";
 
+    // The created and updated stamp columns of a non-child table, rendered as the catalog reports them. Their
+    // defaults fill the rows of a table that exists before the columns do, with the activation time and 'system'.
+    // See docs/reference/entity-tables.md#tables-and-columns.
+    private static readonly string[] _stampDefinitions =
+    [
+        $"{EntityNaming.Quote(EntityNaming.CreatedAtColumn)} timestamp with time zone NOT NULL DEFAULT now()",
+        $"{EntityNaming.Quote(EntityNaming.CreatedByColumn)} text NOT NULL DEFAULT 'system'",
+        $"{EntityNaming.Quote(EntityNaming.UpdatedAtColumn)} timestamp with time zone NOT NULL DEFAULT now()",
+        $"{EntityNaming.Quote(EntityNaming.UpdatedByColumn)} text NOT NULL DEFAULT 'system'",
+    ];
+
+    private static readonly string[] _stampColumns =
+    [
+        EntityNaming.CreatedAtColumn,
+        EntityNaming.CreatedByColumn,
+        EntityNaming.UpdatedAtColumn,
+        EntityNaming.UpdatedByColumn,
+    ];
+
     // The computed release column definition: nullable and without a default, so existing rows stay unstamped.
     private static readonly string _computedReleaseDefinition = $"{EntityNaming.Quote(EntityNaming.ComputedReleaseColumn)} uuid";
 
@@ -213,7 +232,7 @@ public static class SchemaPlanner
         {
             // A child table has no version and no computed release: its rows live under the owner's.
             var definitions = new List<string> { $"{EntityNaming.Quote(EntityNaming.IdColumn)} uuid NOT NULL" };
-            definitions.AddRange(childOwner is null ? [_versionDefinition, _computedReleaseDefinition] : [_ownerDefinition, _positionDefinition]);
+            definitions.AddRange(childOwner is null ? [_versionDefinition, _computedReleaseDefinition, .. _stampDefinitions] : [_ownerDefinition, _positionDefinition]);
             var constraints = new List<string>
             {
                 $"CONSTRAINT {EntityNaming.Quote(EntityNaming.PrimaryKey(table))} PRIMARY KEY ({EntityNaming.Quote(EntityNaming.IdColumn)})",
@@ -275,11 +294,11 @@ public static class SchemaPlanner
             string[] systemColumns;
             if (childOwner is null)
             {
-                systemColumns = [EntityNaming.IdColumn, EntityNaming.VersionColumn, EntityNaming.ComputedReleaseColumn];
+                systemColumns = [EntityNaming.IdColumn, EntityNaming.VersionColumn, EntityNaming.ComputedReleaseColumn, .. _stampColumns];
 
-                // System columns are never compared; only a missing version or computed release column is
-                // added. The version default fills existing rows, and the computed release column has no
-                // default, so its existing rows stay null. Both hold even when the table has rows.
+                // System columns are never compared; only a missing version, computed release or stamp column is
+                // added. The version and stamp defaults fill existing rows, and the computed release column has no
+                // default, so its existing rows stay null. All hold even when the table has rows.
                 if (!columnsByName.ContainsKey(EntityNaming.VersionColumn))
                 {
                     _alters.Add($"ALTER TABLE {EntityNaming.QualifiedTable(table.Name)} ADD COLUMN {_versionDefinition}");
@@ -288,6 +307,14 @@ public static class SchemaPlanner
                 if (!columnsByName.ContainsKey(EntityNaming.ComputedReleaseColumn))
                 {
                     _alters.Add($"ALTER TABLE {EntityNaming.QualifiedTable(table.Name)} ADD COLUMN {_computedReleaseDefinition}");
+                }
+
+                for (var i = 0; i < _stampColumns.Length; i++)
+                {
+                    if (!columnsByName.ContainsKey(_stampColumns[i]))
+                    {
+                        _alters.Add($"ALTER TABLE {EntityNaming.QualifiedTable(table.Name)} ADD COLUMN {_stampDefinitions[i]}");
+                    }
                 }
             }
             else
