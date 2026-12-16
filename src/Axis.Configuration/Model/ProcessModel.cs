@@ -453,7 +453,20 @@ public sealed record RepeatStepModel(
     TimeSpan? WaitBetween,
     int? MaxPasses,
     TimeSpan? MaxTime,
-    string Next) : ProcessStepModel(Name);
+    string Next) : ProcessStepModel(Name)
+{
+    /// <summary>The name the body reads its pass by: <c>&lt;as&gt;.number</c> and, for <c>forEach</c>, <c>&lt;as&gt;.item</c>. <c>pass</c> unless the step says otherwise. See <c>docs/reference/process-blocks.md#repeat-step</c>.</summary>
+    public string As { get; init; } = "pass";
+
+    /// <summary>What the repeat gathers from each pass, or null when it gathers nothing. See <c>docs/reference/process-blocks.md#repeat-step</c>.</summary>
+    public RepeatGatherModel? Gather { get; init; }
+}
+
+/// <summary>
+/// What a repeat gathers: the name of the list that receives one value from each pass and the expression of that value,
+/// compiled in the scope of the repeat's body. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+/// </summary>
+public sealed record RepeatGatherModel(string Into, ExpressionModel Value);
 
 /// <summary>
 /// An end step. An instance that reaches it is completed. <see cref="Skip"/> is true for an end step in a repeat body that ends its pass
