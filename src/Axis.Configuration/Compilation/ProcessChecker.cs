@@ -346,15 +346,14 @@ internal static class ProcessChecker
     /// </summary>
     private static void CheckSubjectSteps(ProcessResource process, Action<string, string, string> report)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type == ProcessStepDefinition.TaskStep)
             {
                 report(
                     DiagnosticCodes.StepNeedsSubject,
                     "A task is about a subject record, so a process without a subject cannot have one. Give the process an 'entity' instead of 'parameters', or remove the task.",
-                    $"/steps/{index}/type");
+                    $"{path}/type");
                 continue;
             }
 
@@ -363,7 +362,7 @@ internal static class ProcessChecker
                 report(
                     DiagnosticCodes.StepNeedsSubject,
                     "A wait for event step waits for an event about the subject record, so a process without a subject cannot have one. Give the process an 'entity' instead of 'parameters', or remove the step.",
-                    $"/steps/{index}/type");
+                    $"{path}/type");
                 continue;
             }
 
@@ -378,14 +377,14 @@ internal static class ProcessChecker
                 report(
                     DiagnosticCodes.StepNeedsSubject,
                     $"The operation '{step.Operation}' is about a subject record, so a process without a subject cannot use it. Give the process an 'entity' instead of 'parameters', or remove the step.",
-                    $"/steps/{index}/operation");
+                    $"{path}/operation");
             }
             else if (step.Output is { Count: > 0 })
             {
                 report(
                     DiagnosticCodes.StepNeedsSubject,
                     "An output is written to a field of the subject record, so a process without a subject cannot have one. Give the process an 'entity' instead of 'parameters', or remove the output.",
-                    $"/steps/{index}/output");
+                    $"{path}/output");
             }
         }
     }
@@ -413,15 +412,13 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type != ProcessStepDefinition.SubProcess)
             {
                 continue;
             }
 
-            var path = $"/steps/{index}";
             if (moduleReferences.Find(step.Process!, findProcess) is not { } child)
             {
                 // A process file that was not loaded because of its own errors is not reported again.
@@ -577,19 +574,18 @@ internal static class ProcessChecker
     private static void CheckSubProcessCycles(
         IReadOnlyList<ProcessResource> processes, Func<string, ProcessResource?> findProcess, List<Diagnostic> diagnostics)
     {
-        List<(int Index, ProcessResource Child)> Children(ProcessResource process) =>
+        List<(string Path, ProcessResource Child)> Children(ProcessResource process) =>
         [
-            .. process.Steps
-                .Select((step, index) => (Step: step, Index: index))
+            .. StepsOf(process)
                 .Where(pair => pair.Step.Type == ProcessStepDefinition.SubProcess)
-                .Select(pair => (pair.Index, Child: findProcess(pair.Step.Process!)))
+                .Select(pair => (pair.Path, Child: findProcess(pair.Step.Process!)))
                 .Where(pair => pair.Child is not null)
-                .Select(pair => (pair.Index, pair.Child!)),
+                .Select(pair => (pair.Path, pair.Child!)),
         ];
 
         foreach (var process in processes)
         {
-            foreach (var (index, child) in Children(process))
+            foreach (var (path, child) in Children(process))
             {
                 // A breadth-first walk from the child gives the shortest way back to the process.
                 var previous = new Dictionary<string, ProcessResource>(StringComparer.Ordinal);
@@ -644,7 +640,7 @@ internal static class ProcessChecker
                     DiagnosticCodes.SubProcessCycle,
                     $"Processes {names} start each other through sub-process steps, so they would never end.",
                     process.File,
-                    $"/steps/{index}/process",
+                    $"{path}/process",
                     process.Id));
             }
         }
@@ -659,20 +655,19 @@ internal static class ProcessChecker
             ApplicationCompiler.CheckTextKey(startCondition.Message, process, "/startCondition/message", references, diagnostics);
         }
 
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
-            ApplicationCompiler.CheckTextKey(step.Label, process, $"/steps/{index}/label", references, diagnostics);
+            ApplicationCompiler.CheckTextKey(step.Label, process, $"{path}/label", references, diagnostics);
             var branches = step.Branches ?? [];
             for (var branch = 0; branch < branches.Count; branch++)
             {
-                ApplicationCompiler.CheckTextKey(branches[branch].Label, process, $"/steps/{index}/branches/{branch}/label", references, diagnostics);
+                ApplicationCompiler.CheckTextKey(branches[branch].Label, process, $"{path}/branches/{branch}/label", references, diagnostics);
             }
 
             var outcomes = step.Outcomes ?? [];
             for (var outcome = 0; outcome < outcomes.Count; outcome++)
             {
-                ApplicationCompiler.CheckTextKey(outcomes[outcome].Label, process, $"/steps/{index}/outcomes/{outcome}/label", references, diagnostics);
+                ApplicationCompiler.CheckTextKey(outcomes[outcome].Label, process, $"{path}/outcomes/{outcome}/label", references, diagnostics);
             }
         }
     }
@@ -1062,36 +1057,73 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks the step names, the branch names of each decision step and the escalation names of each
-    /// task step, each unique in its list ignoring letter case, and the transitions, then walks the steps: breadth-first from
-    /// <c>start</c> for reachability, to a fixed point for the path to an end, and depth-first in
-    /// file order for cycles. A transition resolves to the first step with its name.
+    /// Checks the graph of the process. The step names are registered across every list of steps
+    /// first, each unique ignoring letter case, then each list is checked in turn: see <see cref="CheckList"/>.
     /// </summary>
     private static void CheckGraph(ProcessResource process, Action<string, string, string> report)
     {
-        var steps = process.Steps;
-        var firstIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var duplicate = new bool[steps.Count];
-        for (var index = 0; index < steps.Count; index++)
+        var lists = ListsOf(process).ToList();
+        var (names, duplicates) = RegisterStepNames(lists, report);
+        for (var list = 0; list < lists.Count; list++)
         {
-            var name = steps[index].Name;
-            if (!firstIndexByName.TryAdd(name, index))
+            CheckList(lists[list], names, duplicates[list], report);
+        }
+    }
+
+    /// <summary>
+    /// Registers the step names of every list, in the order of <paramref name="lists"/>, so a name is
+    /// unique across the whole process ignoring letter case. A later step with a name already used is
+    /// reported as a duplicate at its name. Gives the first step of each name, as its list and index,
+    /// and for each list the steps that are duplicates.
+    /// </summary>
+    private static (Dictionary<string, (int List, int Index)> Names, bool[][] Duplicates) RegisterStepNames(
+        IReadOnlyList<StepList> lists, Action<string, string, string> report)
+    {
+        var names = new Dictionary<string, (int List, int Index)>(StringComparer.OrdinalIgnoreCase);
+        var duplicates = new bool[lists.Count][];
+        for (var list = 0; list < lists.Count; list++)
+        {
+            var steps = lists[list].Steps;
+            duplicates[list] = new bool[steps.Count];
+            for (var index = 0; index < steps.Count; index++)
             {
-                duplicate[index] = true;
-                var firstIndex = firstIndexByName[name];
-                report(
-                    DiagnosticCodes.DuplicateStepName,
-                    $"The step name '{name}' is already used by step '{steps[firstIndex].Name}' at '/steps/{firstIndex}'.",
-                    $"/steps/{index}/name");
+                var name = steps[index].Name;
+                if (!names.TryAdd(name, (list, index)))
+                {
+                    duplicates[list][index] = true;
+                    var (firstList, firstIndex) = names[name];
+                    report(
+                        DiagnosticCodes.DuplicateStepName,
+                        $"The step name '{name}' is already used by step '{lists[firstList].Steps[firstIndex].Name}' at '{lists[firstList].Path}/{firstIndex}'.",
+                        $"{lists[list].Path}/{index}/name");
+                }
             }
         }
 
+        return (names, duplicates);
+    }
+
+    /// <summary>
+    /// Checks one list of steps: the branch names of each decision step and the escalation names of each
+    /// task step, each unique in its list ignoring letter case, and the transitions, then walks the steps: breadth-first from
+    /// the list's start for reachability, to a fixed point for the path to an end, and depth-first in
+    /// file order for cycles. A transition resolves to the first step with its name in
+    /// <paramref name="names"/>.
+    /// </summary>
+    private static void CheckList(
+        StepList list,
+        Dictionary<string, (int List, int Index)> names,
+        bool[] duplicate,
+        Action<string, string, string> report)
+    {
+        var steps = list.Steps;
+
         // Reports a name that an earlier element of the same list already uses, at the later element's name.
-        void CheckElementNames(string element, string listPath, IEnumerable<string> names)
+        void CheckElementNames(string element, string listPath, IEnumerable<string> elementNames)
         {
             var firstIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var position = 0;
-            foreach (var name in names)
+            foreach (var name in elementNames)
             {
                 if (!firstIndexByName.TryAdd(name, position))
                 {
@@ -1108,21 +1140,21 @@ internal static class ProcessChecker
         // The index of the step a transition names, or null when it names none.
         int? Resolve(string name, string path)
         {
-            if (firstIndexByName.TryGetValue(name, out var index))
+            if (names.TryGetValue(name, out var first))
             {
-                return index;
+                return first.Index;
             }
 
             report(DiagnosticCodes.UnknownStep, $"The step '{name}' was not found. No step of this process has that name.", path);
             return null;
         }
 
-        var start = Resolve(process.Start, "/start");
+        var start = Resolve(list.Start, list.StartPath);
         var transitions = new List<Transition>[steps.Count];
         for (var index = 0; index < steps.Count; index++)
         {
             var step = steps[index];
-            var path = $"/steps/{index}";
+            var path = $"{list.Path}/{index}";
             CheckElementNames("branch", $"{path}/branches", (step.Branches ?? []).Select(branch => branch.Name));
             CheckElementNames("escalation", $"{path}/escalations", (step.Escalations ?? []).Select(escalation => escalation.Name));
             transitions[index] = [];
@@ -1164,16 +1196,17 @@ internal static class ProcessChecker
         // Every step would be unreachable from an unknown start, which is already reported.
         if (start is { } startIndex)
         {
-            CheckReachable(steps, transitions, duplicate, startIndex, report);
+            CheckReachable(list, transitions, duplicate, startIndex, report);
         }
 
-        CheckEnds(steps, transitions, duplicate, report);
-        CheckCycles(steps, transitions, duplicate, report);
+        CheckEnds(list, transitions, duplicate, report);
+        CheckCycles(list, transitions, duplicate, report);
     }
 
     private static void CheckReachable(
-        IReadOnlyList<ProcessStepDefinition> steps, List<Transition>[] transitions, bool[] duplicate, int start, Action<string, string, string> report)
+        StepList list, List<Transition>[] transitions, bool[] duplicate, int start, Action<string, string, string> report)
     {
+        var steps = list.Steps;
         var reached = new bool[steps.Count];
         reached[start] = true;
         var queue = new Queue<int>([start]);
@@ -1196,7 +1229,7 @@ internal static class ProcessChecker
                 report(
                     DiagnosticCodes.UnreachableStep,
                     $"The step '{steps[index].Name}' cannot be reached from the start step '{steps[start].Name}'.",
-                    $"/steps/{index}");
+                    $"{list.Path}/{index}");
             }
         }
     }
@@ -1206,8 +1239,9 @@ internal static class ProcessChecker
     /// step counts as having one, because that transition is already reported.
     /// </summary>
     private static void CheckEnds(
-        IReadOnlyList<ProcessStepDefinition> steps, List<Transition>[] transitions, bool[] duplicate, Action<string, string, string> report)
+        StepList list, List<Transition>[] transitions, bool[] duplicate, Action<string, string, string> report)
     {
+        var steps = list.Steps;
         var canEnd = new bool[steps.Count];
         bool changed;
         do
@@ -1233,7 +1267,7 @@ internal static class ProcessChecker
                 report(
                     DiagnosticCodes.StepWithoutEnd,
                     $"The step '{steps[index].Name}' has no path to an '{ProcessStepDefinition.End}' step.",
-                    $"/steps/{index}");
+                    $"{list.Path}/{index}");
             }
         }
     }
@@ -1246,8 +1280,9 @@ internal static class ProcessChecker
     /// the outcomes. A step with two transitions to the same step is reported once.
     /// </summary>
     private static void CheckCycles(
-        IReadOnlyList<ProcessStepDefinition> steps, List<Transition>[] transitions, bool[] duplicate, Action<string, string, string> report)
+        StepList list, List<Transition>[] transitions, bool[] duplicate, Action<string, string, string> report)
     {
+        var steps = list.Steps;
         var onPath = new bool[steps.Count];
         var done = new bool[steps.Count];
         var path = new List<int>();
@@ -1314,12 +1349,12 @@ internal static class ProcessChecker
             CheckCondition(startCondition.Expression, "/startCondition/expression");
         }
 
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var branches = process.Steps[index].Branches ?? [];
+            var branches = step.Branches ?? [];
             for (var branch = 0; branch < branches.Count; branch++)
             {
-                CheckCondition(branches[branch].When, $"/steps/{index}/branches/{branch}/when");
+                CheckCondition(branches[branch].When, $"{path}/branches/{branch}/when");
             }
         }
     }
@@ -1407,9 +1442,8 @@ internal static class ProcessChecker
         Func<string, ModuleConnectorSlot?>? findSlot,
         IReadOnlySet<string>? webhookEvents)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type != ProcessStepDefinition.OperationStep)
             {
                 continue;
@@ -1417,13 +1451,13 @@ internal static class ProcessChecker
 
             if (step.Operation!.Contains('/', StringComparison.Ordinal))
             {
-                CheckPackageCall(process, step, index, entity, scope, childScope, findEntity, findPackage, declaredPackageIds, references, report);
+                CheckPackageCall(process, step, path, entity, scope, childScope, findEntity, findPackage, declaredPackageIds, references, report);
                 continue;
             }
 
             if (string.Equals(step.Operation, ProcessStepDefinition.CallConnector, StringComparison.Ordinal))
             {
-                CheckConnectorCall(process, step, index, entity, scope, childScope, findEntity, findConnector, unloadedConnectorNames, findSlot, references, report);
+                CheckConnectorCall(process, step, path, entity, scope, childScope, findEntity, findConnector, unloadedConnectorNames, findSlot, references, report);
                 continue;
             }
 
@@ -1432,7 +1466,7 @@ internal static class ProcessChecker
                 // A process without a subject has no record to raise an event about, which is reported already.
                 if (process.Entity is not null)
                 {
-                    CheckRaiseEvent(process, step, index, entity, scope, findEntity, findEvent, unloadedEventNames, webhookEvents, references, report);
+                    CheckRaiseEvent(process, step, path, entity, scope, findEntity, findEvent, unloadedEventNames, webhookEvents, references, report);
                 }
 
                 continue;
@@ -1440,7 +1474,7 @@ internal static class ProcessChecker
 
             if (string.Equals(step.Operation, ProcessStepDefinition.CreateRecord, StringComparison.Ordinal))
             {
-                CheckCreateRecord(process, step, index, scope, findEntity, ownerOf, unloadedEntityNames, references, report);
+                CheckCreateRecord(process, step, path, scope, findEntity, ownerOf, unloadedEntityNames, references, report);
                 continue;
             }
 
@@ -1452,7 +1486,7 @@ internal static class ProcessChecker
                     step.Channels!,
                     step.Message!,
                     step.Open,
-                    $"/steps/{index}",
+                    path,
                     entity,
                     scope,
                     findEntity,
@@ -1469,7 +1503,7 @@ internal static class ProcessChecker
 
             if (string.Equals(step.Operation, ProcessStepDefinition.SetVariables, StringComparison.Ordinal))
             {
-                CheckSetVariables(process, step, index, variables, scope, references, report);
+                CheckSetVariables(process, step, path, variables, scope, references, report);
                 continue;
             }
 
@@ -1478,7 +1512,7 @@ internal static class ProcessChecker
                 report(
                     DiagnosticCodes.UnknownOperation,
                     $"The operation '{step.Operation}' was not found. The built-in operations are '{ProcessStepDefinition.UpdateRecord}', '{ProcessStepDefinition.SetVariables}', '{ProcessStepDefinition.CallConnector}', '{ProcessStepDefinition.RaiseEvent}', '{ProcessStepDefinition.CreateRecord}' and '{ProcessStepDefinition.Notify}'. A package operation is written '<package>/<operation>'.",
-                    $"/steps/{index}/operation");
+                    $"{path}/operation");
                 continue;
             }
 
@@ -1488,7 +1522,7 @@ internal static class ProcessChecker
                 continue;
             }
 
-            CheckSet(process, step, index, entity, scope, references, report, create: false);
+            CheckSet(process, step, path, entity, scope, references, report, create: false);
         }
     }
 
@@ -1571,7 +1605,7 @@ internal static class ProcessChecker
     private static void CheckSetVariables(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string stepPath,
         ProcessVariables variables,
         ExpressionScope? scope,
         ReferenceIndexBuilder references,
@@ -1581,7 +1615,7 @@ internal static class ProcessChecker
         var setBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, expression) in step.Set ?? new Dictionary<string, string>())
         {
-            var path = $"/steps/{index}/set/{key}";
+            var path = $"{stepPath}/set/{key}";
             var variable = variables.Valid.FirstOrDefault(candidate => string.Equals(candidate.Name, key, StringComparison.OrdinalIgnoreCase));
             if (variable is null)
             {
@@ -1638,7 +1672,7 @@ internal static class ProcessChecker
     private static void CheckCreateRecord(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string stepPath,
         ExpressionScope? scope,
         Func<string, EntityResource?> findEntity,
         Func<string, string?> ownerOf,
@@ -1646,7 +1680,7 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        var path = $"/steps/{index}/entity";
+        var path = $"{stepPath}/entity";
         if (findEntity(step.Entity!) is not { } target)
         {
             if (!unloadedEntityNames.Contains(step.Entity!))
@@ -1672,7 +1706,7 @@ internal static class ProcessChecker
 
         if (scope is not null)
         {
-            CheckSet(process, step, index, target, scope, references, report, create: true);
+            CheckSet(process, step, stepPath, target, scope, references, report, create: true);
         }
     }
 
@@ -1685,7 +1719,7 @@ internal static class ProcessChecker
     private static void CheckSet(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string stepPath,
         EntityResource target,
         ExpressionScope scope,
         ReferenceIndexBuilder references,
@@ -1696,7 +1730,7 @@ internal static class ProcessChecker
         var setBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, expression) in step.Set ?? new Dictionary<string, string>())
         {
-            var path = $"/steps/{index}/set/{key}";
+            var path = $"{stepPath}/set/{key}";
             var field = FindField(target, key);
             if (field is null)
             {
@@ -1930,7 +1964,7 @@ internal static class ProcessChecker
     private static void CheckConnectorCall(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string path,
         EntityResource? entity,
         ExpressionScope? scope,
         Func<EntityResource, ExpressionScope> childScope,
@@ -1941,7 +1975,6 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        var path = $"/steps/{index}";
         var reference = step.Connector!;
         if (findSlot is not null)
         {
@@ -2042,7 +2075,7 @@ internal static class ProcessChecker
     private static void CheckPackageCall(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string path,
         EntityResource? entity,
         ExpressionScope? scope,
         Func<EntityResource, ExpressionScope> childScope,
@@ -2052,7 +2085,6 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        var path = $"/steps/{index}";
         var separator = step.Operation!.IndexOf('/', StringComparison.Ordinal);
         var packageId = step.Operation[..separator];
         var operationName = step.Operation[(separator + 1)..];
@@ -2345,7 +2377,7 @@ internal static class ProcessChecker
     private static void CheckRaiseEvent(
         ProcessResource process,
         ProcessStepDefinition step,
-        int index,
+        string path,
         EntityResource? entity,
         ExpressionScope? scope,
         Func<string, EntityResource?> findEntity,
@@ -2355,7 +2387,6 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        var path = $"/steps/{index}";
         RaiseEventChecks.Check(
             process,
             step.Event!,
@@ -2409,15 +2440,13 @@ internal static class ProcessChecker
     private static void CheckTimers(
         ProcessResource process, ExpressionScope? scope, ReferenceIndexBuilder references, Action<string, string, string> report)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type != ProcessStepDefinition.Timer)
             {
                 continue;
             }
 
-            var path = $"/steps/{index}";
             if ((step.Wait is null) == (step.Until is null))
             {
                 report(DiagnosticCodes.InvalidTimerStep, "A timer step must have exactly one of 'wait' and 'until'.", path);
@@ -2458,15 +2487,13 @@ internal static class ProcessChecker
         ReferenceIndexBuilder references,
         Action<string, string, string> report)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type != ProcessStepDefinition.WaitEvent)
             {
                 continue;
             }
 
-            var path = $"/steps/{index}";
             if (step.Timeout is { } timeout && !IsoDuration.TryParse(timeout.After, out _))
             {
                 report(
@@ -2599,9 +2626,8 @@ internal static class ProcessChecker
             return;
         }
 
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, stepPath) in StepsOf(process))
         {
-            var step = process.Steps[index];
             if (step.Type != ProcessStepDefinition.TaskStep || step.Escalations is not { } escalations)
             {
                 continue;
@@ -2613,7 +2639,7 @@ internal static class ProcessChecker
             for (var escalation = 0; escalation < escalations.Count; escalation++)
             {
                 var definition = escalations[escalation];
-                var path = $"/steps/{index}/escalations/{escalation}";
+                var path = $"{stepPath}/escalations/{escalation}";
                 if (!IsoDuration.TryParse(definition.After, out var after))
                 {
                     report(
@@ -2687,9 +2713,8 @@ internal static class ProcessChecker
         Action<string, string, string> report,
         (string ModuleId, IReadOnlySet<string> Slots)? roleSlots = null)
     {
-        for (var index = 0; index < process.Steps.Count; index++)
+        foreach (var (step, path) in StepsOf(process))
         {
-            var step = process.Steps[index];
 
             // A task in a process without a subject is reported already, and its other properties are not checked.
             if (step.Type != ProcessStepDefinition.TaskStep || process.Entity is null)
@@ -2697,7 +2722,6 @@ internal static class ProcessChecker
                 continue;
             }
 
-            var path = $"/steps/{index}";
             CheckAssignee(process, step.Assignee!, $"{path}/assignee", scope, findRole, unloadedRoleNames, references, report, roleSlots);
 
             var formName = step.Form!;
@@ -2752,6 +2776,22 @@ internal static class ProcessChecker
 
     /// <summary>An input or output field of a connector or package operation, with its type as a field type.</summary>
     private sealed record OperationField(string Name, FieldType Type, bool Required, IReadOnlyList<OperationField> Fields);
+
+    /// <summary>
+    /// A list of steps in the process file, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
+    /// See <c>docs/reference/process-blocks.md#structure</c>.
+    /// </summary>
+    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string Start, string StartPath, int Depth);
+
+    /// <summary>The lists of steps of the process, outer lists first.</summary>
+    private static IEnumerable<StepList> ListsOf(ProcessResource process)
+    {
+        yield return new StepList(process.Steps, "/steps", process.Start, "/start", 0);
+    }
+
+    /// <summary>Each step of every list of the process, with its JSON path.</summary>
+    private static IEnumerable<(ProcessStepDefinition Step, string Path)> StepsOf(ProcessResource process) =>
+        ListsOf(process).SelectMany(list => list.Steps.Select((step, index) => (step, $"{list.Path}/{index}")));
 
     /// <summary>A transition and its path in the process file. <see cref="Target"/> is the index of the step it names, or null when it names none.</summary>
     private readonly record struct Transition(int? Target, string Path);
