@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -122,6 +123,115 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Cancels the live paths <paramref name="pathIds"/> of an instance, see <c>docs/reference/process-execution.md#paths</c>. Each
+    /// <c>running</c> or <c>waiting</c> path becomes <c>cancelled</c> with the next revision and its end time, and keeps its step.
+    /// Its <c>open</c> tasks become <c>closed</c>, its <c>pending</c> connector and package calls become <c>cancelled</c>, its work
+    /// items are deleted, and it gets one history row <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at.
+    /// The caller must already hold the locks of <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/> for these paths.
+    /// It returns the paths it cancelled and the ids of the tasks and calls it closed or cancelled, for the audit of the caller.
+    /// </summary>
+    public static async Task<CancelledPaths> CancelAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        IReadOnlyCollection<Guid> pathIds,
+        JsonObject input,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        if (pathIds.Count == 0)
+        {
+            return new CancelledPaths([], [], []);
+        }
+
+        var ids = pathIds.ToArray();
+        var cancelled = new List<(Guid Id, string Step, string Block, long Revision)>();
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @cancelled, revision = revision + 1, ended_at = now()
+            WHERE id = ANY(@ids) AND process_instance_id = @instance AND state IN (@running, @waiting)
+            RETURNING id, step, block, revision - 1
+            """,
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("ids", ids);
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
+            command.Parameters.AddWithValue("running", ProcessStarts.Running);
+            command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var block = reader.GetString(2);
+                cancelled.Add((reader.GetGuid(0), reader.IsDBNull(1) ? block : reader.GetString(1), block, reader.GetInt64(3)));
+            }
+        }
+
+        if (cancelled.Count == 0)
+        {
+            return new CancelledPaths([], [], []);
+        }
+
+        var cancelledIds = cancelled.Select(path => path.Id).ToArray();
+        var taskIds = new List<Guid>();
+        await using (var command = new NpgsqlCommand(
+            "UPDATE axis.process_tasks SET state = @closed WHERE process_instance_id = @instance AND path_id = ANY(@paths) AND state = @open RETURNING id",
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            command.Parameters.AddWithValue("closed", ProcessTasks.Closed);
+            command.Parameters.AddWithValue("open", ProcessTasks.Open);
+            await ReadIdsAsync(command, taskIds, cancellationToken);
+        }
+
+        var callIds = new List<Guid>();
+        foreach (var table in new[] { "axis.connector_calls", "axis.package_calls" })
+        {
+            await using var command = new NpgsqlCommand(
+                $"UPDATE {table} SET state = @cancelled, input = NULL WHERE process_instance_id = @instance AND path_id = ANY(@paths) AND state = @pending RETURNING id",
+                Connection(transaction),
+                transaction);
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            command.Parameters.AddWithValue("cancelled", ConnectorCalls.Cancelled);
+            command.Parameters.AddWithValue("pending", ConnectorCalls.Pending);
+            await ReadIdsAsync(command, callIds, cancellationToken);
+        }
+
+        await using (var command = new NpgsqlCommand(
+            "DELETE FROM axis.process_work_items WHERE process_instance_id = @instance AND path_id = ANY(@paths)",
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("paths", cancelledIds);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var (id, step, block, revision) in cancelled)
+        {
+            await ProcessSteps.InsertHistoryAsync(
+                transaction,
+                new StepOccurrence(instanceId, step, revision, input, new JsonObject { ["state"] = ProcessStarts.Cancelled, ["block"] = block }, null, null, startedAt, PathId: id),
+                cancellationToken);
+        }
+
+        return new CancelledPaths(cancelledIds, taskIds, callIds);
+    }
+
+    private static async Task ReadIdsAsync(NpgsqlCommand command, List<Guid> ids, CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+    }
+
+    /// <summary>
     /// Locks the instance row and reads its state, step and revision, or returns <see langword="null"/> when there is no
     /// instance. This is the first lock of a transaction that ends or fails a path.
     /// </summary>
@@ -176,3 +286,6 @@ internal static class ProcessPaths
 
 /// <summary>A path as a step loads it: the block and branch that started it, its state, its step and its revision.</summary>
 internal sealed record LoadedPath(Guid Id, Guid InstanceId, Guid? ParentPathId, string Block, string? Branch, string State, string? Step, long Revision);
+
+/// <summary>The paths <see cref="ProcessPaths.CancelAsync"/> cancelled, and the tasks it closed and the calls it cancelled.</summary>
+internal sealed record CancelledPaths(IReadOnlyList<Guid> PathIds, IReadOnlyList<Guid> TaskIds, IReadOnlyList<Guid> CallIds);

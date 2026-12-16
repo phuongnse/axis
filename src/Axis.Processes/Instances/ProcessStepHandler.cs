@@ -51,7 +51,7 @@ namespace Axis.Processes.Instances;
 /// failure callback then records the error in the history and marks the instance <c>failed</c>.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
 /// path runs a <c>decision</c>, <c>updateRecord</c> or <c>end</c> step of the branch on that path's own step and revision, and the
-/// <c>end</c> that ends the last branch moves the instance on, see <c>docs/reference/process-execution.md#paths</c>.
+/// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// </summary>
 internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
 {
@@ -199,14 +199,20 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             throw Failure($"The process '{process.Name}' has no step '{instance.Step}'.", instance, input);
         }
 
+        (string State, string Step, long Revision)? pathRoot = null;
         if (path is not null)
         {
             // Before any lock or record read, so a refused step touches nothing.
             RequirePathStep(step, instance, input);
             if (step is EndStepModel)
             {
-                await EndPathAsync(context, process, path, step, instance, input, cancellationToken);
-                return;
+                // The instance lock comes before the record read below, so the block's condition sees what every sibling committed.
+                pathRoot = await ProcessPaths.LockInstanceAsync(context.Transaction, instance.Id, cancellationToken);
+                if (pathRoot is not { State: ProcessStarts.Waiting } || !string.Equals(pathRoot.Value.Step, path.Block, StringComparison.OrdinalIgnoreCase))
+                {
+                    LogPathNotRunning(instance.Id, path.Id, pathRoot?.State);
+                    return;
+                }
             }
         }
 
@@ -291,6 +297,12 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
 
             var values = ProcessParameters.Values(process, instance.Parameters);
             evaluate = expression => Task.FromResult(ProcessParameters.Evaluate(expression, values, instance.Now, model.TimeZone, accountability));
+        }
+
+        if (path is not null && step is EndStepModel)
+        {
+            await EndPathAsync(context, process, path, step, instance, pathRoot!.Value, input, evaluate, cancellationToken);
+            return;
         }
 
         string state;
