@@ -990,6 +990,7 @@ const framedPreviews: Record<
       "Publish page",
       "Problems panel with many problems",
       "Filter dialog",
+      "Label translations",
     ],
     pickedInState: true,
   },
@@ -1727,6 +1728,33 @@ for (const mode of modes) {
     expect(recording.errors).toEqual([]);
   });
 }
+
+test("the label translations state opens the description's Translations dialog with a field for each language, in order, and the untranslated notice", async ({
+  page,
+}) => {
+  const recording = await openHarness(
+    page,
+    "?preview=studio&mode=light&state=label-translations",
+  );
+  // The dialog lists the box's language first, then the application's other languages in their order.
+  const dialog = await waitForDialog(
+    page,
+    text("shell.studio.label.translationsTitle"),
+  );
+  const boxes = dialog.getByRole("textbox");
+  await expect(boxes).toHaveCount(4);
+  const languages = ["English", "Vietnamese", "Japanese", "German"];
+  for (const [index, language] of languages.entries()) {
+    await expect(boxes.nth(index)).toHaveAccessibleName(language);
+  }
+  // Japanese and German lack the description's text, so one general line shows under its box.
+  await expect(
+    page
+      .getByTestId("studio-field-/description")
+      .getByTestId("studio-label-not-translated"),
+  ).toBeVisible();
+  expect(recording.errors).toEqual([]);
+});
 
 test("the bundle sets window.Axis with one mount for each preview", async ({
   page,
