@@ -853,6 +853,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/studio?app=${application}&kind=entity&filter=${encodeURIComponent(JSON.stringify(filterDialogFilter))}`,
       click: '[data-testid="axis-table-filter"]',
     },
+    {
+      caption: 'Label translations',
+      fixtures: studioFixtures.multilingual,
+      entry: `/studio?app=${application}&resource=${typicalEntityId}`,
+      click: '[data-testid="studio-field-/description"] [data-testid="studio-label"] button',
+    },
   ].map(({ click, ...state }) => ({
     ...state,
     draw: () =>

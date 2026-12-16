@@ -634,12 +634,12 @@ to the frame shows in every state. How previews work is in
   Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
   with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in thirty-one states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in thirty-two states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
   Revision, Release page, Package file revision, Authoring request, Authoring request with failed checks, Authoring request with changes requested, Authoring request with a split plan, Authoring request split into parts, Authoring request first part, Authoring request part,
   Authoring request blocked part, AI requests, Ask AI without a connection, Ask AI, Publish page,
-  Problems panel with many problems and Filter dialog. Clicks in the
+  Problems panel with many problems, Filter dialog and Label translations. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
@@ -654,7 +654,7 @@ to the frame shows in every state. How previews work is in
   Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
   twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
   the page's frame both scroll. Filter dialog opens the filter dialog on the Entities list, over the fixtures of Typical,
-  with an enum, a text, a date and an is not empty condition, and a nested group joined by or.
+  with an enum, a text, a date and an is not empty condition, and a nested group joined by or. Label translations opens the Request entity of an application in English, Vietnamese, Japanese and German, and its description's Translations dialog, so the untranslated line and the dialog's four language fields show.
   - **Result states.** The Authoring request state's checks ran three scenarios and the package's tests, and its review met
     every criterion and left one suggestion.
   - **AI requests state.** The AI requests state, `&state=ai-requests`, draws the AI requests table
