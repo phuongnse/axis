@@ -181,8 +181,12 @@ One transaction does this:
     the reason is the same for every instance.
 
 **Paths.** _(planned for M38)_ Cancel also cancels the live paths of the instance. It locks them after
-the instance, parents before children, and sets each to `cancelled` with its tasks, calls and work
-items, as [paths](process-execution.md#paths) says.
+the instance and before the call rows, parents before children. Each `running` or `waiting` path
+becomes `cancelled` with `ended_at` and one history row `{ "state": "cancelled", "block" }`. Its open
+tasks become `cancelled`, its `pending` calls become `cancelled`, and its work items are deleted, so no
+step of the path runs after the cancel. `taskIds` and `operationIds` of the audit record include them.
+A `completed`, `failed` or `cancelled` path stays as it is. A call of a path that is `sending` or
+`unknown` refuses the cancel like a call of the instance, see [paths](process-execution.md#paths).
 
 Cancelling a child can fail its parent. When the cancelled instance is a child and its parent is
 `waiting` on the sub-process step for this child, the cancel also fails the parent's step. The parent becomes `failed` with `ended_at`, and its
@@ -282,7 +286,7 @@ part had not run. The `cancel` grant is needed, and the subject record must be r
 | Route                                                                                                  | What it does                                                    |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `POST /api/apps/{app}/processes/{process}/instances/{id}/paths/{pathId}/cancel` _(planned for M38)_     | Ends one branch or pass that a block started, with a reason     |
-| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel` _(planned for M38)_     | Ends one open task of a task for several people, with a reason  |
+| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel`                          | Ends one open task of a task for several people, with a reason  |
 
 The body is `{ "reason" }`, with the rules of [cancel](#cancel). A success is `200` with the instance,
 in the shape of a start's body, as an instance cancel answers.

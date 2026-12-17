@@ -74,7 +74,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal(JsonValueKind.Null, root.GetProperty("timerDueAt").ValueKind);
         var task = Assert.Single(root.GetProperty("tasks").EnumerateArray());
         Assert.Equal(
-            ["id", "step", "assigneeKind", "assignee", "assigneeId", "state", "outcome", "completedBy", "completedById", "createdAt", "dueAt", "completedAt"],
+            ["id", "step", "assigneeKind", "assignee", "assigneeId", "state", "outcome", "completedBy", "completedById", "createdAt", "dueAt", "completedAt", "commands"],
             task.EnumerateObject().Select(property => property.Name));
         Assert.Equal(taskId, task.GetProperty("id").GetGuid());
         Assert.Equal("approve", task.GetProperty("step").GetString());
@@ -88,6 +88,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedBy").ValueKind);
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedById").ValueKind);
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedAt").ValueKind);
+        Assert.Empty(task.GetProperty("commands").EnumerateArray());
 
         var path = Assert.Single(root.GetProperty("path").EnumerateArray());
         Assert.Equal("approve", path.GetProperty("step").GetString());

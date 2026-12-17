@@ -145,7 +145,7 @@ internal sealed partial class ProcessStepHandler
                 return;
             }
 
-            await ProcessPaths.CancelAsync(context.Transaction, instance.Id, live, input, instance.Now, cancellationToken);
+            await ProcessPaths.CancelAsync(context.Transaction, instance.Id, live, ProcessTasks.Closed, input, instance.Now, cancellationToken);
         }
 
         if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, block.Next, cancellationToken))
@@ -212,7 +212,7 @@ internal sealed partial class ProcessStepHandler
 
         // The failed branch fails its block, so the branches still running stop first, before the instance fails.
         var live = siblings.Where(sibling => sibling.Id != pathId && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting)).Select(sibling => sibling.Id).ToList();
-        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken);
+        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, ProcessTasks.Closed, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken);
 
         if (!await ProcessSteps.TryFailWaitingAsync(context.Transaction, instanceId, root.Step, root.Revision, cancellationToken))
         {
