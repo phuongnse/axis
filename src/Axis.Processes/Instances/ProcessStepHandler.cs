@@ -47,12 +47,12 @@ namespace Axis.Processes.Instances;
 /// A <c>subProcess</c> step starts its child as <c>system</c> on the release the parent is pinned to,
 /// after the parent's move to <c>waiting</c>, and writes no audit record of its own: the child's
 /// <c>process.started</c> record names the parent. The end step of a child queues the
-/// <c>process.resume</c> item that moves the parent on. A step that throws is rolled back, and the
+/// <c>process.resume</c> item that moves the parent on. On a path of a <c>parallel</c> block the child's row names that path, and the item moves only that path on. A step that throws is rolled back, and the
 /// failure callback then records the error in the history and marks the instance <c>failed</c>, or, when the step has an <c>onError</c> entry
 /// for the failure, sets it <c>running</c> on the entry's <c>next</c> with the audit record <c>process.errorPathTaken</c> instead, see
 /// <c>docs/reference/process-execution.md#when-a-step-fails</c>. A step on a path inside a block takes no error path yet.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
-/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c> or <c>end</c> step of the branch on that path's own step and revision, and the
+/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// </summary>
@@ -667,7 +667,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 action = null;
                 break;
             case SubProcessStepModel subStep:
-                if (!process.TryGetStep(subStep.Next, out _))
+                if (!TryFind(subStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{subStep.Next}'.", instance, input);
                 }
@@ -767,7 +767,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         // stray child. A start that cannot happen throws, which rolls back the move to waiting too.
         if (child is not null)
         {
-            await StartChildAsync(context, model, instance, step.Name, child, input, cancellationToken);
+            await StartChildAsync(context, model, instance, path, step.Name, child, input, cancellationToken);
         }
 
         // The record is written only once the instance is known to be current, so a stale step
@@ -1157,6 +1157,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         WorkItemContext context,
         ApplicationModel model,
         LoadedInstance instance,
+        LoadedPath? path,
         string stepName,
         PendingChild child,
         JsonObject input,
@@ -1176,6 +1177,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             child.Id,
             instance.Id,
             stepName,
+            path?.Id,
             model.Processes.First(parent => parent.Id == instance.ProcessId).Name,
             instance.AccountableUser,
             instance.DecisionTask,

@@ -22,7 +22,7 @@ internal static class ProcessSteps
         await using var command = new NpgsqlCommand(
             $"""
             SELECT application_id, process_id, subject_entity_id, subject_id, release_id, state, revision, step, {SqlTranslator.NowSql}, parameters::text,
-                   parent_instance_id, parent_step, accountable_user, decision_task
+                   parent_instance_id, parent_step, accountable_user, decision_task, parent_path_id
             FROM axis.process_instances WHERE id = @id
             """,
             Connection(transaction),
@@ -49,19 +49,21 @@ internal static class ProcessSteps
             reader.IsDBNull(10) ? null : reader.GetGuid(10),
             reader.IsDBNull(11) ? null : reader.GetString(11),
             reader.IsDBNull(12) ? null : reader.GetString(12),
-            reader.IsDBNull(13) ? null : reader.GetGuid(13));
+            reader.IsDBNull(13) ? null : reader.GetGuid(13),
+            reader.IsDBNull(14) ? null : reader.GetGuid(14));
     }
 
     /// <summary>
     /// Returns the output of the latest history row of <paramref name="step"/> of the instance
-    /// <paramref name="id"/>, or <see langword="null"/> when the step has no row or the row has no output.
+    /// <paramref name="id"/>, or <see langword="null"/> when the step has no row or the row has no output. With
+    /// <paramref name="pathId"/> it reads the rows of that path only.
     /// </summary>
-    public static async Task<JsonObject?> FindLatestOutputAsync(NpgsqlTransaction transaction, Guid id, string step, CancellationToken cancellationToken)
+    public static async Task<JsonObject?> FindLatestOutputAsync(NpgsqlTransaction transaction, Guid id, string step, CancellationToken cancellationToken, Guid? pathId = null)
     {
         await using var command = new NpgsqlCommand(
             """
             SELECT output::text FROM axis.process_step_history
-            WHERE process_instance_id = @id AND step = @step
+            WHERE process_instance_id = @id AND step = @step AND (@path::uuid IS NULL OR path_id = @path)
             ORDER BY revision DESC, finished_at DESC
             LIMIT 1
             """,
@@ -69,6 +71,7 @@ internal static class ProcessSteps
             transaction);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("step", step);
+        command.Parameters.Add(new NpgsqlParameter("path", NpgsqlDbType.Uuid) { Value = (object?)pathId ?? DBNull.Value });
         return await command.ExecuteScalarAsync(cancellationToken) is string output ? JsonNode.Parse(output)?.AsObject() : null;
     }
 
@@ -262,7 +265,8 @@ internal static class ProcessSteps
 /// ids are <see langword="null"/> for an instance of a process without a subject, and
 /// <see cref="Parameters"/> holds its parameter values. It is <see langword="null"/> for an instance with a subject.
 /// The parent fields name the instance and the sub-process step that started it, and are <see langword="null"/>
-/// for an instance that has no parent. <see cref="AccountableUser"/> and <see cref="DecisionTask"/> are the
+/// for an instance that has no parent. <see cref="ParentPathId"/> names the parent's path when the step ran on a path
+/// of a <c>parallel</c> block, and is <see langword="null"/> for any other instance. <see cref="AccountableUser"/> and <see cref="DecisionTask"/> are the
 /// instance's accountable user and deciding task, <see langword="null"/> when it has none.
 /// </summary>
 internal sealed record LoadedInstance(
@@ -280,7 +284,8 @@ internal sealed record LoadedInstance(
     Guid? ParentInstanceId,
     string? ParentStep,
     string? AccountableUser,
-    Guid? DecisionTask);
+    Guid? DecisionTask,
+    Guid? ParentPathId);
 
 /// <summary>One occurrence of a step, as its history row records it.</summary>
 /// <param name="Revision">The instance revision the step ran at, or the path's revision when <paramref name="PathId"/> is set.</param>
