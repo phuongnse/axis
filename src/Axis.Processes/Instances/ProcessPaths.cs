@@ -108,23 +108,24 @@ internal static class ProcessPaths
     }
 
     /// <summary>
-    /// Marks a <c>running</c> path at <paramref name="revision"/> <c>failed</c>, with the next revision and its end time.
+    /// Marks a path at <paramref name="revision"/> <c>failed</c>, with the next revision and its end time. The path must be in
+    /// <paramref name="fromState"/>: <c>running</c> for a step that failed, or <c>waiting</c> for a timer or an event wake whose resume failed.
     /// It keeps the path's step, which is the step that failed. Returns <see langword="false"/> when the path changed since.
     /// </summary>
-    public static async Task<bool> TryFailAsync(NpgsqlTransaction transaction, Guid pathId, long revision, CancellationToken cancellationToken)
+    public static async Task<bool> TryFailAsync(NpgsqlTransaction transaction, Guid pathId, long revision, string fromState, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             """
             UPDATE axis.process_paths
             SET state = @failed, revision = revision + 1, ended_at = now()
-            WHERE id = @id AND revision = @revision AND state = @running
+            WHERE id = @id AND revision = @revision AND state = @from
             """,
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", pathId);
         command.Parameters.AddWithValue("revision", revision);
         command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
-        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("from", fromState);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
@@ -134,7 +135,9 @@ internal static class ProcessPaths
     /// returns <see langword="null"/> unless the instance is <c>waiting</c> on the path's block and the path is <c>waiting</c> on
     /// <paramref name="step"/>, so only the first resume of a path counts. The instance stays <c>waiting</c> on the block. A task
     /// completion passes <paramref name="decided"/>, which replaces the instance's accountable user and deciding task, as
-    /// <see cref="ProcessSteps.TryResumeAsync"/> does. See <c>docs/reference/process-execution.md#paths</c>.
+    /// <see cref="ProcessSteps.TryResumeAsync"/> does. A timer, a timeout and an event wake pass the <paramref name="revision"/> the
+    /// path waited at, and the path then moves only while it is still at that revision, so the first of them to commit wins.
+    /// See <c>docs/reference/process-execution.md#paths</c>.
     /// </summary>
     public static async Task<long?> TryResumeAsync(
         NpgsqlTransaction transaction,
@@ -143,6 +146,7 @@ internal static class ProcessPaths
         string step,
         string next,
         (string UserId, Guid TaskId)? decided,
+        long? revision,
         CancellationToken cancellationToken)
     {
         var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
@@ -154,12 +158,13 @@ internal static class ProcessPaths
             return null;
         }
 
-        long revision;
+        long resumedFrom;
         await using (var command = new NpgsqlCommand(
             """
             UPDATE axis.process_paths
             SET state = @running, step = @next, revision = revision + 1
             WHERE id = @id AND process_instance_id = @instance AND state = @waiting AND step = @step
+              AND (@revision IS NULL OR revision = @revision)
             RETURNING revision - 1
             """,
             Connection(transaction),
@@ -171,12 +176,13 @@ internal static class ProcessPaths
             command.Parameters.AddWithValue("next", next);
             command.Parameters.AddWithValue("running", ProcessStarts.Running);
             command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+            command.Parameters.Add(new NpgsqlParameter("revision", NpgsqlDbType.Bigint) { Value = (object?)revision ?? DBNull.Value });
             if (await command.ExecuteScalarAsync(cancellationToken) is not long resumed)
             {
                 return null;
             }
 
-            revision = resumed;
+            resumedFrom = resumed;
         }
 
         if (decided is { } who)
@@ -191,7 +197,7 @@ internal static class ProcessPaths
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        return revision;
+        return resumedFrom;
     }
 
     /// <summary>

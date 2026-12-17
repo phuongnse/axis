@@ -169,7 +169,7 @@ or `process.timer` item. Items of other kinds name their path through their task
 | Kind | Its own columns | What it does |
 | --- | --- | --- |
 | `process.step` | `process_instance_id` | Runs the instance's next step, see [Running a step](process-execution.md#running-a-step) |
-| `process.timer` | `process_instance_id` and the `revision` its step left | Resumes one instance that waits on a `timer` step, or on a `waitEvent` step's timeout, only while the instance waits at that revision. Its `due_at` is the time of the timer. See [Timer step](process-flow.md#timer-step) |
+| `process.timer` | `process_instance_id` and the `revision` its step left | Resumes one instance that waits on a `timer` step, or on a `waitEvent` step's timeout, only while the instance waits at that revision. With `path_id` it resumes that path instead, only while the path waits at that revision. Its `due_at` is the time of the timer. See [Timer step](process-flow.md#timer-step) |
 | `process.resume` | `process_instance_id` of the child | Resumes the parent of a completed child, which the handler finds from the child's `parent_instance_id`. See [Sub-process step](process-flow.md#sub-process-step) |
 | `connector.call` | `process_instance_id` and `connector_call_id` | Sends or reconciles one connector call. Its `due_at` gives the backoff. See [Connector calls](connector-and-package-calls.md#connector-calls) |
 | `package.call` | `process_instance_id` and `package_call_id` | Runs one package call. See [Package operations](connector-and-package-calls.md#package-operations) |

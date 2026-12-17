@@ -41,6 +41,14 @@ step runs or a moment that an expression gives:
 - If the resume itself throws, the waiting instance is marked `failed`, with a history error and a
   `process.failed` audit record, because the deleted item would otherwise leave the instance waiting
   for ever. An operator retry then runs the timer step again.
+- **On a path.** A `timer` step on a branch of a `parallel` block sets only its path `waiting`. Its
+  `process.timer` item names the path in `path_id` and holds the path's revision in `revision`. The
+  item resumes that path at `next`, a step of the same branch, only while the path still waits at that
+  revision, and queues the path's next `process.step` item. The history row carries the path's id.
+  The instance stays `waiting` on the block and the other paths are not touched. If the resume throws,
+  the path becomes `failed`, with a history error and a `process.failed` audit record. The block's
+  other live paths are then cancelled and the instance fails, as when a step of a path fails. See
+  [paths](process-execution.md#paths).
 - A test scenario's `advanceTime` runs due `process.timer` items, as it runs
   other due work. A timer also runs after an action when its time has already
   passed on the scenario clock. A scenario never makes a timer due early.
@@ -94,12 +102,22 @@ Events are raised by `raiseEvent` steps and by an inbound endpoint call that nam
   match and resumes the instance at `next`.
 - **One use.** `axis.process_event_matches` holds one row per instance and
   occurrence, with a unique key on both. So an occurrence wakes an instance
-  once, also in a later pass of a loop.
+  once, also in a later pass of a loop. On paths, it wakes at most one path of an
+  instance, so two branches that wait for the same event on one record need two
+  occurrences.
 - **Timeout.** The `process.timer` item resumes the instance at
   `timeout.next`, by the same revision check, and writes the
   `process.stepCompleted` audit record as a timer resume does. An item that
   finds the instance moved on changes nothing. The event and the timeout race,
   and the first to commit wins.
+- **On a path.** A `waitEvent` step on a branch of a `parallel` block goes on at once when it finds a
+  match, as above. Otherwise only its path waits, and the instance stays `waiting` on the block. With a
+  `timeout`, the `process.timer` item names the path and the path's revision. Event delivery also lists
+  the waiting paths of an instance that waits on a block, and resumes a path that waits for the
+  occurrence's event at the entry's `next`, a step of the same branch, only while the path waits in the same
+  step at the same revision. The timeout resumes the path at `timeout.next` by the same revision check.
+  The event and the timeout race on the path's revision, and the first to commit wins. The history
+  row carries the path's id. See [paths](process-execution.md#paths).
 - **The first of several events.** A step may hold `events`, a list of
   `{ "event", "when", "next" }`, in place of `event`, `when` and `next`. Each entry names an event about the
   subject record, and each entry's `event` and `when` are checked as above, at `/steps/{i}/events/{j}/event`

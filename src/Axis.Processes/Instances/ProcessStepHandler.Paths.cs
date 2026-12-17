@@ -28,12 +28,12 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c> and <c>end</c> steps only. Any other step, a nested block
-    /// included, fails with a fixed text. This has no problem code, as the text for a task for several people has none.
+    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c> and <c>end</c> steps only. Any other step,
+    /// a nested block included, fails with a fixed text. This has no problem code, as the text for a task for several people has none.
     /// </summary>
     private static void RequirePathStep(ProcessStepModel step, LoadedInstance instance, JsonObject input)
     {
-        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or EndStepModel))
+        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or TimerStepModel or WaitEventStepModel or EndStepModel))
         {
             throw Failure($"The engine does not run the step '{step.Name}' of type '{step.GetType().Name}' on a path yet.", instance, input);
         }
@@ -180,9 +180,9 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// Records the failure of a step of a path: the path becomes <c>failed</c> and the instance that waits on its block
-    /// fails with it, with the step's history row on the path and the <c>process.failed</c> audit record. The block's other live
-    /// paths are cancelled first. The transaction takes the locks of <see cref="EndPathAsync"/> in the same order. An item whose path or instance changed since writes nothing.
+    /// Records the failure of a step of a path, see <see cref="ProcessPathFailures.FailAsync"/>: the path becomes <c>failed</c> and the
+    /// instance that waits on its block fails with it. The transaction takes the locks of <see cref="EndPathAsync"/> in the same order.
+    /// An item whose path or instance changed since writes nothing.
     /// </summary>
     private async Task OnPathFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)
     {
@@ -194,52 +194,35 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
-        // The open tasks come first, as an operator's cancel takes them, since a task completion locks its task and then the instance.
-        await ProcessTasks.LockOpenAsync(context.Transaction, instanceId, cancellationToken);
-        var locked = await ProcessPaths.LockInstanceAsync(context.Transaction, instanceId, cancellationToken);
-        if (locked is not { State: ProcessStarts.Waiting } root || !string.Equals(root.Step, path.Block, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, path.ParentPathId, path.Block, cancellationToken);
         var failure = exception as ProcessStepException;
         var revision = failure?.Revision ?? path.Revision;
         var step = failure?.Step ?? path.Step ?? path.Block;
-        if (!await ProcessPaths.TryFailAsync(context.Transaction, pathId, revision, cancellationToken))
-        {
-            LogStaleRevision(instanceId, step, revision);
-            return;
-        }
-
-        // The failed branch fails its block, so the branches still running stop first, before the instance fails.
-        var live = siblings.Where(sibling => sibling.Id != pathId && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting)).Select(sibling => sibling.Id).ToList();
-        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, ProcessTasks.Closed, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken);
-
-        if (!await ProcessSteps.TryFailWaitingAsync(context.Transaction, instanceId, root.Step, root.Revision, cancellationToken))
-        {
-            LogStaleRevision(instanceId, root.Step, root.Revision);
-            return;
-        }
-
-        await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
-        await ProcessSteps.InsertHistoryAsync(
-            context.Transaction,
-            new StepOccurrence(instanceId, step, revision, failure?.Input ?? new JsonObject(), null, null, failure?.Message ?? TypeName(exception), failure?.StartedAt ?? instance.Now, failure is null ? StepProblem.Exception : failure.Problem, PathId: pathId),
+        var error = failure?.Message ?? TypeName(exception);
+        var outcome = await ProcessPathFailures.FailAsync(
+            models,
+            context,
+            instance,
+            path,
+            ProcessStarts.Running,
+            revision,
+            step,
+            failure?.Input ?? new JsonObject(),
+            error,
+            failure is null ? StepProblem.Exception : failure.Problem,
+            failure?.StartedAt ?? instance.Now,
             cancellationToken);
-
-        // The same fixed text the history row stores. It holds names and the error kind, never a value.
-        LogStepFailed(instanceId, step, failure?.Message ?? TypeName(exception));
-        await AuditRecords.AppendAsync(
-            context.Transaction,
-            new AuditEntry(
-                AuditActors.System,
-                AuditActions.ProcessFailed,
-                instance.ApplicationId,
-                instance.SubjectEntityId,
-                instance.SubjectId,
-                instanceId,
-                new JsonObject { ["step"] = step }),
-            cancellationToken);
+        switch (outcome)
+        {
+            case PathFailureOutcome.StalePath:
+                LogStaleRevision(instanceId, step, revision);
+                break;
+            case PathFailureOutcome.StaleInstance:
+                LogStaleRevision(instanceId, path.Block, instance.Revision);
+                break;
+            case PathFailureOutcome.Failed:
+                // The same fixed text the history row stores. It holds names and the error kind, never a value.
+                LogStepFailed(instanceId, step, error);
+                break;
+        }
     }
 }
