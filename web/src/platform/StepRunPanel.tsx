@@ -14,6 +14,8 @@ import {
   runStateTone,
   stateText,
   stateTone,
+  runAfter,
+  runBefore,
   takenTransition,
   waitedEventsText,
   type InstanceDetail,
@@ -326,9 +328,8 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   }
 
   // Came from and Went to are the runs before and after. A decision's labelled branch or a task's outcome goes between.
-  const place = runs.indexOf(run)
-  const before = runs[place - 1]
-  const after = runs[place + 1]
+  const before = runBefore(instance, runs, run)
+  const after = runAfter(runs, run)
   const transition = after === undefined ? undefined : takenTransition(instance, run, after.step)
   // The catalog answers a key it does not hold with the key itself, so a branch without the author's label has no text.
   const labelKey = transition?.labelKey ?? null

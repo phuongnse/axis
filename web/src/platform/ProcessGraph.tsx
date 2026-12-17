@@ -3,8 +3,10 @@ import {
   BranchesOutlined,
   FieldTimeOutlined,
   FlagOutlined,
+  ForkOutlined,
   PartitionOutlined,
   QuestionOutlined,
+  RetweetOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -71,6 +73,8 @@ const typeIcons: Record<string, ComponentType> = {
   subProcess: PartitionOutlined,
   timer: FieldTimeOutlined,
   waitEvent: BellOutlined,
+  parallel: ForkOutlined,
+  repeat: RetweetOutlined,
   end: FlagOutlined,
 }
 

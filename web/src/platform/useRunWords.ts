@@ -9,6 +9,7 @@ import {
   runParts,
   runStateText,
   stepProblems,
+  runAfter,
   takenTransition,
   taskStateText,
   waitedEventsText,
@@ -141,7 +142,7 @@ export function useRunWords(
         return say('changed')
       }
 
-      const after = runs[runs.indexOf(item) + 1]
+      const after = runAfter(runs, item)
       const transition = after === undefined ? undefined : takenTransition(instance, item, after.step)
       const waiting = item.finishedAt === null
       switch (step?.type) {

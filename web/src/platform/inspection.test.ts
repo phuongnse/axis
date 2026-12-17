@@ -8,10 +8,15 @@ import {
   callStateText,
   callStateTone,
   deadLetterActions,
-  historyStateRank,
   inspectTarget,
+  fetchInstance,
+  isActivePathState,
+  isOpenRunState,
   problemText,
   processTitle,
+  runAfter,
+  runBefore,
+  runStateRank,
   runStateText,
   runStateTone,
   startKindText,
@@ -26,11 +31,15 @@ import {
   transitionId,
   runParts,
   runProblem,
+  runStates,
   type DeadLetterItem,
+  type GraphStep,
   type InstanceCall,
   type InstanceTask,
   type InstanceDetail,
+  type InstancePath,
   type PathEntry,
+  type RunState,
 } from './inspection'
 
 describe('processTitle', () => {
@@ -143,16 +152,33 @@ describe('the tones and words of a process state', () => {
     expect(taskStateText(t, state)).toBe(words)
   })
 
-  it('ranks the run states for History: Failed, Waiting, Running, Done, then Cancelled', () => {
-    const states = ['cancelled', 'done', 'running', 'waitingForEvent', 'waitingForPerson', 'failed'] as const
-    expect([...states].sort((a, b) => historyStateRank(a) - historyStateRank(b))).toEqual([
-      'failed',
+  it('ranks every run state as failed, waiting for a person, waiting for an event, waiting, running, done, cancelled', () => {
+    const states: RunState[] = [
+      'cancelled',
+      'done',
+      'running',
+      'waiting',
       'waitingForEvent',
       'waitingForPerson',
+      'failed',
+    ]
+    expect([...states].sort((a, b) => runStateRank[a] - runStateRank[b])).toEqual([
+      'failed',
+      'waitingForPerson',
+      'waitingForEvent',
+      'waiting',
       'running',
       'done',
       'cancelled',
     ])
+  })
+
+  it('tells an active path state and an open run state from the others', () => {
+    expect(['running', 'waiting', 'completed', 'failed', 'cancelled'].filter(isActivePathState)).toEqual([
+      'running',
+      'waiting',
+    ])
+    expect(runStates.filter(isOpenRunState)).toEqual(['running', 'waitingForEvent', 'waitingForPerson', 'waiting'])
   })
 
   it.each([
@@ -162,6 +188,8 @@ describe('the tones and words of a process state', () => {
     ['subProcess', 'Sub-process'],
     ['timer', 'Timer'],
     ['waitEvent', 'Wait for an event'],
+    ['parallel', 'Parallel'],
+    ['repeat', 'Repeat'],
     ['end', 'End'],
   ])('gives the step type %s the words %s', (type, words) => {
     expect(stepTypeText(t, type)).toBe(words)
@@ -189,13 +217,19 @@ describe('the tones and words of a process state', () => {
 
 describe('stepRuns', () => {
   const move = (next: string, on: string | null = null) => ({ next, on, branch: null, labelKey: null, after: null })
-  const step = (name: string, type: string, transitions: ReturnType<typeof move>[]) => ({
+  const step = (
+    name: string,
+    type: string,
+    transitions: ReturnType<typeof move>[],
+    extra: Partial<GraphStep> = {},
+  ): GraphStep => ({
     name,
     type,
     labelKey: null,
     event: null,
     eventLabelKey: null,
     transitions,
+    ...extra,
   })
   const row = (stepName: string, second: number, extra: Partial<PathEntry> = {}): PathEntry => ({
     step: stepName,
@@ -426,6 +460,179 @@ describe('stepRuns', () => {
     inputHidden: false,
     resolvable: false,
   })
+  const inBlock = (block: string, branch: string | null = null) => ({ block, branch })
+  const aPath = (
+    patch: Partial<InstancePath> & Pick<InstancePath, 'id' | 'block' | 'step' | 'state'>,
+  ): InstancePath => ({
+    parentPathId: null,
+    branch: null,
+    pass: null,
+    revision: 1,
+    createdAt: '2026-10-10T02:05:00Z',
+    endedAt: null,
+    commands: [],
+    ...patch,
+  })
+  // A `review` block of two branches: legal waits at a task, finance has done its operation and waits at a task.
+  const inParallel = (patch: Partial<InstanceDetail> = {}) =>
+    instance({
+      state: 'waiting',
+      step: 'review',
+      graph: {
+        start: 'review',
+        steps: [
+          step('review', 'parallel', [move('done')], { completion: { rule: 'all' } }),
+          step('legalCheck', 'task', [move('legalEnd')], inBlock('review', 'legal')),
+          step('legalEnd', 'end', [], inBlock('review', 'legal')),
+          step('financeCheck', 'operation', [move('financeApprove')], inBlock('review', 'finance')),
+          step('financeApprove', 'task', [move('financeEnd')], inBlock('review', 'finance')),
+          step('financeEnd', 'end', [], inBlock('review', 'finance')),
+          step('done', 'end', []),
+        ],
+      },
+      paths: [
+        aPath({ id: 'p1', block: 'review', branch: 'legal', state: 'waiting', step: 'legalCheck' }),
+        aPath({ id: 'p2', block: 'review', branch: 'finance', state: 'waiting', step: 'financeApprove' }),
+      ],
+      path: [
+        row('review', 0, { output: { state: 'waiting' } }),
+        row('legalCheck', 1, { pathId: 'p1', output: { state: 'waiting' } }),
+        row('financeCheck', 2, { pathId: 'p2' }),
+        row('financeApprove', 3, { pathId: 'p2', output: { state: 'waiting' } }),
+      ],
+      ...patch,
+    })
+
+  it('gives each branch of a parallel block its runs, both current steps and a waiting block', () => {
+    const { runs, runStates, currents } = stepRuns(inParallel())
+
+    expect(runs.map((run) => [run.step, run.pathId, run.state])).toEqual([
+      ['review', null, 'waiting'],
+      ['legalCheck', 'p1', 'waitingForPerson'],
+      ['financeCheck', 'p2', 'done'],
+      ['financeApprove', 'p2', 'waitingForPerson'],
+    ])
+    expect(currents).toEqual([
+      { step: 'legalCheck', pathId: 'p1' },
+      { step: 'financeApprove', pathId: 'p2' },
+    ])
+    expect(runStates.get('review')).toBe('waiting')
+    expect(runStates.get('legalCheck')).toBe('waitingForPerson')
+    expect(runStates.get('financeCheck')).toBe('done')
+    expect(runs[0]).toMatchObject({ finishedAt: null })
+  })
+
+  it('works out the taken transitions and the neighbours of a run on its own path', () => {
+    const detail = inParallel()
+    const { runs, taken } = stepRuns(detail)
+    const [review, legalCheck, financeCheck, financeApprove] = runs
+
+    expect([...taken]).toEqual([transitionId('financeCheck', 0)])
+    expect(runBefore(detail, runs, legalCheck!)).toBe(review)
+    expect(runBefore(detail, runs, financeCheck!)).toBe(review)
+    expect(runBefore(detail, runs, financeApprove!)).toBe(financeCheck)
+    expect(runBefore(detail, runs, review!)).toBeUndefined()
+    expect(runAfter(runs, financeCheck!)).toBe(financeApprove)
+    expect(runAfter(runs, legalCheck!)).toBeUndefined()
+    expect(runAfter(runs, review!)).toBeUndefined()
+  })
+
+  it('keeps the current step of an instance with only a root path', () => {
+    expect(stepRuns(instance({ state: 'waiting', step: 'approve', path: [row('approve', 0)] })).currents).toEqual([
+      { step: 'approve', pathId: null },
+    ])
+    expect(stepRuns(instance({ path: [row('done', 0)] })).currents).toEqual([{ step: 'done', pathId: null }])
+  })
+
+  it('makes a run of a block that completed one done run', () => {
+    const { runs, runStates, currents } = stepRuns(
+      inParallel({
+        state: 'completed',
+        step: 'done',
+        paths: [
+          aPath({ id: 'p1', block: 'review', branch: 'legal', state: 'completed', step: 'legalEnd' }),
+          aPath({ id: 'p2', block: 'review', branch: 'finance', state: 'cancelled', step: 'financeApprove' }),
+        ],
+        path: [
+          row('review', 0, { output: { state: 'waiting' } }),
+          row('legalCheck', 1, { pathId: 'p1' }),
+          row('legalEnd', 2, { pathId: 'p1' }),
+          row('financeCheck', 2, { pathId: 'p2' }),
+          row('financeApprove', 3, { pathId: 'p2' }),
+          row('review', 5, { output: { next: 'done' } }),
+          row('done', 6),
+        ],
+      }),
+    )
+
+    expect(runs.map((run) => [run.step, run.pathId, run.state, run.entries.length])).toEqual([
+      ['review', null, 'done', 2],
+      ['legalCheck', 'p1', 'done', 1],
+      ['legalEnd', 'p1', 'done', 1],
+      ['financeCheck', 'p2', 'done', 1],
+      ['financeApprove', 'p2', 'cancelled', 1],
+      ['done', null, 'done', 1],
+    ])
+    expect(runStates.get('financeApprove')).toBe('cancelled')
+    expect(currents).toEqual([{ step: 'done', pathId: null }])
+  })
+
+  it('gives each run of a repeat its pass and does not merge the rows of two passes', () => {
+    const { runs, runStates, currents } = stepRuns(
+      instance({
+        state: 'waiting',
+        step: 'loop',
+        graph: {
+          start: 'loop',
+          steps: [
+            step('loop', 'repeat', [move('done')]),
+            step('work', 'operation', [], inBlock('loop')),
+            step('done', 'end', []),
+          ],
+        },
+        paths: [
+          aPath({ id: 'p1', block: 'loop', pass: 1, state: 'completed', step: 'work' }),
+          aPath({ id: 'p2', block: 'loop', pass: 2, state: 'waiting', step: 'work' }),
+        ],
+        path: [
+          row('loop', 0, { output: { state: 'waiting' } }),
+          row('work', 1, { pathId: 'p1', pass: 1 }),
+          row('work', 2, { pathId: 'p2', pass: 2 }),
+        ],
+      }),
+    )
+
+    expect(runs.map((run) => [run.step, run.number, run.pathId, run.pass, run.state])).toEqual([
+      ['loop', 1, null, null, 'waiting'],
+      ['work', 1, 'p1', 1, 'done'],
+      ['work', 2, 'p2', 2, 'waitingForEvent'],
+    ])
+    expect(runStates.get('work')).toBe('waitingForEvent')
+    expect(currents).toEqual([{ step: 'work', pathId: 'p2' }])
+  })
+
+  it('gives a path that is at a step with no row an open run of its own', () => {
+    const { runs } = stepRuns(inParallel({ path: [row('review', 0)] }))
+
+    expect(runs.map((run) => [run.step, run.pathId, run.state, run.startedAt])).toEqual([
+      ['review', null, 'waiting', '2026-10-10T02:05:00Z'],
+      ['legalCheck', 'p1', 'waitingForPerson', null],
+      ['financeApprove', 'p2', 'waitingForPerson', null],
+    ])
+  })
+
+  it('gives the tasks and calls of a run only those of its own path', () => {
+    const detail = inParallel({
+      tasks: [
+        { ...task('legalCheck', 1), pathId: 'p1' },
+        { ...task('legalCheck', 1), id: 'other', pathId: 'p2' },
+      ],
+    })
+    const { runs } = stepRuns(detail)
+
+    expect(runParts(detail, runs, runs[1]!).tasks.map((item) => item.id)).toEqual(['task-legalCheck-1'])
+  })
+
   const looping = (patch: Partial<InstanceDetail> = {}) =>
     instance({
       state: 'completed',
@@ -589,5 +796,43 @@ describe('the step problem codes', () => {
       notInEngine: lacking(documented, engineCodes()),
       notInSpa: lacking(documented, stepProblems),
     }).toEqual({ notInDocFromEngine: [], notInDocFromSpa: [], notInEngine: [], notInSpa: [] })
+  })
+})
+
+describe('fetchInstance', () => {
+  it('gives the passes, the revisions and the completion count back as numbers, and keeps null', async () => {
+    const detail = {
+      id: 'i',
+      releaseNumber: 3,
+      graph: {
+        start: 'review',
+        steps: [
+          { name: 'review', type: 'parallel', completion: { rule: 'count', count: 2 }, transitions: [] },
+          { name: 'done', type: 'end', transitions: [] },
+        ],
+      },
+      path: [
+        { step: 'review', pathId: null, pass: null },
+        { step: 'work', pathId: 'p1', pass: 4 },
+      ],
+      paths: [{ id: 'p1', parentPathId: null, block: 'loop', branch: null, pass: 4, revision: 7 }],
+      tasks: [{ id: 't', pathId: 'p1', pass: 4 }],
+      calls: [{ id: 'c', pathId: 'p1', pass: 4, attempts: [] }],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(detail))),
+    )
+
+    const result = await fetchInstance('/api/apps/A/processes/P/instances', 'i')
+
+    expect(result).toMatchObject({
+      graph: { steps: [{ completion: { rule: 'count', count: 2 } }, { name: 'done' }] },
+      path: [{ pass: null }, { pass: 4 }],
+      paths: [{ pass: 4, revision: 7 }],
+      tasks: [{ pass: 4 }],
+      calls: [{ pass: 4 }],
+    })
+    vi.unstubAllGlobals()
   })
 })
