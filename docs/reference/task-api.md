@@ -242,8 +242,12 @@ One transaction records the decision:
    recomputed and validations run.
 3. It sets the task's `outcome`, `completedBy` and `completedAt`, and its state to `completed`.
 4. It sets the instance to `running` on the outcome's `next` step, with a new revision. The instance
-   must be `waiting` on the task's step.
-5. It writes the history row of the task step at the revision the instance waited at. Its `decision`
+   must be `waiting` on the task's step. For a task on a path of a [`parallel` block](process-blocks.md#parallel-step),
+   it sets that path to `running` on `next` within the branch, with a new revision, and the path must be
+   `waiting` on the task's step. The instance stays `waiting` on the block, and the block's other paths are
+   not touched.
+5. It writes the history row of the task step at the revision the instance, or the path, waited at.
+   For a task on a path, the row names the path. Its `decision`
    is the outcome's declared name. Its input is `{ "subjectId", "subjectVersion" }`, with the version
    the values were written over, or `null` when there are no values. Its output is
    `{ "taskId", "outcome", "next" }`, plus `subjectVersion`, the version the values wrote, when there
@@ -253,7 +257,7 @@ One transaction records the decision:
    values. A completion writes no `record.updated`.
 7. It deletes the task's pending `task.escalate` and `task.deadline` work items, see
    [Escalations and deadline](task-deadlines.md#escalations-and-deadline).
-8. It inserts the work item for the outcome's `next` step.
+8. It inserts the work item for the outcome's `next` step. For a task on a path, the item names the path.
 
 The form, the outcomes and the record write all use the release the instance is pinned to. When any
 part fails, nothing is written. The worker then runs the next step as usual.

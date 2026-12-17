@@ -98,8 +98,9 @@ example because a `notify` expression fails at run time, the whole escalation is
 handler logs the error type and does not fail the instance.
 
 The deadline runs when its `task.deadline` item is due. The item locks the task row. When the task
-is still `open`, the task becomes `expired` with `expired_at` set, the instance resumes at `next`,
-the history row's `decision` is `deadline`, and the audit record is `task.expired`, by `system`. A
+is still `open`, the task becomes `expired` with `expired_at` set, the task's path resumes at `next` (the
+instance, for a task on the root path, and the path of its branch, for a task in a
+[`parallel` block](process-blocks.md#parallel-step)), the history row's `decision` is `deadline`, and the audit record is `task.expired`, by `system`. A
 task that is no longer `open` is left alone. If the handler fails, it logs the error type and does
 not fail the instance, since it can fail only when the stored data is inconsistent.
 
@@ -110,7 +111,7 @@ group, even when that first task was already answered. Every `open` task of the 
 `expired` with its own `task.expired` audit record, by `system`, and an answered task stays
 `completed`. The item deletes the `task.escalate` items of every task of the group. The step gets one
 history row with the decision `deadline`, see [History output](process-tables.md#history-output), and
-the instance resumes at `next` once. A group with no `open` task left, such as a decided group, is left
+the task's path resumes at `next` once. A group with no `open` task left, such as a decided group, is left
 alone and its item is deleted.
 
 An open task ends exactly one way. Completion, the deadline, an escalation and a reassign lock the
