@@ -70,6 +70,45 @@ public static class ProcessTasks
     }
 
     /// <summary>
+    /// Inserts an <c>open</c> task for the user <paramref name="userId"/> that copies the group task <paramref name="sourceTaskId"/>:
+    /// its instance, release, subject, step, path, pass, form, due date and <c>group_id</c>, so they are the group's exactly.
+    /// See <c>docs/reference/task-deadlines.md#add-a-person</c>. Lock the group first with <see cref="TaskQueries.LockAsync"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The source task does not exist.</exception>
+    internal static async Task InsertAddedAsync(
+        NpgsqlTransaction transaction,
+        Guid sourceTaskId,
+        Guid newId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(userId);
+
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO axis.process_tasks
+                (id, process_instance_id, process_id, release_id, application_id, step, path_id, pass, subject_entity_id, subject_id,
+                 assignee_kind, assignee, form_id, due_at, state, group_id, created_at)
+            SELECT @new, process_instance_id, process_id, release_id, application_id, step, path_id, pass, subject_entity_id, subject_id,
+                   @kind, @user, form_id, due_at, @open, group_id, now()
+            FROM axis.process_tasks
+            WHERE id = @source
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("new", newId);
+        command.Parameters.AddWithValue("source", sourceTaskId);
+        command.Parameters.AddWithValue("kind", UserAssignee);
+        command.Parameters.AddWithValue("user", userId);
+        command.Parameters.AddWithValue("open", Open);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            throw new InvalidOperationException($"The task '{sourceTaskId}' to copy does not exist.");
+        }
+    }
+
+    /// <summary>
     /// Sets <paramref name="userId"/> as the claimer of the <c>open</c> task <paramref name="id"/>
     /// at the transaction's time. Returns <see langword="false"/> when the task is missing, no
     /// longer open or already claimed. Lock the task first with <see cref="TaskQueries.LockAsync"/>.
