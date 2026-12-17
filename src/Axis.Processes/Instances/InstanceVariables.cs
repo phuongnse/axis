@@ -57,15 +57,7 @@ internal static class InstanceVariables
     {
         ArgumentNullException.ThrowIfNull(process);
         ArgumentNullException.ThrowIfNull(set);
-        var json = Start(process);
-        foreach (var variable in process.Variables)
-        {
-            if (Find(stored, variable.Name) is { } node)
-            {
-                json[variable.Name] = node.DeepClone();
-            }
-        }
-
+        var json = WithStored(process, stored);
         foreach (var (variable, value) in set)
         {
             if (value is null)
@@ -79,6 +71,34 @@ internal static class InstanceVariables
             else
             {
                 return null;
+            }
+        }
+
+        return json;
+    }
+
+    /// <summary>
+    /// Returns the object to store when a <c>repeat</c> ends: the start values, then the <paramref name="stored"/> values, then
+    /// <paramref name="values"/> as the list of <paramref name="variable"/>. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    public static JsonObject WithList(ProcessModel process, JsonObject? stored, ProcessVariableModel variable, JsonArray values)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        ArgumentNullException.ThrowIfNull(variable);
+        ArgumentNullException.ThrowIfNull(values);
+        var json = WithStored(process, stored);
+        json[variable.Name] = values;
+        return json;
+    }
+
+    private static JsonObject WithStored(ProcessModel process, JsonObject? stored)
+    {
+        var json = Start(process);
+        foreach (var variable in process.Variables)
+        {
+            if (Find(stored, variable.Name) is { } node)
+            {
+                json[variable.Name] = node.DeepClone();
             }
         }
 

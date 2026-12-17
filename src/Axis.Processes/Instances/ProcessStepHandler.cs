@@ -60,7 +60,8 @@ namespace Axis.Processes.Instances;
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// A <c>repeat</c> step of the kind <c>forEach</c>, over a child collection or a <c>references</c> field, or <c>times</c> reads its items once, inserts one path for each pass
 /// and starts the first pass, or the first <c>atOnce</c> passes. Each pass runs the body on its own path and reads its own number and item, and the <c>end</c> that ends a pass starts the
-/// waiting pass with the lowest number. The repeat goes on when its last pass ends, see <c>docs/reference/process-blocks.md#repeat-step</c>. Its passes that start at once count against
+/// waiting pass with the lowest number. A pass that ends without a skip stores its <c>gather</c> value on its path, an <c>end</c> with <c>skip</c> stores none, and the repeat writes the stored values, in pass order,
+/// to its list variable when it goes on, see <c>docs/reference/process-execution.md#paths</c>. The repeat goes on when its last pass ends, see <c>docs/reference/process-blocks.md#repeat-step</c>. Its passes that start at once count against
 /// <see cref="PathLimits.MaxPathsAtOnce"/>, and any other kind or option of a repeat fails the step with a fixed text and no problem code.
 /// A repeat with more items than <see cref="PathLimits.MaxRepeatItems"/>, or more passes than <see cref="PathLimits.MaxRepeatPasses"/>, fails with the problem <c>limit</c> and starts no path.
 /// </summary>
@@ -775,7 +776,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 decision = null;
                 if (items.Count == 0)
                 {
-                    // With no pass to run the repeat goes on at once, as a parallel block with no branch does.
+                    // With no pass to run the repeat goes on at once, as a parallel block with no branch does. A repeat that gathers
+                    // writes an empty list, see docs/reference/process-blocks.md#repeat-step.
+                    if (repeat.Gather is not null)
+                    {
+                        variablesJson = InstanceVariables.WithList(process, instance.Variables, GatherVariable(process, repeat, instance, input), []).ToJsonString();
+                    }
+
                     state = ProcessStarts.Running;
                     nextStep = repeat.Next;
                     output = new JsonObject { ["next"] = repeat.Next };
@@ -1555,6 +1562,14 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         }
 
         return values;
+    }
+
+    /// <summary>The list variable a <c>repeat</c> with <c>gather</c> writes, found by its name ignoring letter case.</summary>
+    private static ProcessVariableModel GatherVariable(ProcessModel process, RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
+    {
+        var into = repeat.Gather!.Into;
+        return process.Variables.FirstOrDefault(candidate => string.Equals(candidate.Name, into, StringComparison.OrdinalIgnoreCase))
+            ?? throw Failure($"The process '{process.Name}' has no variable '{into}'.", instance, input);
     }
 
     /// <summary>

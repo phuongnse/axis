@@ -159,7 +159,9 @@ internal static class ProcessPaths
 
     /// <summary>
     /// Moves a <c>running</c> path at <paramref name="revision"/> to <paramref name="state"/>, <c>running</c>, <c>waiting</c> or an end state,
-    /// and <paramref name="step"/>, with the next revision. An end state also sets its end time. Returns <see langword="false"/> when the path changed since.
+    /// and <paramref name="step"/>, with the next revision. An end state also sets its end time. The <paramref name="gathered"/> JSON text, when given,
+    /// is stored as the path's gathered value, and <c>"null"</c> stores JSON <c>null</c>, see <c>docs/reference/process-execution.md#paths</c>.
+    /// Returns <see langword="false"/> when the path changed since.
     /// </summary>
     public static async Task<bool> TryAdvanceAsync(
         NpgsqlTransaction transaction,
@@ -167,12 +169,14 @@ internal static class ProcessPaths
         long revision,
         string state,
         string? step,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? gathered = null)
     {
         await using var command = new NpgsqlCommand(
             """
             UPDATE axis.process_paths
             SET state = @state, step = @step, revision = revision + 1,
+                gathered = COALESCE(@gathered::jsonb, gathered),
                 ended_at = CASE WHEN @state IN (@completed, @failed, @cancelled) THEN now() END
             WHERE id = @id AND revision = @revision AND state = @running
             """,
@@ -182,11 +186,42 @@ internal static class ProcessPaths
         command.Parameters.AddWithValue("revision", revision);
         command.Parameters.AddWithValue("state", state);
         command.Parameters.Add(new NpgsqlParameter("step", NpgsqlDbType.Text) { Value = (object?)step ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("gathered", NpgsqlDbType.Text) { Value = (object?)gathered ?? DBNull.Value });
         command.Parameters.AddWithValue("completed", ProcessStarts.Completed);
         command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
         command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
         command.Parameters.AddWithValue("running", ProcessStarts.Running);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>
+    /// Reads the gathered values of the completed passes of the repeat <paramref name="block"/> in pass order. A pass that skipped has no
+    /// value and is left out, and a pass that gathered null gives <see langword="null"/>. Call it after <see cref="LockBlockAsync"/>,
+    /// see <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    public static async Task<JsonArray> ReadGatheredAsync(NpgsqlTransaction transaction, Guid instanceId, Guid? parentPathId, string block, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT gathered::text FROM axis.process_paths
+            WHERE process_instance_id = @instance AND parent_path_id IS NOT DISTINCT FROM @parent AND block = @block
+              AND state = @completed AND gathered IS NOT NULL
+            ORDER BY pass
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.AddWithValue("completed", ProcessStarts.Completed);
+        var values = new JsonArray();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            values.Add(JsonNode.Parse(reader.GetString(0)));
+        }
+
+        return values;
     }
 
     /// <summary>
