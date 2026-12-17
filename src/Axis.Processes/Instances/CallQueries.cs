@@ -23,11 +23,11 @@ public static class CallQueries
         await using (var command = new NpgsqlCommand(
             """
             SELECT id, 'connector' AS kind, step, connector AS name, NULL::text AS version, operation, state, input::text, NULL::boolean AS idempotent, created_at,
-                   request::text AS request, NULL::text AS returned
+                   request::text AS request, NULL::text AS returned, path_id, pass
             FROM axis.connector_calls WHERE process_instance_id = @id
             UNION ALL
             SELECT id, 'package' AS kind, step, package AS name, version, operation, state, input::text, idempotent, created_at,
-                   NULL::text, returned::text
+                   NULL::text, returned::text, path_id, pass
             FROM axis.package_calls WHERE process_instance_id = @id
             ORDER BY created_at, id
             """,
@@ -51,6 +51,8 @@ public static class CallQueries
                     CreatedAt = reader.GetFieldValue<DateTimeOffset>(9),
                     Request = reader.IsDBNull(10) ? null : reader.GetString(10),
                     Returned = reader.IsDBNull(11) ? null : reader.GetString(11),
+                    PathId = reader.IsDBNull(12) ? null : reader.GetGuid(12),
+                    Pass = reader.IsDBNull(13) ? null : reader.GetInt32(13),
                 });
             }
         }
@@ -145,6 +147,12 @@ public sealed class ProcessCallDetail
 
     /// <summary>The values a package call's operation returned, as JSON text, or null for a connector call and before it succeeds.</summary>
     public string? Returned { get; init; }
+
+    /// <summary>The path the call belongs to, or null for the root path, see <c>docs/reference/process-tables.md#paths</c>.</summary>
+    public Guid? PathId { get; init; }
+
+    /// <summary>The <c>pass</c> of that path, or null when the path is not a pass.</summary>
+    public int? Pass { get; init; }
 
     /// <summary>The attempts and lookups, ordered by start time and then by id.</summary>
     public IReadOnlyList<ProcessCallAttemptDetail> Attempts { get; set; } = [];

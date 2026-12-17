@@ -1171,7 +1171,10 @@ internal static class ProcessChecker
                     step.Completion is { } completion
                         ? new ParallelCompletionModel(completion.Rule!, completion.Count is { } count ? (int)count : null, completion.Condition is { } condition ? Compile(condition, scope) : null)
                         : new ParallelCompletionModel(StepCompletionDefinition.All, null, null),
-                    Resolve(step.Next!)),
+                    Resolve(step.Next!))
+                {
+                    NamesCompletion = step.Completion is not null,
+                },
                 ProcessStepDefinition.Repeat => BuildRepeat(step),
                 ProcessStepDefinition.TaskStep => BuildTask(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.CallConnector => BuildConnectorCall(step),
