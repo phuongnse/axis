@@ -40,10 +40,10 @@ public static class ConnectorCalls
     internal static async Task InsertAsync(NpgsqlTransaction transaction, NewConnectorCall call, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            """
+            $"""
             INSERT INTO axis.connector_calls
-                (id, process_instance_id, path_id, step, staged_revision, release_id, connector, operation, state, attempts, input, created_at)
-            VALUES (@id, @instance, @path, @step, @revision, @release, @connector, @operation, @state, 0, @input, now())
+                (id, process_instance_id, path_id, pass, step, staged_revision, release_id, connector, operation, state, attempts, input, created_at)
+            VALUES (@id, @instance, @path, {ProcessPaths.PassOfPathSql}, @step, @revision, @release, @connector, @operation, @state, 0, @input, now())
             """,
             Connection(transaction),
             transaction);

@@ -53,8 +53,8 @@ public sealed record ProcessModel
     }
 
     /// <summary>
-    /// Finds a step by name, ignoring letter case, among the steps of the process and then among the steps of the branches of its
-    /// <c>parallel</c> blocks. Step names are unique across the process, see <c>docs/reference/process-blocks.md</c>.
+    /// Finds a step by name, ignoring letter case, among the steps of the process, then among the steps of the branches of its
+    /// <c>parallel</c> blocks and the bodies of its <c>repeat</c> steps. Step names are unique across the process, see <c>docs/reference/process-blocks.md</c>.
     /// </summary>
     public bool TryFindStep(string name, [NotNullWhen(true)] out ProcessStepModel? step)
     {
@@ -67,6 +67,7 @@ public sealed record ProcessModel
             .OfType<ParallelStepModel>()
             .SelectMany(block => block.Branches)
             .SelectMany(branch => branch.Steps)
+            .Concat(Steps.OfType<RepeatStepModel>().SelectMany(repeat => repeat.Steps))
             .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         return step is not null;
     }

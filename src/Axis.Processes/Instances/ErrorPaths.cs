@@ -92,7 +92,7 @@ internal static class ErrorPaths
     }
 
     /// <summary>
-    /// Finds the entries for a failure of the step <paramref name="step"/> of the branch that <paramref name="path"/> runs: its own entry for
+    /// Finds the entries for a failure of the step <paramref name="step"/> of the branch or repeat body that <paramref name="path"/> runs: its own entry for
     /// <paramref name="kind"/>, and the entry of the block step for the same kind, see <c>docs/reference/process-execution.md#paths</c>. A step
     /// or block the release does not hold gives <see langword="null"/>. When the release cannot be read, both are <see langword="null"/>, so the
     /// path and the instance fail as they did before error paths.
@@ -127,9 +127,8 @@ internal static class ErrorPaths
             return (null, null);
         }
 
-        var found = block.Branches
-            .FirstOrDefault(branch => string.Equals(branch.Name, path.Branch, StringComparison.OrdinalIgnoreCase))
-            ?.Steps.FirstOrDefault(candidate => string.Equals(candidate.Name, step, StringComparison.OrdinalIgnoreCase));
+        var found = ProcessStepHandler.PathSteps(block, path)
+            ?.FirstOrDefault(candidate => string.Equals(candidate.Name, step, StringComparison.OrdinalIgnoreCase));
         return (found is null ? null : Find(found, kind), Find(block, kind));
     }
 

@@ -7,24 +7,46 @@ using Axis.Processes.Work;
 
 namespace Axis.Processes.Instances;
 
-// The steps of the paths that a parallel block starts, see docs/reference/process-execution.md#paths.
+// The steps of the paths that a parallel block or a repeat step starts, see docs/reference/process-execution.md#paths.
 internal sealed partial class ProcessStepHandler
 {
-    /// <summary>Finds the top-level <c>parallel</c> step that started a path, ignoring letter case.</summary>
-    internal static ParallelStepModel? FindBlock(ProcessModel process, LoadedPath path) =>
-        process.Steps.OfType<ParallelStepModel>().FirstOrDefault(candidate => string.Equals(candidate.Name, path.Block, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Finds the top-level <c>parallel</c> or <c>repeat</c> step that started a path, ignoring letter case.</summary>
+    internal static ProcessStepModel? FindBlock(ProcessModel process, LoadedPath path) =>
+        process.Steps.FirstOrDefault(candidate =>
+            candidate is ParallelStepModel or RepeatStepModel && string.Equals(candidate.Name, path.Block, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The step a block goes on to when it ends.</summary>
+    internal static string BlockNext(ProcessStepModel block) =>
+        block switch
+        {
+            ParallelStepModel parallel => parallel.Next,
+            RepeatStepModel repeat => repeat.Next,
+            _ => throw new ArgumentException($"The step '{block.Name}' is not a block.", nameof(block)),
+        };
 
     /// <summary>
-    /// Finds the steps of the branch a path runs, by the block and branch names its row holds. A release
+    /// The steps a path of <paramref name="block"/> runs: the steps of the branch its row names for a <c>parallel</c> block, or the body of
+    /// a <c>repeat</c> step. Null when a <c>parallel</c> block has no such branch.
+    /// </summary>
+    internal static IReadOnlyList<ProcessStepModel>? PathSteps(ProcessStepModel block, LoadedPath path) =>
+        block switch
+        {
+            RepeatStepModel repeat => repeat.Steps,
+            ParallelStepModel parallel => parallel.Branches
+                .FirstOrDefault(candidate => string.Equals(candidate.Name, path.Branch, StringComparison.OrdinalIgnoreCase))?.Steps,
+            _ => null,
+        };
+
+    /// <summary>
+    /// Finds the steps a path runs, by the block and branch names its row holds. A release
     /// that has no such block or branch fails the step.
     /// </summary>
-    private static IReadOnlyList<ProcessStepModel> FindBranchSteps(ProcessModel process, LoadedPath path, LoadedInstance instance, JsonObject input)
+    private static IReadOnlyList<ProcessStepModel> FindPathSteps(ProcessModel process, LoadedPath path, LoadedInstance instance, JsonObject input)
     {
         var block = FindBlock(process, path)
             ?? throw Failure($"The process '{process.Name}' has no block '{path.Block}'.", instance, input);
-        var branch = block.Branches.FirstOrDefault(candidate => string.Equals(candidate.Name, path.Branch, StringComparison.OrdinalIgnoreCase))
+        return PathSteps(block, path)
             ?? throw Failure($"The block '{block.Name}' has no branch '{path.Branch}'.", instance, input);
-        return branch.Steps;
     }
 
     /// <summary>
@@ -90,11 +112,12 @@ internal sealed partial class ProcessStepHandler
 
     /// <summary>
     /// Runs an <c>end</c> step on a path: the path becomes <c>completed</c>. The instance goes on to the block's <c>next</c> when no
-    /// path of the block still runs, or when the block's rule (<c>any</c>, <c>count</c> or <c>condition</c>) holds, and the same
-    /// transaction then cancels the block's live paths. The caller has locked the instance, and this locks the block's paths before it
-    /// writes, so two paths that end at once queue and exactly one sees the rule hold. The path's end writes no audit record. The
+    /// path of the block still runs, or, for a <c>parallel</c> block, when its rule (<c>any</c>, <c>count</c> or <c>condition</c>) holds, and the same
+    /// transaction then cancels the block's live paths. The end of a pass of a <c>repeat</c> step starts the waiting pass with the lowest
+    /// number first, and the repeat goes on when its last pass ends. The caller has locked the instance, and this locks the block's paths before it
+    /// writes, so two paths that end at once queue and exactly one sees the block end. The path's end writes no audit record. The
     /// block's resume writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next
-    /// item. See <c>docs/reference/process-execution.md#paths</c>.
+    /// item. See <c>docs/reference/process-execution.md#paths</c> and <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     /// <param name="root">The instance as the caller locked it: waiting on the block of the path.</param>
     private async Task EndPathAsync(
@@ -109,9 +132,10 @@ internal sealed partial class ProcessStepHandler
         CancellationToken cancellationToken)
     {
         var block = FindBlock(process, path)!;
-        if (!process.TryGetStep(block.Next, out _))
+        var next = BlockNext(block);
+        if (!process.TryGetStep(next, out _))
         {
-            throw Failure($"The process '{process.Name}' has no step '{block.Next}'.", instance, input);
+            throw Failure($"The process '{process.Name}' has no step '{next}'.", instance, input);
         }
 
         await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
@@ -126,37 +150,71 @@ internal sealed partial class ProcessStepHandler
             new StepOccurrence(instance.Id, step.Name, path.Revision, input, new JsonObject { ["state"] = ProcessStarts.Completed }, null, null, instance.Now, PathId: path.Id),
             cancellationToken);
 
-        // A fresh read after the lock, so it sees the paths that ended before this one.
-        var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
-        async Task<bool> Condition()
+        if (block is RepeatStepModel repeat && await ProcessPaths.TryStartNextPassAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, repeat.Start, cancellationToken) is { } started)
         {
-            var result = await evaluate(block.Completion.Condition!);
-            return result.Error is { } error
-                ? throw ExpressionFailure($"completion condition of the block '{block.Name}'", step, error, instance, input)
-                : result.Value is true;
+            await WorkItemQueue.EnqueueAsync(
+                context.Connection,
+                context.Transaction,
+                context.Item.TenantId,
+                ProcessStarts.StepWorkItemKind,
+                DateTimeOffset.UtcNow,
+                cancellationToken,
+                processInstanceId: instance.Id,
+                pathId: started);
         }
 
+        // A fresh read after the lock, so it sees the paths that ended before this one.
+        var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
         var live = siblings.Where(sibling => sibling.State is ProcessStarts.Running or ProcessStarts.Waiting).Select(sibling => sibling.Id).ToList();
-        if (live.Count > 0)
+        if (block is ParallelStepModel parallel && live.Count > 0)
         {
+            async Task<bool> Condition()
+            {
+                var result = await evaluate(parallel.Completion.Condition!);
+                return result.Error is { } error
+                    ? throw ExpressionFailure($"completion condition of the block '{parallel.Name}'", step, error, instance, input)
+                    : result.Value is true;
+            }
+
             var completed = siblings.Count(sibling => sibling.State == ProcessStarts.Completed);
-            if (!await RuleHoldsAsync(block.Completion, completed, Condition, () => Failure($"The block '{block.Name}' has the unknown rule '{block.Completion.Rule}'.", instance, input)))
+            if (!await RuleHoldsAsync(parallel.Completion, completed, Condition, () => Failure($"The block '{parallel.Name}' has the unknown rule '{parallel.Completion.Rule}'.", instance, input)))
             {
                 return;
             }
 
             await ProcessPaths.CancelAsync(context.Transaction, instance.Id, live, ProcessTasks.Closed, input, instance.Now, cancellationToken);
         }
-
-        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, block.Next, cancellationToken))
+        else if (live.Count > 0)
         {
-            LogStaleRevision(instance.Id, block.Name, root.Revision);
+            // A repeat goes on when its last pass ends.
+            return;
+        }
+
+        await ResumeBlockAsync(context, instance, root, block.Name, next, input, cancellationToken);
+    }
+
+    /// <summary>
+    /// Goes on from a block that has ended: the instance that waits on <paramref name="blockName"/> becomes <c>running</c> on <paramref name="next"/>,
+    /// and the transaction writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next item.
+    /// </summary>
+    private async Task ResumeBlockAsync(
+        WorkItemContext context,
+        LoadedInstance instance,
+        (string State, string Step, long Revision) root,
+        string blockName,
+        string next,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, next, cancellationToken))
+        {
+            LogStaleRevision(instance.Id, blockName, root.Revision);
             return;
         }
 
         await ProcessSteps.InsertHistoryAsync(
             context.Transaction,
-            new StepOccurrence(instance.Id, block.Name, root.Revision, input, new JsonObject { ["next"] = block.Next }, null, null, instance.Now),
+            new StepOccurrence(instance.Id, blockName, root.Revision, input, new JsonObject { ["next"] = next }, null, null, instance.Now),
             cancellationToken);
         await AuditRecords.AppendAsync(
             context.Transaction,
@@ -167,7 +225,7 @@ internal sealed partial class ProcessStepHandler
                 instance.SubjectEntityId,
                 instance.SubjectId,
                 instance.Id,
-                new JsonObject { ["step"] = block.Name, ["next"] = block.Next }),
+                new JsonObject { ["step"] = blockName, ["next"] = next }),
             cancellationToken);
         await WorkItemQueue.EnqueueAsync(
             context.Connection,

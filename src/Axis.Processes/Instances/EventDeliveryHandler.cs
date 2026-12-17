@@ -386,9 +386,9 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
                     waiting.Add(candidate);
                 }
             }
-            else if (step is ParallelStepModel)
+            else if (step is ParallelStepModel or RepeatStepModel)
             {
-                // An instance that waits on a block waits for the events of its waiting paths. A path's own step and revision are what the wake checks.
+                // An instance that waits on a block or a repeat waits for the events of its waiting paths. A path's own step and revision are what the wake checks.
                 foreach (var (pathId, pathStep, pathRevision) in await WaitingPathsAsync(context, candidate.Id, cancellationToken))
                 {
                     if (process.TryFindStep(pathStep, out var onPath) && onPath is WaitEventStepModel pathWait && WaitsFor(pathWait, occurrence))
