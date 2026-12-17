@@ -341,6 +341,10 @@ public sealed class SampleAppFixture : IAsyncLifetime
     public static Task<HttpResponseMessage> CancelAsync(HttpClient client, Guid instanceId, string body) =>
         SendAsync(client, HttpMethod.Post, $"{App}/processes/PurchaseRequestApproval/instances/{instanceId:D}/cancel", body);
 
+    /// <summary>Cancels the task <paramref name="taskId"/> of the approval instance <paramref name="instanceId"/> with the JSON <paramref name="body"/>. The caller disposes the response.</summary>
+    public static Task<HttpResponseMessage> CancelTaskAsync(HttpClient client, Guid instanceId, Guid taskId, string body) =>
+        SendAsync(client, HttpMethod.Post, $"{App}/processes/PurchaseRequestApproval/instances/{instanceId:D}/tasks/{taskId:D}/cancel", body);
+
     /// <summary>Retries the failed approval instance <paramref name="instanceId"/> with the JSON <paramref name="body"/>. The caller disposes the response.</summary>
     public static Task<HttpResponseMessage> RetryAsync(HttpClient client, Guid instanceId, string body) =>
         SendAsync(client, HttpMethod.Post, $"{App}/processes/PurchaseRequestApproval/instances/{instanceId:D}/retry", body);

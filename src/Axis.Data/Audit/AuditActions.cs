@@ -41,6 +41,8 @@ public static class AuditActions
 
     public const string TaskClosed = "task.closed";
 
+    public const string TaskCancelled = "task.cancelled";
+
     public const string ConnectorCallStaged = "connector.callStaged";
 
     public const string ConnectorCalled = "connector.called";

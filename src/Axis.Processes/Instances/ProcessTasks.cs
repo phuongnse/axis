@@ -244,6 +244,25 @@ public static class ProcessTasks
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    /// <summary>
+    /// Sets the <c>open</c> task <paramref name="id"/> <c>cancelled</c>, with no outcome. Returns <see langword="false"/>
+    /// when the task is missing or no longer open. Lock the group first with <see cref="TaskQueries.LockWithGroupAsync"/>,
+    /// so this only backs that check up.
+    /// </summary>
+    internal static async Task<bool> TryCancelAsync(NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.process_tasks SET state = @cancelled WHERE id = @id AND state = @open",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("cancelled", Cancelled);
+        command.Parameters.AddWithValue("open", Open);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     /// <summary>Deletes the work items that wait on the task <paramref name="taskId"/>, which are its pending <c>task.escalate</c> and <c>task.deadline</c> items.</summary>
     internal static async Task DeletePendingItemsAsync(NpgsqlTransaction transaction, Guid taskId, CancellationToken cancellationToken = default)
     {

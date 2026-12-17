@@ -206,10 +206,10 @@ in any state. The body has these parts:
     version, which the instance already has.
 - `tasks` are the tasks of the instance, ordered by `createdAt`, then by `id`.
   Each is
-  `{ "id", "step", "assigneeKind", "assignee", "state", "outcome", "completedBy", "createdAt", "completedAt" }`.
+  `{ "id", "step", "assigneeKind", "assignee", "state", "outcome", "completedBy", "createdAt", "completedAt", "commands" }`.
   `assigneeKind` is `user` or `role`. `outcome`, `completedBy` and
   `completedAt` are `null` while the task is `open`. A task row holds no field
-  values.
+  values. `commands` follows "Commands of paths and tasks" below.
 - `calls` are the connector and package calls of the instance, ordered by
   `createdAt`, then by `id`. Each is
   `{ "id", "kind", "step", "connector" or "package" with "version" and "idempotent", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable", "outputs" }`.
@@ -426,7 +426,8 @@ in any state. The body has these parts:
       "completedById": "mai",
       "createdAt": "2026-10-10T02:05:00.123456Z",
       "dueAt": "2026-10-12T02:05:00.123456Z",
-      "completedAt": "2026-10-10T04:00:00.000000Z"
+      "completedAt": "2026-10-10T04:00:00.000000Z",
+      "commands": []
     }
   ],
   "calls": [

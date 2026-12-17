@@ -351,6 +351,39 @@ public sealed class ProcessCancelTests(SampleAppFixture fixture) : IClassFixture
             await fixture.CountAsync("SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = 'process.cancelled'", ("id", instance)));
     }
 
+    [Fact]
+    public async Task Cancelling_a_task_needs_the_cancel_grant_and_a_task_for_several_people_and_changes_nothing_otherwise()
+    {
+        using var requester = fixture.CreateClient().SignedInAs("requester");
+        using var financeReviewer = fixture.CreateClient().SignedInAs("finance-reviewer");
+        var subject = await CreateRequestAsync(requester, 500);
+        var instance = await StartAsync(requester, subject);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var task = await OpenTaskAsync(instance);
+
+        using (var denied = await CancelTaskAsync(requester, instance, task, Reason))
+        {
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden);
+        }
+
+        // The manager's task is one person's, so it has no group.
+        using (var noGroup = await CancelTaskAsync(financeReviewer, instance, task, Reason))
+        {
+            using var _ = await RecordApiFixture.ReadProblemAsync(noGroup, ProblemTypes.StateConflict);
+        }
+
+        using (var unknown = await CancelTaskAsync(financeReviewer, instance, Guid.NewGuid(), Reason))
+        {
+            using var _ = await RecordApiFixture.ReadProblemAsync(unknown, ProblemTypes.NotFound);
+        }
+
+        Assert.Equal("open", await fixture.ScalarAsync("SELECT state FROM axis.process_tasks WHERE id = @id", ("id", task)));
+        Assert.Equal("waiting", await StateAsync(instance));
+        Assert.Equal(
+            0L,
+            await fixture.CountAsync("SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = 'task.cancelled'", ("id", instance)));
+    }
+
     // Starts an approval and runs its steps, up to the staged purchase order call. The call is not sent.
     private async Task<(Guid Subject, Guid Instance)> StageCallAsync(HttpClient requester)
     {

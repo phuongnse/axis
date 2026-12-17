@@ -597,6 +597,44 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return result;
     }
 
+    /// <summary>
+    /// Cancels the task <paramref name="taskId"/> of a <c>ReviewLines</c> instance as the operator <c>maria</c> with full access
+    /// would, with the reason <c>Fixed</c>. Commits when the task is cancelled and rolls back otherwise.
+    /// </summary>
+    public async Task<TaskCancelResult> CancelTaskAsync(Guid instanceId, Guid taskId, ApplicationModel model, CancellationToken cancellationToken)
+    {
+        Assert.True(model.TryGetProcess("ReviewLines", out var processModel));
+        Assert.True(model.TryGetEntity(processModel.Entity!.Name, out var entity));
+        await using var connection = await DataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var result = await TaskCancelCommand.CancelAsync(
+            connection,
+            transaction,
+            Tenant,
+            model,
+            processModel,
+            entity,
+            instanceId,
+            taskId,
+            new RecordAccess(true, null),
+            "maria",
+            "Fixed",
+            (_, _) => Task.FromResult(model),
+            null,
+            NullLoggerFactory.Instance,
+            cancellationToken);
+        if (result.Outcome == TaskCancelOutcome.Cancelled)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
     /// <summary>Claims and runs the tenant's due work items until none is left.</summary>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken)
     {

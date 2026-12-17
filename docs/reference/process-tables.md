@@ -136,6 +136,7 @@ The `output` column holds what each step or event wrote:
 | Operator cancel | `{ "command": "cancel" }` |
 | Operator retry | `{ "command": "retry" }` |
 | Operator cancel of one task _(planned for M38)_ | `{ "command": "cancel", "taskId" }` |
+| Operator cancel of one task that decided it _(planned for M38)_ | `{ "command": "cancel", "taskId", "decided": true, "next" }`, with the decided outcome as the row's `decision` |
 | Call an operator resolved as succeeded | `{ "operationId", "outcome", "next", "resolved": true }`, plus `subjectVersion` when it wrote output fields |
 | Call an operator resolved as failed | `{ "operationId", "outcome": "failed", "resolved": true }` |
 | Failed step | Null |
