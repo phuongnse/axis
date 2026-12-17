@@ -2,7 +2,11 @@ import { useMemo } from 'react'
 import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
+  completionText,
   eventText,
+  parallelBranches,
+  stateText,
+  stateTone,
   transitionEvent,
   transitionId,
   type GraphStep as InstanceStep,
@@ -10,7 +14,7 @@ import {
   type InstanceDetail,
   type InstanceRuns,
 } from './inspection'
-import { ProcessGraphCanvas, type GraphStep, type GraphTransition } from './ProcessGraph'
+import { ProcessGraphCanvas, type GraphFrame, type GraphStep, type GraphTransition } from './ProcessGraph'
 import { authoredText, useText } from './texts'
 
 interface InstanceDiagramProps {
@@ -32,7 +36,9 @@ interface InstanceDiagramProps {
  * docs/reference/process-inspector-widget.md#process-graph. A card shows the duration of its step's last run, and the
  * count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run has no duration. The page
  * chooses the step, so it can open that step's run in the side panel. The step the instance is at is in view when the page
- * opens. It fills the frame that holds it, and the page loads it in its own chunk, so React Flow stays out of the first load.
+ * opens. A `parallel` block is a frame that holds its branches, each a lane with its path state, see
+ * docs/reference/process-blocks.md#parallel-step. It fills the frame that holds it, and the page loads it in its own
+ * chunk, so React Flow stays out of the first load.
  */
 export default function InstanceDiagram({
   instance,
@@ -43,6 +49,38 @@ export default function InstanceDiagram({
   locale,
 }: InstanceDiagramProps) {
   const t = useText()
+
+  const blocks = useMemo(
+    () => new Set(instance.graph.steps.filter((step) => step.type === 'parallel').map((step) => step.name)),
+    [instance.graph.steps],
+  )
+
+  // A parallel block is a frame with a lane for each branch: the lane's tag is its path's state, or Skipped, and a lane
+  // that was cancelled, skipped or never reached is muted, see docs/reference/process-inspector-widget.md#process-graph.
+  const frames = useMemo(
+    () =>
+      instance.graph.steps
+        .filter((block) => blocks.has(block.name))
+        .flatMap((block): GraphFrame[] => {
+          const branches = parallelBranches(instance, block.name, runStates.has(block.name))
+          return [
+            { id: block.name, kind: 'block', note: completionText(t, block.completion, branches) },
+            ...branches.map((branch): GraphFrame => ({
+              id: `${block.name}/${branch.name}`,
+              kind: 'lane',
+              parent: block.name,
+              label: branch.name,
+              tag: branch.path
+                ? { text: stateText(t, branch.path.state), tone: stateTone(branch.path.state) }
+                : branch.skipped
+                  ? { text: t('shell.inspector.graph.branchSkipped'), tone: 'muted' }
+                  : undefined,
+              muted: !branch.path || branch.path.state === 'cancelled',
+            })),
+          ]
+        }),
+    [instance, blocks, runStates, t],
+  )
 
   const steps = useMemo(
     () =>
@@ -59,9 +97,16 @@ export default function InstanceDiagram({
             : duration === undefined
               ? fillText(t('shell.inspector.graph.runCount'), { count: own.length })
               : fillText(t('shell.inspector.graph.runs'), { count: own.length, duration })
-        return { id: step.name, label: stepLabel(step.name), type: step.type, mark }
+        const inLane = step.block != null && step.branch != null && blocks.has(step.block)
+        return {
+          id: step.name,
+          label: stepLabel(step.name),
+          type: step.type,
+          mark,
+          parent: inLane ? `${step.block}/${step.branch}` : undefined,
+        }
       }),
-    [instance.graph.steps, runs, stepLabel, locale, t],
+    [instance.graph.steps, blocks, runs, stepLabel, locale, t],
   )
 
   const edgeText = t('shell.studio.processGraph.to')
@@ -90,6 +135,7 @@ export default function InstanceDiagram({
       current={instance.step}
       runStates={runStates}
       taken={taken}
+      frames={frames.length > 0 ? frames : undefined}
     />
   )
 }
