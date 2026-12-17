@@ -9,7 +9,8 @@
     { "name": "amount", "type": "integer" },
     { "name": "step", "type": "integer" },
     { "name": "stepDecision", "type": "text", "maxLength": 100 },
-    { "name": "status", "type": "enum", "required": true, "values": ["draft", "submitted"] }
+    { "name": "status", "type": "enum", "required": true, "values": ["draft", "submitted"] },
+    { "name": "reviewers", "type": "child-collection", "target": "TicketReviewer" }
   ],
   "validations": [
     {

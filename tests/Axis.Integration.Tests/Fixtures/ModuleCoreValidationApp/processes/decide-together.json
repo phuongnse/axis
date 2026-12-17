@@ -1,0 +1,39 @@
+{
+  "id": "9d2b5e71-3c08-4a64-b7f1-0e6a8c4d2f57",
+  "kind": "process",
+  "name": "DecideTogether",
+  "title": { "textKey": "processes.decideTogether.title" },
+  "formatVersion": 1,
+  "entity": "stages/Ticket",
+  "start": "prepare",
+  "steps": [
+    {
+      "name": "prepare",
+      "type": "task",
+      "label": { "textKey": "ticket.prepare" },
+      "assignee": { "role": "employee" },
+      "form": "TicketForm",
+      "outcomes": [{ "name": "go", "label": { "textKey": "ticket.go" }, "next": "review" }]
+    },
+    {
+      "name": "review",
+      "type": "task",
+      "label": { "textKey": "ticket.reviewTogether" },
+      "assignee": { "users": { "from": "reviewers", "user": "user" } },
+      "completion": { "rule": "majority", "otherwise": "stop" },
+      "form": "TicketForm",
+      "outcomes": [
+        { "name": "go", "label": { "textKey": "ticket.go" }, "next": "advance" },
+        { "name": "stop", "label": { "textKey": "ticket.stop" }, "next": "finished" }
+      ]
+    },
+    {
+      "name": "advance",
+      "type": "operation",
+      "operation": "updateRecord",
+      "set": { "step": "coalesce(step, 0) + 1", "stepDecision": "decisionTask()", "decidedBy": "accountableUser()" },
+      "next": "finished"
+    },
+    { "name": "finished", "type": "end" }
+  ]
+}
