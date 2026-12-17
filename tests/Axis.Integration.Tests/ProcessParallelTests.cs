@@ -13,9 +13,18 @@ namespace Axis.Integration.Tests;
 /// holds or every branch has ended. It then cancels the branches still running, see <c>docs/reference/process-execution.md#paths</c>. Each test activates a copy of StepApp with its own process and
 /// its own record, so the tests of the class do not meet on the unique index of a process and record.
 /// </summary>
-public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>
+public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>, IAsyncLifetime
 {
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    // The tests share one database and tenant, so an item that one test leaves queued would be claimed by the next test's RunNextAsync.
+    public async ValueTask InitializeAsync()
+    {
+        await using var clear = fixture.DataSource.CreateCommand("DELETE FROM axis.process_work_items");
+        await clear.ExecuteNonQueryAsync(CancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     /// <summary>
     /// The block <c>reviews</c> with the branches <c>legal</c>, a decision, and <c>finance</c>, which starts when <c>amount &gt; 1000</c>
@@ -1696,11 +1705,6 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         Assert.Equal(call, result.CallId);
         Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(instanceId)).State);
         Assert.Equal(await PathCountAsync(instanceId), await PathCountAsync(instanceId, ProcessStarts.Running));
-
-        // The instance stays live, so its queued items would be claimed by the next test of the shared database.
-        await using var clean = fixture.DataSource.CreateCommand("DELETE FROM axis.process_work_items WHERE process_instance_id = @id");
-        clean.Parameters.AddWithValue("id", instanceId);
-        await clean.ExecuteNonQueryAsync(CancellationToken);
     }
 
     private async Task RunItemsAsync(int count)
