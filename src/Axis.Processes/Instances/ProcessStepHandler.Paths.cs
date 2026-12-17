@@ -11,7 +11,7 @@ namespace Axis.Processes.Instances;
 internal sealed partial class ProcessStepHandler
 {
     /// <summary>Finds the top-level <c>parallel</c> step that started a path, ignoring letter case.</summary>
-    private static ParallelStepModel? FindBlock(ProcessModel process, LoadedPath path) =>
+    internal static ParallelStepModel? FindBlock(ProcessModel process, LoadedPath path) =>
         process.Steps.OfType<ParallelStepModel>().FirstOrDefault(candidate => string.Equals(candidate.Name, path.Block, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
@@ -180,8 +180,8 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// Records the failure of a step of a path, see <see cref="ProcessPathFailures.FailAsync"/>: the path becomes <c>failed</c> and the
-    /// instance that waits on its block fails with it. The transaction takes the locks of <see cref="EndPathAsync"/> in the same order.
+    /// Records the failure of a step of a path, see <see cref="ProcessPathFailures.FailAsync"/>: the path goes on at the step's own <c>onError</c> entry,
+    /// or becomes <c>failed</c> and its block goes on at the block's entry, or the instance that waits on the block fails with it. The transaction takes the locks of <see cref="EndPathAsync"/> in the same order.
     /// An item whose path or instance changed since writes nothing.
     /// </summary>
     private async Task OnPathFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)
@@ -198,6 +198,8 @@ internal sealed partial class ProcessStepHandler
         var revision = failure?.Revision ?? path.Revision;
         var step = failure?.Step ?? path.Step ?? path.Block;
         var error = failure?.Message ?? TypeName(exception);
+        var problem = failure is null ? StepProblem.Exception : failure.Problem;
+        var errorPaths = await ErrorPaths.FindOnPathAsync(models, context, instance, path, step, ErrorPaths.KindOf(problem), cancellationToken);
         var outcome = await ProcessPathFailures.FailAsync(
             models,
             context,
@@ -208,8 +210,9 @@ internal sealed partial class ProcessStepHandler
             step,
             failure?.Input ?? new JsonObject(),
             error,
-            failure is null ? StepProblem.Exception : failure.Problem,
+            problem,
             failure?.StartedAt ?? instance.Now,
+            errorPaths,
             cancellationToken);
         switch (outcome)
         {
@@ -222,6 +225,13 @@ internal sealed partial class ProcessStepHandler
             case PathFailureOutcome.Failed:
                 // The same fixed text the history row stores. It holds names and the error kind, never a value.
                 LogStepFailed(instanceId, step, error);
+                break;
+            case PathFailureOutcome.ErrorPathTaken:
+                LogErrorPathTaken(instanceId, step, errorPaths.Step!.Error, errorPaths.Step.Next);
+                break;
+            case PathFailureOutcome.BlockErrorPathTaken:
+                LogStepFailed(instanceId, step, error);
+                LogErrorPathTaken(instanceId, path.Block, errorPaths.Block!.Error, errorPaths.Block.Next);
                 break;
         }
     }

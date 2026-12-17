@@ -51,7 +51,7 @@ namespace Axis.Processes.Instances;
 /// <c>process.resume</c> item that moves the parent on. On a path of a <c>parallel</c> block the child's row names that path, and the item moves only that path on. A step that throws is rolled back, and the
 /// failure callback then records the error in the history and marks the instance <c>failed</c>, or, when the step has an <c>onError</c> entry
 /// for the failure, sets it <c>running</c> on the entry's <c>next</c> with the audit record <c>process.errorPathTaken</c> instead, see
-/// <c>docs/reference/process-execution.md#when-a-step-fails</c>. A step on a path inside a block takes no error path yet.
+/// <c>docs/reference/process-execution.md#when-a-step-fails</c>. On a path inside a block the same holds for the path, and a path with no matching entry fails and its block takes its own entry, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>timer</c> or <c>waitEvent</c> step on a path waits on its own path instead, and its <c>process.timer</c> item names the path.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
 /// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the

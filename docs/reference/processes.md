@@ -338,7 +338,7 @@ system that cannot take an order is one case.
 - **History.** The history keeps the error that was taken.
 - **No error path.** When no entry matches, a step on the main line of steps fails the instance, and only
   an operator can retry it, see [retry](process-operator-commands.md#retry).
-- **No error path in a block.** _(planned for M38)_ When no entry matches for a step on a path inside a
+- **No error path in a block.** When no entry matches for a step on a path inside a
   block, the path fails. Its block then takes its own `onError`, and otherwise fails too, see
   [structure](process-blocks.md#structure).
 - **Checks.** `AXC0389` reports an unknown kind, a kind that the step already has, and an `onError` on an
