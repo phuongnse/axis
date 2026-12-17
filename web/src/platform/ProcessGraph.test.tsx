@@ -1,14 +1,22 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import source from './ProcessGraph.tsx?raw'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import { ProcessGraphCanvas } from './ProcessGraph'
+import { saveFile } from './exports'
+import { type GraphFrame, type GraphStep, ProcessGraphCanvas } from './ProcessGraph'
 import type { RunState } from './inspection'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { colourTokens } from './designTokens'
 import { text } from '../test/texts'
+
+// A download is saved through `saveFile`, which the test reads instead of clicking a link jsdom cannot follow.
+vi.mock('./exports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./exports')>()),
+  saveFile: vi.fn(),
+}))
 
 const steps = [
   { id: 'a', label: 'Submit request', type: 'task' },
@@ -371,5 +379,134 @@ describe('ProcessGraphCanvas', () => {
     expect(card).toHaveAttribute('data-marked', 'true')
     expect(within(card).getByText('Logged')).toBeInTheDocument()
     expect(screen.getByText('Approved')).toBeInTheDocument()
+  })
+
+  describe('with frames', () => {
+    const blockSteps: GraphStep[] = [
+      { id: 'before', label: 'Receive order', type: 'task' },
+      { id: 'p', label: 'Check in parallel', type: 'parallel' },
+      { id: 'a1', label: 'Check stock', type: 'operation', parent: 'p/a' },
+      { id: 'b1', label: 'Check credit', type: 'operation', parent: 'p/b' },
+      { id: 'after', label: 'Ship the order', type: 'end' },
+    ]
+    const blockTransitions = [
+      { id: 'before-p', source: 'before', target: 'p', name: 'Receive order to Check in parallel' },
+      { id: 'p-after', source: 'p', target: 'after', name: 'Check in parallel to Ship the order' },
+    ]
+    const lanes: GraphFrame[] = [
+      { id: 'p', kind: 'block', note: 'Needs all branches' },
+      { id: 'p/a', kind: 'lane', parent: 'p', label: 'Stock' },
+      { id: 'p/b', kind: 'lane', parent: 'p', label: 'Credit' },
+    ]
+
+    beforeEach(() => {
+      vi.mocked(saveFile).mockClear()
+      // The image library tests for SVG images, which jsdom does not have.
+      vi.stubGlobal('SVGImageElement', class {})
+    })
+
+    it('chooses a block by its header, draws a lane for each branch and keeps the cards inside clickable', async () => {
+      const onChoose = vi.fn()
+      render(
+        <Providers>
+          <ProcessGraphCanvas
+            steps={blockSteps}
+            transitions={blockTransitions}
+            frames={lanes}
+            label="Flow"
+            onChoose={onChoose}
+          />
+        </Providers>,
+      )
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Check in parallel' }))
+      expect(onChoose).toHaveBeenLastCalledWith('p')
+      expect(screen.getByRole('group', { name: 'Stock' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Credit' })).toBeInTheDocument()
+      expect(screen.getByText('Needs all branches')).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('button', { name: 'Check in parallel' })).getByRole('img', {
+          name: text('shell.inspector.stepTypes.parallel'),
+        }),
+      ).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Check credit' }))
+      expect(onChoose).toHaveBeenLastCalledWith('b1')
+      // The block step is the frame, so it has no card of its own.
+      expect(screen.getAllByRole('button', { name: 'Check in parallel' })).toHaveLength(1)
+    })
+
+    it('marks the chosen block, draws a group header without onChoose and lays the lanes out inside the block', async () => {
+      const { rerender } = render(
+        <Providers>
+          <ProcessGraphCanvas
+            steps={blockSteps}
+            transitions={blockTransitions}
+            frames={lanes}
+            label="Flow"
+            chosen="p"
+          />
+        </Providers>,
+      )
+
+      const header = await screen.findByRole('group', { name: 'Check in parallel' })
+      expect(header).toHaveAttribute('aria-current', 'true')
+      expect(await nodeX('before')).toBeLessThan(await nodeX('p'))
+      expect(await nodeX('p')).toBeLessThan(await nodeX('after'))
+      expect(await nodeX('p')).toBeLessThanOrEqual(await nodeX('p/a'))
+
+      rerender(
+        <Providers>
+          <ProcessGraphCanvas steps={blockSteps} transitions={blockTransitions} frames={lanes} label="Flow" />
+        </Providers>,
+      )
+      expect(screen.getByRole('group', { name: 'Check in parallel' })).not.toHaveAttribute('aria-current')
+    })
+
+    it('shows the state badge of a block on an instance', async () => {
+      render(
+        <Providers>
+          <ProcessGraphCanvas
+            steps={blockSteps}
+            transitions={blockTransitions}
+            frames={lanes}
+            label="Flow"
+            runStates={new Map<string, RunState>([['p', 'waiting']])}
+          />
+        </Providers>,
+      )
+
+      const header = await screen.findByTestId('rf__node-p')
+      expect(within(header).getByRole('img', { name: text('shell.inspector.runStates.waiting') })).toBeInTheDocument()
+    })
+
+    it('shows the header control on the canvas, and the image that Download saves has the label and not the control', async () => {
+      const framesWithControl: GraphFrame[] = [
+        { id: 'p', kind: 'block', headerControl: <button type="button">Pass control</button> },
+        ...lanes.slice(1),
+      ]
+      render(
+        <Providers>
+          <ProcessGraphCanvas
+            steps={blockSteps}
+            transitions={blockTransitions}
+            frames={framesWithControl}
+            label="Flow"
+            imageName="orders"
+          />
+        </Providers>,
+      )
+
+      expect(await screen.findByRole('button', { name: 'Pass control' })).toBeInTheDocument()
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.download') }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.inspector.graph.downloadSvg') }))
+      await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
+      const [blob, name] = vi.mocked(saveFile).mock.calls[0]!
+      const svg = await blob.text()
+
+      expect(name).toBe('orders.svg')
+      expect(svg).toContain('Check in parallel')
+      expect(svg).toContain('Credit')
+      expect(svg).not.toContain('Pass control')
+    })
   })
 })
