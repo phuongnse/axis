@@ -62,11 +62,8 @@ internal static class ProcessPathFailures
             return PathFailureOutcome.StalePath;
         }
 
-        // The failed branch fails its block, so the branches still running stop first, before the instance fails.
-        var live = siblings.Where(sibling => sibling.Id != path.Id && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting)).Select(sibling => sibling.Id).ToList();
-        await ProcessPaths.CancelAsync(context.Transaction, instance.Id, live, ProcessTasks.Closed, input, startedAt, cancellationToken);
-
-        if (!await ProcessSteps.TryFailWaitingAsync(context.Transaction, instance.Id, root.Step, root.Revision, cancellationToken))
+        if (!await ProcessPaths.FailBlockAsync(
+            context.Transaction, instance.Id, path.Id, siblings, root.Step, root.Revision, input, startedAt, cancellationToken))
         {
             return PathFailureOutcome.StaleInstance;
         }

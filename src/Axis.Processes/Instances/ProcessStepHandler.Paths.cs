@@ -28,12 +28,12 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c> and <c>end</c> steps only. Any other step,
+    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c> and <c>end</c> steps only. Any other step,
     /// a nested block included, fails with a fixed text. This has no problem code, as the text for a task for several people has none.
     /// </summary>
     private static void RequirePathStep(ProcessStepModel step, LoadedInstance instance, JsonObject input)
     {
-        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or TimerStepModel or WaitEventStepModel or EndStepModel))
+        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or TimerStepModel or WaitEventStepModel or SubProcessStepModel or EndStepModel))
         {
             throw Failure($"The engine does not run the step '{step.Name}' of type '{step.GetType().Name}' on a path yet.", instance, input);
         }

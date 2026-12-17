@@ -130,6 +130,56 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Marks a <c>waiting</c> path at <paramref name="revision"/> on <paramref name="step"/> <c>failed</c>, with the next revision and its
+    /// end time. It keeps the path's step. A child's cancel fails the path of its sub-process step this way, see
+    /// <c>docs/reference/process-flow.md#sub-process-step</c>. Returns <see langword="false"/> when the path changed since.
+    /// </summary>
+    public static async Task<bool> TryFailWaitingAsync(NpgsqlTransaction transaction, Guid pathId, string step, long revision, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @failed, revision = revision + 1, ended_at = now()
+            WHERE id = @id AND state = @waiting AND step = @step AND revision = @revision
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("id", pathId);
+        command.Parameters.AddWithValue("step", step);
+        command.Parameters.AddWithValue("revision", revision);
+        command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>
+    /// Fails the block of a path that has failed: the live paths of <paramref name="siblings"/> other than
+    /// <paramref name="failedPathId"/> are cancelled first, with their open tasks <c>closed</c>, then the instance that waits on the block
+    /// at <paramref name="rootRevision"/> fails. The caller holds the locks of <see cref="ProcessTasks.LockOpenAsync"/>,
+    /// <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/>, and has marked the path itself failed. Returns
+    /// <see langword="false"/> when the instance changed since, and the caller then writes nothing more.
+    /// </summary>
+    public static async Task<bool> FailBlockAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid failedPathId,
+        IReadOnlyList<(Guid Id, string State)> siblings,
+        string rootStep,
+        long rootRevision,
+        JsonObject input,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        // The failed branch fails its block, so the branches still running stop first, before the instance fails.
+        var live = siblings
+            .Where(sibling => sibling.Id != failedPathId && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting))
+            .Select(sibling => sibling.Id)
+            .ToList();
+        await CancelAsync(transaction, instanceId, live, ProcessTasks.Closed, input, startedAt, cancellationToken);
+        return await ProcessSteps.TryFailWaitingAsync(transaction, instanceId, rootStep, rootRevision, cancellationToken);
+    }
+
+    /// <summary>
     /// Moves the path <paramref name="pathId"/> that is <c>waiting</c> on <paramref name="step"/> back to <c>running</c> on
     /// <paramref name="next"/>, with the next revision, and returns the revision it waited at. It locks the instance first and
     /// returns <see langword="null"/> unless the instance is <c>waiting</c> on the path's block and the path is <c>waiting</c> on

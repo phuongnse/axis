@@ -174,7 +174,10 @@ A `subProcess` step starts another process, its child, and waits until the child
   [start from a trigger](process-events.md#starts-from-triggers) does, as
   `system`, and sets the parent `waiting`. The child is pinned to the
   parent's release, not the active one. Its instance row holds
-  `parent_instance_id` and `parent_step`. The `process.started` audit record
+  `parent_instance_id` and `parent_step`. A step on a branch of a
+  [`parallel` block](process-blocks.md#parallel-step) also records its path in
+  `parent_path_id`, and sets that path `waiting` while the instance stays
+  `waiting` on the block. The `process.started` audit record
   adds `"parentInstanceId"`. The parent's waiting step writes no audit record
   of its own: the child's `process.started` record stands for it.
 - **Cannot start.** A child that already runs for that record, whose
@@ -183,8 +186,12 @@ A `subProcess` step starts another process, its child, and waits until the child
   value.
 - **End.** A child that completes queues a `process.resume` item for its
   parent. The item resumes the parent at `next`, by the revision check, and
-  writes the `process.stepCompleted` audit record as `system`. An item for a
-  parent that is not waiting on that child is logged and discarded.
+  writes the `process.stepCompleted` audit record as `system`. A child with a
+  `parent_path_id` resumes only that path, on `next` within the branch, and the
+  instance stays `waiting` on the block, see [Paths](process-execution.md#paths).
+  An item for a parent that is not waiting on that child is logged and
+  discarded, and so is one for a path that is no longer `waiting` on the step,
+  such as a path that its block cancelled.
 - **Failure.** A child that fails leaves the parent `waiting`, and an operator
   retries the child. When the retried child completes, the `process.resume`
   item resumes the parent at `next`. The inspector shows
@@ -192,14 +199,18 @@ A `subProcess` step starts another process, its child, and waits until the child
   when the parent is `waiting` on that step for this child. The error is
   fixed, `The sub-process of the step '{step}' was cancelled.`, and the
   history row's output is `{ "childInstanceId" }`. The audit record
-  `process.failed` is written as `system`.
+  `process.failed` is written as `system`. On a branch the cancelled child fails
+  its path with the same error, and through the path the block, as a failed
+  step of a path does: the block's live paths are cancelled with their open
+  tasks `closed`, and the instance fails.
 - **Cancel.** Cancelling the parent cancels its `running` and `waiting`
   children, in the same transaction, see
   [Cancel](process-operator-commands.md#cancel). The parent ends `cancelled`, not
   `failed`.
 - History output: `{ "state": "waiting", "childInstanceId" }`, then
   `{ "next", "childInstanceId" }`, or `{ "childInstanceId" }` with the error
-  when a cancelled child fails the step.
+  when a cancelled child fails the step. On a branch each row carries the
+  path's id.
 - The instance detail graph shows the step as an `operation` step.
 
 ## Loops

@@ -53,6 +53,13 @@ public sealed class ProcessInstanceRow
     public string? ParentStep { get; init; }
 
     /// <summary>
+    /// The path of the parent's <c>parallel</c> block whose sub-process step started this instance, or <see langword="null"/> for any
+    /// other instance, a child that a step on the root path started included. See
+    /// <see href="docs/reference/process-tables.md#process-instances">process tables</see>.
+    /// </summary>
+    public Guid? ParentPathId { get; init; }
+
+    /// <summary>
     /// The user who answers for the instance's writes: its starter at the start, then the user of each task
     /// completion. It is <see langword="null"/> when no user stands behind the start, as for a schedule.
     /// </summary>
