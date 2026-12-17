@@ -57,11 +57,16 @@ namespace Axis.Configuration.Compilation;
 /// is not allowed. A child with a subject takes a <c>subject</c> expression that gives a record of
 /// its entity, which may be left out only when the parent runs for a record of the same entity, and
 /// no <c>parameters</c>. The expressions type-check over the same scope as a condition. No process
-/// starts itself through <c>subProcess</c> steps, directly or through others.
+/// starts itself through <c>subProcess</c> steps, directly or through others. A step in the body of a repeat reads the pass of
+/// that repeat and of the repeats around it, as <c>&lt;as&gt;.number</c> and, for <c>forEach</c>, <c>&lt;as&gt;.item</c>, and so does the
+/// repeat's <c>gather.value</c>, see <see cref="StepScopes"/>. A pass name that is taken or reserved is
+/// <see cref="DiagnosticCodes.InvalidRepeatPass"/>. See <c>docs/reference/process-blocks.md#repeat-step</c>.
 /// </summary>
 internal static class ProcessChecker
 {
     private const int DefaultRetryAttempts = 3;
+
+    private const string DefaultPassName = "pass";
 
     private static readonly TimeSpan _defaultRetryBackoff = TimeSpan.FromSeconds(30);
 
@@ -189,12 +194,18 @@ internal static class ProcessChecker
             CheckGraph(process, Report);
 
             // The expressions cannot be checked without the entity.
-            ExpressionScope? scope = null;
+            StepScopes? scopes = null;
             if (entity is not null)
             {
-                scope = ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules);
-                CheckConditions(process, scope, references, Report);
+                scopes = new StepScopes(
+                    process,
+                    ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules),
+                    passes => ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, passes),
+                    repeat => ItemEntityOf(repeat, entity, findDataSource));
+                CheckConditions(process, scopes, references, Report);
             }
+
+            CheckRepeatPasses(process, entity, rules, Report);
 
             ExpressionScope ChildScope(EntityResource child) =>
                 ExpressionScopes.ForProcess(child.Name, child.Fields, rules, findEntity, modules);
@@ -202,7 +213,7 @@ internal static class ProcessChecker
             CheckOperations(
                 process,
                 entity,
-                scope,
+                scopes,
                 ChildScope,
                 findEntity,
                 ownerOf,
@@ -224,13 +235,13 @@ internal static class ProcessChecker
                 findSlot,
                 webhookEvents);
 
-            CheckSubProcesses(process, entity, scope, findEntity, findProcess, unloadedProcessNames, moduleReferences, references, Report);
+            CheckSubProcesses(process, entity, scopes, findEntity, findProcess, unloadedProcessNames, moduleReferences, references, Report);
 
-            CheckTasks(process, entity, scope, findEntity, findForm, unloadedFormNames, findRole, unloadedRoleNames, references, Report, roleSlots);
+            CheckTasks(process, entity, scopes, findEntity, findForm, unloadedFormNames, findRole, unloadedRoleNames, references, Report, roleSlots);
 
-            CheckEscalations(process, entity, scope, findEntity, findRole, unloadedRoleNames, findPage, unloadedPageNames, textValues, references, Report, diagnostics, roleSlots);
+            CheckEscalations(process, entity, scopes, findEntity, findRole, unloadedRoleNames, findPage, unloadedPageNames, textValues, references, Report, diagnostics, roleSlots);
 
-            CheckTimers(process, scope, references, Report);
+            CheckTimers(process, scopes, references, Report);
 
             CheckRepeatItems(process, entity, findDataSource, unloadedDataSourceNames, Report);
 
@@ -305,15 +316,20 @@ internal static class ProcessChecker
 
         CheckGraph(process, report);
 
-        var scope = ExpressionScopes.ForProcessParameters(parameters, rules, modules);
-        CheckConditions(process, scope, references, report);
+        var scopes = new StepScopes(
+            process,
+            ExpressionScopes.ForProcessParameters(parameters, rules, modules),
+            passes => ExpressionScopes.ForProcessParameters(parameters, rules, modules, findEntity, passes),
+            repeat => ItemEntityOf(repeat, null, findDataSource));
+        CheckConditions(process, scopes, references, report);
+        CheckRepeatPasses(process, null, rules, report);
         CheckSubjectSteps(process, report);
 
         // A step that needs a subject record is skipped, as CheckSubjectSteps has reported it.
         CheckOperations(
             process,
             null,
-            scope,
+            scopes,
             child => ExpressionScopes.ForProcess(child.Name, child.Fields, rules, findEntity, modules),
             findEntity,
             ownerOf,
@@ -335,11 +351,11 @@ internal static class ProcessChecker
             findSlot,
             null);
 
-        CheckTimers(process, scope, references, report);
+        CheckTimers(process, scopes, references, report);
 
         CheckRepeatItems(process, null, findDataSource, unloadedDataSourceNames, report);
 
-        CheckSubProcesses(process, null, scope, findEntity, findProcess, unloadedProcessNames, moduleReferences, references, report);
+        CheckSubProcesses(process, null, scopes, findEntity, findProcess, unloadedProcessNames, moduleReferences, references, report);
 
         CheckTextKeys(process, references, diagnostics);
     }
@@ -401,16 +417,16 @@ internal static class ProcessChecker
     /// that is not found is reported, unless its file was not loaded because of its own errors, and then the step's <c>subject</c> and <c>parameters</c> are not checked. A child
     /// without a subject takes no <c>subject</c> and every one of its parameters, each named once,
     /// ignoring letter case, with an expression that fits the parameter's type over
-    /// <paramref name="scope"/>. A child with a subject takes no <c>parameters</c>. Its
+    /// <paramref name="scopes"/>. A child with a subject takes no <c>parameters</c>. Its
     /// <c>subject</c> is needed when the parent has no subject, or when both entities are known and
-    /// differ, and it is an expression over <paramref name="scope"/> that gives a reference to the
-    /// child's entity. The expressions are not checked when <paramref name="scope"/> is null, which
+    /// differ, and it is an expression over <paramref name="scopes"/> that gives a reference to the
+    /// child's entity. The expressions are not checked when <paramref name="scopes"/> is null, which
     /// is when the subject entity is unknown, and the entities are not compared when either is unknown.
     /// </summary>
     private static void CheckSubProcesses(
         ProcessResource process,
         EntityResource? entity,
-        ExpressionScope? scope,
+        StepScopes? scopes,
         Func<string, EntityResource?> findEntity,
         Func<string, ProcessResource?> findProcess,
         IReadOnlySet<string> unloadedProcessNames,
@@ -420,6 +436,7 @@ internal static class ProcessChecker
     {
         foreach (var (step, path) in StepsOf(process))
         {
+            var scope = scopes?.Of(step);
             if (step.Type != ProcessStepDefinition.SubProcess)
             {
                 continue;
@@ -713,11 +730,19 @@ internal static class ProcessChecker
         // A checked process without a subject has no task, update, raised event or output, so the
         // builders of those use the entity only when there is one.
         var entity = process.Entity is { } subjectName ? findEntity(subjectName)! : null;
-        var scope = entity is null
+        var rootScope = entity is null
             ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules)
             : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules);
+        var scopes = new StepScopes(
+            process,
+            rootScope,
+            passes => entity is null
+                ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules, findEntity, passes)
+                : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, passes),
+            repeat => ItemEntityOf(repeat, entity, findDataSource));
 
-        ExpressionModel Compile(string expression) => ExpressionModel.Compile(expression, scope, ExpressionType.Boolean);
+        static ExpressionModel Compile(string expression, ExpressionScope scope) =>
+            ExpressionModel.Compile(expression, scope, ExpressionType.Boolean);
 
         // A checked process has unique step names across every list of steps, and a transition names a step of its own list,
         // so a name gives exactly one step.
@@ -726,7 +751,7 @@ internal static class ProcessChecker
                 .First(step => string.Equals(step.Name, name, StringComparison.OrdinalIgnoreCase)).Name;
 
         // A checked set names each field once, ignoring letter case.
-        List<RecordAssignmentModel> Assign(EntityResource target, IReadOnlyDictionary<string, string> set)
+        List<RecordAssignmentModel> Assign(EntityResource target, IReadOnlyDictionary<string, string> set, ExpressionScope scope)
         {
             var values = new Dictionary<string, string>(set, StringComparer.OrdinalIgnoreCase);
             return
@@ -742,6 +767,7 @@ internal static class ProcessChecker
         // A checked timer has exactly one of wait and until, and a valid wait.
         TimerStepModel BuildTimer(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             TimeSpan? wait = step.Wait is { } text && IsoDuration.TryParse(text, out var duration) ? duration : null;
             return new TimerStepModel(
                 step.Name,
@@ -776,7 +802,7 @@ internal static class ProcessChecker
         // A checked assignee has exactly one of user, role and users. A module process names a role slot, and
         // mapRole gives the application role the slot maps to. The users of a checked assignee come from a
         // collection of the scope, and user is compiled over one of its items.
-        TaskAssigneeModel BuildAssignee(TaskAssigneeDefinition assignee)
+        TaskAssigneeModel BuildAssignee(TaskAssigneeDefinition assignee, ExpressionScope scope)
         {
             if (assignee.Users is { } users)
             {
@@ -797,7 +823,8 @@ internal static class ProcessChecker
         (List<NotifyRecipientModel> Recipients, List<NotifyValueModel> Values, NotifyOpenModel? Open) BuildNotification(
             IReadOnlyList<NotifyRecipientDefinition> to,
             NotifyMessageDefinition message,
-            NotifyOpenDefinition? definition)
+            NotifyOpenDefinition? definition,
+            ExpressionScope scope)
         {
             NotifyOpenModel? open = null;
             if (definition is not null)
@@ -831,13 +858,13 @@ internal static class ProcessChecker
         }
 
         // A checked escalation has a valid after, and the assignee and notification it has are checked too.
-        TaskEscalationModel BuildEscalation(TaskEscalationDefinition escalation)
+        TaskEscalationModel BuildEscalation(TaskEscalationDefinition escalation, ExpressionScope scope)
         {
             var after = IsoDuration.TryParse(escalation.After, out var parsed) ? parsed : default;
             TaskEscalationNotifyModel? notify = null;
             if (escalation.Notify is { } definition)
             {
-                var (recipients, values, open) = BuildNotification(definition.To, definition.Message, definition.Open);
+                var (recipients, values, open) = BuildNotification(definition.To, definition.Message, definition.Open, scope);
                 notify = new TaskEscalationNotifyModel(
                     recipients,
                     [.. definition.Channels],
@@ -848,25 +875,26 @@ internal static class ProcessChecker
                     definition.Kind ?? NotificationKinds.Info);
             }
 
-            return new TaskEscalationModel(after, escalation.Reassign is { } reassign ? BuildAssignee(reassign) : null, notify);
+            return new TaskEscalationModel(after, escalation.Reassign is { } reassign ? BuildAssignee(reassign, scope) : null, notify);
         }
 
         // A checked task has exactly one of user, role and users, a loaded form and a valid dueIn. A task with users
         // has a completion whose otherwise names one of its outcomes, ignoring letter case.
         TaskStepModel BuildTask(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var form = findForm(step.Form!)!;
             TimeSpan? dueIn = step.DueIn is { } text && IsoDuration.TryParse(text, out var duration) ? duration : null;
             return new TaskStepModel(
                 step.Name,
-                BuildAssignee(step.Assignee!),
+                BuildAssignee(step.Assignee!, scope),
                 new FormReference(form.Id, form.Name),
                 dueIn,
                 step.Outcomes!.Select(outcome => new TaskOutcomeModel(outcome.Name, outcome.Label, Resolve(outcome.Next))).ToList(),
                 step.Deadline is { } deadline && IsoDuration.TryParse(deadline.After, out var after)
                     ? new TaskDeadlineModel(after, Resolve(deadline.Next))
                     : null,
-                [.. (step.Escalations ?? []).Select(BuildEscalation)])
+                [.. (step.Escalations ?? []).Select(escalation => BuildEscalation(escalation, scope))])
             {
                 Label = step.Label!,
                 Completion = step.Completion is { } completion
@@ -922,6 +950,7 @@ internal static class ProcessChecker
         // A checked call names a loaded connector and operation, and each input, output and field once.
         CallConnectorStepModel BuildConnectorCall(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var connector = findConnector(step.Connector!.Name)!;
             var operation = FindOperation(connector, step.Connector.Operation)!;
             var outputs = new Dictionary<string, string>(step.Output ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
@@ -943,6 +972,7 @@ internal static class ProcessChecker
         // A checked call names a pinned package and one of its operations, and each input and output once.
         PackageOperationStepModel BuildPackageCall(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var separator = step.Operation!.IndexOf('/', StringComparison.Ordinal);
             var package = findPackage(step.Operation[..separator])!;
             var operation = FindPackageOperation(package, step.Operation[(separator + 1)..])!;
@@ -971,6 +1001,7 @@ internal static class ProcessChecker
         // subject for a child with one, unless it is the parent's own, or each of its parameters.
         SubProcessStepModel BuildSubProcess(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var child = findProcess(step.Process!)!;
             var values = new Dictionary<string, string>(step.Parameters ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
             return new SubProcessStepModel(
@@ -993,6 +1024,7 @@ internal static class ProcessChecker
         // A checked raise names a loaded event and gives each of its payload fields once.
         RaiseEventStepModel BuildRaiseEvent(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var @event = findEvent(step.Event!)!;
             var fields = new Dictionary<string, string>(step.Fields!, StringComparer.OrdinalIgnoreCase);
             return new RaiseEventStepModel(
@@ -1009,14 +1041,16 @@ internal static class ProcessChecker
         // A checked step names a loaded root entity and sets each of its fields at most once.
         CreateRecordStepModel BuildCreateRecord(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var target = findEntity(step.Entity!)!;
-            return new CreateRecordStepModel(step.Name, new EntityReference(target.Id, target.Name), Assign(target, step.Set!), Resolve(step.Next!));
+            return new CreateRecordStepModel(step.Name, new EntityReference(target.Id, target.Name), Assign(target, step.Set!, scope), Resolve(step.Next!));
         }
 
         // A checked repeat has exactly one kind, limits that fit it, durations that parse and a body that is built like a parallel branch.
         // See docs/reference/process-blocks.md#repeat-step.
         RepeatStepModel BuildRepeat(ProcessStepDefinition step)
         {
+            var scope = scopes.Of(step);
             var field = step.ForEach?.Field is { } fieldName ? FindField(entity!, fieldName) : null;
             var dataSource = step.ForEach?.DataSource is { } dataSourceName ? findDataSource(dataSourceName) : null;
             var kind = step.ForEach is not null ? "forEach" : step.Times is not null ? "times" : step.While is not null ? "while" : "until";
@@ -1026,16 +1060,22 @@ internal static class ProcessChecker
                 field?.Name,
                 dataSource is null ? null : new DataSourceReference(dataSource.Id, dataSource.Name),
                 step.Times is { } times ? ExpressionModel.Compile(times, scope, ExpressionType.Integer) : null,
-                step.While is { } whileCondition ? Compile(whileCondition) : null,
-                step.Until is { } until ? Compile(until) : null,
+                step.While is { } whileCondition ? Compile(whileCondition, scope) : null,
+                step.Until is { } until ? Compile(until, scope) : null,
                 step.AtOnce is { } atOnce ? (int)atOnce : null,
                 Resolve(step.Start!),
                 [.. step.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })],
-                step.StopWhen is { } stopWhen ? Compile(stopWhen) : null,
+                step.StopWhen is { } stopWhen ? Compile(stopWhen, scope) : null,
                 step.WaitBetween is { } waitBetween ? Duration(waitBetween) : null,
                 step.MaxPasses is { } maxPasses ? (int)maxPasses : null,
                 step.MaxTime is { } maxTime ? Duration(maxTime) : null,
-                Resolve(step.Next!));
+                Resolve(step.Next!))
+            {
+                As = PassName(step),
+                Gather = step.Gather is { } gather
+                    ? new RepeatGatherModel(gather.Into, ExpressionModel.Compile(gather.Value, scopes.BodyOf(step), ExpressionType.Null))
+                    : null,
+            };
         }
 
         // A checked repeat's durations parse.
@@ -1044,7 +1084,7 @@ internal static class ProcessChecker
         // A checked notify step has a notification that is built like the one of an escalation.
         NotifyStepModel BuildNotify(ProcessStepDefinition step)
         {
-            var (recipients, values, open) = BuildNotification(step.To!, step.Message!, step.Open);
+            var (recipients, values, open) = BuildNotification(step.To!, step.Message!, step.Open, scopes.Of(step));
             return new NotifyStepModel(
                 step.Name,
                 recipients,
@@ -1066,7 +1106,7 @@ internal static class ProcessChecker
             Entity = entity is null ? null : new EntityReference(entity.Id, entity.Name),
             Parameters = [.. process.Parameters?.Select(parameter => new ProcessParameterModel(parameter.Name, FieldTypes.Parse(parameter.Type))) ?? []],
             StartCondition = process.StartCondition is { } startCondition
-                ? new ProcessStartConditionModel(Compile(startCondition.Expression), startCondition.Message)
+                ? new ProcessStartConditionModel(Compile(startCondition.Expression, rootScope), startCondition.Message)
                 : null,
             Start = Resolve(process.Start),
             Steps = process.Steps
@@ -1074,25 +1114,27 @@ internal static class ProcessChecker
                 .ToList(),
         };
 
-        ProcessStepModel BuildStep(ProcessStepDefinition step) =>
-            step.Type switch
+        ProcessStepModel BuildStep(ProcessStepDefinition step)
+        {
+            var scope = scopes.Of(step);
+            return step.Type switch
             {
                 ProcessStepDefinition.Decision => new DecisionStepModel(
                     step.Name,
-                    step.Branches!.Select(branch => new DecisionBranchModel(branch.Name, Compile(branch.When!), Resolve(branch.Next!)) { Label = branch.Label }).ToList(),
+                    step.Branches!.Select(branch => new DecisionBranchModel(branch.Name, Compile(branch.When!, scope), Resolve(branch.Next!)) { Label = branch.Label }).ToList(),
                     Resolve(step.Otherwise!)),
                 ProcessStepDefinition.Parallel => new ParallelStepModel(
                     step.Name,
                     [
                         .. step.Branches!.Select(branch => new ParallelBranchModel(
-                            branch.Name,
-                            branch.When is { } when ? Compile(when) : null,
-                            Resolve(branch.Start!),
-                            [.. branch.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })])
-                        { Label = branch.Label }),
+                                branch.Name,
+                                branch.When is { } when ? Compile(when, scope) : null,
+                                Resolve(branch.Start!),
+                                [.. branch.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })])
+                            { Label = branch.Label }),
                     ],
                     step.Completion is { } completion
-                        ? new ParallelCompletionModel(completion.Rule!, completion.Count is { } count ? (int)count : null, completion.Condition is { } condition ? Compile(condition) : null)
+                        ? new ParallelCompletionModel(completion.Rule!, completion.Count is { } count ? (int)count : null, completion.Condition is { } condition ? Compile(condition, scope) : null)
                         : new ParallelCompletionModel(StepCompletionDefinition.All, null, null),
                     Resolve(step.Next!)),
                 ProcessStepDefinition.Repeat => BuildRepeat(step),
@@ -1105,7 +1147,7 @@ internal static class ProcessChecker
                 ProcessStepDefinition.OperationStep => new OperationStepModel(
                     step.Name,
                     step.Operation!,
-                    Assign(entity!, step.Set!),
+                    Assign(entity!, step.Set!, scope),
                     Resolve(step.Next!)),
                 ProcessStepDefinition.Timer => BuildTimer(step),
                 ProcessStepDefinition.WaitEvent => BuildWaitEvent(step),
@@ -1113,6 +1155,7 @@ internal static class ProcessChecker
                 ProcessStepDefinition.End => new EndStepModel(step.Name) { Skip = step.Skip ?? false },
                 _ => throw new ArgumentOutOfRangeException(nameof(process), step.Type, "The JSON Schema allows only decision, task, operation, subProcess, parallel, repeat, end, timer and waitEvent steps."),
             };
+        }
     }
 
     /// <summary>
@@ -1335,6 +1378,86 @@ internal static class ProcessChecker
                     forEachPath);
             }
         }
+    }
+
+    /// <summary>
+    /// Checks the pass name of each <c>repeat</c> step, its <c>as</c>, or <c>pass</c> when it has none. It may not be <c>id</c> or <c>outer</c>,
+    /// which an expression reads in a way of its own, nor the name of a field of <paramref name="entity"/>, a collection included, a
+    /// parameter of the process, a rule of the application, or the pass name of a repeat around the step. Names are compared ignoring
+    /// letter case. A clash is <see cref="DiagnosticCodes.InvalidRepeatPass"/> at <c>{path}/as</c>, also when <c>as</c> is left out.
+    /// See <c>docs/reference/process-blocks.md#compile-checks</c>.
+    /// </summary>
+    private static void CheckRepeatPasses(
+        ProcessResource process,
+        EntityResource? entity,
+        IEnumerable<ExpressionRule> rules,
+        Action<string, string, string> report)
+    {
+        var ruleNames = rules.Where(rule => rule.Module is null).Select(rule => rule.Name).ToList();
+        foreach (var list in ListsOf(process))
+        {
+            for (var index = 0; index < list.Steps.Count; index++)
+            {
+                var step = list.Steps[index];
+                if (step.Type != ProcessStepDefinition.Repeat)
+                {
+                    continue;
+                }
+
+                var name = PassName(step);
+                var message = PassClash(name, step.As is null, entity, process.Parameters, ruleNames, list.Repeats);
+                if (message is not null)
+                {
+                    report(DiagnosticCodes.InvalidRepeatPass, message, $"{list.Path}/{index}/as");
+                }
+            }
+        }
+    }
+
+    /// <summary>Why a repeat cannot name its pass <paramref name="name"/>, or null when it can.</summary>
+    private static string? PassClash(
+        string name,
+        bool isDefault,
+        EntityResource? entity,
+        IReadOnlyList<ProcessParameterDefinition>? parameters,
+        IReadOnlyList<string> ruleNames,
+        IReadOnlyList<ProcessStepDefinition> outerRepeats)
+    {
+        bool Same(string other) => string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
+
+        var given = isDefault ? $"A repeat without 'as' names its pass '{name}'" : $"The pass name '{name}'";
+        var fix = isDefault ? "Give the repeat an 'as' with another name." : "Choose another name.";
+        if (Same("id"))
+        {
+            return $"{given} is the subject's id, which a pass cannot hide. {fix}";
+        }
+
+        if (Same("outer"))
+        {
+            return $"{given} is reserved, because 'outer' reads the record of an aggregate's item expression. {fix}";
+        }
+
+        if (entity?.Fields.FirstOrDefault(field => Same(field.Name)) is { } clashingField)
+        {
+            return $"{given} is already the name of the field '{clashingField.Name}' of the entity '{entity.Name}'. {fix}";
+        }
+
+        if (parameters?.FirstOrDefault(parameter => Same(parameter.Name)) is { } clashingParameter)
+        {
+            return $"{given} is already the name of the process parameter '{clashingParameter.Name}'. {fix}";
+        }
+
+        if (ruleNames.FirstOrDefault(Same) is { } clashingRule)
+        {
+            return $"{given} is already the name of the rule '{clashingRule}'. {fix}";
+        }
+
+        if (outerRepeats.FirstOrDefault(repeat => Same(PassName(repeat))) is { } outerRepeat)
+        {
+            return $"{given} is already the pass name of the repeat '{outerRepeat.Name}' around it. A nested repeat needs a name of its own. {fix}";
+        }
+
+        return null;
     }
 
     private static void CheckBranches(ProcessStepDefinition step, string path, Action<string, string, string> report)
@@ -1687,15 +1810,18 @@ internal static class ProcessChecker
 
     /// <summary>
     /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c>, each parallel completion's <c>condition</c> and
-    /// each repeat's <c>while</c>, <c>until</c> and <c>stopWhen</c> as a boolean, and each repeat's <c>times</c> as an integer, over
-    /// <paramref name="scope"/>. A problem is reported at the expression with its own code.
+    /// each repeat's <c>while</c>, <c>until</c> and <c>stopWhen</c> as a boolean, and each repeat's <c>times</c> as an integer. Each
+    /// is checked in the scope of the list its step is in, so a step in a repeat's body reads the pass, and the repeat's own limits
+    /// read the scope around it. A repeat's <c>gather.value</c> is checked in the scope of its body as an expression of any type.
+    /// A problem is reported at the expression with its own code.
+    /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     private static void CheckConditions(
-        ProcessResource process, ExpressionScope scope, ReferenceIndexBuilder references, Action<string, string, string> report)
+        ProcessResource process, StepScopes scopes, ReferenceIndexBuilder references, Action<string, string, string> report)
     {
-        void CheckCondition(string expression, string path)
+        void Check(string expression, ExpressionScope scope, ExpressionType expected, string path)
         {
-            var problem = CheckExpression(process, expression, scope, ExpressionType.Boolean, path, references);
+            var problem = CheckExpression(process, expression, scope, expected, path, references);
             if (problem is not null)
             {
                 report(problem.Code, problem.Message, path);
@@ -1704,23 +1830,24 @@ internal static class ProcessChecker
 
         if (process.StartCondition is { } startCondition)
         {
-            CheckCondition(startCondition.Expression, "/startCondition/expression");
+            Check(startCondition.Expression, scopes.Root, ExpressionType.Boolean, "/startCondition/expression");
         }
 
         foreach (var (step, path) in StepsOf(process))
         {
+            var scope = scopes.Of(step);
             var branches = step.Branches ?? [];
             for (var branch = 0; branch < branches.Count; branch++)
             {
                 if (branches[branch].When is { } when)
                 {
-                    CheckCondition(when, $"{path}/branches/{branch}/when");
+                    Check(when, scope, ExpressionType.Boolean, $"{path}/branches/{branch}/when");
                 }
             }
 
             if (step.Completion?.Condition is { } condition)
             {
-                CheckCondition(condition, $"{path}/completion/condition");
+                Check(condition, scope, ExpressionType.Boolean, $"{path}/completion/condition");
             }
 
             if (step.Type != ProcessStepDefinition.Repeat)
@@ -1730,26 +1857,28 @@ internal static class ProcessChecker
 
             if (step.Times is { } times)
             {
-                var problem = CheckExpression(process, times, scope, ExpressionType.Integer, $"{path}/times", references);
-                if (problem is not null)
-                {
-                    report(problem.Code, problem.Message, $"{path}/times");
-                }
+                Check(times, scope, ExpressionType.Integer, $"{path}/times");
             }
 
             if (step.While is { } whileCondition)
             {
-                CheckCondition(whileCondition, $"{path}/while");
+                Check(whileCondition, scope, ExpressionType.Boolean, $"{path}/while");
             }
 
             if (step.Until is { } until)
             {
-                CheckCondition(until, $"{path}/until");
+                Check(until, scope, ExpressionType.Boolean, $"{path}/until");
             }
 
             if (step.StopWhen is { } stopWhen)
             {
-                CheckCondition(stopWhen, $"{path}/stopWhen");
+                Check(stopWhen, scope, ExpressionType.Boolean, $"{path}/stopWhen");
+            }
+
+            // With no variables yet, the place has no type to compare the value to, so it may be of any type.
+            if (step.Gather is { } gather)
+            {
+                Check(gather.Value, scopes.BodyOf(step), ExpressionType.Null, $"{path}/gather/value");
             }
         }
     }
@@ -1807,14 +1936,14 @@ internal static class ProcessChecker
     /// <see cref="CheckCreateRecord"/> and a notification by <see cref="CheckNotify"/>. Each <c>set</c> key
     /// of an <c>updateRecord</c> names a field of <paramref name="entity"/>, ignoring letter case, that no
     /// earlier key of the step names and that can be set. Its expression then fits the field's type over
-    /// <paramref name="scope"/>. The
+    /// <paramref name="scopes"/>. The
     /// <c>set</c> is not checked when the subject entity is unknown. The other properties of an
     /// unknown operation are not checked, as their meaning depends on the operation.
     /// </summary>
     private static void CheckOperations(
         ProcessResource process,
         EntityResource? entity,
-        ExpressionScope? scope,
+        StepScopes? scopes,
         Func<EntityResource, ExpressionScope> childScope,
         Func<string, EntityResource?> findEntity,
         Func<string, string?> ownerOf,
@@ -1838,6 +1967,7 @@ internal static class ProcessChecker
     {
         foreach (var (step, path) in StepsOf(process))
         {
+            var scope = scopes?.Of(step);
             if (step.Type != ProcessStepDefinition.OperationStep)
             {
                 continue;
@@ -2686,14 +2816,15 @@ internal static class ProcessChecker
     /// <summary>
     /// Checks each timer step: it has exactly one of <c>wait</c> and <c>until</c>. A <c>wait</c> is a
     /// positive fixed duration, as a task's <c>dueIn</c> is. An <c>until</c> type-checks as a
-    /// <c>date-time</c> over <paramref name="scope"/>, and is not checked when the subject entity is
+    /// <c>date-time</c> over <paramref name="scopes"/>, and is not checked when the subject entity is
     /// unknown.
     /// </summary>
     private static void CheckTimers(
-        ProcessResource process, ExpressionScope? scope, ReferenceIndexBuilder references, Action<string, string, string> report)
+        ProcessResource process, StepScopes? scopes, ReferenceIndexBuilder references, Action<string, string, string> report)
     {
         foreach (var (step, path) in StepsOf(process))
         {
+            var scope = scopes?.Of(step);
             if (step.Type != ProcessStepDefinition.Timer)
             {
                 continue;
@@ -3064,7 +3195,7 @@ internal static class ProcessChecker
     private static void CheckEscalations(
         ProcessResource process,
         EntityResource? entity,
-        ExpressionScope? scope,
+        StepScopes? scopes,
         Func<string, EntityResource?> findEntity,
         Func<string, RoleResource?> findRole,
         IReadOnlySet<string> unloadedRoleNames,
@@ -3083,6 +3214,7 @@ internal static class ProcessChecker
 
         foreach (var (step, stepPath) in StepsOf(process))
         {
+            var scope = scopes?.Of(step);
             if (step.Type != ProcessStepDefinition.TaskStep || step.Escalations is not { } escalations)
             {
                 continue;
@@ -3147,7 +3279,7 @@ internal static class ProcessChecker
 
     /// <summary>
     /// Checks each task step: its assignee has exactly one of <c>user</c>, <c>role</c> and <c>users</c>, a
-    /// <c>user</c> expression gives <c>text</c> over <paramref name="scope"/>, its <c>users</c> and <c>completion</c> are
+    /// <c>user</c> expression gives <c>text</c> over <paramref name="scopes"/>, its <c>users</c> and <c>completion</c> are
     /// checked by <see cref="CheckAssignee"/> and <see cref="CheckCompletion"/>, and a <c>role</c> is
     /// a role <paramref name="findRole"/> finds, compared exactly, unless its file was not loaded. In a module
     /// process (<paramref name="roleSlots"/> set) a <c>role</c> is one of the module's role slots instead. Its
@@ -3159,7 +3291,7 @@ internal static class ProcessChecker
     private static void CheckTasks(
         ProcessResource process,
         EntityResource? entity,
-        ExpressionScope? scope,
+        StepScopes? scopes,
         Func<string, EntityResource?> findEntity,
         Func<string, FormResource?> findForm,
         IReadOnlySet<string> unloadedFormNames,
@@ -3171,6 +3303,7 @@ internal static class ProcessChecker
     {
         foreach (var (step, path) in StepsOf(process))
         {
+            var scope = scopes?.Of(step);
 
             // A task in a process without a subject is reported already, and its other properties are not checked.
             if (step.Type != ProcessStepDefinition.TaskStep || process.Entity is null)
@@ -3235,11 +3368,119 @@ internal static class ProcessChecker
     private sealed record OperationField(string Name, FieldType Type, bool Required, IReadOnlyList<OperationField> Fields);
 
     /// <summary>
+    /// The scope each step's expressions are checked and compiled in. A step in the body of a repeat reads the pass of that
+    /// repeat and of every repeat around it, by the name each gives (<c>as</c>, or <c>pass</c>). Any other step reads the
+    /// scope of the process. A repeat's own <c>times</c>, <c>while</c>, <c>until</c> and <c>stopWhen</c> are in the list
+    /// around it, so they read the scope around the repeat. <see cref="BodyOf"/> is the scope of the repeat's body, which
+    /// is also the scope of its <c>gather.value</c>. One scope is made for each list of steps.
+    /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private sealed class StepScopes
+    {
+        private readonly Dictionary<ProcessStepDefinition, IReadOnlyList<ProcessStepDefinition>> _repeatsOfStep =
+            new(ReferenceEqualityComparer.Instance);
+
+        private readonly Dictionary<ProcessStepDefinition, IReadOnlyList<ProcessStepDefinition>> _repeatsOfBody =
+            new(ReferenceEqualityComparer.Instance);
+
+        private readonly Dictionary<ProcessStepDefinition, ExpressionScope> _scopes = new(ReferenceEqualityComparer.Instance);
+        private readonly Func<IReadOnlyList<ExpressionScopes.RepeatPass>, ExpressionScope> _create;
+        private readonly Func<ProcessStepDefinition, string?> _itemEntityOf;
+
+        public StepScopes(
+            ProcessResource process,
+            ExpressionScope root,
+            Func<IReadOnlyList<ExpressionScopes.RepeatPass>, ExpressionScope> create,
+            Func<ProcessStepDefinition, string?> itemEntityOf)
+        {
+            Root = root;
+            _create = create;
+            _itemEntityOf = itemEntityOf;
+            foreach (var list in ListsOf(process))
+            {
+                foreach (var step in list.Steps)
+                {
+                    _repeatsOfStep[step] = list.Repeats;
+                    if (step.Type == ProcessStepDefinition.Repeat)
+                    {
+                        _repeatsOfBody[step] = [.. list.Repeats, step];
+                    }
+                }
+            }
+        }
+
+        /// <summary>The scope of the process, outside every repeat.</summary>
+        public ExpressionScope Root { get; }
+
+        /// <summary>The scope of the list of steps that <paramref name="step"/> is in.</summary>
+        public ExpressionScope Of(ProcessStepDefinition step) => ScopeOf(_repeatsOfStep[step]);
+
+        /// <summary>The scope of the body of <paramref name="repeat"/>, and of its <c>gather.value</c>.</summary>
+        public ExpressionScope BodyOf(ProcessStepDefinition repeat) => ScopeOf(_repeatsOfBody[repeat]);
+
+        // The innermost repeat gives the repeats around a list, so one scope is made for each of them.
+        private ExpressionScope ScopeOf(IReadOnlyList<ProcessStepDefinition> repeats)
+        {
+            if (repeats.Count == 0)
+            {
+                return Root;
+            }
+
+            if (!_scopes.TryGetValue(repeats[^1], out var scope))
+            {
+                scope = _create([.. repeats.Select(repeat => new ExpressionScopes.RepeatPass(PassName(repeat), _itemEntityOf(repeat)))]);
+                _scopes[repeats[^1]] = scope;
+            }
+
+            return scope;
+        }
+    }
+
+    /// <summary>
+    /// The name of the entity a <c>forEach</c> repeat's <c>&lt;as&gt;.item</c> is a record of: the child or target of the
+    /// subject's field, or the entity of the data source. Null for any other repeat, and when the field or the data source
+    /// is not found, which is reported already.
+    /// </summary>
+    private static string? ItemEntityOf(
+        ProcessStepDefinition repeat, EntityResource? entity, Func<string, DataSourceResource?> findDataSource)
+    {
+        if (repeat.ForEach is not { } items)
+        {
+            return null;
+        }
+
+        if (items.DataSource is { } dataSourceName)
+        {
+            return findDataSource(dataSourceName)?.Entity;
+        }
+
+        return entity is not null && items.Field is { } fieldName
+            && FindField(entity, fieldName) is { Target: { } target } field
+            && FieldTypes.Parse(field.Type) is FieldType.ChildCollection or FieldType.References
+                ? target
+                : null;
+    }
+
+    /// <summary>The name a repeat's pass is read by: its <c>as</c>, or <c>pass</c>.</summary>
+    private static string PassName(ProcessStepDefinition repeat) => repeat.As ?? DefaultPassName;
+
+    /// <summary>
     /// A list of steps in the process file, the top level, one branch of a parallel step or the body of a repeat step, with its JSON path, the name of its first step and the path of that name, and its depth in blocks (0 at the top level).
-    /// <paramref name="RepeatBody"/> is true for the body of a repeat step.
+    /// <paramref name="RepeatBody"/> is true for the body of a repeat step. <paramref name="RepeatsAround"/> holds the repeat steps the list sits in, outer first.
     /// See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>
-    private sealed record StepList(IReadOnlyList<ProcessStepDefinition> Steps, string Path, string? Start, string StartPath, int Depth, bool RepeatBody = false);
+    private sealed record StepList(
+        IReadOnlyList<ProcessStepDefinition> Steps,
+        string Path,
+        string? Start,
+        string StartPath,
+        int Depth,
+        bool RepeatBody = false,
+        IReadOnlyList<ProcessStepDefinition>? RepeatsAround = null)
+    {
+        /// <summary>The repeat steps the list sits in, outer first. Each one's pass is readable in the list.</summary>
+        public IReadOnlyList<ProcessStepDefinition> Repeats => RepeatsAround ?? [];
+    }
 
     /// <summary>The lists of steps of the process: the top level, then each branch of a parallel step and the body of each repeat step. Outer lists come first. See <c>docs/reference/process-blocks.md#structure</c>.</summary>
     private static IEnumerable<StepList> ListsOf(ProcessResource process)
@@ -3256,7 +3497,14 @@ internal static class ProcessChecker
                 var stepPath = $"{list.Path}/{index}";
                 if (step.Type == ProcessStepDefinition.Repeat)
                 {
-                    queue.Enqueue(new StepList(step.Steps ?? [], $"{stepPath}/steps", step.Start, $"{stepPath}/start", list.Depth + 1, RepeatBody: true));
+                    queue.Enqueue(new StepList(
+                        step.Steps ?? [],
+                        $"{stepPath}/steps",
+                        step.Start,
+                        $"{stepPath}/start",
+                        list.Depth + 1,
+                        RepeatBody: true,
+                        RepeatsAround: [.. list.Repeats, step]));
                     continue;
                 }
 
@@ -3273,7 +3521,8 @@ internal static class ProcessChecker
                         $"{stepPath}/branches/{branch}/steps",
                         definition.Start,
                         $"{stepPath}/branches/{branch}/start",
-                        list.Depth + 1));
+                        list.Depth + 1,
+                        RepeatsAround: list.Repeats));
                 }
             }
         }

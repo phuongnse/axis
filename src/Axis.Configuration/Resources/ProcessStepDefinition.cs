@@ -212,6 +212,12 @@ public sealed record ProcessStepDefinition
     /// <summary>The expression of type <c>boolean</c> that ends a <c>repeat</c> step early, or null when it has none or for any other step.</summary>
     public string? StopWhen { get; init; }
 
+    /// <summary>The name a <c>repeat</c> step's body reads its pass by, or null for the default <c>pass</c> or for any other step. See <c>docs/reference/process-blocks.md#repeat-step</c>.</summary>
+    public string? As { get; init; }
+
+    /// <summary>The list a <c>repeat</c> step fills with one value from each pass, or null when it gathers nothing or for any other step.</summary>
+    public RepeatGatherDefinition? Gather { get; init; }
+
     /// <summary>The ISO 8601 duration a <c>repeat</c> step waits between two passes, or null when it does not wait or for any other step.</summary>
     public string? WaitBetween { get; init; }
 
