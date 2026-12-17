@@ -53,8 +53,9 @@ namespace Axis.Processes.Instances;
 /// for the failure, sets it <c>running</c> on the entry's <c>next</c> with the audit record <c>process.errorPathTaken</c> instead, see
 /// <c>docs/reference/process-execution.md#when-a-step-fails</c>. On a path inside a block the same holds for the path, and a path with no matching entry fails and its block takes its own entry, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>timer</c> or <c>waitEvent</c> step on a path waits on its own path instead, and its <c>process.timer</c> item names the path.
+/// A <c>callConnector</c> step on a path stages its call with the path's id and waits on its own path, see <c>docs/reference/connector-and-package-calls.md</c>.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
-/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the
+/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c>, <c>callConnector</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// </summary>
@@ -477,7 +478,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 taskEscalations = taskStep.Escalations;
                 break;
             case CallConnectorStepModel callStep:
-                if (!process.TryGetStep(callStep.Next, out _))
+                if (!TryFind(callStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{callStep.Next}'.", instance, input);
                 }
@@ -486,9 +487,11 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
 
                 // An operator retry leaves the failed call of this step. It is staged again under its id.
                 // A pass that an error path or a loop reached stages a new call, see process-flow.md#loops.
-                var failedCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
-                    ? await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
-                    : null;
+                // A step on a path always stages a new call: a retry of a path is not supported, and the failed call names its old path.
+                var failedCallId = path is null
+                    && await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                        ? await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                        : null;
                 restagesCall = failedCallId is not null;
                 call = new NewConnectorCall(
                     failedCallId ?? Guid.CreateVersion7(),
@@ -504,7 +507,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                         callStep.Input,
                         rowSource,
                         instance,
-                        input));
+                        input))
+                {
+                    PathId = path?.Id,
+                };
                 state = ProcessStarts.Waiting;
                 nextStep = step.Name;
                 decision = null;

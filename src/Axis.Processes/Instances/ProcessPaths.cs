@@ -260,7 +260,7 @@ internal static class ProcessPaths
     /// Its <c>open</c> tasks become <paramref name="taskState"/>, <c>closed</c> when a block cancels its path and <c>cancelled</c> when
     /// an operator cancels the instance, see <c>docs/reference/process-states.md#task-states</c>. Its <c>pending</c> connector and
     /// package calls become <c>cancelled</c>, its work items are deleted along with the deadline and escalation items of the tasks it
-    /// closed, and it gets one history row
+    /// closed and the items of the calls it cancelled, and it gets one history row
     /// <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at. The caller must already hold the lock of
     /// <see cref="ProcessTasks.LockOpenAsync"/>, then the lock of <see cref="LockInstanceAsync"/> and the locks of <see cref="LockBlockAsync"/> or <see cref="LockLiveAsync"/> for these paths.
     /// It returns the paths it cancelled and the ids of the tasks and calls it closed or cancelled, for the audit of the caller.
@@ -355,6 +355,17 @@ internal static class ProcessPaths
                 Connection(transaction),
                 transaction);
             command.Parameters.AddWithValue("tasks", taskIds.ToArray());
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (callIds.Count > 0)
+        {
+            // A call's item names the call and not the path.
+            await using var command = new NpgsqlCommand(
+                "DELETE FROM axis.process_work_items WHERE connector_call_id = ANY(@calls) OR package_call_id = ANY(@calls)",
+                Connection(transaction),
+                transaction);
+            command.Parameters.AddWithValue("calls", callIds.ToArray());
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
