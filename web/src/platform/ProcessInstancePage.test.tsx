@@ -62,6 +62,7 @@ const detailText = `{
   "startedBy": { "kind": "person", "name": "Ada Lovelace", "id": "ada", "via": "purchaseRequest.submit" },
   "input": null,
   "result": null,
+  "variables": [],
   "studio": null,
   "graph": {
     "start": "managerApproval",
@@ -1876,6 +1877,49 @@ describe('ProcessInstancePage', () => {
     stubApi()
     renderPage('?tab=data')
     expect(await screen.findByText(text('shell.inspector.data.noInput'))).toBeInTheDocument()
+  })
+
+  it('shows the process variables between Input and Output, in declared order, with a hidden one as Hidden', async () => {
+    stubApi({
+      detail: {
+        status: 200,
+        body: detailWithData({
+          input: startedWith,
+          variables: [
+            { name: 'note', type: 'text', list: false, value: 'Urgent', hidden: false },
+            { name: 'lines', type: 'text', list: true, value: ['a', 'b'], hidden: false },
+            { name: 'budget', type: 'decimal', list: false, value: null, hidden: true },
+          ],
+        }),
+      },
+    })
+
+    renderPage('?tab=data')
+
+    const data = await screen.findByTestId('inspector-data')
+    const labels = Array.from(data.querySelectorAll('dt'), (term) => term.textContent)
+    expect(labels).toEqual([
+      text('shell.inspector.input'),
+      text('shell.inspector.variables'),
+      text('shell.inspector.output'),
+    ])
+    const variables = within(data).getByTestId('inspector-variables')
+    expect(within(variables).getByRole('cell', { name: 'Urgent' })).toBeInTheDocument()
+    const lines = within(variables).getByRole('cell', { name: 'lines' }).closest('tr')!
+    expect(within(lines).getByText(text('shell.value.items', { count: 2 }))).toBeInTheDocument()
+    const budget = within(variables).getByRole('cell', { name: 'budget' }).closest('tr')!
+    expect(within(budget).getByText(text('shell.value.hidden'))).toBeInTheDocument()
+    expect(within(variables).queryByText('null')).not.toBeInTheDocument()
+  })
+
+  it('shows no Variables when the process declares none', async () => {
+    stubApi({ detail: { status: 200, body: detailWithData({ input: startedWith, variables: [] }) } })
+
+    renderPage('?tab=data')
+
+    const data = await screen.findByTestId('inspector-data')
+    expect(within(data).queryByTestId('inspector-variables')).not.toBeInTheDocument()
+    expect(within(data).queryByText(text('shell.inspector.variables'))).not.toBeInTheDocument()
   })
 
   it('shows the end step and the values a completed instance ended with', async () => {

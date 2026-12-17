@@ -398,16 +398,17 @@ interface InstanceDataProps {
 }
 
 /**
- * The Data tab: a `TermList` of Input and Output, each name above its value, see
+ * The Data tab: a `TermList` of Input, Variables and Output, each name above its value, see
  * docs/reference/process-inspector-widget.md#instance-page. Input is the parameters the instance started with in a
- * `ValueTable`, where a hidden value reads Hidden, or "It started with no input.". Output is the end step and the values
- * the instance ended with, "The instance has not ended yet." while it runs or waits, and Not set for an instance that
- * failed or was cancelled, or that completed before the engine kept its values.
+ * `ValueTable`, where a hidden value reads Hidden, or "It started with no input.". Variables is the process's variables
+ * in declared order, shown only when the release declares some. Output is the end step and the values the instance ended
+ * with, "The instance has not ended yet." while it runs or waits, and Not set for an instance that failed or was
+ * cancelled, or that completed before the engine kept its values.
  */
 function InstanceData({ instance, stepLabel }: InstanceDataProps) {
   const t = useText()
   const empty = useEmptyStyle()
-  const { input, result } = instance
+  const { input, result, variables } = instance
   let output: ReactNode = <NotSet />
   if (instance.state === 'running' || instance.state === 'waiting') {
     output = <span style={empty}>{t('shell.inspector.data.notEnded')}</span>
@@ -434,6 +435,15 @@ function InstanceData({ instance, stepLabel }: InstanceDataProps) {
           <ValueTable value={namedValues(input)} testId="inspector-input" />
         ),
     },
+    ...(variables.length > 0
+      ? [
+          {
+            key: 'variables',
+            term: t('shell.inspector.variables'),
+            value: <ValueTable value={namedValues(variables)} testId="inspector-variables" />,
+          },
+        ]
+      : []),
     { key: 'output', term: t('shell.inspector.output'), value: output },
   ]
   return (

@@ -478,6 +478,18 @@ export interface InstanceValue {
   hidden: boolean
 }
 
+/**
+ * A process variable of an instance, with its value under the reader's masking, see
+ * docs/reference/process-inspection.md#instance-detail and docs/reference/process-inspection.md#values-and-masking.
+ */
+export interface InstanceVariable {
+  name: string
+  type: string
+  list: boolean
+  value: unknown
+  hidden: boolean
+}
+
 /** The instance that started this one, with the sub-process step of the parent that did so. */
 export interface InstanceParent {
   id: string
@@ -540,6 +552,8 @@ export interface InstanceDetail {
   input: InstanceValue[] | null
   /** The end step and the values the instance ended with once it is completed, else `null`. `values` is `null` for an instance that completed before the engine kept them. */
   result: { step: string; values: InstanceValue[] | null } | null
+  /** The process variables in declared order, or empty when the pinned release declares none. */
+  variables: InstanceVariable[]
   studio: { app: string; resource: string } | null
   graph: { start: string; steps: GraphStep[] }
   path: PathEntry[]
