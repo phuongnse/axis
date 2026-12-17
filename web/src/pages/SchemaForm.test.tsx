@@ -82,7 +82,7 @@ const formKinds: Record<string, string[]> = {
   site: ['signIn'],
   endpoint: ['event'],
   form: ['steps'],
-  process: ['entity', 'parameters', 'start', 'steps'],
+  process: ['entity', 'parameters', 'variables', 'start', 'steps'],
 }
 const hiddenRootProperties = ['id', 'kind', 'formatVersion']
 

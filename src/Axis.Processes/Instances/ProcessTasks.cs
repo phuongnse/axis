@@ -103,7 +103,7 @@ public static class ProcessTasks
         (string UserId, Guid TaskId)? decided,
         CancellationToken cancellationToken) =>
         task.PathId is { } pathId
-            ? ProcessPaths.TryResumeAsync(transaction, task.ProcessInstanceId, pathId, task.Step, next, decided, cancellationToken)
+            ? ProcessPaths.TryResumeAsync(transaction, task.ProcessInstanceId, pathId, task.Step, next, decided, null, cancellationToken)
             : ProcessSteps.TryResumeAsync(transaction, task.ProcessInstanceId, task.Step, next, decided, cancellationToken);
 
     /// <summary>

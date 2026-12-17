@@ -43,6 +43,7 @@ internal static class ListKeys
             [(ResourceKinds.Process, "branches")] = _name,
             [(ResourceKinds.Process, "escalations")] = _name,
             [(ResourceKinds.Process, "parameters")] = _value,
+            [(ResourceKinds.Process, "variables")] = _value,
             [(ResourceKinds.Process, "to")] = _value,
             [(ResourceKinds.Process, "events")] = _value,
             [(ResourceKinds.Process, "onError")] = _value,

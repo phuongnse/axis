@@ -241,6 +241,10 @@ for an occurrence, and lists the instances that wait in a `waitEvent` step for t
 occurrence's record. An instance counts only when it was created at or before the occurrence's
 `raised_at`, and an item that names a trigger wakes no instance.
 
+The list also holds the waiting paths of an instance that waits on a [block](process-blocks.md),
+those that wait in a `waitEvent` step for the event. A wake resumes such a path, and not the
+instance, which stays `waiting` on the block, and an occurrence wakes at most one path of an instance.
+
 After the triggers, the item delivers the occurrence to each of these instances. Each instance gets
 its own transaction, which checks the item's claim, then matches and resumes the instance as
 [Wait for event step](process-flow.md#wait-for-event-step) describes, on the release the instance is

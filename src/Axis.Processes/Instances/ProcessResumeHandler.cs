@@ -139,7 +139,7 @@ internal sealed partial class ProcessResumeHandler(ReleaseModelCache models, ILo
             return;
         }
 
-        if (await ProcessPaths.TryResumeAsync(context.Transaction, parentId, pathId, parentStep, subProcess.Next, null, cancellationToken) is not { } revision)
+        if (await ProcessPaths.TryResumeAsync(context.Transaction, parentId, pathId, parentStep, subProcess.Next, null, null, cancellationToken) is not { } revision)
         {
             LogStale(parentId, parentStep, path.Revision);
             return;

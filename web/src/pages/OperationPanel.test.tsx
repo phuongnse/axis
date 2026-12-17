@@ -314,7 +314,8 @@ const schemaOperations = stepSchema.allOf.flatMap((conditional) => {
     return []
   }
   const name = operation.const ?? (operation.pattern === '/' ? 'package/operation' : undefined)
-  return name === undefined
+  // setVariables has no panel yet, see docs/reference/process-designer.md#set-variables (planned).
+  return name === undefined || name === 'setVariables'
     ? []
     : [{ operation: name, builtIn: operation.const !== undefined, forbids: falseKeys(conditional).sort() }]
 })

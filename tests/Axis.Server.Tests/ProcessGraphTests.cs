@@ -37,6 +37,34 @@ public sealed class ProcessGraphTests
     }
 
     [Fact]
+    public void A_set_variables_step_is_an_operation_step_with_one_transition_to_its_next_step()
+    {
+        var model = new ProcessModel
+        {
+            Id = Guid.Parse("77777777-7777-4777-8777-777777777721"),
+            Name = "OrderReview",
+            Title = new TextReference("order.title"),
+            File = "processes/order-review.json",
+            Start = "record",
+            Steps =
+            [
+                new SetVariablesStepModel("record", [], "done"),
+                new EndStepModel("done"),
+            ],
+        };
+
+        var graph = ProcessInspectionEndpoints.Graph(model, []);
+
+        Assert.Equal(
+            [
+                new ProcessGraphStep("record", "operation", null, null, null, [new ProcessGraphTransition("done", null, null, null, null)]),
+                new ProcessGraphStep("done", "end", null, null, null, []),
+            ],
+            graph.Steps,
+            new GraphStepComparer());
+    }
+
+    [Fact]
     public void A_wait_event_step_has_a_transition_to_its_next_step_and_one_marked_timeout()
     {
         var model = new ProcessModel
