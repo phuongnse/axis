@@ -3377,7 +3377,7 @@
   "shell.studio.entity.moveUp": "Move up",
   "shell.studio.entity.moveDown": "Move down",
   "shell.studio.entity.addValidation": "Add validation",
-  "shell.studio.entity.removeValidation": "Remove validation",
+  "shell.studio.entity.removeValidation": "Delete",
   "shell.studio.entity.newValidation": "New validation",
   "shell.studio.entity.unnamedValidation": "Unnamed validation",
   "shell.studio.entity.noValidations": "No validations yet.",

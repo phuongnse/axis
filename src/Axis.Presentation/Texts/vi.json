@@ -3377,7 +3377,7 @@
   "shell.studio.entity.moveUp": "Chuyển lên",
   "shell.studio.entity.moveDown": "Chuyển xuống",
   "shell.studio.entity.addValidation": "Thêm quy tắc kiểm tra",
-  "shell.studio.entity.removeValidation": "Xóa quy tắc kiểm tra",
+  "shell.studio.entity.removeValidation": "Xóa",
   "shell.studio.entity.newValidation": "Quy tắc kiểm tra mới",
   "shell.studio.entity.unnamedValidation": "Quy tắc kiểm tra chưa đặt tên",
   "shell.studio.entity.noValidations": "Chưa có quy tắc kiểm tra nào.",
