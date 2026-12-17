@@ -394,7 +394,7 @@ describe('ProcessGraphCanvas', () => {
       { id: 'p-after', source: 'p', target: 'after', name: 'Check in parallel to Ship the order' },
     ]
     const lanes: GraphFrame[] = [
-      { id: 'p', kind: 'block', note: 'Needs all branches' },
+      { id: 'p', kind: 'block', note: 'Two of three done' },
       { id: 'p/a', kind: 'lane', parent: 'p', label: 'Stock' },
       { id: 'p/b', kind: 'lane', parent: 'p', label: 'Credit' },
     ]
@@ -423,7 +423,7 @@ describe('ProcessGraphCanvas', () => {
       expect(onChoose).toHaveBeenLastCalledWith('p')
       expect(screen.getByRole('group', { name: 'Stock' })).toBeInTheDocument()
       expect(screen.getByRole('group', { name: 'Credit' })).toBeInTheDocument()
-      expect(screen.getByText('Needs all branches')).toBeInTheDocument()
+      expect(screen.getByText('Two of three done')).toBeInTheDocument()
       expect(
         within(screen.getByRole('button', { name: 'Check in parallel' })).getByRole('img', {
           name: text('shell.inspector.stepTypes.parallel'),

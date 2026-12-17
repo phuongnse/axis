@@ -2,16 +2,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { text } from '../test/texts'
 import {
   attemptOutcomeText,
   attemptOutcomeTone,
   callStateText,
   callStateTone,
+  completionText,
   deadLetterActions,
   inspectTarget,
   fetchInstance,
   isActivePathState,
   isOpenRunState,
+  parallelBranches,
   problemText,
   processTitle,
   runAfter,
@@ -32,6 +35,7 @@ import {
   runParts,
   runProblem,
   runStates,
+  type BlockBranch,
   type DeadLetterItem,
   type GraphStep,
   type InstanceCall,
@@ -520,6 +524,101 @@ describe('stepRuns', () => {
     expect(runStates.get('legalCheck')).toBe('waitingForPerson')
     expect(runStates.get('financeCheck')).toBe('done')
     expect(runs[0]).toMatchObject({ finishedAt: null })
+  })
+
+  it('lists the branches of a block in graph order with their latest path, and marks one without a path skipped', () => {
+    const detail = inParallel({
+      graph: {
+        start: 'review',
+        steps: [
+          step('review', 'parallel', [move('done')], { completion: { rule: 'all' } }),
+          step('legalCheck', 'task', [], inBlock('review', 'legal')),
+          step('financeCheck', 'task', [], inBlock('review', 'finance')),
+          step('financeApprove', 'task', [], inBlock('review', 'finance')),
+          step('pressCheck', 'task', [], inBlock('review', 'press')),
+          step('rootStep', 'end', []),
+        ],
+      },
+      paths: [
+        aPath({ id: 'p1', block: 'review', branch: 'legal', state: 'waiting', step: 'legalCheck' }),
+        aPath({ id: 'p2', block: 'review', branch: 'finance', state: 'failed', step: 'financeCheck' }),
+        aPath({ id: 'p3', block: 'review', branch: 'finance', state: 'completed', step: 'financeApprove' }),
+      ],
+    })
+
+    expect(parallelBranches(detail, 'review', true).map((b) => [b.name, b.path?.id, b.skipped])).toEqual([
+      ['legal', 'p1', false],
+      ['finance', 'p3', false],
+      ['press', undefined, true],
+    ])
+    expect(parallelBranches(detail, 'review', false).map((b) => b.skipped)).toEqual([false, false, false])
+  })
+
+  describe('completionText', () => {
+    const t = (key: string) => (platformEnglish as Record<string, string>)[key] ?? key
+    const path = (state: string) => aPath({ id: state, block: 'review', branch: 'b', state, step: 'x' })
+    const branch = (name: string, state?: string, skipped = false): BlockBranch => ({
+      name,
+      path: state === undefined ? undefined : path(state),
+      skipped,
+    })
+    const before = [branch('a'), branch('b'), branch('c')]
+    const after = [branch('a', 'completed'), branch('b', 'waiting'), branch('c', 'cancelled')]
+    const skipping = [branch('a', 'completed'), branch('b', 'completed'), branch('c', undefined, true)]
+
+    it.each<[string, GraphStep['completion'], BlockBranch[], string]>([
+      ['all before', { rule: 'all' }, before, text('shell.inspector.graph.needsAll')],
+      ['null before', null, before, text('shell.inspector.graph.needsAll')],
+      ['any before', { rule: 'any' }, before, text('shell.inspector.graph.needsAny')],
+      ['count 1 before', { rule: 'count', count: 1 }, before, text('shell.inspector.graph.needsOne')],
+      ['count 3 before', { rule: 'count', count: 3 }, before, text('shell.inspector.graph.needsCount', { count: 3 })],
+      ['condition before', { rule: 'condition' }, before, text('shell.inspector.graph.untilCondition')],
+      ['all after', { rule: 'all' }, after, text('shell.inspector.graph.needsAllProgress', { done: 1, total: 3 })],
+      ['null after', null, after, text('shell.inspector.graph.needsAllProgress', { done: 1, total: 3 })],
+      ['any after', { rule: 'any' }, after, text('shell.inspector.graph.needsAnyProgress', { done: 1 })],
+      [
+        'count 1 after',
+        { rule: 'count', count: 1 },
+        after,
+        text('shell.inspector.graph.needsOneProgress', { done: 1 }),
+      ],
+      [
+        'count 3 after',
+        { rule: 'count', count: 3 },
+        after,
+        text('shell.inspector.graph.needsCountProgress', { count: 3, done: 1 }),
+      ],
+      [
+        'condition after',
+        { rule: 'condition' },
+        after,
+        text('shell.inspector.graph.untilConditionProgress', { done: 1, total: 3 }),
+      ],
+      [
+        'a skipped branch is left out of the total',
+        { rule: 'all' },
+        skipping,
+        text('shell.inspector.graph.needsAllProgress', { done: 2, total: 2 }),
+      ],
+      [
+        'count is clamped to the total',
+        { rule: 'count', count: 3 },
+        skipping,
+        text('shell.inspector.graph.needsCountProgress', { count: 2, done: 2 }),
+      ],
+      [
+        'count clamped to 1 reads as one branch',
+        { rule: 'count', count: 5 },
+        [branch('a', 'waiting'), branch('b', undefined, true)],
+        text('shell.inspector.graph.needsOneProgress', { done: 0 }),
+      ],
+    ])('words %s', (_name, completion, branches, expected) => {
+      expect(completionText(t, completion, branches)).toBe(expected)
+    })
+
+    it('words nothing for a rule this build does not know', () => {
+      expect(completionText(t, { rule: 'quorum' }, after)).toBeUndefined()
+    })
   })
 
   it('works out the taken transitions and the neighbours of a run on its own path', () => {
