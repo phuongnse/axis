@@ -637,6 +637,124 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             ("action", AuditActions.ProcessFailed)));
     }
 
+    [Fact]
+    public async Task An_operators_cancel_cancels_every_live_path_and_leaves_a_completed_path_alone()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-cancel.json", Three("4a8e2c10-7b3d-4f59-9e61-0c5d8a2b3f18", "ParallelCancel", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelCancel", request, release, model);
+
+        // The block, legalCheck, financeUpdate, archive1 and legalDone: legal has ended, finance and archive are live.
+        await RunItemsAsync(5);
+        var legal = await PathIdAsync(instanceId, "legal");
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(legal)).State);
+
+        var result = await fixture.CancelAsync("ParallelCancel", instanceId, model, CancellationToken);
+
+        Assert.Equal(ProcessCancelOutcome.Cancelled, result.Outcome);
+        Assert.Equal(ProcessStarts.Cancelled, (await fixture.InstanceAsync(instanceId)).State);
+        foreach (var branch in new[] { "finance", "archive" })
+        {
+            var path = await PathIdAsync(instanceId, branch);
+            Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(path));
+            Assert.Equal(["""{"block": "reviews", "state": "cancelled"}"""], await CancelRowsAsync(instanceId, path));
+        }
+
+        Assert.Equal((ProcessStarts.Completed, true), await CancelledRowAsync(legal));
+        Assert.Empty(await CancelRowsAsync(instanceId, legal));
+    }
+
+    [Fact]
+    public async Task An_operators_cancel_deletes_the_steps_queued_for_the_paths_so_none_runs_after_it()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-cancel-items.json", Three("4a8e2c10-7b3d-4f59-9e61-0c5d8a2b3f19", "ParallelCancelItems", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelCancelItems", request, release, model);
+
+        // The block, then the two steps of the first branches: the other paths still have an item queued.
+        await RunItemsAsync(3);
+        Assert.True(await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND path_id IS NOT NULL", ("id", instanceId)) > 0);
+
+        var result = await fixture.CancelAsync("ParallelCancelItems", instanceId, model, CancellationToken);
+
+        Assert.Equal(ProcessCancelOutcome.Cancelled, result.Outcome);
+        Assert.Equal(ProcessStarts.Cancelled, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal(0L, await CountItemsAsync(instanceId));
+        var states = await PathStatesAsync(instanceId);
+        var revisions = new List<long>();
+        foreach (var branch in new[] { "legal", "finance", "archive" })
+        {
+            revisions.Add((await PathRowAsync(await PathIdAsync(instanceId, branch))).Revision);
+        }
+
+        Assert.False(await fixture.RunNextAsync(CancellationToken));
+
+        Assert.Equal(states, await PathStatesAsync(instanceId));
+        var after = new List<long>();
+        foreach (var branch in new[] { "legal", "finance", "archive" })
+        {
+            after.Add((await PathRowAsync(await PathIdAsync(instanceId, branch))).Revision);
+        }
+
+        Assert.Equal(revisions, after);
+    }
+
+    [Fact]
+    public async Task An_operators_cancel_cancels_the_open_task_and_pending_call_of_a_path_and_audits_them()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-cancel-seeded.json", Three("4a8e2c10-7b3d-4f59-9e61-0c5d8a2b3f1a", "ParallelCancelSeeded", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelCancelSeeded", request, release, model);
+        await RunItemsAsync(1);
+        var (task, call) = await SeedAsync(instanceId, await PathIdAsync(instanceId, "archive"), release, model);
+
+        var result = await fixture.CancelAsync("ParallelCancelSeeded", instanceId, model, CancellationToken);
+
+        Assert.Equal(ProcessCancelOutcome.Cancelled, result.Outcome);
+        Assert.Equal(ProcessTasks.Cancelled, await fixture.ScalarAsync("SELECT state FROM axis.process_tasks WHERE id = @id", ("id", task)));
+        Assert.Equal(ConnectorCalls.Cancelled, await fixture.ScalarAsync("SELECT state FROM axis.connector_calls WHERE id = @id", ("id", call)));
+        const string audit = "SELECT details->'{0}'->>0 FROM axis.audit_records WHERE process_instance_id = @id AND action = @action";
+        Assert.Equal(
+            task.ToString(),
+            await fixture.ScalarAsync(audit.Replace("{0}", "taskIds", StringComparison.Ordinal), ("id", instanceId), ("action", AuditActions.ProcessCancelled)));
+        Assert.Equal(
+            call.ToString(),
+            await fixture.ScalarAsync(audit.Replace("{0}", "operationIds", StringComparison.Ordinal), ("id", instanceId), ("action", AuditActions.ProcessCancelled)));
+    }
+
+    [Fact]
+    public async Task An_operators_cancel_is_refused_while_a_call_of_a_path_is_in_flight_and_changes_nothing()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-cancel-flight.json", Three("4a8e2c10-7b3d-4f59-9e61-0c5d8a2b3f1b", "ParallelCancelFlight", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelCancelFlight", request, release, model);
+        await RunItemsAsync(1);
+        var (_, call) = await SeedAsync(instanceId, await PathIdAsync(instanceId, "archive"), release, model);
+        await using (var command = fixture.DataSource.CreateCommand("UPDATE axis.connector_calls SET state = @state WHERE id = @id"))
+        {
+            command.Parameters.AddWithValue("state", ConnectorCalls.Unknown);
+            command.Parameters.AddWithValue("id", call);
+            await command.ExecuteNonQueryAsync(CancellationToken);
+        }
+
+        var result = await fixture.CancelAsync("ParallelCancelFlight", instanceId, model, CancellationToken);
+
+        Assert.Equal(ProcessCancelOutcome.CallInFlight, result.Outcome);
+        Assert.Equal(call, result.CallId);
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal(await PathCountAsync(instanceId), await PathCountAsync(instanceId, ProcessStarts.Running));
+
+        // The instance stays live, so its queued items would be claimed by the next test of the shared database.
+        await using var clean = fixture.DataSource.CreateCommand("DELETE FROM axis.process_work_items WHERE process_instance_id = @id");
+        clean.Parameters.AddWithValue("id", instanceId);
+        await clean.ExecuteNonQueryAsync(CancellationToken);
+    }
+
     private async Task RunItemsAsync(int count)
     {
         for (var item = 0; item < count; item++)
