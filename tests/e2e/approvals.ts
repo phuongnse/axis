@@ -5,7 +5,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect } from './test'
 import { csrfHeaders } from './csrf'
 import { waitForDialog } from './dialogs'
-import { confirmPublish } from './studio-resources'
+import { confirmPublish, createInNewApplicationDialog } from './studio-resources'
 import { fieldLabel } from './fields'
 import { applicationText } from './picker-labels'
 import { chooseRowAction } from './rows'
@@ -81,10 +81,7 @@ export async function applicationFolder(name: string): Promise<string> {
 export async function createFromBuiltIn(page: Page, name: string): Promise<string> {
   await page.goto(`${journeyURL}/studio`)
   await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-  const dialog = await waitForDialog(page)
-  await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
-  await dialog.getByRole('radio', { name: new RegExp('^Approvals') }).click()
-  await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+  await createInNewApplicationDialog(page, name, 'Approvals')
   await expect(page).toHaveURL(new RegExp(`app=${name}$`))
 
   const site = (await resources(page, name)).find((item) => item.kind === 'site')!
