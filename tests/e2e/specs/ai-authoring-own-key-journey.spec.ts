@@ -485,6 +485,9 @@ test("an outside app proposes a plan, writes through its request and validates, 
     const requestPage = await authorContext!.newPage()
     try {
       await requestPage.goto(proposed.address)
+      // The approval starts the request's checks, so the spec's publisher runs from just before it, as the other tests of this
+      // spec start theirs. A publisher that starts later may miss a check that another publisher claims first, see startPublisher.
+      publisher = await startSpecPublisher(authoring!.applications)
       await requestPage.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
       await expect
         .poll(
@@ -575,7 +578,6 @@ test("an outside app proposes a plan, writes through its request and validates, 
       })
 
       const state = requestPage.getByTestId('studio-ai-request-state')
-      publisher = await startSpecPublisher(authoring!.applications)
       try {
         try {
           await expect(state).toHaveText(text('shell.studio.aiRequest.state.ready'), { timeout: 300_000 })
