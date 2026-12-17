@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
+using Axis.Configuration.Resources;
 using Axis.Core.Telemetry;
 using Axis.Data.Records;
 using Axis.Extensions;
@@ -18,7 +19,7 @@ public enum PackageCallResultOutcome
     Succeeded,
 
     /// <summary>
-    /// The call is <c>failed</c> and its instance failed. The runner posted <c>failed</c>, a <c>retryable</c> result had no attempt left, or the output
+    /// The call is <c>failed</c> and its instance failed, or took the step's <c>call</c> or <c>any</c> error path. The runner posted <c>failed</c>, a <c>retryable</c> result had no attempt left, or the output
     /// did not fit, or the release, the manifest or the record write refused it.
     /// </summary>
     Failed,
@@ -55,7 +56,8 @@ public abstract record PackageCallResult
 /// <c>package.call</c> item is queued, due after the backoff, which holds the call back from the next take until the worker deletes it, see
 /// <see cref="PackageCallHandler"/>. A <c>failed</c> result fails the call and the instance at once, with the posted error. An output that does not
 /// fit, a release or manifest that does not match the call, a record write that is refused, and a <c>retryable</c> result with no attempt left fail
-/// the call and the instance, and the caller still commits. A refused write rolls back to a savepoint first. The caller commits after every outcome
+/// the call and the instance, and the caller still commits. A step with a <c>call</c> or an <c>any</c> entry in its <c>onError</c> takes that error path where the instance would fail, see
+/// <c>docs/reference/process-execution.md#when-a-step-fails</c>. A refused write rolls back to a savepoint first. The caller commits after every outcome
 /// except <see cref="PackageCallResultOutcome.UnknownLease"/> and <see cref="PackageCallResultOutcome.Conflict"/>, which write nothing and are rolled back.
 /// Once the lease checks pass, the call's <c>package.call</c> items are deleted first, among them the one the take queued for the end of the lease. The
 /// worker records an unknown outcome when that item comes due with the call still <c>sending</c>, so a result that arrives after it answers
@@ -113,6 +115,9 @@ public static partial class PackageCallResults
         var logger = loggerFactory.CreateLogger(typeof(PackageCallResults));
         var model = await releaseOf(call.ReleaseId, cancellationToken);
         var processName = model.Processes.FirstOrDefault(candidate => candidate.Id == instance.ProcessId)?.Name;
+
+        // A step with a call or an any entry takes it when the call fails for good, see docs/reference/process-execution.md#when-a-step-fails.
+        var errorPath = ErrorPaths.Find(model, instance.ProcessId, call.Step, StepErrorDefinition.Call);
         var attempt = new PackageCallAttempt(call, instance.Revision, call.Attempts, instance.Now, model.Manifest.Name);
 
         // The take counted the attempt, so a call that cannot be checked here fails with an attempt row.
@@ -125,6 +130,7 @@ public static partial class PackageCallResults
                 instance,
                 attempt,
                 processName,
+                errorPath,
                 $"The package '{call.Package}' {call.Version} is not installed.",
                 null,
                 CallAttempts.Failed,
@@ -139,7 +145,7 @@ public static partial class PackageCallResults
         }
         catch (InvalidOperationException exception)
         {
-            return await FailAsync(transaction, tenantId, instance, attempt, processName, exception.Message, null, CallAttempts.Failed, logger, cancellationToken);
+            return await FailAsync(transaction, tenantId, instance, attempt, processName, errorPath, exception.Message, null, CallAttempts.Failed, logger, cancellationToken);
         }
 
         // The take set the end of the lease to its start plus the step's timeout, which gives the start of the attempt.
@@ -147,9 +153,9 @@ public static partial class PackageCallResults
         switch (result)
         {
             case PackageCallResult.Retryable:
-                return await RetryAsync(transaction, tenantId, instance, attempt, processName, logger, cancellationToken);
+                return await RetryAsync(transaction, tenantId, instance, attempt, processName, errorPath, logger, cancellationToken);
             case PackageCallResult.Failed failed:
-                return await FailAsync(transaction, tenantId, instance, attempt, processName, failed.Error, StepProblem.Exception, CallAttempts.Failed, logger, cancellationToken);
+                return await FailAsync(transaction, tenantId, instance, attempt, processName, errorPath, failed.Error, StepProblem.Exception, CallAttempts.Failed, logger, cancellationToken);
         }
 
         var output = ((PackageCallResult.Succeeded)result).Output;
@@ -163,6 +169,7 @@ public static partial class PackageCallResults
                 instance,
                 attempt,
                 processName,
+                errorPath,
                 PackageCallRecords.Misfit(manifest, target.Operation),
                 null,
                 CallAttempts.Failed,
@@ -205,7 +212,7 @@ public static partial class PackageCallResults
 
         await transaction.RollbackAsync(Savepoint, cancellationToken);
         await transaction.ReleaseAsync(Savepoint, cancellationToken);
-        return await FailAsync(transaction, tenantId, instance, attempt, processName, failure.Error, failure.Problem, CallAttempts.Failed, logger, cancellationToken);
+        return await FailAsync(transaction, tenantId, instance, attempt, processName, errorPath, failure.Error, failure.Problem, CallAttempts.Failed, logger, cancellationToken);
     }
 
     /// <summary>
@@ -218,13 +225,14 @@ public static partial class PackageCallResults
         LoadedInstance instance,
         PackageCallAttempt attempt,
         string? processName,
+        StepErrorModel? errorPath,
         ILogger logger,
         CancellationToken cancellationToken)
     {
         var error = typeof(RetryableException).FullName!;
         if (PackageCallRecords.RetryDelay(attempt) is not { } delay)
         {
-            return await FailAsync(transaction, tenantId, instance, attempt, processName, error, StepProblem.Exception, CallAttempts.Retryable, logger, cancellationToken);
+            return await FailAsync(transaction, tenantId, instance, attempt, processName, errorPath, error, StepProblem.Exception, CallAttempts.Retryable, logger, cancellationToken);
         }
 
         var call = attempt.Call;
@@ -249,6 +257,7 @@ public static partial class PackageCallResults
         LoadedInstance instance,
         PackageCallAttempt attempt,
         string? processName,
+        StepErrorModel? errorPath,
         string error,
         StepProblem? problem,
         string outcome,
@@ -256,12 +265,16 @@ public static partial class PackageCallResults
         CancellationToken cancellationToken)
     {
         if (!await PackageCallRecords.WriteFailureAsync(
-                transaction, tenantId, instance, attempt, error, PackageCallRecords.AttemptRow(attempt, outcome, error, problem), cancellationToken))
+                transaction, tenantId, instance, attempt, error, PackageCallRecords.AttemptRow(attempt, outcome, error, problem), errorPath, cancellationToken))
         {
             return PackageCallResultOutcome.Conflict;
         }
 
-        AxisMetrics.RecordInstanceEnded(tenantId, attempt.Application, processName, ProcessStarts.Failed);
+        if (errorPath is null)
+        {
+            AxisMetrics.RecordInstanceEnded(tenantId, attempt.Application, processName, ProcessStarts.Failed);
+        }
+
         LogFailed(logger, attempt.Call.Id, instance.Id, error);
         return PackageCallResultOutcome.Failed;
     }

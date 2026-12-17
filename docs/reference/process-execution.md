@@ -22,12 +22,13 @@ never leaves an instance half moved.
   token on the work item, and the step's commit checks that the token is still the worker's. When a
   lease expires, another worker can claim the item.
 - **Failure.** A failing step rolls back. A following transaction records the error in the history
-  and sets the instance to `failed`. No step is retried. A `callConnector` step retries its call
+  and sets the instance to `failed`, unless the step takes an error path. No step is retried. A `callConnector` step retries its call
   under its retry policy, see [Connector calls](connector-and-package-calls.md#connector-calls), and so does a package operation
   step, see [Package operations](connector-and-package-calls.md#package-operations). An operator can retry a `failed` instance, see
   [Retry](process-operator-commands.md#retry).
-- **Error paths.** _(planned for M38)_ A step that names an error path for its kind of failure takes
-  it instead of failing its path, see [Paths](#paths).
+- **Error paths.** A step on the main line of steps that names an error path for its kind of failure
+  takes it instead of failing its instance, see [When a step fails](#when-a-step-fails). A step on a
+  path inside a block does the same, see [Paths](#paths).
 - **Work item errors.** When a work item's handler throws, its writes roll back. A following
   transaction, still checked against the claim token, deletes the item and calls the handler's
   failure callback with the error, and the item is not retried. A worker that crashes or stops before
@@ -223,8 +224,21 @@ See [Step errors](process-inspection.md#step-errors-in-inspection). The failure 
 Warning level with the step name, the instance id and the same fixed text as the history row. A failed
 work item is logged with its exception type only.
 
-**Error path.** _(planned for M38)_ A step with an `onError` entry for its kind of failure does not fail
-its path in this transaction. It takes the error path, see [Paths](#paths).
+**Error path.** A step on the main line of steps with an `onError` entry for its kind of failure does
+not fail its instance in this transaction. The kind comes from the failure: a failed expression is
+`expression`, a refused record write is `record`, a reached limit is `limit` and a failed connector or
+package call is `call`. Any other failure, such as an exception, matches only `any`. An entry that
+names the kind wins. Otherwise the `any` entry applies, wherever it is in the list. The transaction
+that would fail the instance sets it `running` on the entry's `next` instead, with the next revision.
+The history row keeps the error and its code, and its output is `{ "error", "next" }`, where `error`
+is the kind of the entry taken. The transaction writes the audit record `process.errorPathTaken` with
+details `{ "step", "error", "next" }` and the actor `system` in place of `process.failed`, and queues
+the work item of the next step. A failed call is still settled `failed` and still writes
+`connector.called` or `operation.called`. A step with no matching entry fails the instance as above.
+A call left `unknown` takes no error path, because it has not failed, and neither do an operator's
+[resolve as failed](process-operator-commands.md#resolve), a `process.timer` resume that throws and a
+child that an operator cancelled. They fail the instance. When the transaction cannot read the
+instance's release, the instance fails too, and an operator can retry it.
 
 ## Paths
 

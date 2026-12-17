@@ -82,7 +82,7 @@ public abstract record ProcessStepModel(string Name)
     public TextReference? Label { get; init; }
 
     /// <summary>
-    /// The step's error paths in file order, empty when it has none. The compiler holds them: the engine does not take them yet.
+    /// The step's error paths in file order, empty when it has none. The engine takes them for a step on the main line of steps; a step on a path inside a block does not take them yet.
     /// See <c>docs/reference/processes.md#error-paths</c>.
     /// </summary>
     public IReadOnlyList<StepErrorModel> OnError { get; init; } = Array.Empty<StepErrorModel>();

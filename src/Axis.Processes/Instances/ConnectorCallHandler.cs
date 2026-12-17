@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Configuration.Releases;
+using Axis.Configuration.Resources;
 using Axis.Core.Telemetry;
 using Axis.Data.Audit;
 using Axis.Data.Records;
@@ -1263,7 +1264,9 @@ internal sealed partial class ConnectorCallHandler(
 
     /// <summary>
     /// Settles the call <c>failed</c> with <paramref name="error"/> and fails its instance, with a
-    /// history row and the audit records <c>connector.called</c> and <c>process.failed</c>. It writes
+    /// history row and the audit records <c>connector.called</c> and <c>process.failed</c>. A step with a <c>call</c> or an <c>any</c>
+    /// entry in its <c>onError</c> takes that error path instead: the instance goes on, and <c>process.errorPathTaken</c> replaces
+    /// <c>process.failed</c>, see <c>docs/reference/process-execution.md#when-a-step-fails</c>. It writes
     /// <paramref name="row"/> unless it is <see langword="null"/>, which means that no attempt was made.
     /// </summary>
     private async Task<WorkItemOutcome> FailAsync(
@@ -1285,34 +1288,57 @@ internal sealed partial class ConnectorCallHandler(
         }
 
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-        if (!IsWaitingAt(instance, call, attempt)
-            || !await ProcessSteps.TryFailWaitingAsync(transaction, instance!.Id, call.Step, attempt.Revision, cancellationToken))
+        if (!IsWaitingAt(instance, call, attempt))
         {
             LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
             await transaction.CommitAsync(cancellationToken);
             return WorkItemOutcome.Completed;
         }
 
-        await InstanceMetrics.RecordEndedAsync(models, new WorkItemContext(item, connection, transaction), instance, ProcessStarts.Failed, cancellationToken);
+        // A step with a call or an any entry goes on at it instead of failing its instance, see docs/reference/process-execution.md#when-a-step-fails.
+        var context = new WorkItemContext(item, connection, transaction);
+        var entry = await ErrorPaths.FindAsync(models, context, call.ReleaseId, instance!.ProcessId, call.Step, StepErrorDefinition.Call, cancellationToken);
+        var moved = entry is null
+            ? await ProcessSteps.TryFailWaitingAsync(transaction, instance.Id, call.Step, attempt.Revision, cancellationToken)
+            : await ProcessSteps.TryResumeCallAsync(transaction, instance.Id, call.Step, attempt.Revision, entry.Next, cancellationToken);
+        if (!moved)
+        {
+            LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
+            await transaction.CommitAsync(cancellationToken);
+            return WorkItemOutcome.Completed;
+        }
+
+        if (entry is null)
+        {
+            await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
+        }
+
         await ConnectorCalls.SettleAsync(transaction, call.Id, ConnectorCalls.Failed, status, error, attempt.Request?.ToJsonString(), cancellationToken);
         if (row is not null)
         {
             await CallAttempts.InsertAsync(transaction, CallAttempts.Connector, call.Id, row, Tags(item, attempt), cancellationToken);
         }
 
-        await ProcessSteps.InsertHistoryAsync(
-            transaction,
-            new StepOccurrence(
-                instance.Id,
-                call.Step,
-                attempt.Revision,
-                new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
-                new JsonObject { ["operationId"] = call.Id, ["outcome"] = ConnectorCalls.Failed },
-                null,
-                error,
-                attempt.StartedAt,
-                row?.Problem),
-            cancellationToken);
+        var occurrence = new StepOccurrence(
+            instance.Id,
+            call.Step,
+            attempt.Revision,
+            new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
+            new JsonObject { ["operationId"] = call.Id, ["outcome"] = ConnectorCalls.Failed },
+            null,
+            error,
+            attempt.StartedAt,
+            row?.Problem);
+        if (entry is not null)
+        {
+            await AuditRecords.AppendAsync(transaction, Called(instance, attempt, ConnectorCalls.Failed, status), cancellationToken);
+            await ErrorPaths.WriteAsync(connection, transaction, item.TenantId, instance, occurrence, entry, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            LogFailed(call.Id, instance.Id, status, error);
+            return WorkItemOutcome.Failed;
+        }
+
+        await ProcessSteps.InsertHistoryAsync(transaction, occurrence, cancellationToken);
         await AuditRecords.AppendAsync(transaction, Called(instance, attempt, ConnectorCalls.Failed, status), cancellationToken);
         await AuditRecords.AppendAsync(
             transaction,

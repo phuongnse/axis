@@ -21,6 +21,8 @@ public static class AuditActions
 
     public const string ProcessFailed = "process.failed";
 
+    public const string ProcessErrorPathTaken = "process.errorPathTaken";
+
     public const string ProcessCancelled = "process.cancelled";
 
     public const string ProcessRetried = "process.retried";
