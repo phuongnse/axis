@@ -190,7 +190,10 @@ is written, because the call has not settled.
 call row, and the attempt's row is written. The instance becomes `failed`, with the error in a history
 row whose output is `{ "operationId", "outcome": "failed" }`. The transaction writes
 `connector.called`, with the same details as a successful call, and `process.failed`, both with the
-actor `system`.
+actor `system`. A step with a `call` or an `any` entry in its `onError` takes that
+[error path](processes.md#error-paths) instead: the call is still settled `failed` and writes
+`connector.called`, the instance goes on at the entry's `next`, the history output is
+`{ "error", "next" }`, and `process.errorPathTaken` replaces `process.failed`.
 
 The stored input lives only on the call row, which a connector call keeps after it settles, see
 [Call input kept](process-inspection.md#call-input-kept).
@@ -443,7 +446,7 @@ input under the same operation identity.
 - **Audit.** Each settled call writes one audit record `operation.called`, with actor `system` and
   details `{ "package", "version", "operation", "operationId", "attempts", "outcome" }`. When it writes
   output fields, it also writes `record.updated`, as `updateRecord` does. A failed call also writes
-  `process.failed`.
+  `process.failed`, or `process.errorPathTaken` when its step takes an [error path](processes.md#error-paths) and the instance goes on.
 - **Exceptions.** History holds the exception type of a failed attempt, such as
   `System.FormatException`, never its message, because a message can hold input values or secrets. An
   output that does not fit gets a fixed sentence that names the package and the operation, and holds

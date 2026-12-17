@@ -332,12 +332,15 @@ system that cannot take an order is one case.
   - `expression`: an expression failed at run time.
   - `limit`: a limit was reached, such as the `maxPasses` of a repeat.
   - `any`: any failure that the other entries of the step do not name.
-- **Retries first.** _(planned for M38)_ An error path is taken only after the step's own retry policy runs out. See
+- **Retries first.** An error path is taken only after the step's own retry policy runs out. See
   [connector calls](connector-and-package-calls.md#connector-calls).
 - **Next step.** `next` names a step of the same list, see [structure](process-blocks.md#structure).
-- **History.** _(planned for M38)_ The history keeps the error that was taken.
-- **No error path.** _(planned for M38)_ When no entry matches, the path fails. Its block then fails, and the instance fails.
-  Only an operator can retry it, see [retry](process-operator-commands.md#retry).
+- **History.** The history keeps the error that was taken.
+- **No error path.** When no entry matches, a step on the main line of steps fails the instance, and only
+  an operator can retry it, see [retry](process-operator-commands.md#retry).
+- **No error path in a block.** _(planned for M38)_ When no entry matches for a step on a path inside a
+  block, the path fails. Its block then takes its own `onError`, and otherwise fails too, see
+  [structure](process-blocks.md#structure).
 - **Checks.** `AXC0389` reports an unknown kind, a kind that the step already has, and an `onError` on an
   `end` step.
 

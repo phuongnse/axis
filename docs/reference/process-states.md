@@ -13,7 +13,7 @@ An instance is `running` or `waiting` while it has work left, and ends in one of
 | `running`   | The instance has work that is ready or claimed by a worker.                                                                                                                              |
 | `waiting`   | The instance waits for something outside its own steps, as the list below says.                                                                                                         |
 | `completed` | The instance reached an `end` step.                                                                                                                                                      |
-| `failed`    | A step failed. The error is in the history.                                                                                                                                              |
+| `failed`    | A step failed and took no error path. The error is in the history.                                                                                                                       |
 | `cancelled` | An operator cancelled the instance while it was `running` or `waiting`. It is an end state. See [Cancel](process-operator-commands.md#cancel).                                                  |
 
 A `waiting` instance waits for one of these:
