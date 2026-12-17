@@ -126,6 +126,49 @@ public sealed class ProcessErrorPathTests(ConnectorCallFixture fixture) : IClass
         Assert.Equal([AuditActions.ProcessFailed], await tenant.SystemAuditActionsAsync(instanceId));
     }
 
+    [Fact]
+    public async Task A_loop_back_through_an_error_path_stages_a_new_call_and_leaves_the_failed_one_as_it_was()
+    {
+        var tenant = fixture.Tenant("a");
+        var (_, instanceId) = await StartAsync("ErrorLoop");
+        Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync("a", CancellationToken));
+        var firstId = (Guid)(await tenant.ScalarAsync("SELECT id FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceId)))!;
+        fixture.Stub.RespondMany((503, "{}"), (503, "{}"), (503, "{}"));
+        Assert.Equal(WorkItemOutcome.Rescheduled, await fixture.RunCallAsync("a", CancellationToken));
+        await fixture.MakeDueAsync("a", firstId);
+        Assert.Equal(WorkItemOutcome.Rescheduled, await fixture.RunCallAsync("a", CancellationToken));
+        await fixture.MakeDueAsync("a", firstId);
+        Assert.Equal(WorkItemOutcome.Failed, await fixture.RunCallAsync("a", CancellationToken));
+        Assert.Equal("pause", (await tenant.InstanceAsync(instanceId)).Step);
+
+        // The error path waits on a timer, which sends the instance back to the call step.
+        Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync("a", CancellationToken));
+        await tenant.ScalarAsync(
+            "UPDATE axis.process_work_items SET due_at = now() - interval '1 minute' WHERE process_instance_id = @id AND kind = @kind RETURNING 1",
+            ("id", instanceId),
+            ("kind", ProcessStarts.TimerWorkItemKind));
+        Assert.True(await tenant.RunNextAsync(CancellationToken));
+        Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync("a", CancellationToken));
+
+        // The second pass is not an operator retry: it stages its own call and does not touch the failed one.
+        var instance = await tenant.InstanceAsync(instanceId);
+        Assert.Equal((ProcessStarts.Waiting, "createOrder"), (instance.State, instance.Step));
+        Assert.Equal(2L, await tenant.CountAsync("SELECT count(*) FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceId)));
+        Assert.Equal(
+            ("failed", 3),
+            (
+                (string)(await tenant.ScalarAsync("SELECT state FROM axis.connector_calls WHERE id = @id", ("id", firstId)))!,
+                (int)(await tenant.ScalarAsync("SELECT attempts FROM axis.connector_calls WHERE id = @id", ("id", firstId)))!));
+        Assert.Equal(
+            ("pending", 0),
+            (
+                (string)(await tenant.ScalarAsync("SELECT state FROM axis.connector_calls WHERE process_instance_id = @id AND id <> @first", ("id", instanceId), ("first", firstId)))!,
+                (int)(await tenant.ScalarAsync("SELECT attempts FROM axis.connector_calls WHERE process_instance_id = @id AND id <> @first", ("id", instanceId), ("first", firstId)))!));
+
+        // The staged call's item would be claimed by the next test of this class, which shares the tenant.
+        await tenant.ScalarAsync("DELETE FROM axis.process_work_items WHERE process_instance_id = @id RETURNING 1", ("id", instanceId));
+    }
+
     private async Task<(Guid SubjectId, Guid InstanceId)> StartAsync(string process)
     {
         var tenant = fixture.Tenant("a");
@@ -141,7 +184,8 @@ public sealed class ProcessErrorPathTests(ConnectorCallFixture fixture) : IClass
             ("processes/error-ledger.json", ErrorLedger),
             (
                 "processes/error-break-call-only.json",
-                Break("c8e24f60-1b7a-45d3-a9e2-3f6d0b5c7a18", "ErrorBreakCallOnly", """{ "error": "call", "next": "noted" }""")));
+                Break("c8e24f60-1b7a-45d3-a9e2-3f6d0b5c7a18", "ErrorBreakCallOnly", """{ "error": "call", "next": "noted" }""")),
+            ("processes/error-loop.json", ErrorLoop));
 
     private static async Task<string> DetailsAsync(ProcessStepFixture tenant, Guid instanceId, string action) =>
         (string)(await tenant.ScalarAsync(
@@ -229,6 +273,33 @@ public sealed class ProcessErrorPathTests(ConnectorCallFixture fixture) : IClass
             },
             { "name": "done", "type": "end" },
             { "name": "noted", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>A copy of the Order process whose <c>call</c> entry waits on a timer and then goes back to the call step.</summary>
+    private const string ErrorLoop = """
+        {
+          "id": "b19c5e47-0a3d-4f62-8e71-d4a6c93f2b08",
+          "kind": "process",
+          "name": "ErrorLoop",
+          "title": { "textKey": "processes.order.title" },
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "createOrder",
+          "steps": [
+            {
+              "name": "createOrder",
+              "type": "operation",
+              "operation": "callConnector",
+              "connector": { "name": "Purchasing", "operation": "createOrder" },
+              "input": { "reference": "title", "amount": "amount", "note": "comment" },
+              "output": { "orderNumber": "comment" },
+              "onError": [{ "error": "call", "next": "pause" }],
+              "next": "done"
+            },
+            { "name": "pause", "type": "timer", "wait": "PT1H", "next": "createOrder" },
+            { "name": "done", "type": "end" }
           ]
         }
         """;

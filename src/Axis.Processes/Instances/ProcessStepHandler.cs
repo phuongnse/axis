@@ -477,7 +477,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 var (connector, operation) = FindOperation(model, callStep, instance, input);
 
                 // An operator retry leaves the failed call of this step. It is staged again under its id.
-                var failedCallId = await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                // A pass that an error path or a loop reached stages a new call, see process-flow.md#loops.
+                var failedCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                    ? await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                    : null;
                 restagesCall = failedCallId is not null;
                 call = new NewConnectorCall(
                     failedCallId ?? Guid.CreateVersion7(),
@@ -560,7 +563,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                     throw Failure($"The process '{process.Name}' has no step '{packageStep.Next}'.", instance, input);
                 }
 
-                var failedPackageCallId = await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                var failedPackageCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                    ? await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                    : null;
                 restagesPackageCall = failedPackageCallId is not null;
                 packageCallQueued = !packageStep.CustomerHosted;
                 packageCall = new NewPackageCall(

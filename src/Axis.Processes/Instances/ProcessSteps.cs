@@ -256,6 +256,27 @@ internal static class ProcessSteps
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Whether an operator retry reopened the instance at <paramref name="revision"/>. The retry writes its
+    /// history row <c>{ "command": "retry" }</c> at the revision the instance had before, so the step it
+    /// runs again loads the next one. Any other pass of a step, such as a loop through an error path,
+    /// is not a retry, see <see href="https://github.com/phuongnse/axis/blob/main/docs/reference/process-flow.md#loops">loops</see>.
+    /// </summary>
+    public static async Task<bool> ReachedByRetryAsync(NpgsqlTransaction transaction, Guid instanceId, long revision, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM axis.process_step_history
+                WHERE process_instance_id = @instance AND path_id IS NULL AND revision = @previous AND output ->> 'command' = 'retry')
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("previous", revision - 1);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     private static NpgsqlConnection Connection(NpgsqlTransaction transaction) =>
         transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
 }

@@ -27,8 +27,9 @@ never leaves an instance half moved.
   step, see [Package operations](connector-and-package-calls.md#package-operations). An operator can retry a `failed` instance, see
   [Retry](process-operator-commands.md#retry).
 - **Error paths.** A step on the main line of steps that names an error path for its kind of failure
-  takes it instead of failing its instance, see [When a step fails](#when-a-step-fails). A step on a
-  path inside a block does the same, see [Paths](#paths).
+  takes it instead of failing its instance, see [When a step fails](#when-a-step-fails).
+- **Error paths inside a block.** _(planned for M38)_ A step on a path inside a block does the same,
+  see [Paths](#paths).
 - **Work item errors.** When a work item's handler throws, its writes roll back. A following
   transaction, still checked against the claim token, deletes the item and calls the handler's
   failure callback with the error, and the item is not retried. A worker that crashes or stops before
