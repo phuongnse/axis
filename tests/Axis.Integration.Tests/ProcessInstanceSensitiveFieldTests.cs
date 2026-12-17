@@ -128,6 +128,55 @@ public sealed class ProcessInstanceSensitiveFieldTests(TaskApiFixture fixture) :
         Assert.Equal(["kind", "recipient"], Assert.Single(storedNotified.RootElement.EnumerateArray()).EnumerateObject().Select(property => property.Name));
     }
 
+    [Fact]
+    public async Task A_variable_set_from_a_sensitive_field_is_hidden_even_from_a_user_who_may_read_the_field()
+    {
+        var (release, model) = await fixture.ActivateEditedWithModelAsync(
+            TenantA,
+            (path, content) => AddKeepSalary(path, AddSalary(mapped: false)(path, content)!),
+            added: new Dictionary<string, string> { ["processes/keep-salary.json"] = KeepSalary });
+        var subject = await fixture.InsertRequestAsync(TenantA, null);
+        var instance = await fixture.StartAsync(TenantA, "KeepSalary", subject, release, model);
+        await fixture.ExecuteAsync(TenantA, "UPDATE axis.process_instances SET variables = '{\"pay\": 4242424242.17}'::jsonb WHERE id = @id", ("id", instance));
+
+        using var body = await GetOkAsync(TenantA, instance, "KeepSalary");
+
+        // The auditor's grants cover salary, and the field is sensitive, so no reader sees the value.
+        var pay = Assert.Single(body.RootElement.GetProperty("variables").EnumerateArray());
+        Assert.Equal("pay", pay.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, pay.GetProperty("value").ValueKind);
+        Assert.True(pay.GetProperty("hidden").GetBoolean());
+        Assert.DoesNotContain("4242424242", body.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    // The process keeps the sensitive salary in a variable.
+    private const string KeepSalary =
+        """
+        {
+          "id": "3e7a9c1b-5d24-4f86-b0a3-8c2e4d6f1a95",
+          "kind": "process",
+          "title": { "textKey": "processes.notify.title" },
+          "name": "KeepSalary",
+          "formatVersion": 1,
+          "entity": "Request",
+          "variables": [{ "name": "pay", "type": "decimal" }],
+          "start": "keep",
+          "steps": [
+            { "name": "keep", "type": "operation", "operation": "setVariables", "set": { "pay": "salary" }, "next": "done" },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    // Lets the auditor inspect KeepSalary.
+    private static string? AddKeepSalary(string path, string content) =>
+        path == Path.Combine("policies", "auditor-access.json")
+            ? content.Replace(
+                "{ \"name\": \"departmentOrderInspect\"",
+                "{ \"name\": \"keepSalaryInspect\", \"process\": \"KeepSalary\", \"actions\": [\"inspect\"] },\n    { \"name\": \"departmentOrderInspect\"",
+                StringComparison.Ordinal)
+            : content;
+
     // The process sets "contact" and then notifies it by email only. A recipient expression may read a sensitive field, and only a value may not.
     private const string MailContact =
         """

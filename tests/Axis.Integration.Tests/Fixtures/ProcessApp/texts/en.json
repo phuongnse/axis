@@ -15,6 +15,8 @@
     "processes.handOff.title": "Hand off a request",
     "processes.nightlyJob.title": "Run the nightly job",
     "processes.submit.title": "Submit a request",
+    "processes.tally.title": "Tally a request",
+    "processes.tallyJob.title": "Tally a job",
     "processes.titledJob.title": "Run a titled job",
     "request.cannotSubmit": "This request cannot be submitted.",
     "request.showSubmissions": "Show submissions",

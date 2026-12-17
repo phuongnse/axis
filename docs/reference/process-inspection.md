@@ -350,7 +350,7 @@ in any state. The body has these parts:
   or of their child instances is `sending` or `unknown`. A task's `commands` holds `cancel` when the task
   is `open`, it has a group, the cancel would not be refused, and the user holds the `cancel` grant. See
   [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).
-- **Variables.** _(planned for M38)_ `variables` lists the instance's variables in the order that the
+- **Variables.** `variables` lists the instance's variables in the order that the
   pinned release declares them. Each is `{ "name", "type", "list", "value", "hidden" }`, and its `value`
   follows [values and masking](#values-and-masking).
 
@@ -372,6 +372,7 @@ in any state. The body has these parts:
   "startedBy": { "kind": "person", "name": "Ada Lovelace", "id": "ada", "via": "purchaseRequest.submit" },
   "input": null,
   "result": null,
+  "variables": [],
   "parent": null,
   "subProcesses": [],
   "graph": {
@@ -470,8 +471,11 @@ rule hides them.
 
 **Run values by user.** The values that the masking rule hides in a run differ between users as well. A run's `read` and `made.changes` are hidden each over its own field, and the fields of `made.event` and the addresses of `made.notified` over the fields their expression reads.
 
-**Paths and variables.** _(planned for M38)_ The `variables`, and the `commands` of each path and task,
-differ between users too. The rest of `paths` and `tasks` is the same for every user.
+**Variables by user.** The `variables` differ between users too, each value hidden by the rule in
+[values and masking](#values-and-masking).
+
+**Paths.** _(planned for M38)_ The `commands` of each path and task differ between users too. The rest of
+`paths` and `tasks` is the same for every user.
 
 ### Values and masking
 

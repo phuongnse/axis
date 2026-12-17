@@ -161,6 +161,89 @@ public sealed class MappingFieldsTests
         return Assert.IsAssignableFrom<IReadOnlySet<MappedField>>(fields);
     }
 
+    [Fact]
+    public void A_variable_gives_the_fields_of_a_field_and_of_a_path()
+    {
+        var model = VariablesModel();
+
+        Assert.Equal([(_requestId, "amount")], Sorted(CollectVariable(model, "total")));
+        Assert.Equal([(_requestId, "department"), (_departmentId, "name")], Sorted(CollectVariable(model, "label")));
+    }
+
+    [Fact]
+    public void A_variable_read_through_another_variable_gives_the_fields_of_that_variable()
+    {
+        var model = VariablesModel();
+
+        Assert.Equal([(_requestId, "title")], Sorted(CollectVariable(model, "copy")));
+    }
+
+    [Fact]
+    public void A_cycle_between_variables_stops_and_adds_nothing_more()
+    {
+        var model = VariablesModel();
+
+        Assert.Equal([(_requestId, "comment")], Sorted(CollectVariable(model, "first")));
+    }
+
+    [Fact]
+    public void A_variable_that_no_step_sets_gives_the_empty_set_and_a_name_that_is_no_variable_gives_null()
+    {
+        var model = VariablesModel();
+        var process = Assert.Single(model.Processes);
+
+        Assert.Empty(CollectVariable(model, "unset"));
+        Assert.Null(MappingFields.CollectVariable(model, process, Request(model), "gone"));
+        Assert.Null(MappingFields.CollectVariable(model, process, Request(model), "title"));
+    }
+
+    [Fact]
+    public void A_variable_that_a_step_sets_gives_null_without_a_subject()
+    {
+        var model = VariablesModel();
+        var process = Assert.Single(model.Processes);
+
+        Assert.Null(MappingFields.CollectVariable(model, process, null, "total"));
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlySet<MappedField>>(MappingFields.CollectVariable(model, process, null, "unset")));
+    }
+
+    [Fact]
+    public void A_variable_set_from_a_name_the_walker_cannot_resolve_gives_null()
+    {
+        var model = VariablesModel();
+        var process = Assert.Single(model.Processes);
+        var missing = new ExpressionModel
+        {
+            Expression = "gone",
+            Syntax = new NameNode(0, "gone"),
+            Check = new ExpressionCheckResult(ExpressionType.Text, null),
+        };
+        var broken = process with
+        {
+            Steps = [new SetVariablesStepModel("broken", [new VariableAssignmentModel("heading", missing)], "done"), .. process.Steps],
+        };
+
+        Assert.Null(MappingFields.CollectVariable(model, broken, Request(model), "heading"));
+    }
+
+    [Fact]
+    public void A_variable_that_a_repeat_gathers_into_gives_null()
+    {
+        var model = VariablesModel();
+        var process = Assert.Single(model.Processes);
+        var value = Assert.IsType<SetVariablesStepModel>(process.Steps[0]).Set[0].Value;
+        var repeat = new RepeatStepModel("again", "times", null, null, value, null, null, null, "inner", [], null, null, null, null, "done")
+        {
+            Gather = new RepeatGatherModel("heading", value),
+        };
+
+        Assert.Null(MappingFields.CollectVariable(model, process with { Steps = [repeat, .. process.Steps] }, Request(model), "heading"));
+    }
+
+    private static IReadOnlySet<MappedField> CollectVariable(ApplicationModel model, string variable) =>
+        Assert.IsAssignableFrom<IReadOnlySet<MappedField>>(
+            MappingFields.CollectVariable(model, Assert.Single(model.Processes), Request(model), variable));
+
     private static List<(Guid, string)> Sorted(IReadOnlySet<MappedField> fields) =>
         fields.Select(field => (field.EntityId, field.Field)).OrderBy(field => field.EntityId).ThenBy(field => field.Field, StringComparer.Ordinal).ToList();
 
@@ -233,6 +316,53 @@ public sealed class MappingFieldsTests
                     { "name": "call", "type": "operation", "operation": "callConnector",
                       "connector": { "name": "Purchasing", "operation": "createOrder" },
                       "input": { "{{input}}": {{valueJson}} }, "output": {{outputJson}}, "next": "done" },
+                    { "name": "done", "type": "end" }
+                  ] }
+                """),
+        ], []);
+        Assert.Empty(compiled.Diagnostics);
+        return compiled.Model!;
+    }
+
+    // A Request process whose variables are set from fields, a path, another variable and each other.
+    private static ApplicationModel VariablesModel()
+    {
+        var compiled = ApplicationCompiler.Compile(
+        [
+            new ResourceContent("application.json", """
+                { "id": "0d3a1c52-2f0b-4b1e-9a51-6c0f7a1d2e01", "kind": "application", "name": "Sample", "formatVersion": 1 }
+                """),
+            new ResourceContent("texts/en.json", PresentationCompilerTests.ProcessTitleTexts),
+            new ResourceContent("entities/request.json", $$"""
+                { "id": "{{_requestId}}", "kind": "entity", "name": "Request", "formatVersion": 1,
+                  "fields": [
+                    { "name": "title", "type": "text" },
+                    { "name": "amount", "type": "decimal", "precision": 18, "scale": 2 },
+                    { "name": "comment", "type": "text" },
+                    { "name": "department", "type": "reference", "target": "Department" }
+                  ] }
+                """),
+            new ResourceContent("entities/department.json", $$"""
+                { "id": "{{_departmentId}}", "kind": "entity", "name": "Department", "formatVersion": 1, "displayField": "name",
+                  "fields": [ { "name": "name", "type": "text", "required": true } ] }
+                """),
+            new ResourceContent("processes/tally.json", """
+                { "id": "77777777-7777-4777-8777-777777777778", "kind": "process", "name": "Tally", "title": { "textKey": "process.title" }, "formatVersion": 1,
+                  "entity": "Request", "start": "record",
+                  "variables": [
+                    { "name": "heading", "type": "text" },
+                    { "name": "total", "type": "decimal" },
+                    { "name": "label", "type": "text" },
+                    { "name": "copy", "type": "text" },
+                    { "name": "first", "type": "text" },
+                    { "name": "second", "type": "text" },
+                    { "name": "unset", "type": "integer" }
+                  ],
+                  "steps": [
+                    { "name": "record", "type": "operation", "operation": "setVariables",
+                      "set": { "heading": "title", "total": "amount", "label": "department.name", "copy": "heading" }, "next": "loop" },
+                    { "name": "loop", "type": "operation", "operation": "setVariables",
+                      "set": { "first": "concat(second, comment)", "second": "first" }, "next": "done" },
                     { "name": "done", "type": "end" }
                   ] }
                 """),

@@ -68,14 +68,96 @@ public static class MappingFields
     /// counts them. Returns null when the expression uses a name, path, call or node type the walker does not resolve, such as a
     /// name that is a parameter and no field, so the caller hides the value.
     /// </summary>
-    public static IReadOnlySet<MappedField>? Collect(ApplicationModel pinned, EntityModel entity, ExpressionModel expression)
+    public static IReadOnlySet<MappedField>? Collect(
+        ApplicationModel pinned,
+        EntityModel entity,
+        ExpressionModel expression,
+        Func<string, IReadOnlySet<MappedField>?>? names = null)
     {
         ArgumentNullException.ThrowIfNull(pinned);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(expression);
 
         var fields = new HashSet<MappedField>();
-        return Walk(pinned, expression.Syntax, expression.Check, entity, inItem: false, fields) ? fields : null;
+        return Walk(pinned, expression.Syntax, expression.Check, entity, inItem: false, names, fields) ? fields : null;
+    }
+
+    /// <summary>
+    /// The fields a reader must be allowed to read, and none sensitive, to see the value of the process variable <paramref name="variable"/>:
+    /// the union of the fields that each <c>set</c> entry of a <c>setVariables</c> step of <paramref name="process"/> that names it reads over
+    /// <paramref name="subject"/>, as <see cref="Collect(ApplicationModel, EntityModel, ExpressionModel, Func{string, IReadOnlySet{MappedField}?})"/>
+    /// counts them. A variable that an expression reads is followed to its own sources, and a cycle adds nothing more. A variable that no step
+    /// sets gives the empty set, because its start value holds no field. Returns null, which hides the value, when <paramref name="variable"/>
+    /// is no declared variable, when a source is unresolvable, when a repeat gathers into it, or when a source exists and the process has no
+    /// <paramref name="subject"/>. See <c>docs/reference/process-inspection.md#values-and-masking</c>.
+    /// </summary>
+    public static IReadOnlySet<MappedField>? CollectVariable(ApplicationModel pinned, ProcessModel process, EntityModel? subject, string variable)
+    {
+        ArgumentNullException.ThrowIfNull(pinned);
+        ArgumentNullException.ThrowIfNull(process);
+        ArgumentNullException.ThrowIfNull(variable);
+
+        return CollectVariable(pinned, process, subject, variable, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static HashSet<MappedField>? CollectVariable(
+        ApplicationModel pinned, ProcessModel process, EntityModel? subject, string variable, HashSet<string> visited)
+    {
+        if (!process.Variables.Any(candidate => string.Equals(candidate.Name, variable, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        // A name already followed adds nothing more. The result is a union, so a visited name is never removed.
+        if (!visited.Add(variable))
+        {
+            return new HashSet<MappedField>();
+        }
+
+        var steps = AllSteps(process.Steps).ToList();
+
+        // The gather and pass-item rules belong to the repeat work, so a list a repeat gathers into is hidden until they exist.
+        if (steps.OfType<RepeatStepModel>().Any(repeat => repeat.Gather is { } gather && string.Equals(gather.Into, variable, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var fields = new HashSet<MappedField>();
+        foreach (var assignment in steps
+            .OfType<SetVariablesStepModel>()
+            .SelectMany(step => step.Set)
+            .Where(candidate => string.Equals(candidate.Variable, variable, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (subject is null
+                || Collect(pinned, subject, assignment.Value, name => CollectVariable(pinned, process, subject, name, visited)) is not { } source)
+            {
+                return null;
+            }
+
+            fields.UnionWith(source);
+        }
+
+        return fields;
+    }
+
+    // Every step of the process, including the steps of parallel branches and repeat bodies.
+    private static IEnumerable<ProcessStepModel> AllSteps(IEnumerable<ProcessStepModel> steps)
+    {
+        foreach (var step in steps)
+        {
+            yield return step;
+
+            var inner = step switch
+            {
+                ParallelStepModel parallel => AllSteps(parallel.Branches.SelectMany(branch => branch.Steps)),
+                RepeatStepModel repeat => AllSteps(repeat.Steps),
+                _ => [],
+            };
+            foreach (var nested in inner)
+            {
+                yield return nested;
+            }
+        }
     }
 
     // An object mapping reads over the same entity. A list mapping reads each item over a row of its child collection.
@@ -85,7 +167,7 @@ public static class MappingFields
         {
             if (item.Value is { } value)
             {
-                if (!Walk(pinned, value.Syntax, value.Check, entity, inItem, fields))
+                if (!Walk(pinned, value.Syntax, value.Check, entity, inItem, null, fields))
                 {
                     return false;
                 }
@@ -123,7 +205,7 @@ public static class MappingFields
     }
 
     // inItem is true inside the item expression of an aggregate or a list mapping, where a bare name is a field of the child row.
-    private static bool Walk(ApplicationModel pinned, ExpressionNode node, ExpressionCheckResult check, EntityModel entity, bool inItem, HashSet<MappedField> fields)
+    private static bool Walk(ApplicationModel pinned, ExpressionNode node, ExpressionCheckResult check, EntityModel entity, bool inItem, Func<string, IReadOnlySet<MappedField>?>? names, HashSet<MappedField> fields)
     {
         switch (node)
         {
@@ -132,55 +214,72 @@ public static class MappingFields
 
             case NameNode name:
                 // A child row's field counts through the owner's collection field.
-                return inItem ? entity.TryGetField(name.Name, out _) : Add(entity, name.Name, fields);
+                if (inItem)
+                {
+                    return entity.TryGetField(name.Name, out _);
+                }
+
+                // A bare name that is no field may be a process variable, which counts as the fields it was set from.
+                if (Add(entity, name.Name, fields))
+                {
+                    return true;
+                }
+
+                if (names?.Invoke(name.Name) is not { } source)
+                {
+                    return false;
+                }
+
+                fields.UnionWith(source);
+                return true;
 
             case MemberNode member:
                 return check.PathTargets.TryGetValue(member, out var targetName)
                     && pinned.TryGetEntity(targetName, out var target)
                     && Add(target, member.Name, fields)
-                    && Walk(pinned, member.Target, check, entity, inItem, fields);
+                    && Walk(pinned, member.Target, check, entity, inItem, names, fields);
 
             case UnaryNode unary:
-                return Walk(pinned, unary.Operand, check, entity, inItem, fields);
+                return Walk(pinned, unary.Operand, check, entity, inItem, names, fields);
 
             case BinaryNode binary:
-                return Walk(pinned, binary.Left, check, entity, inItem, fields)
-                    && Walk(pinned, binary.Right, check, entity, inItem, fields);
+                return Walk(pinned, binary.Left, check, entity, inItem, names, fields)
+                    && Walk(pinned, binary.Right, check, entity, inItem, names, fields);
 
             case IsNullNode isNull:
-                return Walk(pinned, isNull.Operand, check, entity, inItem, fields);
+                return Walk(pinned, isNull.Operand, check, entity, inItem, names, fields);
 
             case InNode inList:
-                return Walk(pinned, inList.Operand, check, entity, inItem, fields)
-                    && inList.Items.All(item => Walk(pinned, item, check, entity, inItem, fields));
+                return Walk(pinned, inList.Operand, check, entity, inItem, names, fields)
+                    && inList.Items.All(item => Walk(pinned, item, check, entity, inItem, names, fields));
 
             case CallNode call:
-                return WalkCall(pinned, call, check, entity, inItem, fields);
+                return WalkCall(pinned, call, check, entity, inItem, names, fields);
 
             default:
                 return false;
         }
     }
 
-    private static bool WalkCall(ApplicationModel pinned, CallNode call, ExpressionCheckResult check, EntityModel entity, bool inItem, HashSet<MappedField> fields)
+    private static bool WalkCall(ApplicationModel pinned, CallNode call, ExpressionCheckResult check, EntityModel entity, bool inItem, Func<string, IReadOnlySet<MappedField>?>? names, HashSet<MappedField> fields)
     {
         // A rule body sees only its parameters, so the fields it reads are the arguments at this call.
         if (check.RuleCalls.ContainsKey(call))
         {
-            return call.Arguments.All(argument => Walk(pinned, argument, check, entity, inItem, fields));
+            return call.Arguments.All(argument => Walk(pinned, argument, check, entity, inItem, names, fields));
         }
 
         if (_aggregateNames.Contains(call.Name))
         {
-            return WalkAggregate(pinned, call, check, entity, inItem, fields);
+            return WalkAggregate(pinned, call, check, entity, inItem, names, fields);
         }
 
         return ExpressionFunctions.IsFunction(call.Name)
-            && call.Arguments.All(argument => Walk(pinned, argument, check, entity, inItem, fields));
+            && call.Arguments.All(argument => Walk(pinned, argument, check, entity, inItem, names, fields));
     }
 
     // The first argument names a child collection of the entity. The second is evaluated once per child row.
-    private static bool WalkAggregate(ApplicationModel pinned, CallNode call, ExpressionCheckResult check, EntityModel entity, bool inItem, HashSet<MappedField> fields)
+    private static bool WalkAggregate(ApplicationModel pinned, CallNode call, ExpressionCheckResult check, EntityModel entity, bool inItem, Func<string, IReadOnlySet<MappedField>?>? names, HashSet<MappedField> fields)
     {
         if (inItem
             || call.Arguments is not [NameNode list, ..]
@@ -193,7 +292,7 @@ public static class MappingFields
         }
 
         fields.Add(new MappedField(entity.Id, collection.Name));
-        return call.Arguments.Skip(1).All(argument => Walk(pinned, argument, check, child, inItem: true, fields));
+        return call.Arguments.Skip(1).All(argument => Walk(pinned, argument, check, child, inItem: true, names, fields));
     }
 
     private static bool Add(EntityModel entity, string name, HashSet<MappedField> fields)
