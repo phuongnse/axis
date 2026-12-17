@@ -96,8 +96,6 @@ loop, because its own limits end it.
 - **Gathering.** `gather` is optional. Its `into` names a list variable of the process, and its `value` is
   an expression. When a pass ends without a skip, `value` is evaluated and added to the list. Values are
   added in the order of the passes, so the list follows the items. See [variables](processes.md#variables).
-  Until variables exist, `value` may be of any type, and a problem in it is reported at
-  `/steps/{i}/gather/value` with the expression's own code.
 - **Stopping early.** `stopWhen` is a boolean expression, checked after each pass. When it is true, no new
   pass starts, the passes still running are cancelled, and the repeat goes on to `next`.
 - **Waiting between passes.** `waitBetween` is a fixed-length duration, by the rule of a task's `dueIn`.
@@ -177,13 +175,11 @@ as the rest of the process. The block codes are on the [process diagnostic codes
   `until`, or is not a positive whole number.
 - `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule, the reserved name `id` or
   `outer`, or the pass name of an outer repeat. A repeat that leaves out `as` names its pass `pass`, so a
-  nested one needs an `as` of its own. Variables join this check when they exist.
+  nested one needs an `as` of its own.
 - `AXC0386` at `/steps/{i}/skip`: an `end` step has `skip` outside a repeat body.
 - `AXC0084` at `/steps/{i}/waitBetween` or `/steps/{i}/maxTime`: it is not a positive fixed-length duration.
-- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times` or `stopWhen` does not give
-  the type its place needs. A `gather.value` is checked against the items of its list variable when
-  variables exist. Until then it may be of any type, and a parse error, an unknown name or a wrong operand in
-  it is reported with its own expression code.
+- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `gather.value`
+  does not give the type its place needs.
 
 Variables, error paths and a task's several assignees have their own checks in
 [processes](processes.md#steps): see [variables](processes.md#variables) and
