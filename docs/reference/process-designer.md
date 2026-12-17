@@ -329,7 +329,7 @@ updateRecord panel has one row for each field. A step cannot set a list variable
 variable's name and type, and an expression for its value, which must fit that type, and the check shows its
 diagnostic under the row, as it does under any expression. Typing an expression writes it into `set` under the
 variable's name, and clearing it removes the key. A `set` key that names no such variable, or names a list variable,
-shows as a row with its key and no type, and the compiler marks it. A Next step picker follows the rows.
+shows as a row with its key and no type, and the compiler marks it. The rows are fixed: the panel has no Add row and no Remove, because the variables are declared on the Form tab. A Next step picker follows the rows.
 
 ### Error paths
 

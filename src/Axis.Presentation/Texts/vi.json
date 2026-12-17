@@ -2134,7 +2134,7 @@
   "shell.studio.field.process.variables.type": "Kiểu biến",
   "shell.studio.field.process.variables.type.help": "Kiểu dữ liệu của giá trị mà biến giữ.",
   "shell.studio.field.process.variables.list": "Danh sách",
-  "shell.studio.field.process.variables.list.help": "Biến có giữ một danh sách giá trị hay không. Hiện chưa có bước nào gán được danh sách.",
+  "shell.studio.field.process.variables.list.help": "Bật để biến giữ một danh sách giá trị.",
   "shell.studio.field.process.start": "Bước bắt đầu",
   "shell.studio.field.process.start.help": "Bước mà quy trình bắt đầu từ đó.",
   "shell.studio.field.process.steps.name": "Tên bước",

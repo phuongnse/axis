@@ -293,7 +293,7 @@ sub-process and wait for event steps and of a task's deadline and escalations.
   and each field has a [field text](studio-resource-form.md#fields). Variables is a table of the process's variables,
   each with a name, a type chosen from the scalar types and a List checkbox.
 - **Lists.** The lists of a process's parameters, a decision's branches, a task's outcomes and escalations, and an
-  operation's rows have Add on their title row as a secondary button. Each row's Remove is a row action, see
+  operation's rows, `setVariables` aside, have Add on their title row as a secondary button. Each row's Remove is a row action, see
   [row actions](tables.md#tables). A task's deadline and a wait
   for event's timeout have Add or Remove on their group's title row, also as a secondary button, and Remove in the
   destructive tone, so it is outlined in `dangerText`. A read-only tab,
@@ -328,7 +328,8 @@ sub-process and wait for event steps and of a task's deadline and escalations.
   - **Rows.** Each list of rows, `set`, `input` and its nested `fields`, `output`, an event's `fields`, a
     notification's `values` and a page's parameters, has Add row on its title row, or the add choice of the
     unmapped keys where the keys are known. Its rows' Remove and a read-only tab follow the
-    [Lists](#process-editor) bullet.
+    [Lists](#process-editor) bullet. The one exception is the `set` of a `setVariables` step, whose rows are fixed
+    and have no Add row and no Remove.
   - `updateRecord` shows `set` as rows of a field of the process's entity and an expression.
   - `setVariables` has the panel that [Set variables](process-designer.md#set-variables) describes.
   - `callConnector` shows the connector and its operation as pickers, its

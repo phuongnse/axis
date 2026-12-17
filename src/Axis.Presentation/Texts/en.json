@@ -2134,7 +2134,7 @@
   "shell.studio.field.process.variables.type": "Variable type",
   "shell.studio.field.process.variables.type.help": "The type of value the variable holds.",
   "shell.studio.field.process.variables.list": "List",
-  "shell.studio.field.process.variables.list.help": "Whether the variable holds a list of values. A step cannot set a list yet.",
+  "shell.studio.field.process.variables.list.help": "Turn on so the variable holds a list of values.",
   "shell.studio.field.process.start": "Start step",
   "shell.studio.field.process.start.help": "The step that the process begins with.",
   "shell.studio.field.process.steps.name": "Step name",
