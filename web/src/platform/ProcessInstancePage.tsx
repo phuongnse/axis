@@ -18,6 +18,7 @@ import {
   startKindText,
   stateText,
   stateTone,
+  isActivePathState,
   stepRuns,
   type InstanceCommand,
   type InstanceDetail,
@@ -410,7 +411,7 @@ function InstanceData({ instance, stepLabel }: InstanceDataProps) {
   const empty = useEmptyStyle()
   const { input, result, variables } = instance
   let output: ReactNode = <NotSet />
-  if (instance.state === 'running' || instance.state === 'waiting') {
+  if (isActivePathState(instance.state)) {
     output = <span style={empty}>{t('shell.inspector.data.notEnded')}</span>
   } else if (result !== null) {
     output = (

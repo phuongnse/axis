@@ -19,6 +19,7 @@ const states: [RunState, TextKey, StatusTone, ColourName][] = [
   ['running', 'shell.inspector.runStates.running', 'progress', 'infoText'],
   ['waitingForEvent', 'shell.inspector.runStates.waitingForEvent', 'progress', 'infoText'],
   ['waitingForPerson', 'shell.inspector.runStates.waitingForPerson', 'attention', 'warningText'],
+  ['waiting', 'shell.inspector.runStates.waiting', 'neutral', 'infoText'],
   ['failed', 'shell.inspector.runStates.failed', 'danger', 'dangerText'],
   ['cancelled', 'shell.inspector.runStates.cancelled', 'muted', 'textMuted'],
 ]
