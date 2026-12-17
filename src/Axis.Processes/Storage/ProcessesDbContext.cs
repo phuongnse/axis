@@ -82,6 +82,7 @@ public sealed class ProcessesDbContext(DbContextOptions<ProcessesDbContext> opti
             instance.Property(i => i.Step).HasColumnName("step");
             instance.Property(i => i.ParentInstanceId).HasColumnName("parent_instance_id");
             instance.Property(i => i.ParentStep).HasColumnName("parent_step");
+            instance.Property(i => i.ParentPathId).HasColumnName("parent_path_id");
             instance.Property(i => i.AccountableUser).HasColumnName("accountable_user");
             instance.Property(i => i.StartedBy).HasColumnName("started_by").HasColumnType("jsonb");
             instance.Property(i => i.DecisionTask).HasColumnName("decision_task");

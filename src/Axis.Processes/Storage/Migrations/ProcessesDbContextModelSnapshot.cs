@@ -803,6 +803,10 @@ namespace Axis.Processes.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("parent_instance_id");
 
+                    b.Property<Guid?>("ParentPathId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_path_id");
+
                     b.Property<string>("ParentStep")
                         .HasColumnType("text")
                         .HasColumnName("parent_step");
