@@ -93,13 +93,13 @@ wrong form show the not-found page, and the instance is not requested.
   in the address as `tab`, through `useAddressTab`. Its value is `history` or `data`, and Diagram, the first tab,
   is left out. Diagram shows the process's graph with the steps the instance ran, see [process graph](#process-graph).
 
-- **Data**. A `TermList` of Input and Output, each name above its value. Input is the parameters the instance
+- **Data**. A `TermList` of Input, Variables and Output, each name above its value. Input is the parameters the instance
   started with, as a `ValueTable`, or "It started with no input.". Output is the step that ended the instance and
   the values it ended with, as `result` gives them, or "The instance has not ended yet." while it runs or waits.
   Output reads Not set for an instance that failed or was cancelled. A hidden value follows
   [values and masking](process-inspection.md#values-and-masking).
 
-- **Variables.** _(planned for M38, #6116)_ The Data tab's facts read in the order the instance holds them, Input, then
+- **Variables.** The Data tab's facts read in the order the instance holds them, Input, then
   Variables ("Biến", `shell.inspector.variables`), then Output. Variables is a `ValueTable` over `namedValues` of the
   instance's `variables`, as Input is, in the order the pinned release declares the variables. A list reads its count,
   then one row for each item, and a value the reader may not read reads Hidden in the empty value's style. It shows
@@ -491,7 +491,9 @@ The widget shows a failure where it happens, and its words come from the platfor
   `run.passes`, `run.branch` and `run.pass`. The cancel buttons of a branch and a pass are
   `shell.inspector.commands.cancelBranch` and `cancelPass`. The tabs stay Diagram, History and Data, and a path's
   `revision` shows nowhere.
-- **New texts of History and Data.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.variables`, and
-  `shell.inspector.commands.cancelTask` for Cancel task.
+- **New texts of the Data tab.** The platform texts under `shell.inspector.*` gain `shell.inspector.variables`, the
+  Variables fact.
+- **New texts of Cancel task.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.commands.cancelTask`,
+  for Cancel task.
 - **Page texts**. The tabs, the facts, the Data texts, the timeline's columns and sentences, and the step
   run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run duration and the timeout's label.

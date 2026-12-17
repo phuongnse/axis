@@ -240,6 +240,7 @@ describe('stepRuns', () => {
       calls: [],
       parent: null,
       subProcesses: [],
+      variables: [],
       commands: [],
       ...patch,
     }
