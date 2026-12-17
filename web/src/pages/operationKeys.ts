@@ -1,6 +1,13 @@
 type Content = Record<string, unknown>
 
-export const builtInOperations = ['updateRecord', 'callConnector', 'raiseEvent', 'createRecord', 'notify']
+export const builtInOperations = [
+  'updateRecord',
+  'setVariables',
+  'callConnector',
+  'raiseEvent',
+  'createRecord',
+  'notify',
+]
 
 export const packageChoice = 'package'
 
@@ -23,6 +30,20 @@ const operationKeys = [
 
 export const forbiddenByOperation: Record<string, string[]> = {
   updateRecord: [
+    'connector',
+    'input',
+    'output',
+    'retry',
+    'event',
+    'entity',
+    'fields',
+    'to',
+    'channels',
+    'kind',
+    'message',
+    'open',
+  ],
+  setVariables: [
     'connector',
     'input',
     'output',

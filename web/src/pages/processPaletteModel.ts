@@ -40,6 +40,7 @@ export const paletteEntries: PaletteEntry[] = [
 /** The keys besides `operation` and `next` that an operation requires, empty. */
 const operationKeys: Record<string, Content> = {
   updateRecord: { set: {} },
+  setVariables: { set: {} },
   callConnector: { connector: { name: '', operation: '' }, input: {} },
   raiseEvent: { event: '', fields: {} },
   createRecord: { entity: '', set: {} },

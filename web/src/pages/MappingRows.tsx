@@ -25,6 +25,10 @@ export type MappingTarget = { kind: 'expression' } | { kind: 'field'; label: str
  * title row as a secondary button, or as the add choice of the unmapped keys, and each row's Remove is the trash icon.
  * A read-only editor, Ant Design's `componentDisabled`, shows neither, see
  * docs/reference/studio-editors-by-kind.md#process-editor.
+ *
+ * With `fixedKeys` the keys are given, as the variables of a process are: each gets one row with its key, its `detail`
+ * and an optional expression, whose clearing removes the key, and the rows have no Add, no rename and no Remove. An
+ * entry that matches no fixed key, ignoring letter case, still shows as a row with no detail.
  */
 export function MappingRows({
   pointer,
@@ -33,6 +37,7 @@ export function MappingRows({
   value,
   keyLabel,
   keyOptions,
+  fixedKeys,
   target,
   onChange,
 }: {
@@ -42,6 +47,7 @@ export function MappingRows({
   value: unknown
   keyLabel: string
   keyOptions?: string[]
+  fixedKeys?: { key: string; detail: string }[]
   target: MappingTarget
   onChange: ChangeHandler
 }) {
@@ -62,11 +68,57 @@ export function MappingRows({
   }
 
   const entries = Object.entries((value ?? {}) as Record<string, unknown>)
+  const expressionName = t('shell.studio.process.expression')
+  if (fixedKeys !== undefined) {
+    const rows = [
+      ...fixedKeys.map(({ key, detail }) => {
+        const existing = entries.find(([entryKey]) => entryKey.toLowerCase() === key.toLowerCase())
+        return { key: existing?.[0] ?? key, detail, entry: existing?.[1] }
+      }),
+      ...entries
+        .filter(([key]) => !fixedKeys.some((fixed) => fixed.key.toLowerCase() === key.toLowerCase()))
+        .map(([key, entry]) => ({ key, detail: '', entry })),
+    ]
+    return (
+      <div data-testid={`studio-field-${pointer}`}>
+        <AxisFieldGroup title={title} help={help}>
+          <Flex vertical gap="small">
+            {rows.map(({ key, detail, entry }) => {
+              const rowPointer = `${pointer}/${escapeSegment(key)}`
+              return (
+                <Flex key={key} gap="small" align="flex-start" wrap data-testid={`studio-field-${rowPointer}`}>
+                  <Flex vertical>
+                    <Typography.Text>{key}</Typography.Text>
+                    {detail !== '' && <Typography.Text type="secondary">{detail}</Typography.Text>}
+                  </Flex>
+                  {typeof entry === 'object' && entry !== null ? (
+                    <Typography.Text type="secondary" data-testid="studio-json-only" style={{ flex: 1, minWidth: 240 }}>
+                      {t('shell.studio.editInJson')}
+                    </Typography.Text>
+                  ) : (
+                    <div style={{ flex: 1, minWidth: 240 }}>
+                      <ExpressionField
+                        check={check}
+                        pointer={rowPointer}
+                        name={expressionName}
+                        value={typeof entry === 'string' ? entry : ''}
+                        required={false}
+                        onChange={onChange}
+                      />
+                    </div>
+                  )}
+                </Flex>
+              )
+            })}
+            {rows.length === 0 && <EmptyState text={t('shell.studio.process.noVariables')} />}
+          </Flex>
+        </AxisFieldGroup>
+      </div>
+    )
+  }
   const unmapped = (keyOptions ?? []).filter(
     (option) => !entries.some(([key]) => key.toLowerCase() === option.toLowerCase()),
   )
-  const expressionName = t('shell.studio.process.expression')
-
   function rename(from: string, to: string) {
     if (to === from || entries.some(([key]) => key === to)) {
       return

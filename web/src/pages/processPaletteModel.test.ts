@@ -33,10 +33,7 @@ describe('the palette', () => {
     type Conditional = { if: { properties?: { operation?: { const?: string } } } }
     const step = schema.$defs.step as unknown as { properties: { type: { enum: string[] } }; allOf: Conditional[] }
     const types = step.properties.type.enum.filter((type) => type !== 'operation')
-    // setVariables has no palette entry yet, see docs/reference/process-designer.md#set-variables (planned).
-    const operations = step.allOf
-      .flatMap((conditional) => conditional.if.properties?.operation?.const ?? [])
-      .filter((operation) => operation !== 'setVariables')
+    const operations = step.allOf.flatMap((conditional) => conditional.if.properties?.operation?.const ?? [])
 
     expect(types.length).toBeGreaterThan(0)
     expect(operations.length).toBeGreaterThan(0)
@@ -67,6 +64,13 @@ describe('the palette', () => {
       name: 'u',
       type: 'operation',
       operation: 'updateRecord',
+      next: '',
+      set: {},
+    })
+    expect(newStep(entry('setVariables'), 's')).toEqual({
+      name: 's',
+      type: 'operation',
+      operation: 'setVariables',
       next: '',
       set: {},
     })
