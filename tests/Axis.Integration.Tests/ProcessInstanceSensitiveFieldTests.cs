@@ -137,7 +137,7 @@ public sealed class ProcessInstanceSensitiveFieldTests(TaskApiFixture fixture) :
             added: new Dictionary<string, string> { ["processes/keep-salary.json"] = KeepSalary });
         var subject = await fixture.InsertRequestAsync(TenantA, null);
         var instance = await fixture.StartAsync(TenantA, "KeepSalary", subject, release, model);
-        await fixture.ExecuteAsync(TenantA, "UPDATE axis.process_instances SET variables = '{\"pay\": 4242}'::jsonb WHERE id = @id", ("id", instance));
+        await fixture.ExecuteAsync(TenantA, "UPDATE axis.process_instances SET variables = '{\"pay\": 4242424242.17}'::jsonb WHERE id = @id", ("id", instance));
 
         using var body = await GetOkAsync(TenantA, instance, "KeepSalary");
 
@@ -146,7 +146,7 @@ public sealed class ProcessInstanceSensitiveFieldTests(TaskApiFixture fixture) :
         Assert.Equal("pay", pay.GetProperty("name").GetString());
         Assert.Equal(JsonValueKind.Null, pay.GetProperty("value").ValueKind);
         Assert.True(pay.GetProperty("hidden").GetBoolean());
-        Assert.DoesNotContain("4242", body.RootElement.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("4242424242", body.RootElement.ToString(), StringComparison.Ordinal);
     }
 
     // The process keeps the sensitive salary in a variable.
