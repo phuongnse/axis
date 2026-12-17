@@ -255,6 +255,40 @@ export async function openNewApplication(page: Page) {
 }
 
 /**
+ * Fills the open New application dialog with `name`, picks the template whose title starts with `template` when one is
+ * given, clicks Create and returns the dialog. The Start from list loads after the dialog opens and makes it taller,
+ * which moves Create, and a click during that move is lost. So Create is clicked only once the list shows Blank and
+ * every template the server lists. See docs/testing.md#rules-for-tests.
+ */
+export async function createInNewApplicationDialog(
+  page: Page,
+  name: string,
+  template?: string,
+): Promise<Locator> {
+  const dialog = await waitForDialog(page);
+  await dialog
+    .getByRole("textbox", { name: text("shell.studio.newApplication.name"), exact: true })
+    .fill(name);
+  const offered = await page.evaluate(
+    async () =>
+      ((await (await fetch("/api/studio/templates")).json()) as { items: unknown[] }).items.length,
+  );
+  await expect(
+    dialog
+      .getByRole("radiogroup", { name: text("shell.studio.newApplication.template"), exact: true })
+      .getByRole("radio"),
+  ).toHaveCount(offered + 1);
+  await page.evaluate(() => document.fonts.ready);
+  if (template !== undefined) {
+    await dialog.getByRole("radio", { name: new RegExp(`^${escapeRegExp(template)}`) }).click();
+  }
+  await dialog
+    .getByRole("button", { name: text("shell.studio.newApplication.create"), exact: true })
+    .click();
+  return dialog;
+}
+
+/**
  * Selects a tab of the open resource and waits until it is selected. It clicks again when the click did not select the
  * tab. The layout can shift just before or during the click, as the web font arrives or as the release history above
  * the editor loads, and a click that lands during the shift can miss.

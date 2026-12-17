@@ -5,11 +5,17 @@ import path from 'node:path'
 import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import { startServer } from '../activate'
-import { waitForDialog } from '../dialogs'
 import { pickAction, pickOption } from '../select'
 import { e2eApp } from '../server-settings'
 import { useSession } from '../sessions'
-import { confirmPublish, createResource, openFormTab, openNewApplication, writeLabel } from '../studio-resources'
+import {
+  confirmPublish,
+  createInNewApplicationDialog,
+  createResource,
+  openFormTab,
+  openNewApplication,
+  writeLabel,
+} from '../studio-resources'
 import { text } from '../texts'
 
 // A second server starts in beforeAll, and the journey creates an application and publishes it. The publisher runs
@@ -71,10 +77,7 @@ test.describe('Studio builds a page with two columns', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
 
     await openNewApplication(page)
-    const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
-    await dialog.getByRole('radio', { name: /^Approvals/ }).click()
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    const dialog = await createInNewApplicationDialog(page, name, 'Approvals')
     await expect(page).toHaveURL(new RegExp(`app=${name}$`))
     await expect(dialog).toBeHidden()
 

@@ -1,7 +1,6 @@
 import { expect, test } from '../test'
-import { waitForDialog } from '../dialogs'
 import { applicationText } from '../picker-labels'
-import { confirmPublish } from '../studio-resources'
+import { confirmPublish, createInNewApplicationDialog } from '../studio-resources'
 import { approvalsTemplate, journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
 import { text } from '../texts'
@@ -18,12 +17,7 @@ test.describe('the author builds an application from the built-in Approvals appl
     await page.goto(`${journeyURL}/studio`)
 
     await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-    const dialog = await waitForDialog(page)
-    await dialog
-      .getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true })
-      .fill('OfficeApprovals')
-    await dialog.getByRole('radio', { name: new RegExp('^Approvals') }).click()
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    await createInNewApplicationDialog(page, 'OfficeApprovals', 'Approvals')
     await expect(page).toHaveURL(/app=OfficeApprovals$/)
 
     const response = await page.request.get(`${journeyURL}/api/studio/apps/OfficeApprovals/diagnostics`)

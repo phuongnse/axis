@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { confirmDialog, waitForDialog } from './dialogs'
+import { createInNewApplicationDialog } from './studio-resources'
 import { addAuthenticator, submitCode, submitPassword } from './keycloak'
 import { pickOption } from './select'
 import { text } from './texts'
@@ -66,9 +67,7 @@ export async function giveRoles(administratorPage: Page, host: string, userId: s
 export async function newApplication(page: Page, host: string, name: string) {
   await page.goto(`https://${host}/studio`)
   await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-  const dialog = await waitForDialog(page)
-  await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
-  await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+  await createInNewApplicationDialog(page, name)
   await expect(page).toHaveURL(new RegExp(`app=${name}$`))
 }
 
