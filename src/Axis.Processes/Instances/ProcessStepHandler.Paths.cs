@@ -28,12 +28,12 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// A path runs <c>decision</c>, <c>updateRecord</c> and <c>end</c> steps only. Any other step, a nested block
+    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c> and <c>end</c> steps only. Any other step, a nested block
     /// included, fails with a fixed text. This has no problem code, as the text for a task for several people has none.
     /// </summary>
     private static void RequirePathStep(ProcessStepModel step, LoadedInstance instance, JsonObject input)
     {
-        if (step is not (DecisionStepModel or OperationStepModel or EndStepModel))
+        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or EndStepModel))
         {
             throw Failure($"The engine does not run the step '{step.Name}' of type '{step.GetType().Name}' on a path yet.", instance, input);
         }
@@ -194,6 +194,8 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
+        // The open tasks come first, as an operator's cancel takes them, since a task completion locks its task and then the instance.
+        await ProcessTasks.LockOpenAsync(context.Transaction, instanceId, cancellationToken);
         var locked = await ProcessPaths.LockInstanceAsync(context.Transaction, instanceId, cancellationToken);
         if (locked is not { State: ProcessStarts.Waiting } root || !string.Equals(root.Step, path.Block, StringComparison.OrdinalIgnoreCase))
         {

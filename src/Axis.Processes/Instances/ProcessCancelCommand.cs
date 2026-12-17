@@ -98,9 +98,7 @@ public static class ProcessCancelCommand
 
         // A read filter on a field that is being recomputed decides nothing. It is checked before any row is
         // locked, and before the instance is looked up, so it tells nothing about the instance.
-        if (entity is not null
-            && read?.Filters is { } pendingFilters
-            && await RecordCommand.ReadsPendingAsync(connection, transaction, active, entity, pendingFilters, loggerFactory, cancellationToken))
+        if (await ReadsPendingAsync(connection, transaction, active, entity, read, loggerFactory, cancellationToken))
         {
             return new ProcessCancelResult(ProcessCancelOutcome.PendingFilter);
         }
@@ -110,7 +108,7 @@ public static class ProcessCancelCommand
         var parent = parentId is { } id ? await LockParentAsync(transaction, id, cancellationToken) : null;
 
         // The open tasks come next, because a task completion locks its task and then the instance.
-        await LockOpenTasksAsync(transaction, instanceId, cancellationToken);
+        await ProcessTasks.LockOpenAsync(transaction, instanceId, cancellationToken);
 
         var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
 
@@ -119,14 +117,7 @@ public static class ProcessCancelCommand
             return new ProcessCancelResult(ProcessCancelOutcome.NotFound);
         }
 
-        // An instance without a subject has no record to read, so only the grant applies. An instance with a
-        // subject is never exempt from the read check, whatever the process's subject is now.
-        if (instance.SubjectId is { } subjectId
-            && (entity is null
-                || read is not { Granted: true }
-                || (read.Filters is { } filters
-                    && await RecordCommand.MatchAsync(connection, transaction, active, entity, subjectId, filters, userId, cipher, loggerFactory, cancellationToken)
-                        is not { Found: true, Matched: true })))
+        if (!await ReadsSubjectAsync(connection, transaction, active, entity, read, instance, userId, cipher, loggerFactory, cancellationToken))
         {
             return new ProcessCancelResult(ProcessCancelOutcome.NotFound);
         }
@@ -144,6 +135,45 @@ public static class ProcessCancelCommand
 
         return result;
     }
+
+    /// <summary>
+    /// Whether a <c>read</c> filter of the user reads a computed field that is being recomputed, so no instance can be
+    /// checked against it. A cancel of an instance and of one task of it check this first, before any row is locked.
+    /// </summary>
+    internal static async Task<bool> ReadsPendingAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        ApplicationModel active,
+        EntityModel? entity,
+        RecordAccess? read,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken) =>
+        entity is not null
+        && read?.Filters is { } pendingFilters
+        && await RecordCommand.ReadsPendingAsync(connection, transaction, active, entity, pendingFilters, loggerFactory, cancellationToken);
+
+    /// <summary>
+    /// Whether the user may read the subject record of the locked <paramref name="instance"/>. An instance without a subject has
+    /// no record to read, so only the grant applies. An instance with a subject is never exempt from the read check, whatever
+    /// the process's subject is now.
+    /// </summary>
+    internal static async Task<bool> ReadsSubjectAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        ApplicationModel active,
+        EntityModel? entity,
+        RecordAccess? read,
+        LockedInstance instance,
+        string userId,
+        RecordCipher? cipher,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken) =>
+        instance.SubjectId is not { } subjectId
+        || (entity is not null
+            && read is { Granted: true }
+            && (read.Filters is not { } filters
+                || await RecordCommand.MatchAsync(connection, transaction, active, entity, subjectId, filters, userId, cipher, loggerFactory, cancellationToken)
+                    is { Found: true, Matched: true }));
 
     /// <summary>
     /// Cancels the running or waiting instance <paramref name="instanceId"/> and its running or waiting
@@ -180,7 +210,7 @@ public static class ProcessCancelCommand
     // Locks the open tasks, the instance and its calls, then goes on with its running or waiting children.
     private static async Task LockTreeAsync(NpgsqlTransaction transaction, Guid instanceId, LockedTree tree, CancellationToken cancellationToken)
     {
-        await LockOpenTasksAsync(transaction, instanceId, cancellationToken);
+        await ProcessTasks.LockOpenAsync(transaction, instanceId, cancellationToken);
         var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
         if (instance is not { State: ProcessStarts.Running or ProcessStarts.Waiting })
         {
@@ -355,21 +385,7 @@ public static class ProcessCancelCommand
         return await ReadIdsAsync(command, cancellationToken);
     }
 
-    private static async Task LockOpenTasksAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT id FROM axis.process_tasks WHERE process_instance_id = @instance AND state = @open ORDER BY id FOR UPDATE",
-            Connection(transaction),
-            transaction);
-        command.Parameters.AddWithValue("instance", instanceId);
-        command.Parameters.AddWithValue("open", ProcessTasks.Open);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-        }
-    }
-
-    private static async Task<LockedInstance?> LockInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    internal static async Task<LockedInstance?> LockInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             """
@@ -491,7 +507,7 @@ public static class ProcessCancelCommand
         transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
 
     // The subject ids are null for an instance of a process without a subject.
-    private sealed record LockedInstance(
+    internal sealed record LockedInstance(
         Guid Id,
         Guid ApplicationId,
         Guid ProcessId,

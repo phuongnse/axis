@@ -481,6 +481,7 @@ internal static class ProcessInspectionEndpoints
         // The operator commands do not serve an instance without a subject yet, so the detail
         // offers none of them and no call is resolvable.
         var allowsResolve = subject is not null && viewer.AllowsResolve(active, process);
+        var allowsTaskCancel = subject is not null && viewer.AllowsCancel(active, process);
         var commands = new List<string>();
         if (subject is not null && row.State == ProcessStarts.Failed && viewer.AllowsRetry(active, process))
         {
@@ -545,7 +546,8 @@ internal static class ProcessInspectionEndpoints
                     task.CompletedBy,
                     task.CreatedAt.UtcDateTime,
                     task.DueAt?.UtcDateTime,
-                    task.CompletedAt?.UtcDateTime))
+                    task.CompletedAt?.UtcDateTime,
+                    allowsTaskCancel && CanCancel(task, tasks) ? ["cancel"] : []))
                 .ToList(),
             calls
                 .Select(call =>
@@ -870,6 +872,13 @@ internal static class ProcessInspectionEndpoints
 
     // Readable comes from the fields of the viewer's read grants in the active release. A field or
     // entity that the active release no longer has is not readable.
+    // A task offers its cancel when it is open, has a group, and another task of the group is open or completed, so the cancel
+    // would not be refused. See docs/reference/process-operator-commands.md#cancel-one-path-or-one-task.
+    private static bool CanCancel(ProcessTaskRow task, IReadOnlyList<ProcessTaskRow> tasks) =>
+        task.State == ProcessTasks.Open
+        && task.GroupId is { } groupId
+        && tasks.Any(other => other.Id != task.Id && other.GroupId == groupId && other.State is ProcessTasks.Open or ProcessTasks.Completed);
+
     private static bool Readable(ApplicationModel active, InspectionViewer viewer, IReadOnlySet<MappedField>? fields)
     {
         if (fields is null)
@@ -1223,7 +1232,9 @@ internal sealed record ProcessRunChange(string Field, JsonNode? Before, JsonNode
 /// A task of the instance, with who it is assigned to and how it ended. <paramref name="Assignee"/> is a user assignee's name,
 /// or its user id when the user has no profile, and a role assignee's role name. <paramref name="AssigneeId"/> is the user
 /// assignee's id, or the id of the person who claimed a role task, and null while no one holds it. <paramref name="CompletedBy"/>
-/// is the name of the person who completed the task, or their user id when they have no profile.
+/// is the name of the person who completed the task, or their user id when they have no profile. <paramref name="Commands"/> is
+/// <c>cancel</c> for an open task of a group that has another task that is open or completed, when the user holds the grant,
+/// see <c>docs/reference/process-inspection.md#instance-detail</c>.
 /// </summary>
 internal sealed record ProcessInstanceTask(
     Guid Id,
@@ -1237,7 +1248,8 @@ internal sealed record ProcessInstanceTask(
     string? CompletedById,
     DateTime CreatedAt,
     DateTime? DueAt,
-    DateTime? CompletedAt);
+    DateTime? CompletedAt,
+    IReadOnlyList<string> Commands);
 
 /// <summary>
 /// A connector call or package call of the instance, with its attempts and lookups. A connector

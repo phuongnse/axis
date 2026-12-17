@@ -35,9 +35,13 @@ public static class AuditActions
 
     public const string TaskReassigned = "task.reassigned";
 
+    public const string TaskPersonAdded = "task.personAdded";
+
     public const string TaskExpired = "task.expired";
 
     public const string TaskClosed = "task.closed";
+
+    public const string TaskCancelled = "task.cancelled";
 
     public const string ConnectorCallStaged = "connector.callStaged";
 

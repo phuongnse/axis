@@ -13,7 +13,7 @@ namespace Axis.Processes.Instances;
 /// the rest of its group first, as a completion does, so a task that ends one way cannot also end the
 /// other. Every task of the group that is still <c>open</c> becomes <c>expired</c>, even when the task
 /// the item names was answered, and a task for one person is a group of one. The instance resumes once
-/// on the <c>next</c> step of the deadline in the tasks' pinned release. The step gets one history row
+/// on the <c>next</c> step of the deadline in the tasks' pinned release. For tasks on a path, that path resumes instead and the instance keeps waiting on the block, see <see cref="ProcessTasks.TryResumeTaskAsync"/>. The step gets one history row
 /// whose decision is <c>deadline</c>, the audit record <c>task.expired</c> is appended as
 /// <c>system</c> for each expired task, and the work item of the next step is queued. A group with no
 /// open task left, or no task, is left alone and the item is deleted. A failure is logged and the
@@ -74,7 +74,7 @@ internal sealed partial class TaskDeadlineHandler(ReleaseModelCache models, ILog
             await ProcessTasks.DeletePendingEscalationsAsync(context.Transaction, row.Id, cancellationToken);
         }
 
-        var revision = await ProcessSteps.TryResumeAsync(context.Transaction, task.ProcessInstanceId, task.Step, deadline.Next, null, cancellationToken)
+        var revision = await ProcessTasks.TryResumeTaskAsync(context.Transaction, task, deadline.Next, null, cancellationToken)
             ?? throw new InvalidOperationException($"The instance of task '{taskId}' is not waiting on the task's step.");
         var output = task.GroupId is { } groupId
             ? new JsonObject
@@ -94,7 +94,8 @@ internal sealed partial class TaskDeadlineHandler(ReleaseModelCache models, ILog
                 output,
                 Decision,
                 null,
-                await RecordQueries.TransactionTimeAsync(context.Connection, cancellationToken)),
+                await RecordQueries.TransactionTimeAsync(context.Connection, cancellationToken),
+                PathId: task.PathId),
             cancellationToken);
         foreach (var row in open)
         {
@@ -118,7 +119,8 @@ internal sealed partial class TaskDeadlineHandler(ReleaseModelCache models, ILog
             ProcessStarts.StepWorkItemKind,
             DateTimeOffset.UtcNow,
             cancellationToken,
-            processInstanceId: task.ProcessInstanceId);
+            processInstanceId: task.ProcessInstanceId,
+            pathId: task.PathId);
     }
 
     public Task OnFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)

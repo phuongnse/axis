@@ -98,6 +98,7 @@ public sealed class ReferenceSchemaTests
         ("process", "$defs/waitEventEntry/properties/next", "step", "/name"),
         ("process", "$defs/step/properties/deadline/properties/next", "step", "/name"),
         ("process", "$defs/step/properties/timeout/properties/next", "step", "/name"),
+        ("process", "$defs/errorPath/properties/next", "step", "/name"),
         ("scenario", "properties/steps/items/properties/step", "step", "1/process"),
         ("page", "$defs/widget/properties/measure", "column", "1/dataSource"),
         ("page", "$defs/widget/properties/comparison/properties/measure", "column", "2/dataSource"),

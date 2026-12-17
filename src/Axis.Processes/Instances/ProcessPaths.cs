@@ -10,9 +10,11 @@ namespace Axis.Processes.Instances;
 /// Every change of a path is guarded by the revision the step loaded, so a step that lost a race writes nothing.
 /// </summary>
 /// <remarks>
-/// Lock order: a transaction that ends or fails a path locks the instance row first with <see cref="LockInstanceAsync"/>,
-/// then the paths of the block with <see cref="LockBlockAsync"/>, in id order, and only then writes. Two paths that end at
-/// once queue on the instance row, so exactly one of them sees every branch ended.
+/// Lock order: a transaction that ends, fails or resumes a path locks the instance's open tasks first, with
+/// <see cref="ProcessTasks.LockOpenAsync"/>, then the instance row with <see cref="LockInstanceAsync"/>, then the paths of the
+/// block with <see cref="LockBlockAsync"/>, in id order, and only then writes. A task completion locks its task and then the
+/// instance, so a completion and a sibling path's end cannot deadlock. Two paths that end at once queue on the instance row, so
+/// exactly one of them sees every branch ended.
 /// </remarks>
 internal static class ProcessPaths
 {
@@ -44,11 +46,15 @@ internal static class ProcessPaths
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>Reads the path <paramref name="pathId"/>, or <see langword="null"/> when there is none.</summary>
-    public static async Task<LoadedPath?> LoadAsync(NpgsqlTransaction transaction, Guid pathId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Reads the path <paramref name="pathId"/>, or <see langword="null"/> when there is none. With <paramref name="forUpdate"/>
+    /// it locks the path row too, which comes after <see cref="LockInstanceAsync"/> in the lock order.
+    /// </summary>
+    public static async Task<LoadedPath?> LoadAsync(NpgsqlTransaction transaction, Guid pathId, CancellationToken cancellationToken, bool forUpdate = false)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT process_instance_id, parent_path_id, block, branch, state, step, revision FROM axis.process_paths WHERE id = @id",
+            "SELECT process_instance_id, parent_path_id, block, branch, state, step, revision FROM axis.process_paths WHERE id = @id"
+            + (forUpdate ? " FOR UPDATE" : string.Empty),
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", pathId);
@@ -70,8 +76,8 @@ internal static class ProcessPaths
     }
 
     /// <summary>
-    /// Moves a <c>running</c> path at <paramref name="revision"/> to <paramref name="state"/> and <paramref name="step"/>, with
-    /// the next revision. An end state also sets its end time. Returns <see langword="false"/> when the path changed since.
+    /// Moves a <c>running</c> path at <paramref name="revision"/> to <paramref name="state"/>, <c>running</c>, <c>waiting</c> or an end state,
+    /// and <paramref name="step"/>, with the next revision. An end state also sets its end time. Returns <see langword="false"/> when the path changed since.
     /// </summary>
     public static async Task<bool> TryAdvanceAsync(
         NpgsqlTransaction transaction,
@@ -123,13 +129,80 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Moves the path <paramref name="pathId"/> that is <c>waiting</c> on <paramref name="step"/> back to <c>running</c> on
+    /// <paramref name="next"/>, with the next revision, and returns the revision it waited at. It locks the instance first and
+    /// returns <see langword="null"/> unless the instance is <c>waiting</c> on the path's block and the path is <c>waiting</c> on
+    /// <paramref name="step"/>, so only the first resume of a path counts. The instance stays <c>waiting</c> on the block. A task
+    /// completion passes <paramref name="decided"/>, which replaces the instance's accountable user and deciding task, as
+    /// <see cref="ProcessSteps.TryResumeAsync"/> does. See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    public static async Task<long?> TryResumeAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid pathId,
+        string step,
+        string next,
+        (string UserId, Guid TaskId)? decided,
+        CancellationToken cancellationToken)
+    {
+        var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
+        if (instance is not { State: ProcessStarts.Waiting } waiting
+            || await LoadAsync(transaction, pathId, cancellationToken) is not { } path
+            || path.InstanceId != instanceId
+            || !string.Equals(waiting.Step, path.Block, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        long revision;
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @running, step = @next, revision = revision + 1
+            WHERE id = @id AND process_instance_id = @instance AND state = @waiting AND step = @step
+            RETURNING revision - 1
+            """,
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("id", pathId);
+            command.Parameters.AddWithValue("instance", instanceId);
+            command.Parameters.AddWithValue("step", step);
+            command.Parameters.AddWithValue("next", next);
+            command.Parameters.AddWithValue("running", ProcessStarts.Running);
+            command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+            if (await command.ExecuteScalarAsync(cancellationToken) is not long resumed)
+            {
+                return null;
+            }
+
+            revision = resumed;
+        }
+
+        if (decided is { } who)
+        {
+            await using var command = new NpgsqlCommand(
+                "UPDATE axis.process_instances SET accountable_user = @user, decision_task = @task WHERE id = @id",
+                Connection(transaction),
+                transaction);
+            command.Parameters.AddWithValue("id", instanceId);
+            command.Parameters.AddWithValue("user", who.UserId);
+            command.Parameters.AddWithValue("task", who.TaskId);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return revision;
+    }
+
+    /// <summary>
     /// Cancels the live paths <paramref name="pathIds"/> of an instance, see <c>docs/reference/process-execution.md#paths</c>. Each
     /// <c>running</c> or <c>waiting</c> path becomes <c>cancelled</c> with the next revision and its end time, and keeps its step.
     /// Its <c>open</c> tasks become <paramref name="taskState"/>, <c>closed</c> when a block cancels its path and <c>cancelled</c> when
     /// an operator cancels the instance, see <c>docs/reference/process-states.md#task-states</c>. Its <c>pending</c> connector and
-    /// package calls become <c>cancelled</c>, its work items are deleted, and it gets one history row
+    /// package calls become <c>cancelled</c>, its work items are deleted along with the deadline and escalation items of the tasks it
+    /// closed, and it gets one history row
     /// <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at. The caller must already hold the lock of
-    /// <see cref="LockInstanceAsync"/> and the locks of <see cref="LockBlockAsync"/> or <see cref="LockLiveAsync"/> for these paths.
+    /// <see cref="ProcessTasks.LockOpenAsync"/>, then the lock of <see cref="LockInstanceAsync"/> and the locks of <see cref="LockBlockAsync"/> or <see cref="LockLiveAsync"/> for these paths.
     /// It returns the paths it cancelled and the ids of the tasks and calls it closed or cancelled, for the audit of the caller.
     /// </summary>
     public static async Task<CancelledPaths> CancelAsync(
@@ -214,6 +287,17 @@ internal static class ProcessPaths
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        if (taskIds.Count > 0)
+        {
+            // A task's deadline and escalation items name the task and not the path.
+            await using var command = new NpgsqlCommand(
+                "DELETE FROM axis.process_work_items WHERE task_id = ANY(@tasks)",
+                Connection(transaction),
+                transaction);
+            command.Parameters.AddWithValue("tasks", taskIds.ToArray());
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         foreach (var (id, step, block, revision) in cancelled)
         {
             await ProcessSteps.InsertHistoryAsync(
@@ -235,8 +319,25 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Counts the <c>running</c> and <c>waiting</c> paths of an instance, for <c>Worker:MaxPathsAtOnce</c>, see
+    /// <c>docs/reference/process-execution.md#paths</c>. It takes no lock: the root path runs a <c>parallel</c> step while the
+    /// instance is <c>running</c>, and a path's step runs only while the instance is <c>waiting</c>, so no path changes meanwhile.
+    /// </summary>
+    public static async Task<long> CountLiveAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @instance AND state IN (@running, @waiting)",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
     /// Locks the instance row and reads its state, step and revision, or returns <see langword="null"/> when there is no
-    /// instance. This is the first lock of a transaction that ends or fails a path.
+    /// instance. This is the lock after the open tasks, see <see cref="ProcessTasks.LockOpenAsync"/>, and before the paths, of a transaction that ends, fails or resumes a path.
     /// </summary>
     public static async Task<(string State, string Step, long Revision)?> LockInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
     {
@@ -251,7 +352,7 @@ internal static class ProcessPaths
 
     /// <summary>
     /// Locks the paths of one block, those with the same parent path, in id order, and returns their ids and states. This is the
-    /// second lock of a transaction that ends or fails a path, after <see cref="LockInstanceAsync"/>. A later call in the same
+    /// last lock of a transaction that ends or fails a path, after <see cref="LockInstanceAsync"/>. A later call in the same
     /// transaction reads the states afresh, with its own writes.
     /// </summary>
     public static async Task<IReadOnlyList<(Guid Id, string State)>> LockBlockAsync(

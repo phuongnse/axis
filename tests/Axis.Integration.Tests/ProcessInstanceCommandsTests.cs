@@ -44,6 +44,56 @@ public sealed class ProcessInstanceCommandsTests(SampleAppFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task An_open_task_of_a_group_lists_cancel_only_for_a_user_with_the_cancel_grant()
+    {
+        using var requester = fixture.CreateClient().SignedInAs("requester");
+        var subject = await CreateRequestAsync(requester, 500);
+        var instance = await StartAsync(requester, subject);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var task = (Guid)(await fixture.ScalarAsync("SELECT id FROM axis.process_tasks WHERE process_instance_id = @id AND state = 'open'", ("id", instance)))!;
+
+        // A task of one person has no group, so no cancel is offered on it, whatever the user holds.
+        using (var single = await GetAsync("khanh", instance))
+        {
+            Assert.Empty(TaskCommands(single, task));
+        }
+
+        // The sample has no task for several people, so the group is made in the database, as the closed task's test does.
+        var group = Guid.CreateVersion7();
+        var sibling = Guid.CreateVersion7();
+        await fixture.ScalarAsync("UPDATE axis.process_tasks SET group_id = @group WHERE id = @id", ("group", group), ("id", task));
+        await fixture.ScalarAsync(
+            """
+            INSERT INTO axis.process_tasks
+                (id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
+                 assignee_kind, assignee, form_id, due_at, state, group_id, created_at)
+            SELECT @sibling, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
+                   assignee_kind, 'someone-else', form_id, due_at, state, group_id, created_at
+            FROM axis.process_tasks WHERE id = @id
+            """,
+            ("sibling", sibling),
+            ("id", task));
+
+        using (var khanh = await GetAsync("khanh", instance))
+        {
+            Assert.Equal(["cancel"], TaskCommands(khanh, task));
+            Assert.Equal(["cancel"], TaskCommands(khanh, sibling));
+        }
+
+        using (var operatorView = await GetAsync("operator", instance))
+        {
+            Assert.Empty(TaskCommands(operatorView, task));
+            Assert.Empty(TaskCommands(operatorView, sibling));
+        }
+
+        // A task that is no longer open, or that has no other task left that can be answered, offers no cancel.
+        await fixture.ScalarAsync("UPDATE axis.process_tasks SET state = 'cancelled' WHERE id = @id", ("id", sibling));
+        using var last = await GetAsync("khanh", instance);
+        Assert.Empty(TaskCommands(last, task));
+        Assert.Empty(TaskCommands(last, sibling));
+    }
+
+    [Fact]
     public async Task A_failed_instance_lists_retry_only_for_a_user_with_the_retry_grant()
     {
         using var requester = fixture.CreateClient().SignedInAs("requester");
@@ -89,6 +139,11 @@ public sealed class ProcessInstanceCommandsTests(SampleAppFixture fixture) : ICl
 
     private static List<string> Commands(JsonDocument body) =>
         [.. body.RootElement.GetProperty("commands").EnumerateArray().Select(command => command.GetString()!)];
+
+    private static List<string> TaskCommands(JsonDocument body, Guid task) =>
+        [.. body.RootElement.GetProperty("tasks").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == task)
+            .GetProperty("commands").EnumerateArray().Select(command => command.GetString()!)];
 
     private async Task<JsonDocument> GetAsync(string user, Guid instance)
     {

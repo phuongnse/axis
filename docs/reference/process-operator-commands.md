@@ -286,7 +286,7 @@ part had not run. The `cancel` grant is needed, and the subject record must be r
 | Route                                                                                                  | What it does                                                    |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `POST /api/apps/{app}/processes/{process}/instances/{id}/paths/{pathId}/cancel` _(planned for M38)_     | Ends one branch or pass that a block started, with a reason     |
-| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel` _(planned for M38)_     | Ends one open task of a task for several people, with a reason  |
+| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel`                          | Ends one open task of a task for several people, with a reason  |
 
 The body is `{ "reason" }`, with the rules of [cancel](#cancel). A success is `200` with the instance,
 in the shape of a start's body, as an instance cancel answers.
@@ -327,15 +327,20 @@ for several people:
    [a task for several people](task-api.md#a-task-for-several-people) does.
 3. It requires the task to be `open`, to have a group, and to leave at least one other task of the group
    `open` or `completed`, otherwise `409`.
-4. It sets the task to `cancelled`, and it deletes the task's pending `task.escalate` and `task.deadline`
-   items.
+4. It sets the task to `cancelled`, and it deletes the task's pending `task.escalate` items. The group's
+   `task.deadline` item belongs to the whole group and may hang on this task, so it stays unless the cancel
+   decides the task, see step 7.
 5. It writes a history row on the task's step, at the path's revision, with the output
    `{ "command": "cancel", "taskId" }`.
 6. It writes the audit record `task.cancelled`, with details `{ "taskId", "step", "reason" }`. The actor
    is the user.
 7. The rule of completion then counts only the group's tasks that are not `cancelled`. When no answer
    still to come can change the outcome, the same transaction decides the task, as the deciding answer
-   does, see [a task for several people](task-api.md#a-task-for-several-people). The deciding task and
+   does, see [a task for several people](task-api.md#a-task-for-several-people). It then deletes the
+   group's pending items, and it writes one history row with the decided outcome as its decision and the
+   output `{ "command": "cancel", "taskId", "decided": true, "next" }`, instead of the row of step 5. The
+   group's other open tasks become `closed`, and each `task.closed` record names the cancelled task as
+   its `decidingTaskId`. The deciding task and
    the accountable user then come from the group's latest completed task. When no task of the group is
    completed, the instance keeps both, see [the deciding task](module-contracts.md#the-deciding-task).
 

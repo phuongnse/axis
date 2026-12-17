@@ -2568,6 +2568,166 @@ public sealed class ProcessCompilerTests
         Assert.Equal((DiagnosticCodes.SkipOutsideRepeat, "/steps/0/steps/0/branches/0/steps/0/skip"), (diagnostic.Code, diagnostic.Path));
     }
 
+    /// <summary>
+    /// The operation step <c>update</c>, with the given JSON <paramref name="onError"/>, then the end steps <c>done</c> and <c>failed</c>.
+    /// </summary>
+    private static string ErrorPathSteps(string onError) =>
+        $$"""
+            [
+              { "name": "update", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "done", "onError": {{onError}} },
+              { "name": "done", "type": "end" },
+              { "name": "failed", "type": "end" }
+            ]
+            """;
+
+    [Fact]
+    public void An_onError_entry_with_an_unknown_kind_is_reported()
+    {
+        using var folder = Folder(Process("Order", ErrorPathSteps("""[{ "error": "timeout", "next": "failed" }]"""), start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidErrorPath, "/steps/0/onError/0"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("'timeout'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void An_onError_kind_is_matched_exactly_so_a_kind_in_another_letter_case_is_unknown()
+    {
+        using var folder = Folder(Process("Order", ErrorPathSteps("""[{ "error": "Call", "next": "failed" }]"""), start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidErrorPath, "/steps/0/onError/0"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Fact]
+    public void An_onError_kind_that_an_earlier_entry_has_is_reported_at_the_later_entry()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            ErrorPathSteps("""[{ "error": "call", "next": "failed" }, { "error": "any", "next": "failed" }, { "error": "call", "next": "failed" }]"""),
+            start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidErrorPath, "/steps/0/onError/2"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("'/steps/0/onError/0'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_onError_on_an_end_step_is_reported_at_each_entry()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "update", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "done" },
+              { "name": "done", "type": "end", "onError": [{ "error": "any", "next": "failed" }, { "error": "call", "next": "failed" }] },
+              { "name": "failed", "type": "end" }
+            ]
+            """,
+            start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Equal(
+            [(DiagnosticCodes.InvalidErrorPath, "/steps/1/onError/0"), (DiagnosticCodes.InvalidErrorPath, "/steps/1/onError/1")],
+            result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Path)));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void An_onError_next_that_names_no_step_is_reported_as_an_unknown_step()
+    {
+        using var folder = Folder(Process("Order", ErrorPathSteps("""[{ "error": "any", "next": "nowhere" }]"""), start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Contains(result.Diagnostics, found => (found.Code, found.Path) == (DiagnosticCodes.UnknownStep, "/steps/0/onError/0/next"));
+        Assert.DoesNotContain(result.Diagnostics, found => found.Code == DiagnosticCodes.InvalidErrorPath);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void An_onError_next_in_a_branch_that_names_a_top_level_step_is_reported_as_crossing_a_block()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "reviews", "type": "parallel", "next": "done", "branches": [
+                { "name": "legal", "start": "legalDone", "steps": [{ "name": "legalDone", "type": "end" }] },
+                { "name": "finance", "start": "financeUpdate", "steps": [
+                  { "name": "financeUpdate", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "financeDone",
+                    "onError": [{ "error": "any", "next": "done" }] },
+                  { "name": "financeDone", "type": "end" }
+                ] }
+              ] },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "reviews"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.TransitionCrossesBlock, "/steps/0/branches/1/steps/0/onError/0/next"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void An_onError_that_leads_back_to_its_step_is_a_cycle()
+    {
+        using var folder = Folder(Process("Order", ErrorPathSteps("""[{ "error": "any", "next": "update" }]"""), start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics, found => found.Code == DiagnosticCodes.ProcessStepCycle);
+        Assert.Equal("/steps/0/onError/0/next", diagnostic.Path);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_valid_onError_compiles_on_a_top_level_step_and_on_a_branch_step()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "update", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "reviews",
+                "onError": [{ "error": "record", "next": "fixUp" }, { "error": "any", "next": "failed" }] },
+              { "name": "fixUp", "type": "operation", "operation": "updateRecord", "set": { "status": "'Fixed'" }, "next": "failed" },
+              { "name": "failed", "type": "end" },
+              { "name": "reviews", "type": "parallel", "next": "done", "branches": [
+                { "name": "legal", "start": "legalDone", "steps": [{ "name": "legalDone", "type": "end" }] },
+                { "name": "finance", "start": "financeUpdate", "steps": [
+                  { "name": "financeUpdate", "type": "operation", "operation": "updateRecord", "set": { "status": "'Checked'" }, "next": "financeDone",
+                    "onError": [{ "error": "any", "next": "financeFailed" }] },
+                  { "name": "financeDone", "type": "end" },
+                  { "name": "financeFailed", "type": "end" }
+                ] }
+              ] },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "update"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var process = Assert.Single(result.Model.Processes);
+        Assert.Equal([new StepErrorModel("record", "fixUp"), new StepErrorModel("any", "failed")], process.Steps[0].OnError);
+        Assert.Empty(process.Steps[1].OnError);
+        var block = Assert.IsType<ParallelStepModel>(process.Steps[3]);
+        Assert.Equal([new StepErrorModel("any", "financeFailed")], block.Branches[1].Steps[0].OnError);
+    }
+
     /// <summary>A body that loops from <c>check</c> back to <c>update</c> and <c>check</c>, with no waiting step, and ends at <c>finish</c>.</summary>
     private const string LoopingBody = """
         [

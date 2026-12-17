@@ -18,7 +18,7 @@ public static class TaskQueries
     private const string Columns =
         """
         id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
-        assignee_kind, assignee, form_id, due_at, state, outcome, completed_by, completed_at, created_at, expired_at, claimed_by, claimed_at, group_id
+        assignee_kind, assignee, form_id, due_at, state, outcome, completed_by, completed_at, created_at, expired_at, claimed_by, claimed_at, group_id, path_id
         """;
 
     private const string MayActWhere =
@@ -363,6 +363,7 @@ public static class TaskQueries
             ClaimedBy = reader.IsDBNull(18) ? null : reader.GetString(18),
             ClaimedAt = reader.IsDBNull(19) ? null : reader.GetFieldValue<DateTimeOffset>(19),
             GroupId = reader.IsDBNull(20) ? null : reader.GetGuid(20),
+            PathId = reader.IsDBNull(21) ? null : reader.GetGuid(21),
         };
 }
 

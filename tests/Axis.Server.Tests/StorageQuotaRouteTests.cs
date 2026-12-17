@@ -167,6 +167,7 @@ public sealed class StorageQuotaRouteTests
         // A process start writes its instance, and task and instance work goes on over the quota.
         "POST /api/apps/{app}/processes/{module}/{process}/instances",
         "POST /api/apps/{app}/processes/{process}/instances",
+        "POST /api/apps/{app}/tasks/{id}/add-person",
         "POST /api/apps/{app}/tasks/{id}/claim",
         "POST /api/apps/{app}/tasks/{id}/complete",
         "POST /api/apps/{app}/tasks/{id}/reassign",
@@ -177,6 +178,7 @@ public sealed class StorageQuotaRouteTests
         "POST /api/apps/{app}/processes/{process}/dead-letters/{id}/redeliver",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/calls/{callId}/resolve",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/cancel",
+        "POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/retry",
         "POST /api/console/dead-letters/{id}/discard",
         "POST /api/console/dead-letters/{id}/redeliver",

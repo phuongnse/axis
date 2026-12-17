@@ -66,7 +66,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         }
         """;
 
-    /// <summary>The block <c>reviews</c> with a decision branch and a branch that holds a task, which a path does not run yet.</summary>
+    /// <summary>The block <c>reviews</c> with a branch that holds a <c>timer</c> step, which a path does not run yet.</summary>
     private const string Manual = """
         {
           "id": "6d1b4f0e-2c7a-4e93-b8a5-3f9c1e7d4a62",
@@ -86,14 +86,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
                   "name": "manual",
                   "start": "manualReview",
                   "steps": [
-                    {
-                      "name": "manualReview",
-                      "type": "task",
-                      "label": { "textKey": "request.approve" },
-                      "assignee": { "role": "finance" },
-                      "form": "RequestReview",
-                      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "manualDone" }]
-                    },
+                    { "name": "manualReview", "type": "timer", "wait": "PT1H", "next": "manualDone" },
                     { "name": "manualDone", "type": "end" }
                   ]
                 }
@@ -166,7 +159,69 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         }
         """;
 
-    /// <summary>The block <c>reviews</c> with a branch that holds a task, which a path does not run yet, and a <c>legal</c> branch.</summary>
+    /// <summary>
+    /// The block <c>reviews</c> under <paramref name="completion"/> with two branches that each hold a task for one person and a
+    /// deadline: <c>legal</c> for <c>maria</c> and <c>finance</c> for <c>carl</c>. Each task has the outcome <c>approve</c> and ends its branch.
+    /// </summary>
+    private static string TwoTasks(string id, string name, string completion) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "name": "{{name}}",
+          "title": { "textKey": "processes.review.title" },
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "reviews",
+          "steps": [
+            {
+              "name": "reviews",
+              "type": "parallel",
+              "next": "done",
+              "completion": {{completion}},
+              "branches": [
+                {
+                  "name": "legal",
+                  "start": "legalReview",
+                  "steps": [
+                    {
+                      "name": "legalReview",
+                      "type": "task",
+                      "label": { "textKey": "request.approve" },
+                      "assignee": { "user": "'maria'" },
+                      "form": "RequestReview",
+                      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "legalDone" }],
+                      "deadline": { "after": "P1D", "next": "legalLate" }
+                    },
+                    { "name": "legalDone", "type": "end" },
+                    { "name": "legalLate", "type": "end" }
+                  ]
+                },
+                {
+                  "name": "finance",
+                  "start": "financeReview",
+                  "steps": [
+                    {
+                      "name": "financeReview",
+                      "type": "task",
+                      "label": { "textKey": "request.approve" },
+                      "assignee": { "user": "'carl'" },
+                      "form": "RequestReview",
+                      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "financeDone" }],
+                      "deadline": { "after": "P1D", "next": "financeLate" }
+                    },
+                    { "name": "financeDone", "type": "end" },
+                    { "name": "financeLate", "type": "end" }
+                  ]
+                }
+              ]
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>The block <c>reviews</c> with a branch that holds a <c>timer</c> step, which a path does not run yet, and a <c>legal</c> branch.</summary>
     private const string ManualAndLegal = """
         {
           "id": "6d1b4f0e-2c7a-4e93-b8a5-3f9c1e7d4a63",
@@ -186,14 +241,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
                   "name": "manual",
                   "start": "manualReview",
                   "steps": [
-                    {
-                      "name": "manualReview",
-                      "type": "task",
-                      "label": { "textKey": "request.approve" },
-                      "assignee": { "role": "finance" },
-                      "form": "RequestReview",
-                      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "manualDone" }]
-                    },
+                    { "name": "manualReview", "type": "timer", "wait": "PT1H", "next": "manualDone" },
                     { "name": "manualDone", "type": "end" }
                   ]
                 },
@@ -272,6 +320,55 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task A_block_that_would_pass_the_path_limit_fails_the_step_with_the_problem_limit_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-limit-refused.json", Review("8c3f5a21-9d4e-4b70-a1c8-6e2f0b7d9a13", "ParallelLimitRefused")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelLimitRefused", request, release, model);
+
+        // One branch more than the limit allows: both branches would run, and the limit is 1.
+        await using (var worker = fixture.CreateWorker(("Worker:MaxPathsAtOnce", "1")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        var instance = await fixture.InstanceAsync(instanceId);
+        Assert.Equal((ProcessStarts.Failed, "reviews", true), (instance.State, instance.Step, instance.Ended));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        Assert.Equal(0L, await CountItemsAsync(instanceId));
+        var row = (await fixture.HistoryAsync(instanceId)).Single(history => history.Step == "reviews");
+        Assert.Contains("\"code\": \"limit\"", row.Problem, StringComparison.Ordinal);
+        Assert.Equal("The block 'reviews' would pass the limit Worker:MaxPathsAtOnce of 1 paths at once.", row.Error);
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+            ("id", instanceId),
+            ("action", AuditActions.ProcessFailed)));
+    }
+
+    [Fact]
+    public async Task A_block_whose_paths_fit_under_the_path_limit_runs_to_its_next()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-limit-allowed.json", Review("5e9b1d34-2a6c-4c88-8f07-3d1a7c4e6b25", "ParallelLimitAllowed")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelLimitAllowed", request, release, model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxPathsAtOnce", "2")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([ProcessStarts.Completed, ProcessStarts.Completed], await PathStatesAsync(instanceId));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), history => history.Error is not null);
+    }
+
+    [Fact]
     public async Task A_branch_whose_when_is_false_gets_no_path_row_and_the_block_goes_on_after_the_other_branch()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
@@ -310,9 +407,9 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
     }
 
     [Fact]
-    public async Task A_task_step_inside_a_branch_fails_the_path_and_the_instance_with_a_fixed_text()
+    public async Task A_timer_step_inside_a_branch_fails_the_path_and_the_instance_with_a_fixed_text()
     {
-        var (release, model) = await fixture.ActivateCopyWithFilesAsync(("processes/parallel-task.json", Manual));
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(("processes/parallel-timer.json", Manual));
         var request = await fixture.InsertRequestAsync(500m, 1);
         var instanceId = await fixture.StartAsync("ParallelTask", request, release, model);
 
@@ -328,7 +425,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         var failed = await fixture.HistoryAsync(instanceId);
         var row = failed.Single(history => history.Error is not null);
         Assert.Equal("manualReview", row.Step);
-        Assert.Equal("The engine does not run the step 'manualReview' of type 'TaskStepModel' on a path yet.", row.Error);
+        Assert.Equal("The engine does not run the step 'manualReview' of type 'TimerStepModel' on a path yet.", row.Error);
         Assert.Equal(path, await fixture.ScalarAsync(
             "SELECT path_id FROM axis.process_step_history WHERE process_instance_id = @id AND error IS NOT NULL",
             ("id", instanceId)));
@@ -627,6 +724,9 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
 
         Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
         Assert.Equal(ProcessStarts.Failed, await fixture.ScalarAsync("SELECT state FROM axis.process_paths WHERE id = @id", ("id", await PathIdAsync(instanceId, "manual"))));
+        Assert.Equal(
+            "The engine does not run the step 'manualReview' of type 'TimerStepModel' on a path yet.",
+            (await fixture.HistoryAsync(instanceId)).Single(history => history.Error is not null).Error);
         var legal = await PathIdAsync(instanceId, "legal");
         Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(legal));
         Assert.Equal(["""{"block": "reviews", "state": "cancelled"}"""], await CancelRowsAsync(instanceId, legal));
@@ -635,6 +735,206 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
             ("id", instanceId),
             ("action", AuditActions.ProcessFailed)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_task_on_each_of_two_branches_resumes_its_own_path_in_either_order(bool legalFirst)
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/parallel-two-tasks.json",
+                TwoTasks(
+                    legalFirst ? "7e2c9a41-5d08-4b36-a1f7-2b8d4c6e9f01" : "7e2c9a41-5d08-4b36-a1f7-2b8d4c6e9f02",
+                    legalFirst ? "ParallelTwoTasksLegalFirst" : "ParallelTwoTasksFinanceFirst",
+                    """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync(legalFirst ? "ParallelTwoTasksLegalFirst" : "ParallelTwoTasksFinanceFirst", request, release, model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var legal = await PathIdAsync(instanceId, "legal");
+        var finance = await PathIdAsync(instanceId, "finance");
+        var legalTask = await TaskOnPathAsync(legal);
+        var financeTask = await TaskOnPathAsync(finance);
+        Assert.Equal([ProcessTasks.Open, ProcessTasks.Open], (await fixture.TasksAsync(instanceId)).Select(task => task.State));
+        foreach (var path in new[] { legal, finance })
+        {
+            Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(path));
+        }
+
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(instanceId)).State);
+
+        // A user who is not the assignee is denied, and the path keeps waiting.
+        var denied = await fixture.AnswerAndCommitAsync(model, release, legalTask, "carl", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.Denied, denied.Outcome);
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(legal));
+        Assert.Equal(ProcessTasks.Open, await TaskStateAsync(legalTask));
+
+        var (first, firstTask, firstUser, second, secondTask, secondUser) = legalFirst
+            ? (legal, legalTask, "maria", finance, financeTask, "carl")
+            : (finance, financeTask, "carl", legal, legalTask, "maria");
+        var firstStep = legalFirst ? "legalReview" : "financeReview";
+        var firstEnd = legalFirst ? "legalDone" : "financeDone";
+
+        var answered = await fixture.AnswerAndCommitAsync(model, release, firstTask, firstUser, "approve", CancellationToken);
+
+        Assert.Equal(TaskCompletionOutcome.Completed, answered.Outcome);
+        Assert.Equal((ProcessStarts.Running, 3L), await PathStateAndRevisionAsync(first));
+        Assert.Equal(firstEnd, await fixture.ScalarAsync("SELECT step FROM axis.process_paths WHERE id = @id", ("id", first)));
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(second));
+        var instance = await fixture.InstanceAsync(instanceId);
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), (instance.State, instance.Step));
+        Assert.Equal(firstUser, await fixture.ScalarAsync("SELECT accountable_user FROM axis.process_instances WHERE id = @id", ("id", instanceId)));
+        Assert.Equal(firstTask, await fixture.ScalarAsync("SELECT decision_task FROM axis.process_instances WHERE id = @id", ("id", instanceId)));
+
+        // The task's history row and the path's next step item name the path, and the row is at the path's revision.
+        var answerRow = Assert.Single(await PathHistoryAsync(first, firstStep));
+        Assert.Equal((2L, "approve"), answerRow);
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND kind = @kind AND path_id = @path",
+            ("id", instanceId),
+            ("kind", ProcessStarts.StepWorkItemKind),
+            ("path", first)));
+        Assert.Equal(0L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND kind = @kind AND path_id IS NULL",
+            ("id", instanceId),
+            ("kind", ProcessStarts.StepWorkItemKind)));
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(first)).State);
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(second));
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), await StateAndStepAsync(instanceId));
+
+        await fixture.AnswerAndCommitAsync(model, release, secondTask, secondUser, "approve", CancellationToken);
+        Assert.Equal((ProcessStarts.Running, 3L), await PathStateAndRevisionAsync(second));
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(2L, await PathCountAsync(instanceId, ProcessStarts.Completed));
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND task_id IS NOT NULL", ("id", instanceId)));
+    }
+
+    [Fact]
+    public async Task A_deadline_that_runs_while_a_completion_holds_the_task_lock_moves_the_path_once()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-task-race.json", TwoTasks("7e2c9a41-5d08-4b36-a1f7-2b8d4c6e9f03", "ParallelTaskRace", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelTaskRace", request, release, model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var legal = await PathIdAsync(instanceId, "legal");
+        var legalTask = await TaskOnPathAsync(legal);
+        await using (var due = fixture.DataSource.CreateCommand("UPDATE axis.process_work_items SET due_at = now() - interval '1 minute' WHERE task_id = @task"))
+        {
+            due.Parameters.AddWithValue("task", legalTask);
+            Assert.Equal(1, await due.ExecuteNonQueryAsync(CancellationToken));
+        }
+
+        await using var holder = await fixture.DataSource.OpenConnectionAsync(CancellationToken);
+        await using var transaction = await holder.BeginTransactionAsync(CancellationToken);
+        Assert.NotNull(await TaskQueries.LockAsync(transaction, legalTask, CancellationToken));
+
+        // The deadline handler claims its item and waits for the task lock, which the completion holds.
+        var run = Task.Run(() => fixture.RunNextAsync(CancellationToken), CancellationToken);
+        await fixture.WaitUntilBlockedOnLockAsync(run);
+        Assert.False(run.IsCompleted);
+
+        var answered = await fixture.AnswerAsync(transaction, model, release, legalTask, "maria", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.Completed, answered.Outcome);
+        await transaction.CommitAsync(CancellationToken);
+        Assert.True(await run);
+
+        Assert.Equal(ProcessTasks.Completed, await TaskStateAsync(legalTask));
+        Assert.Equal((ProcessStarts.Running, 3L), await PathStateAndRevisionAsync(legal));
+        Assert.Equal("legalDone", await fixture.ScalarAsync("SELECT step FROM axis.process_paths WHERE id = @id", ("id", legal)));
+        Assert.Equal((2L, "approve"), Assert.Single(await PathHistoryAsync(legal, "legalReview")));
+        Assert.Equal(0L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+            ("id", instanceId),
+            ("action", AuditActions.TaskExpired)));
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE task_id = @task", ("task", legalTask)));
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND kind = @kind AND path_id = @path",
+            ("id", instanceId),
+            ("kind", ProcessStarts.StepWorkItemKind),
+            ("path", legal)));
+
+        // The path's next step runs, so no due item is left for the tests of the class that count items.
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(legal)).State);
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), await StateAndStepAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task A_deadline_on_a_branch_resumes_only_that_path_on_the_deadlines_next()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-task-deadline.json", TwoTasks("7e2c9a41-5d08-4b36-a1f7-2b8d4c6e9f04", "ParallelTaskDeadline", """{ "rule": "all" }""")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelTaskDeadline", request, release, model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var legal = await PathIdAsync(instanceId, "legal");
+        var finance = await PathIdAsync(instanceId, "finance");
+        var legalTask = await TaskOnPathAsync(legal);
+        var financeTask = await TaskOnPathAsync(finance);
+        await using (var due = fixture.DataSource.CreateCommand("UPDATE axis.process_work_items SET due_at = now() - interval '1 minute' WHERE task_id = @task"))
+        {
+            due.Parameters.AddWithValue("task", legalTask);
+            await due.ExecuteNonQueryAsync(CancellationToken);
+        }
+
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+
+        Assert.Equal(ProcessTasks.Expired, await TaskStateAsync(legalTask));
+        Assert.Equal(ProcessTasks.Open, await TaskStateAsync(financeTask));
+        Assert.Equal((ProcessStarts.Running, 3L), await PathStateAndRevisionAsync(legal));
+        Assert.Equal("legalLate", await fixture.ScalarAsync("SELECT step FROM axis.process_paths WHERE id = @id", ("id", legal)));
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(finance));
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), await StateAndStepAsync(instanceId));
+        Assert.Equal((2L, TaskDeadlineHandler.Decision), Assert.Single(await PathHistoryAsync(legal, "legalReview")));
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND kind = @kind AND path_id = @path",
+            ("id", instanceId),
+            ("kind", ProcessStarts.StepWorkItemKind),
+            ("path", legal)));
+
+        // The path's next step runs, so no due item is left for the tests of the class that count items.
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(legal)).State);
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), await StateAndStepAsync(instanceId));
+        Assert.Equal(ProcessTasks.Open, await TaskStateAsync(financeTask));
+    }
+
+    [Fact]
+    public async Task A_branch_that_ends_under_any_closes_the_open_task_of_the_other_branch_and_deletes_its_items()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-task-any.json", TwoTasks("7e2c9a41-5d08-4b36-a1f7-2b8d4c6e9f05", "ParallelTaskAny", """{ "rule": "any" }""")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelTaskAny", request, release, model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var legal = await PathIdAsync(instanceId, "legal");
+        var finance = await PathIdAsync(instanceId, "finance");
+        var legalTask = await TaskOnPathAsync(legal);
+        var financeTask = await TaskOnPathAsync(finance);
+        Assert.Equal(1L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE task_id = @task", ("task", legalTask)));
+
+        await fixture.AnswerAndCommitAsync(model, release, financeTask, "carl", "approve", CancellationToken);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(finance)).State);
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(legal));
+        Assert.Equal(ProcessTasks.Closed, await TaskStateAsync(legalTask));
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE task_id = @task", ("task", legalTask)));
+
+        // The endpoint answers 409 for this outcome.
+        var late = await fixture.AnswerAndCommitAsync(model, release, legalTask, "maria", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.AlreadyCompleted, late.Outcome);
+        Assert.Equal(ProcessTasks.Closed, await TaskStateAsync(legalTask));
     }
 
     [Fact]
@@ -763,7 +1063,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         }
     }
 
-    /// <summary>Inserts an <c>open</c> task and a <c>pending</c> connector call on a path, which no step on a path creates yet.</summary>
+    /// <summary>Inserts an <c>open</c> task and a <c>pending</c> connector call on a path, where only the connector call has no step on a path that creates it yet.</summary>
     private async Task<(Guid Task, Guid Call)> SeedAsync(Guid instanceId, Guid pathId, Guid release, ApplicationModel model)
     {
         Assert.True(model.TryGetForm("RequestReview", out var form));
@@ -781,15 +1081,17 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             (process, application, entity, subject) = (reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2), reader.GetGuid(3));
         }
 
-        var task = new NewTask(Guid.NewGuid(), instanceId, process, release, application, "archive1", entity, subject, ProcessTasks.UserAssignee, "carl", form.Id, null);
+        var task = new NewTask(Guid.NewGuid(), instanceId, process, release, application, "archive1", entity, subject, ProcessTasks.UserAssignee, "carl", form.Id, null)
+        {
+            PathId = pathId,
+        };
         await ProcessTasks.InsertAsync(transaction, task, CancellationToken);
         var call = new NewConnectorCall(Guid.NewGuid(), instanceId, "archive1", 1, release, "Archive", "store", new JsonObject());
         await ConnectorCalls.InsertAsync(transaction, call, CancellationToken);
-        foreach (var table in new[] { "axis.process_tasks", "axis.connector_calls" })
+        await using (var attach = new NpgsqlCommand("UPDATE axis.connector_calls SET path_id = @path WHERE id = @id", connection, transaction))
         {
-            await using var attach = new NpgsqlCommand($"UPDATE {table} SET path_id = @path WHERE id = @id", connection, transaction);
             attach.Parameters.AddWithValue("path", pathId);
-            attach.Parameters.AddWithValue("id", table == "axis.process_tasks" ? task.Id : call.Id);
+            attach.Parameters.AddWithValue("id", call.Id);
             await attach.ExecuteNonQueryAsync(CancellationToken);
         }
 
@@ -815,6 +1117,12 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         command.Parameters.AddWithValue("id", instanceId);
         command.Parameters.AddWithValue("path", path);
         return await ReadStringsAsync(command);
+    }
+
+    private async Task<(string State, string Step, bool Ended)> StateStepEndedAsync(Guid instanceId)
+    {
+        var instance = await fixture.InstanceAsync(instanceId);
+        return (instance.State, instance.Step, instance.Ended);
     }
 
     private async Task<(string State, string Step)> StateAndStepAsync(Guid instanceId)
@@ -872,6 +1180,34 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             "SELECT step FROM axis.process_step_history WHERE process_instance_id = @id AND path_id IS NULL ORDER BY started_at, finished_at");
         command.Parameters.AddWithValue("id", instanceId);
         return await ReadStringsAsync(command);
+    }
+
+    private async Task<Guid> TaskOnPathAsync(Guid path) =>
+        (Guid)(await fixture.ScalarAsync("SELECT id FROM axis.process_tasks WHERE path_id = @path", ("path", path)))!;
+
+    private async Task<string> TaskStateAsync(Guid task) =>
+        (string)(await fixture.ScalarAsync("SELECT state FROM axis.process_tasks WHERE id = @id", ("id", task)))!;
+
+    private async Task<(string State, long Revision)> PathStateAndRevisionAsync(Guid path)
+    {
+        var row = await PathRowAsync(path);
+        return (row.State, row.Revision);
+    }
+
+    /// <summary>The revision and decision of the history rows of <paramref name="step"/> on <paramref name="path"/> that record a decision, not the row that opened the task.</summary>
+    private async Task<IReadOnlyList<(long Revision, string? Decision)>> PathHistoryAsync(Guid path, string step)
+    {
+        await using var command = fixture.DataSource.CreateCommand("SELECT revision, decision FROM axis.process_step_history WHERE path_id = @path AND step = @step AND decision IS NOT NULL");
+        command.Parameters.AddWithValue("path", path);
+        command.Parameters.AddWithValue("step", step);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        var rows = new List<(long, string?)>();
+        while (await reader.ReadAsync(CancellationToken))
+        {
+            rows.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
+        }
+
+        return rows;
     }
 
     private async Task<(string State, long Revision, bool NoStep, bool Ended)> PathRowAsync(Guid path)

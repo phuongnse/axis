@@ -471,7 +471,10 @@ public static class TaskCompletionCommand
             cancellationToken);
     }
 
-    /// <summary>The process and task step of <paramref name="task"/> in <paramref name="release"/>, the release the task is pinned to.</summary>
+    /// <summary>
+    /// The process and task step of <paramref name="task"/> in <paramref name="release"/>, the release the task is pinned to. The step is
+    /// a step of the process or of a branch of a <c>parallel</c> block.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The task's process or step is not in the release.</exception>
     public static (ProcessModel Process, TaskStepModel Step) StepOf(ApplicationModel release, ProcessTaskRow task)
     {
@@ -481,7 +484,7 @@ public static class TaskCompletionCommand
         // The worker created the task from this release, so its process and task step are in it.
         var process = release.Processes.FirstOrDefault(candidate => candidate.Id == task.ProcessId)
             ?? throw new InvalidOperationException($"The process of task '{task.Id}' is not in its release.");
-        return process.TryGetStep(task.Step, out var found) && found is TaskStepModel step
+        return process.TryFindStep(task.Step, out var found) && found is TaskStepModel step
             ? (process, step)
             : throw new InvalidOperationException($"The task step of task '{task.Id}' is not in its release.");
     }

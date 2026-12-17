@@ -64,6 +64,14 @@ namespace Axis.Server.Processes;
 /// active release does not declare is a 400 at <c>/role</c>, and a <c>user</c> with no user profile is a 400 at
 /// <c>/user</c>. It takes no start lock, locks the task, hands it over with <see cref="TaskReassignCommand"/>,
 /// which clears the claim and appends <c>task.reassigned</c>, and answers with the task as a single read returns it.
+/// The add-person route checks in this order: signed-in user (401), application and task id and task (404), the
+/// <c>reassign</c> grant (403, whoever the assignee is), the task being open (409), the task being in a group (409,
+/// "Only a task for several people can take another person."), the content type (415), the body (400) and the
+/// <c>user</c>'s profile (400 at <c>/user</c>). Its body has <c>user</c> and a <c>reason</c> as a reassignment has.
+/// It takes no start lock, locks the task's group, then adds the person with <see cref="TaskAddPersonCommand"/>,
+/// which refuses a person who already has a task in the group (409), inserts the person's open task and appends
+/// <c>task.personAdded</c>, and answers with the added task as a single read returns it. See
+/// <c>docs/reference/task-deadlines.md#add-a-person</c>.
 /// A task list item and a single read say whether the task is overdue: it is open and its due date is before the
 /// database's current time. A single read, and the claim, release, reassign and complete responses, also list the
 /// <c>commands</c> the user may take on the task now (<c>claim</c>, <c>release</c> and <c>reassign</c>, in that order,
@@ -98,6 +106,7 @@ internal static class TaskEndpoints
         tasks.MapPost("/{id}/claim", ClaimAsync);
         tasks.MapPost("/{id}/release", ReleaseAsync);
         tasks.MapPost("/{id}/reassign", ReassignAsync);
+        tasks.MapPost("/{id}/add-person", AddPersonAsync);
     }
 
     // The query parameters are read from the request so every invalid one is reported in one problem.
@@ -684,6 +693,134 @@ internal static class TaskEndpoints
         return reason is null ? null : new ReassignBody(hasUser ? ProcessTasks.UserAssignee : ProcessTasks.RoleAssignee, assignee, reason);
     }
 
+    // Like a reassignment, adding a person takes no start lock. It locks the task's group and then the instance, as a completion does.
+    // The grant is checked before the body, so a caller without it learns nothing about the group.
+    // See docs/reference/task-deadlines.md#add-a-person.
+    private static async Task<IResult> AddPersonAsync(
+        string app,
+        string id,
+        HttpRequest request,
+        ActiveApplicationResolver resolver,
+        TenantDatabase database,
+        CancellationToken cancellationToken)
+    {
+        if (await CurrentUsers.FindAsync(request.HttpContext) is not { } user)
+        {
+            return Grants.SignInRequired();
+        }
+
+        if (await resolver.ResolveReleaseAsync(app, cancellationToken) is not { } active)
+        {
+            return ApplicationNotFound();
+        }
+
+        if (!TryParseId(id, out var taskId))
+        {
+            return TaskNotFound();
+        }
+
+        var roles = PolicyEvaluator.HeldRoles(active.Model, user.RolesIn(active.Model));
+        var connection = await database.GetConnectionAsync(cancellationToken);
+        Guid addedId;
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            var task = await TaskQueries.LockAsync(transaction, taskId, cancellationToken);
+            var (failure, added) = await AddPersonLockedAsync(request, connection, transaction, active, task, user, roles, cancellationToken);
+            if (failure is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return failure;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            addedId = added;
+        }
+
+        var addedTask = await TaskQueries.FindAsync(connection, addedId, cancellationToken)
+            ?? throw new InvalidOperationException($"The task '{addedId}' could not be read.");
+        return Results.Ok(await DescribeAsync(resolver, connection, active.Model, user, roles, addedTask, cancellationToken));
+    }
+
+    /// <summary>
+    /// Runs the checks of adding a person on the locked <paramref name="task"/> and adds the person, or returns the
+    /// failure, after which the caller rolls every write back. See <c>docs/reference/task-deadlines.md#add-a-person</c>.
+    /// </summary>
+    private static async Task<(IResult? Failure, Guid AddedTaskId)> AddPersonLockedAsync(
+        HttpRequest request,
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        ActiveApplication active,
+        ProcessTaskRow? task,
+        CurrentUserResponse user,
+        IReadOnlyList<string> roles,
+        CancellationToken cancellationToken)
+    {
+        // A task of another application does not exist under this one, so it is a 404 as well.
+        if (task is null || task.ApplicationId != active.Model.Manifest.Id)
+        {
+            return (TaskNotFound(), Guid.Empty);
+        }
+
+        if (!MayReassign(active.Model, user, task))
+        {
+            return (Grants.Forbidden(), Guid.Empty);
+        }
+
+        if (task.State != ProcessTasks.Open)
+        {
+            return (AlreadyCompleted(), Guid.Empty);
+        }
+
+        if (task.GroupId is null)
+        {
+            return (NotAGroupTask(), Guid.Empty);
+        }
+
+        if (!JsonRequest.IsJson(request))
+        {
+            return (JsonRequest.UnsupportedMediaType(), Guid.Empty);
+        }
+
+        var (body, errors) = ProcessOperatorEndpoints.ReadObject(
+            await RecordEndpoints.ReadBodyAsync(request, cancellationToken),
+            [UserProperty, ProcessOperatorEndpoints.ReasonProperty],
+            ReadAddPersonBody);
+        if (errors is not null)
+        {
+            return (ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors), Guid.Empty);
+        }
+
+        if (!await UserProfiles.ExistsAsync(connection, transaction, body!.UserId, cancellationToken))
+        {
+            return (TargetNotFound("/" + UserProperty, "No user with this id has signed in."), Guid.Empty);
+        }
+
+        var result = await TaskAddPersonCommand.AddLockedAsync(
+            transaction,
+            task,
+            body.UserId,
+            body.Reason,
+            new RecordActor(user.Id, roles),
+            cancellationToken);
+        return result.Outcome == TaskAddPersonOutcome.Done
+            ? (null, result.AddedTaskId!.Value)
+            : (ProblemAnswer.Of(ProblemTypes.StateConflict, "This person already has this task."), Guid.Empty);
+    }
+
+    // Both properties are read, so a body with neither reports both.
+    private static AddPersonBody? ReadAddPersonBody(Dictionary<string, JsonElement> properties, SortedDictionary<string, string[]> errors)
+    {
+        var reason = ProcessOperatorEndpoints.ReadReasonText(properties, errors);
+        var userId = properties.TryGetValue(UserProperty, out var element) && element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            errors["/" + UserProperty] = ["Required."];
+            return null;
+        }
+
+        return reason is null ? null : new AddPersonBody(userId, reason);
+    }
+
     /// <summary>The problem a failed <paramref name="result"/> answers, or null for a completion or a save that went through.</summary>
     private static IResult? Failure(TaskCompletionResult result) => result.Outcome switch
     {
@@ -857,6 +994,9 @@ internal static class TaskEndpoints
     private static IResult AlreadyCompleted() =>
         ProblemAnswer.Of(ProblemTypes.StateConflict, "This task is already completed.");
 
+    private static IResult NotAGroupTask() =>
+        ProblemAnswer.Of(ProblemTypes.StateConflict, "Only a task for several people can take another person.");
+
     private static IResult NotARoleTask() =>
         ProblemAnswer.Of(ProblemTypes.StateConflict, "Only a task assigned to a role can be claimed.");
 
@@ -901,6 +1041,9 @@ internal sealed record TaskSubject(string Entity, Guid Id, string? Label);
 
 /// <summary>The body of a reassignment: whether the target is a user or a role, its id or name, and the reason.</summary>
 internal sealed record ReassignBody(string Kind, string Assignee, string Reason);
+
+/// <summary>The body of adding a person: the user id of the person and the reason.</summary>
+internal sealed record AddPersonBody(string UserId, string Reason);
 
 /// <summary>The assignee of a task: the user id or the role name, and the other is null.</summary>
 internal sealed record TaskAssignee(string? User, string? Role);

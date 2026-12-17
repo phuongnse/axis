@@ -51,6 +51,25 @@ public sealed record ProcessModel
         step = Steps.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         return step is not null;
     }
+
+    /// <summary>
+    /// Finds a step by name, ignoring letter case, among the steps of the process and then among the steps of the branches of its
+    /// <c>parallel</c> blocks. Step names are unique across the process, see <c>docs/reference/process-blocks.md</c>.
+    /// </summary>
+    public bool TryFindStep(string name, [NotNullWhen(true)] out ProcessStepModel? step)
+    {
+        if (TryGetStep(name, out step))
+        {
+            return true;
+        }
+
+        step = Steps
+            .OfType<ParallelStepModel>()
+            .SelectMany(block => block.Branches)
+            .SelectMany(branch => branch.Steps)
+            .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        return step is not null;
+    }
 }
 
 /// <summary>A parameter of a process without a subject: its name and scalar type.</summary>
@@ -67,7 +86,16 @@ public abstract record ProcessStepModel(string Name)
 {
     /// <summary>The step's label, or null when it has none. A task always has one.</summary>
     public TextReference? Label { get; init; }
+
+    /// <summary>
+    /// The step's error paths in file order, empty when it has none. The compiler holds them: the engine does not take them yet.
+    /// See <c>docs/reference/processes.md#error-paths</c>.
+    /// </summary>
+    public IReadOnlyList<StepErrorModel> OnError { get; init; } = Array.Empty<StepErrorModel>();
 }
+
+/// <summary>An error path of a step: the kind of failure and the declared name of the step to go on at. See <c>docs/reference/processes.md#error-paths</c>.</summary>
+public sealed record StepErrorModel(string Error, string Next);
 
 /// <summary>
 /// A decision: its branches are evaluated in order and the first one that is true is taken. A

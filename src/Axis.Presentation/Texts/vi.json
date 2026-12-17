@@ -910,6 +910,7 @@
   "shell.stepProblem.exception": "Bước dừng vì một lỗi không lường trước.",
   "shell.stepProblem.expressionFailed": "Không tính được một biểu thức trong bước.",
   "shell.stepProblem.writeRefused": "Không lưu được bản ghi vì một quy tắc từ chối.",
+  "shell.stepProblem.limit": "Bước dừng vì chạm giới hạn những gì một lượt chạy quy trình được chạy cùng lúc.",
   "shell.inspector.outcome": "Kết quả",
   "shell.inspector.completedBy": "Người hoàn tất",
   "shell.inspector.operation": "Thao tác",

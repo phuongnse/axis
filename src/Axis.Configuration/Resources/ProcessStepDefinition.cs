@@ -242,4 +242,10 @@ public sealed record ProcessStepDefinition
 
     /// <summary>Whether an <c>end</c> step in a <c>repeat</c> body skips the rest of its pass, or null when the file does not say, or for any other step.</summary>
     public bool? Skip { get; init; }
+
+    /// <summary>
+    /// The error paths of the step, in file order, or null when it has none. Each entry names a kind of failure and the step
+    /// of the same list to go on at. See <see href="docs/reference/processes.md#error-paths"/>.
+    /// </summary>
+    public IReadOnlyList<StepErrorDefinition>? OnError { get; init; }
 }

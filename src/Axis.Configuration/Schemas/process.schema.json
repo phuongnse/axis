@@ -226,7 +226,8 @@
         "maxPasses": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
         "start": { "$ref": "#/$defs/name" },
         "steps": { "type": "array" },
-        "skip": { "type": "boolean" }
+        "skip": { "type": "boolean" },
+        "onError": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/errorPath" } }
       },
       "allOf": [
         {
@@ -807,6 +808,15 @@
           }
         }
       ]
+    },
+    "errorPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "next"],
+      "properties": {
+        "error": { "type": "string", "minLength": 1 },
+        "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } }
+      }
     },
     "branch": {
       "type": "object",

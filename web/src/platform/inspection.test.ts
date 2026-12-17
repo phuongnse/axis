@@ -10,6 +10,7 @@ import {
   deadLetterActions,
   historyStateRank,
   inspectTarget,
+  problemText,
   processTitle,
   runStateText,
   runStateTone,
@@ -569,6 +570,12 @@ describe('the step problem codes', () => {
         /new\("([A-Za-z]+)"/g,
       ),
     ].map((match) => match[1])
+
+  it('words the limit code through shell.stepProblem.limit, not the stored text', () => {
+    const t = (key: string) => (key === 'shell.stepProblem.limit' ? 'limit text' : key)
+
+    expect(problemText(t, 'en', { code: 'limit', values: {} }, 'stored')).toBe('limit text')
+  })
 
   it('lists the same codes in the doc, in StepProblem and in the SPA', () => {
     const documented = documentedCodes()

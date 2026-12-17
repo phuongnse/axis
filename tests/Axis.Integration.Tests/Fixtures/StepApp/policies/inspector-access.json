@@ -7,6 +7,7 @@
   "grants": [
     { "name": "requestRead", "entity": "Request", "actions": ["read"], "filter": "department is null" },
     { "name": "roleApproveInspect", "process": "RoleApprove", "actions": ["inspect", "reassign"] },
+    { "name": "reviewLinesReassign", "process": "ReviewLines", "actions": ["reassign"] },
     { "name": "decideInspect", "process": "Decide", "actions": ["inspect"] },
     { "name": "breakInspect", "process": "Break", "actions": ["inspect"] },
     { "name": "submitInspect", "process": "Submit", "actions": ["inspect"] },
