@@ -12,7 +12,8 @@ namespace Axis.Server.CellApi;
 /// A machine caller of the cell's <see cref="CellOptions.OperatorRealm"/>, such as the control plane or a script, that calls
 /// the provisioning API under <c>/api/cell/</c> with a bearer token. The server finds the realm at <c>IdentityProvider:Url</c>
 /// plus <c>realms/&lt;Cell:OperatorRealm&gt;</c> and checks the token's issuer, signature, expiry and type. It checks no
-/// audience, because no setting names one for the operator realm and the realm serves only the cell. The roles come from
+/// audience, because no setting names one for the operator realm and the realm serves only the cell, see
+/// <c>docs/reference/cell-console.md#sign-in</c>. The roles come from
 /// Keycloak's <c>realm_access.roles</c> claim, and the route policy needs <see cref="CellOptions.OperatorRole"/> among them.
 /// A route opts in with <see cref="CellOperatorRoute"/>, and the scheme choice reads that marker, never the path. A route of the
 /// group also takes the session of an operator who signed in to the cell console, see <see cref="CellOperatorSession"/>: a
