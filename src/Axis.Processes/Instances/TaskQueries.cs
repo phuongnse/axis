@@ -207,6 +207,18 @@ public static class TaskQueries
     /// </summary>
     public static async Task<ProcessTaskRow?> LockAsync(NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken = default)
     {
+        var rows = await LockWithGroupAsync(transaction, id, cancellationToken);
+        return rows.FirstOrDefault(r => r.Id == id);
+    }
+
+    /// <summary>
+    /// Locks the task with <paramref name="id"/> as <see cref="LockAsync"/> does and returns every row it
+    /// locked: the whole group in id order for a task of a group, or the task alone. The list is empty
+    /// when there is no such task. A command that acts on the group reads the other tasks from it, see
+    /// <c>docs/reference/task-api.md#a-task-for-several-people</c>.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ProcessTaskRow>> LockWithGroupAsync(NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(transaction);
 
         var connection = transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
@@ -218,12 +230,13 @@ public static class TaskQueries
             var value = await groupCommand.ExecuteScalarAsync(cancellationToken);
             if (value is null)
             {
-                return null;
+                return [];
             }
 
             groupId = value is Guid group ? group : null;
         }
 
+        var rows = new List<ProcessTaskRow>();
         if (groupId is null)
         {
             await using var command = new NpgsqlCommand(
@@ -232,7 +245,12 @@ public static class TaskQueries
                 transaction);
             command.Parameters.AddWithValue("id", id);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            return await reader.ReadAsync(cancellationToken) ? ReadTask(reader) : null;
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add(ReadTask(reader));
+            }
+
+            return rows;
         }
 
         await using var groupLock = new NpgsqlCommand(
@@ -241,17 +259,12 @@ public static class TaskQueries
             transaction);
         groupLock.Parameters.AddWithValue("group", groupId.Value);
         await using var groupReader = await groupLock.ExecuteReaderAsync(cancellationToken);
-        ProcessTaskRow? requested = null;
         while (await groupReader.ReadAsync(cancellationToken))
         {
-            var row = ReadTask(groupReader);
-            if (row.Id == id)
-            {
-                requested = row;
-            }
+            rows.Add(ReadTask(groupReader));
         }
 
-        return requested;
+        return rows;
     }
 
     /// <summary>

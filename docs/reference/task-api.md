@@ -325,6 +325,8 @@ answered. Everything else on this page holds for each of these tasks, as for any
   leaves every inbox.
 - **Decided once.** A module contract counts the task as decided once, whatever the number of people,
   see [the deciding task](module-contracts.md#the-deciding-task).
+- **Deadline.** The group's deadline expires every open task of the group at once and moves the
+  instance on once, see [escalations and deadline](task-deadlines.md#escalations-and-deadline).
 - **Adding a person.** A person may be added to an open task, see
   [add a person](task-deadlines.md#add-a-person).
 
