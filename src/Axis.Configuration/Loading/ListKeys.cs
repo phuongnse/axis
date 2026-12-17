@@ -45,6 +45,7 @@ internal static class ListKeys
             [(ResourceKinds.Process, "parameters")] = _value,
             [(ResourceKinds.Process, "to")] = _value,
             [(ResourceKinds.Process, "events")] = _value,
+            [(ResourceKinds.Process, "onError")] = _value,
             [(ResourceKinds.Policy, "grants")] = _name,
             [(ResourceKinds.Page, "widgets")] = _orderedName,
             [(ResourceKinds.Page, "actions")] = _orderedName,

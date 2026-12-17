@@ -383,6 +383,9 @@ public static class DiagnosticCodes
     /// <summary>An <c>end</c> step has <c>skip</c> where its list of steps is not a repeat body. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
     public const string SkipOutsideRepeat = "AXC0386";
 
+    /// <summary>An <c>onError</c> entry has an unknown kind or a kind an earlier entry of its step has, or its step is an <c>end</c> step. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidErrorPath = "AXC0389";
+
     public const string InvalidTaskUsers = "AXC0390";
 
     /// <summary>

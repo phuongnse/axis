@@ -324,7 +324,11 @@ const forbiddenForType = falseKeys(
   stepSchema.allOf.find((conditional) => conditional.if.properties?.type?.const === 'operation')!,
 )
 
+/** The keys the panel does not draw yet: it marks each for the JSON view. `onError` waits for the Error paths list, see docs/reference/process-designer.md#error-paths. */
+const markedForJson = ['onError']
+
 const sampleValues: Record<string, unknown> = {
+  onError: [{ error: 'any', next: 'done' }],
   set: { status: "'x'" },
   connector: { name: 'C', operation: 'o' },
   input: { a: 'b' },
@@ -433,7 +437,12 @@ describe('The operations of the process schema', () => {
       const fields = document.querySelectorAll(`[data-testid^="studio-field-/steps/0/${key}"]`)
       expect(fields.length, key).toBeGreaterThan(0)
       for (const field of fields) {
-        expect(within(field as HTMLElement).queryByTestId('studio-json-only'), key).toBeNull()
+        const marker = within(field as HTMLElement).queryByTestId('studio-json-only')
+        if (markedForJson.includes(key)) {
+          expect(marker, key).not.toBeNull()
+        } else {
+          expect(marker, key).toBeNull()
+        }
       }
     }
   })
