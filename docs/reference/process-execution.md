@@ -196,7 +196,9 @@ step's `timeout.next`, with the next revision. The item writes the history row `
 `{ "step", "next" }`, and the work item of the next step. An item whose instance moved on, was
 cancelled or is missing is deleted with no other write. A `process.timer` item that throws is rolled
 back, and a following transaction sets the waiting instance to `failed`, writes a history row with the
-error and the audit record `process.failed`, as for a step.
+error and the audit record `process.failed`, as for a step. An item that names a path resumes that path
+the same way, at the path's revision, and one that throws fails the path, cancels the block's other live
+paths and fails the instance, see [Paths](#paths).
 
 #### When a step fails
 

@@ -49,8 +49,9 @@ namespace Axis.Processes.Instances;
 /// <c>process.started</c> record names the parent. The end step of a child queues the
 /// <c>process.resume</c> item that moves the parent on. On a path of a <c>parallel</c> block the child's row names that path, and the item moves only that path on. A step that throws is rolled back, and the
 /// failure callback then records the error in the history and marks the instance <c>failed</c>.
+/// A <c>timer</c> or <c>waitEvent</c> step on a path waits on its own path instead, and its <c>process.timer</c> item names the path.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
-/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the
+/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// </summary>
@@ -579,7 +580,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 action = AuditActions.OperationStaged;
                 break;
             case TimerStepModel timerStep:
-                if (!process.TryGetStep(timerStep.Next, out _))
+                if (!TryFind(timerStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{timerStep.Next}'.", instance, input);
                 }
@@ -604,13 +605,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             case WaitEventStepModel waitStep:
                 foreach (var waitEntry in waitStep.Events)
                 {
-                    if (!process.TryGetStep(waitEntry.Next, out _))
+                    if (!TryFind(waitEntry.Next, out _))
                     {
                         throw Failure($"The process '{process.Name}' has no step '{waitEntry.Next}'.", instance, input);
                     }
                 }
 
-                if (waitStep.Timeout is { } waitTimeout && !process.TryGetStep(waitTimeout.Next, out _))
+                if (waitStep.Timeout is { } waitTimeout && !TryFind(waitTimeout.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{waitTimeout.Next}'.", instance, input);
                 }
@@ -626,7 +627,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 decision = null;
                 if (matched is { } found)
                 {
-                    process.TryGetStep(found.Entry.Next, out var afterWait);
+                    TryFind(found.Entry.Next, out var afterWait);
                     matchedEventId = found.Occurrence.Id;
                     state = ProcessStarts.Running;
                     nextStep = afterWait!.Name;
@@ -1006,7 +1007,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
 
         if (timerDueAt is { } timerDue)
         {
-            // The item resumes the instance only while it waits at the revision this step left.
+            // The item resumes the instance, or the path it names, only while it waits at the revision this step left.
             await WorkItemQueue.EnqueueAsync(
                 context.Connection,
                 context.Transaction,
@@ -1015,6 +1016,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 timerDue,
                 cancellationToken,
                 processInstanceId: instance.Id,
+                pathId: path?.Id,
                 revision: instance.Revision + 1);
         }
 
