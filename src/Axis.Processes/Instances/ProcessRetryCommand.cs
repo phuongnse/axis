@@ -17,7 +17,10 @@ namespace Axis.Processes.Instances;
 /// <summary>How a retry ended.</summary>
 public enum ProcessRetryOutcome
 {
-    /// <summary>The instance is <c>running</c> again on the step that failed, with a work item. The caller commits.</summary>
+    /// <summary>
+    /// The instance is <c>running</c> again on the step that failed, with a work item. When it failed inside a block, the failed path and the paths its
+    /// failure cancelled are <c>running</c> again, each with a work item, and the instance is <c>waiting</c> on the block again. The caller commits.
+    /// </summary>
     Retried,
 
     /// <summary>
@@ -50,9 +53,10 @@ public enum ProcessRetryOutcome
 
 /// <summary>
 /// The result of a retry. <see cref="ReleaseId"/> and <see cref="SubjectId"/> are set for
-/// <see cref="ProcessRetryOutcome.Retried"/>.
+/// <see cref="ProcessRetryOutcome.Retried"/>, and <see cref="State"/> is the state the instance has then: <c>running</c>, or <c>waiting</c>
+/// when a block's paths run again.
 /// </summary>
-public sealed record ProcessRetryResult(ProcessRetryOutcome Outcome, Guid? ReleaseId = null, Guid? SubjectId = null);
+public sealed record ProcessRetryResult(ProcessRetryOutcome Outcome, Guid? ReleaseId = null, Guid? SubjectId = null, string State = ProcessStarts.Running);
 
 /// <summary>
 /// Sends a <c>failed</c> instance back to <c>running</c> on the step that failed, in the caller's
@@ -145,10 +149,16 @@ public static class ProcessRetryCommand
             return new ProcessRetryResult(ProcessRetryOutcome.MigrationChanged);
         }
 
+        // A failure inside a block ended the instance, the failed path and the paths it cancelled in one transaction, so they share the end time.
+        // Nothing more is looked up for an instance that failed outside a block: no path of the block it is on has that end time.
+        IReadOnlyList<(Guid Id, string Step, long Revision)> paths = instance.EndedAt is { } endedAt
+            ? await ProcessPaths.ReopenFailedBlockAsync(transaction, instanceId, instance.Step, endedAt, cancellationToken)
+            : [];
+        var state = paths.Count > 0 ? ProcessStarts.Waiting : ProcessStarts.Running;
         long revision;
         try
         {
-            revision = await ReopenInstanceAsync(transaction, instanceId, cancellationToken)
+            revision = await ReopenInstanceAsync(transaction, instanceId, state, cancellationToken)
                 ?? throw new InvalidOperationException($"The locked instance '{instanceId}' could not be retried.");
         }
         catch (PostgresException exception) when (exception is { SqlState: ProcessStarts.UniqueViolation, ConstraintName: ProcessStarts.ActiveSubjectIndex })
@@ -157,34 +167,74 @@ public static class ProcessRetryCommand
             return new ProcessRetryResult(ProcessRetryOutcome.AlreadyRunning);
         }
 
-        await WorkItemQueue.EnqueueAsync(
-            connection,
-            transaction,
-            tenantId,
-            ProcessStarts.StepWorkItemKind,
-            DateTimeOffset.UtcNow,
-            cancellationToken,
-            processInstanceId: instanceId);
+        // The instance waits on the block, so only the paths run. Each path's item runs its own step.
+        if (paths.Count == 0)
+        {
+            await WorkItemQueue.EnqueueAsync(
+                connection,
+                transaction,
+                tenantId,
+                ProcessStarts.StepWorkItemKind,
+                DateTimeOffset.UtcNow,
+                cancellationToken,
+                processInstanceId: instanceId);
+        }
+
+        foreach (var path in paths)
+        {
+            await WorkItemQueue.EnqueueAsync(
+                connection,
+                transaction,
+                tenantId,
+                ProcessStarts.StepWorkItemKind,
+                DateTimeOffset.UtcNow,
+                cancellationToken,
+                processInstanceId: instanceId,
+                pathId: path.Id);
+        }
 
         var startedAt = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
+        var input = new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null };
         await ProcessSteps.InsertHistoryAsync(
             transaction,
             new StepOccurrence(
                 instanceId,
                 instance.Step,
                 revision,
-                new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
+                input,
                 new JsonObject { ["command"] = "retry" },
                 Decision: null,
                 Error: null,
                 startedAt),
             cancellationToken);
 
+        foreach (var path in paths)
+        {
+            await ProcessSteps.InsertHistoryAsync(
+                transaction,
+                new StepOccurrence(
+                    instanceId,
+                    path.Step,
+                    path.Revision,
+                    input.DeepClone().AsObject(),
+                    new JsonObject { ["command"] = "retry" },
+                    Decision: null,
+                    Error: null,
+                    startedAt,
+                    PathId: path.Id),
+                cancellationToken);
+        }
+
         var details = new JsonObject
         {
             ["step"] = instance.Step,
             ["reason"] = reason,
         };
+        if (paths.Count > 0)
+        {
+            details["pathIds"] = new JsonArray([.. paths.Select(path => (JsonNode?)JsonValue.Create(path.Id))]);
+        }
+
         await AuditRecords.AppendAsync(
             transaction,
             new AuditEntry(
@@ -197,7 +247,7 @@ public static class ProcessRetryCommand
                 details),
             cancellationToken);
 
-        return new ProcessRetryResult(ProcessRetryOutcome.Retried, ReleaseId: instance.ReleaseId, SubjectId: instance.SubjectId);
+        return new ProcessRetryResult(ProcessRetryOutcome.Retried, ReleaseId: instance.ReleaseId, SubjectId: instance.SubjectId, State: state);
     }
 
     // Null when the stored release is gone.
@@ -218,7 +268,7 @@ public static class ProcessRetryCommand
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT application_id, process_id, subject_entity_id, subject_id, release_id, state, step
+            SELECT application_id, process_id, subject_entity_id, subject_id, release_id, state, step, ended_at
             FROM axis.process_instances WHERE id = @id FOR UPDATE
             """,
             Connection(transaction),
@@ -237,7 +287,8 @@ public static class ProcessRetryCommand
             reader.IsDBNull(3) ? null : reader.GetGuid(3),
             reader.GetGuid(4),
             reader.GetString(5),
-            reader.GetString(6));
+            reader.GetString(6),
+            reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7));
     }
 
     private static async Task<bool> ExistsActiveInstanceAsync(
@@ -272,19 +323,19 @@ public static class ProcessRetryCommand
     }
 
     // Returns the revision the instance had before the retry.
-    private static async Task<long?> ReopenInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    private static async Task<long?> ReopenInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, string state, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
             """
             UPDATE axis.process_instances
-            SET state = @running, revision = revision + 1, ended_at = NULL
+            SET state = @state, revision = revision + 1, ended_at = NULL
             WHERE id = @id AND state = @failed
             RETURNING revision - 1
             """,
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", instanceId);
-        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("state", state);
         command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
         return await command.ExecuteScalarAsync(cancellationToken) is long revision ? revision : null;
     }
@@ -299,5 +350,6 @@ public static class ProcessRetryCommand
         Guid? SubjectId,
         Guid ReleaseId,
         string State,
-        string Step);
+        string Step,
+        DateTimeOffset? EndedAt);
 }

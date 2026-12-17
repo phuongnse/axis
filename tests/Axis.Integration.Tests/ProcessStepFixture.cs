@@ -293,6 +293,16 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Sets the <c>amount</c> of the request <paramref name="id"/>.</summary>
+    public async Task SetAmountAsync(Guid id, decimal amount)
+    {
+        await using var command = DataSource.CreateCommand(
+            $"UPDATE {RequestTable} SET {Column("amount")} = @amount WHERE {Column("id")} = @id");
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("amount", amount);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
     /// <summary>Sets the <c>divisor</c> of the request <paramref name="id"/>.</summary>
     public async Task SetDivisorAsync(Guid id, long divisor)
     {

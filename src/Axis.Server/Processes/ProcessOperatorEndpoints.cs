@@ -467,7 +467,7 @@ internal static class ProcessOperatorEndpoints
 
         await transaction.CommitAsync(cancellationToken);
         return Results.Json(
-            new ProcessInstanceResponse(instanceId, model.Name, result.SubjectId, result.ReleaseId!.Value, ProcessStarts.Running));
+            new ProcessInstanceResponse(instanceId, model.Name, result.SubjectId, result.ReleaseId!.Value, result.State));
     }
 
     private static async Task<IResult> ResolveAsync(

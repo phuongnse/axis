@@ -71,11 +71,11 @@ stay on `axis.process_instances` and the root path has no row here.
 | `pass` | `integer`, null | The number of the pass, counted from 1. Null for a branch |
 | `item` | `jsonb`, null | The item of the pass: the id of a child row or a referenced record, or a row of a data source. Null for a branch and for a pass of `times`, `while` or `until` |
 | `state` | `text` | `running`, `waiting`, `completed`, `failed` or `cancelled`, see [path states](process-states.md#path-states) |
-| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a path that has ended |
+| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a `completed` path. A `failed` or `cancelled` path keeps the step it was at |
 | `revision` | `bigint` | The path's revision. It starts at 1 and goes up each time the path changes, as an instance's does |
 | `gathered` | `jsonb`, null | The value that the pass gives to the repeat's `gather`. Null until the pass ends, and for a pass that skipped its item |
 | `created_at` | `timestamptz` | The start of the transaction that inserted the row, `now()` |
-| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before |
+| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before, and again after an operator's retry sets the path `running`, see [Retry](process-operator-commands.md#retry) |
 
 An index on `process_instance_id` and `state` finds the paths that still run. A check keeps `state` to the five
 path states. The `revision` of a step history row, a work item and a call is that of its path, and the instance's

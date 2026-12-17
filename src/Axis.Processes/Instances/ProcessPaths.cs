@@ -301,6 +301,49 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Sets the paths of the block <paramref name="block"/> that a failure ended <c>running</c> again, for an operator's retry, see
+    /// <c>docs/reference/process-operator-commands.md#retry</c>. These are the <c>failed</c> and <c>cancelled</c> paths of the block, whose parent is the root
+    /// path, that ended at <paramref name="endedAt"/>, the end time of the failed instance: the transaction that failed the path cancelled its siblings
+    /// and failed the instance with one <c>now()</c>. A path of an earlier run of the block, and a path that the block's rule cancelled, ended
+    /// at another time and stays as it is, as does every <c>completed</c> path. Each path gets the next revision, no end time and keeps the step
+    /// it was at. A waiting pass that never started has no step and stays <c>cancelled</c>. Locks the block's paths as <see cref="LockBlockAsync"/> does.
+    /// Returns the paths with the revision each had before.
+    /// </summary>
+    public static async Task<IReadOnlyList<(Guid Id, string Step, long Revision)>> ReopenFailedBlockAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        string block,
+        DateTimeOffset endedAt,
+        CancellationToken cancellationToken)
+    {
+        await LockBlockAsync(transaction, instanceId, null, block, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @running, revision = revision + 1, ended_at = NULL
+            WHERE process_instance_id = @instance AND parent_path_id IS NULL AND block = @block
+                AND state IN (@failed, @cancelled) AND ended_at = @endedAt AND step IS NOT NULL
+            RETURNING id, step, revision - 1
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
+        command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
+        command.Parameters.AddWithValue("endedAt", endedAt.ToUniversalTime());
+        var paths = new List<(Guid, string, long)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            paths.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return paths;
+    }
+
+    /// <summary>
     /// Moves the path <paramref name="pathId"/> that is <c>waiting</c> on <paramref name="step"/> back to <c>running</c> on
     /// <paramref name="next"/>, with the next revision, and returns the revision it waited at. It locks the instance first and
     /// returns <see langword="null"/> unless the instance is <c>waiting</c> on the path's block and the path is <c>waiting</c> on
