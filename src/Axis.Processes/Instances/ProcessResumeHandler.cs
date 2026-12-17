@@ -13,7 +13,11 @@ namespace Axis.Processes.Instances;
 /// row of that step names the child as its <c>childInstanceId</c>. The parent then moves to the step's
 /// <c>next</c> in its pinned release. The step gets a history row with the output <c>next</c> and
 /// <c>childInstanceId</c>, the audit record <c>process.stepCompleted</c> is appended as <c>system</c>,
-/// and the work item of the next step is queued. Any other case is logged and the item is deleted.
+/// and the work item of the next step is queued. A child that a step on a path of a <c>parallel</c> block started holds that
+/// path in <c>parent_path_id</c>. The handler then goes on only when the instance waits on the path's block, the path is
+/// <c>waiting</c> on the step and the latest history row of the step on that path names the child. It moves that path to the
+/// step's <c>next</c> within the branch, writes the row on the path and queues the path's next step, and no other path is touched,
+/// see <c>docs/reference/process-flow.md#sub-process-step</c>. Any other case is logged and the item is deleted.
 /// A failure is logged and the parent is not failed, since the handler can fail only when the stored
 /// data is inconsistent.
 /// </summary>
@@ -38,6 +42,12 @@ internal sealed partial class ProcessResumeHandler(ReleaseModelCache models, ILo
         }
 
         var parent = await ProcessSteps.LoadAsync(context.Transaction, parentId, cancellationToken);
+        if (child.ParentPathId is { } pathId)
+        {
+            await ResumePathAsync(context, child, parentId, parentStep, pathId, parent, cancellationToken);
+            return;
+        }
+
         if (parent is not { State: ProcessStarts.Waiting } || !string.Equals(parent.Step, parentStep, StringComparison.Ordinal))
         {
             LogParentNotWaiting(parentId, childId, parent?.State);
@@ -97,6 +107,79 @@ internal sealed partial class ProcessResumeHandler(ReleaseModelCache models, ILo
             processInstanceId: parentId);
     }
 
+    private async Task ResumePathAsync(
+        WorkItemContext context,
+        LoadedInstance child,
+        Guid parentId,
+        string parentStep,
+        Guid pathId,
+        LoadedInstance? parent,
+        CancellationToken cancellationToken)
+    {
+        // The instance waits on the block, and the path on the sub-process step. Both are checked again under the lock below.
+        if (parent is not { State: ProcessStarts.Waiting }
+            || await ProcessPaths.LoadAsync(context.Transaction, pathId, cancellationToken) is not { State: ProcessStarts.Waiting } path
+            || !string.Equals(path.Step, parentStep, StringComparison.Ordinal))
+        {
+            LogPathNotWaiting(parentId, pathId, child.Id);
+            return;
+        }
+
+        var waiting = await ProcessSteps.FindLatestOutputAsync(context.Transaction, parentId, parentStep, cancellationToken, pathId);
+        if (!Guid.TryParse(waiting?["childInstanceId"]?.GetValue<string>(), out var waitedFor) || waitedFor != child.Id)
+        {
+            LogOtherChild(parentId, parentStep, child.Id);
+            return;
+        }
+
+        var release = await models.GetAsync(context, parent.ReleaseId, cancellationToken);
+        if (!release.Processes.Single(candidate => candidate.Id == parent.ProcessId).TryFindStep(parentStep, out var step) || step is not SubProcessStepModel subProcess)
+        {
+            LogNotSubProcess(parentId, parentStep);
+            return;
+        }
+
+        if (await ProcessPaths.TryResumeAsync(context.Transaction, parentId, pathId, parentStep, subProcess.Next, null, cancellationToken) is not { } revision)
+        {
+            LogStale(parentId, parentStep, path.Revision);
+            return;
+        }
+
+        await ProcessSteps.InsertHistoryAsync(
+            context.Transaction,
+            new StepOccurrence(
+                parentId,
+                parentStep,
+                revision,
+                new JsonObject { ["subjectId"] = parent.SubjectId, ["subjectVersion"] = null },
+                new JsonObject { ["next"] = subProcess.Next, ["childInstanceId"] = child.Id },
+                null,
+                null,
+                parent.Now,
+                PathId: pathId),
+            cancellationToken);
+        await AuditRecords.AppendAsync(
+            context.Transaction,
+            new AuditEntry(
+                AuditActors.System,
+                AuditActions.ProcessStepCompleted,
+                parent.ApplicationId,
+                parent.SubjectEntityId,
+                parent.SubjectId,
+                parentId,
+                new JsonObject { ["step"] = parentStep, ["next"] = subProcess.Next }),
+            cancellationToken);
+        await WorkItemQueue.EnqueueAsync(
+            context.Connection,
+            context.Transaction,
+            context.Item.TenantId,
+            ProcessStarts.StepWorkItemKind,
+            DateTimeOffset.UtcNow,
+            cancellationToken,
+            processInstanceId: parentId,
+            pathId: pathId);
+    }
+
     public Task OnFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -115,6 +198,9 @@ internal sealed partial class ProcessResumeHandler(ReleaseModelCache models, ILo
 
     [LoggerMessage(LogLevel.Warning, "Parent {ParentId} of process instance {ChildId} is missing or not waiting on the sub-process step (state {State}), so the resume item was discarded.")]
     private partial void LogParentNotWaiting(Guid parentId, Guid childId, string? state);
+
+    [LoggerMessage(LogLevel.Warning, "Path {PathId} of parent {ParentId} is missing or not waiting on the sub-process step of child {ChildId}, so the resume item was discarded.")]
+    private partial void LogPathNotWaiting(Guid parentId, Guid pathId, Guid childId);
 
     [LoggerMessage(LogLevel.Warning, "Parent {ParentId} waits on step {Step} for another child than {ChildId}, so the resume item was discarded.")]
     private partial void LogOtherChild(Guid parentId, string step, Guid childId);

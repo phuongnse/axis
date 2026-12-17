@@ -52,7 +52,9 @@ public sealed record ProcessCancelResult(
 /// filter of the user reads a computed field that is being recomputed, the cancel is refused first,
 /// before the instance is found.
 /// The statements run in one order. An instance that has a parent locks the parent row first, so a
-/// cancel of a child and a cancel of its parent meet on the parent. Then come the instance's open
+/// cancel of a child and a cancel of its parent meet on the parent. When the parent waits on a path of a
+/// <c>parallel</c> block for the child, the parent's open tasks come before its row and the paths of the block after it, as a
+/// path's end takes them, see <c>docs/reference/process-execution.md#paths</c>. Then come the instance's open
 /// tasks, the instance, its live paths and its connector and package calls. A task completion locks its task before
 /// the instance, so locking the instance first would deadlock with it. The cancel repeats tasks, instance
 /// and calls for each running or waiting child, depth first, before it writes anything. A call that is
@@ -65,7 +67,8 @@ public sealed record ProcessCancelResult(
 /// items are deleted. A history row and the audit record <c>process.cancelled</c> are written, with
 /// the same user and reason for every instance of the tree. When the cancelled instance is a child and
 /// its parent is <c>waiting</c> on the sub-process step for this child, the parent fails with a fixed error,
-/// a history row and the audit record <c>process.failed</c> as <c>system</c>. A parent that is being
+/// a history row and the audit record <c>process.failed</c> as <c>system</c>. When the step ran on a path of a block, that path
+/// fails with the error, the block's live paths are cancelled and the parent fails through the block. A parent that is being
 /// cancelled is not <c>waiting</c>, so it ends as <c>cancelled</c>.
 /// The command never commits or rolls back. A result other than <see cref="ProcessCancelOutcome.Cancelled"/>
 /// may have locked rows, so the caller rolls back.
@@ -103,9 +106,22 @@ public static class ProcessCancelCommand
             return new ProcessCancelResult(ProcessCancelOutcome.PendingFilter);
         }
 
-        // The parent comes first, because a cancel of the parent locks the parent and then the child.
-        var parentId = await ReadParentAsync(transaction, instanceId, cancellationToken);
+        // The parent comes first, because a cancel of the parent locks the parent and then the child. A parent that waits on a
+        // path of a block comes with its open tasks, its row and the block's paths, in the order of a path's end, since a sibling's
+        // task completion or end locks them too. See docs/reference/process-operator-commands.md#cancel.
+        var (parentId, parentPathId) = await ReadParentAsync(transaction, instanceId, cancellationToken);
+        if (parentId is { } parentOfPath && parentPathId is not null)
+        {
+            await ProcessTasks.LockOpenAsync(transaction, parentOfPath, cancellationToken);
+        }
+
         var parent = parentId is { } id ? await LockParentAsync(transaction, id, cancellationToken) : null;
+        IReadOnlyList<(Guid Id, string State)>? blockPaths = null;
+        if (parent is not null && parentPathId is { } lockedPathId
+            && await ProcessPaths.LoadAsync(transaction, lockedPathId, cancellationToken) is { } blockPath)
+        {
+            blockPaths = await ProcessPaths.LockBlockAsync(transaction, parentId!.Value, blockPath.ParentPathId, blockPath.Block, cancellationToken);
+        }
 
         // The open tasks come next, because a task completion locks its task and then the instance.
         await ProcessTasks.LockOpenAsync(transaction, instanceId, cancellationToken);
@@ -128,7 +144,11 @@ public static class ProcessCancelCommand
         }
 
         var result = await CancelTreeAsync(connection, transaction, instanceId, userId, reason, cancellationToken);
-        if (result.Outcome == ProcessCancelOutcome.Cancelled && parent is not null)
+        if (result.Outcome == ProcessCancelOutcome.Cancelled && parent is not null && parentPathId is { } failedPathId)
+        {
+            await FailParentPathAsync(connection, transaction, parentId!.Value, parent, failedPathId, blockPaths, instance.ParentStep, instanceId, cancellationToken);
+        }
+        else if (result.Outcome == ProcessCancelOutcome.Cancelled && parent is not null)
         {
             await FailParentAsync(connection, transaction, parentId!.Value, parent, instance.ParentStep, instanceId, cancellationToken);
         }
@@ -338,14 +358,83 @@ public static class ProcessCancelCommand
             cancellationToken);
     }
 
-    private static async Task<Guid?> ReadParentAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    // Fails the path of the parent's block that waits on its sub-process step for this child, and through it the block and the
+    // parent. The latest history row of the step on that path names the child it waits for. The parent's open tasks, its row and the
+    // block's paths are already locked, in that order. The failed path gets one history row on the path, and the block's live
+    // paths are cancelled with their open tasks closed, as ProcessPaths.FailBlockAsync does for a failed step of a path.
+    private static async Task FailParentPathAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid parentId,
+        LockedParent parent,
+        Guid pathId,
+        IReadOnlyList<(Guid Id, string State)>? blockPaths,
+        string? parentStep,
+        Guid childId,
+        CancellationToken cancellationToken)
+    {
+        if (parentStep is null
+            || blockPaths is null
+            || parent.State != ProcessStarts.Waiting
+            || await ProcessPaths.LoadAsync(transaction, pathId, cancellationToken) is not { State: ProcessStarts.Waiting } path
+            || path.InstanceId != parentId
+            || !string.Equals(path.Block, parent.Step, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(path.Step, parentStep, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var waiting = await ProcessSteps.FindLatestOutputAsync(transaction, parentId, parentStep, cancellationToken, pathId);
+        if (!Guid.TryParse(waiting?["childInstanceId"]?.GetValue<string>(), out var waitedFor) || waitedFor != childId)
+        {
+            return;
+        }
+
+        var startedAt = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
+        var input = new JsonObject { ["subjectId"] = parent.SubjectId, ["subjectVersion"] = null };
+        if (!await ProcessPaths.TryFailWaitingAsync(transaction, pathId, parentStep, path.Revision, cancellationToken)
+            || !await ProcessPaths.FailBlockAsync(transaction, parentId, pathId, blockPaths, parent.Step, parent.Revision, input, startedAt, cancellationToken))
+        {
+            throw new InvalidOperationException($"The locked parent '{parentId}' could not be failed.");
+        }
+
+        await ProcessSteps.InsertHistoryAsync(
+            transaction,
+            new StepOccurrence(
+                parentId,
+                parentStep,
+                path.Revision,
+                input,
+                new JsonObject { ["childInstanceId"] = childId },
+                Decision: null,
+                Error: $"The sub-process of the step '{parentStep}' was cancelled.",
+                startedAt,
+                PathId: pathId),
+            cancellationToken);
+        await AuditRecords.AppendAsync(
+            transaction,
+            new AuditEntry(
+                AuditActors.System,
+                AuditActions.ProcessFailed,
+                parent.ApplicationId,
+                parent.SubjectEntityId,
+                parent.SubjectId,
+                parentId,
+                new JsonObject { ["step"] = parentStep }),
+            cancellationToken);
+    }
+
+    private static async Task<(Guid? ParentId, Guid? ParentPathId)> ReadParentAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT parent_instance_id FROM axis.process_instances WHERE id = @id",
+            "SELECT parent_instance_id, parent_path_id FROM axis.process_instances WHERE id = @id",
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", instanceId);
-        return await command.ExecuteScalarAsync(cancellationToken) is Guid parentId ? parentId : null;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? (reader.IsDBNull(0) ? null : reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetGuid(1))
+            : (null, null);
     }
 
     private static async Task<LockedParent?> LockParentAsync(NpgsqlTransaction transaction, Guid parentId, CancellationToken cancellationToken)

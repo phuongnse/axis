@@ -28,12 +28,12 @@ internal sealed partial class ProcessStepHandler
     }
 
     /// <summary>
-    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c> and <c>end</c> steps only. Any other step, a nested block
+    /// A path runs <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>subProcess</c> and <c>end</c> steps only. Any other step, a nested block
     /// included, fails with a fixed text. This has no problem code, as the text for a task for several people has none.
     /// </summary>
     private static void RequirePathStep(ProcessStepModel step, LoadedInstance instance, JsonObject input)
     {
-        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or EndStepModel))
+        if (step is not (DecisionStepModel or OperationStepModel or TaskStepModel or SubProcessStepModel or EndStepModel))
         {
             throw Failure($"The engine does not run the step '{step.Name}' of type '{step.GetType().Name}' on a path yet.", instance, input);
         }
@@ -212,11 +212,8 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
-        // The failed branch fails its block, so the branches still running stop first, before the instance fails.
-        var live = siblings.Where(sibling => sibling.Id != pathId && sibling.State is (ProcessStarts.Running or ProcessStarts.Waiting)).Select(sibling => sibling.Id).ToList();
-        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, ProcessTasks.Closed, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken);
-
-        if (!await ProcessSteps.TryFailWaitingAsync(context.Transaction, instanceId, root.Step, root.Revision, cancellationToken))
+        if (!await ProcessPaths.FailBlockAsync(
+            context.Transaction, instanceId, pathId, siblings, root.Step, root.Revision, failure?.Input ?? new JsonObject(), failure?.StartedAt ?? instance.Now, cancellationToken))
         {
             LogStaleRevision(instanceId, root.Step, root.Revision);
             return;

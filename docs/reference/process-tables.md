@@ -24,7 +24,9 @@ and revision, and `step`, the step it runs next.
   [process flow](process-flow.md#processes-without-a-subject).
 - An instance that a sub-process step started holds the `parent_instance_id` and the `parent_step` of
   its parent, and both are null for any other instance. An index on `parent_instance_id` finds the
-  children of a parent.
+  children of a parent. A child that a step on a path of a `parallel` block started also holds that
+  path's id in `parent_path_id`, which is null for any other instance, a child that a step on the root
+  path started included.
 - A `started_by` `jsonb` column holds who or what started the instance, as the detail's
   [`startedBy`](process-inspection.md#instance-detail) gives it: `{ "kind", "name", "id", "via" }`, always with
   all four keys. Every start path writes it in the start transaction, with the instance. A person's `name` is
@@ -170,7 +172,7 @@ or `process.timer` item. Items of other kinds name their path through their task
 | --- | --- | --- |
 | `process.step` | `process_instance_id` | Runs the instance's next step, see [Running a step](process-execution.md#running-a-step) |
 | `process.timer` | `process_instance_id` and the `revision` its step left | Resumes one instance that waits on a `timer` step, or on a `waitEvent` step's timeout, only while the instance waits at that revision. Its `due_at` is the time of the timer. See [Timer step](process-flow.md#timer-step) |
-| `process.resume` | `process_instance_id` of the child | Resumes the parent of a completed child, which the handler finds from the child's `parent_instance_id`. See [Sub-process step](process-flow.md#sub-process-step) |
+| `process.resume` | `process_instance_id` of the child | Resumes the parent of a completed child, which the handler finds from the child's `parent_instance_id`. It also reads `parent_path_id`, and a child that holds one resumes only that path. See [Sub-process step](process-flow.md#sub-process-step) |
 | `connector.call` | `process_instance_id` and `connector_call_id` | Sends or reconciles one connector call. Its `due_at` gives the backoff. See [Connector calls](connector-and-package-calls.md#connector-calls) |
 | `package.call` | `process_instance_id` and `package_call_id` | Runs one package call. See [Package operations](connector-and-package-calls.md#package-operations) |
 | `event.deliver` | `event_id`, and `trigger_id` when an operator [redelivered](process-events.md#routes) a dead letter | Delivers one event occurrence to the `async` event triggers, or to the one trigger it names. See [Event delivery](process-events.md#event-delivery) |

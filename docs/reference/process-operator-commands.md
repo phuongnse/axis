@@ -155,7 +155,12 @@ One transaction does this:
 
 1. When the instance is a sub-process, it locks the parent's row first. A
    cancel of a child and a cancel of its parent then meet on the parent, so
-   the lock order is always parent before child.
+   the lock order is always parent before child. When the parent waits on a
+   path of a block for the child, it locks the parent's `open` tasks before the
+   parent's row, and then the block's paths, so a sibling's task completion or
+   path end cannot deadlock with it. A cancelled child then fails its path, and
+   through it the block and the parent, see
+   [Sub-process step](process-flow.md#sub-process-step).
 2. It locks the instance's `open` tasks, then the instance, then its call
    rows. A task completion locks the task and then the instance, so locking
    the instance first would deadlock with a manager who approves at the moment

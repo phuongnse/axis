@@ -221,6 +221,129 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         }
         """;
 
+    /// <summary>
+    /// The block <c>reviews</c> under <paramref name="completion"/> with the branch <c>fulfilment</c>, whose <c>fulfil</c> step starts the
+    /// process <paramref name="child"/> for the same record, and <paramref name="sibling"/>, a second branch.
+    /// </summary>
+    private static string SubProcessAnd(string id, string name, string child, string completion, string sibling) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "name": "{{name}}",
+          "title": { "textKey": "processes.review.title" },
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "reviews",
+          "steps": [
+            {
+              "name": "reviews",
+              "type": "parallel",
+              "next": "done",
+              "completion": {{completion}},
+              "branches": [
+                {
+                  "name": "fulfilment",
+                  "start": "fulfil",
+                  "steps": [
+                    { "name": "fulfil", "type": "subProcess", "process": "{{child}}", "next": "fulfilDone" },
+                    { "name": "fulfilDone", "type": "end" }
+                  ]
+                },
+                {{sibling}}
+              ]
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>A branch <c>legal</c> with a task for <c>maria</c> that has a deadline, and the end steps that follow it.</summary>
+    private const string LegalTaskBranch = """
+        {
+          "name": "legal",
+          "start": "legalReview",
+          "steps": [
+            {
+              "name": "legalReview",
+              "type": "task",
+              "label": { "textKey": "request.approve" },
+              "assignee": { "user": "'maria'" },
+              "form": "RequestReview",
+              "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "legalDone" }],
+              "deadline": { "after": "P1D", "next": "legalLate" }
+            },
+            { "name": "legalDone", "type": "end" },
+            { "name": "legalLate", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>A branch <c>quick</c> that decides and ends at once.</summary>
+    private const string QuickBranch = """
+        {
+          "name": "quick",
+          "start": "quickCheck",
+          "steps": [
+            {
+              "name": "quickCheck",
+              "type": "decision",
+              "branches": [{ "name": "large", "when": "amount > 0", "next": "quickDone" }],
+              "otherwise": "quickDone"
+            },
+            { "name": "quickDone", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>A process on Request named <paramref name="name"/> that decides and ends.</summary>
+    private static string DecisionChild(string id, string name) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "title": { "textKey": "processes.submit.title" },
+          "name": "{{name}}",
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "check",
+          "steps": [
+            {
+              "name": "check",
+              "type": "decision",
+              "branches": [{ "name": "large", "when": "amount > 0", "next": "done" }],
+              "otherwise": "done"
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>A process on Request named <paramref name="name"/> whose task step <c>approve</c> waits for <c>maria</c>.</summary>
+    private static string TaskChild(string id, string name) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "title": { "textKey": "processes.approve.title" },
+          "name": "{{name}}",
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "approve",
+          "steps": [
+            {
+              "name": "approve",
+              "type": "task",
+              "label": { "textKey": "request.approve" },
+              "assignee": { "user": "'maria'" },
+              "form": "RequestReview",
+              "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "done" }]
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
     /// <summary>The block <c>reviews</c> with a branch that holds a <c>timer</c> step, which a path does not run yet, and a <c>legal</c> branch.</summary>
     private const string ManualAndLegal = """
         {
@@ -938,6 +1061,125 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task A_sub_process_on_a_branch_records_its_path_and_its_end_resumes_only_that_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-sub-parent.json", SubProcessAnd("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a01", "ParallelSubParent", "ParallelSubChild", """{ "rule": "all" }""", LegalTaskBranch)),
+            ("processes/parallel-sub-child.json", DecisionChild("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a02", "ParallelSubChild")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelSubParent", request, release, model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        // The child's row holds the path of the step that started it, and the child's end moved that path on.
+        var fulfilment = await PathIdAsync(instanceId, "fulfilment");
+        var legal = await PathIdAsync(instanceId, "legal");
+        var childId = await ChildIdAsync("ParallelSubChild", model);
+        Assert.Equal(ProcessStarts.Completed, (await fixture.InstanceAsync(childId)).State);
+        Assert.Equal(fulfilment, await fixture.ScalarAsync("SELECT parent_path_id FROM axis.process_instances WHERE id = @id", ("id", childId)));
+        Assert.Equal("fulfil", await fixture.ScalarAsync("SELECT parent_step FROM axis.process_instances WHERE id = @id", ("id", childId)));
+        Assert.Equal(ProcessStarts.Completed, (await PathRowAsync(fulfilment)).State);
+        Assert.Equal(["fulfil", "fulfil", "fulfilDone"], await PathStepsAsync(instanceId, fulfilment));
+
+        // The resume's row carries the path's id, the step's next and the child.
+        var resume = await fixture.ScalarAsync(
+            "SELECT output::text FROM axis.process_step_history WHERE process_instance_id = @id AND path_id = @path AND step = 'fulfil' AND output->>'next' IS NOT NULL",
+            ("id", instanceId),
+            ("path", fulfilment));
+        var output = JsonNode.Parse((string)resume!)!.AsObject();
+        Assert.Equal("fulfilDone", (string?)output["next"]);
+        Assert.Equal(childId, (Guid?)output["childInstanceId"]);
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_step_history WHERE process_instance_id = @id AND step = 'fulfil' AND path_id IS NULL", ("id", instanceId)));
+
+        // The other branch keeps waiting on its task, and the instance on the block.
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(legal));
+        Assert.Equal((ProcessStarts.Waiting, "reviews"), await StateAndStepAsync(instanceId));
+        var legalTask = await TaskOnPathAsync(legal);
+        Assert.Equal(ProcessTasks.Open, await TaskStateAsync(legalTask));
+
+        await fixture.AnswerAndCommitAsync(model, release, legalTask, "maria", "approve", CancellationToken);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task Cancelling_the_child_of_a_branch_fails_its_path_closes_the_sibling_task_and_fails_the_instance()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-sub-cancel-parent.json", SubProcessAnd("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a03", "ParallelSubCancelParent", "ParallelSubCancelChild", """{ "rule": "all" }""", LegalTaskBranch)),
+            ("processes/parallel-sub-cancel-child.json", TaskChild("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a04", "ParallelSubCancelChild")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelSubCancelParent", request, release, model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        var fulfilment = await PathIdAsync(instanceId, "fulfilment");
+        var legal = await PathIdAsync(instanceId, "legal");
+        var legalTask = await TaskOnPathAsync(legal);
+        var childId = await ChildIdAsync("ParallelSubCancelChild", model);
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(childId)).State);
+        Assert.Equal((ProcessStarts.Waiting, 2L), await PathStateAndRevisionAsync(fulfilment));
+
+        var result = await fixture.CancelAsync("ParallelSubCancelChild", childId, model, CancellationToken);
+
+        Assert.Equal(ProcessCancelOutcome.Cancelled, result.Outcome);
+        Assert.Equal(ProcessStarts.Cancelled, (await fixture.InstanceAsync(childId)).State);
+
+        // The path failed with the fixed error, on its own history row.
+        Assert.Equal((ProcessStarts.Failed, 3L, false, true), await PathRowAsync(fulfilment));
+        Assert.Equal(
+            "The sub-process of the step 'fulfil' was cancelled.",
+            await fixture.ScalarAsync(
+                "SELECT error FROM axis.process_step_history WHERE process_instance_id = @id AND path_id = @path AND step = 'fulfil' AND error IS NOT NULL",
+                ("id", instanceId),
+                ("path", fulfilment)));
+        Assert.Equal(
+            childId,
+            (Guid?)JsonNode.Parse((string)(await fixture.ScalarAsync(
+                "SELECT output::text FROM axis.process_step_history WHERE process_instance_id = @id AND path_id = @path AND error IS NOT NULL", ("id", instanceId), ("path", fulfilment)))!)!["childInstanceId"]);
+
+        // The sibling is cancelled with its task closed and its deadline item deleted, and the instance fails.
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(legal));
+        Assert.Equal(ProcessTasks.Closed, await TaskStateAsync(legalTask));
+        Assert.Equal(0L, await CountItemsAsync(instanceId));
+        Assert.Equal((ProcessStarts.Failed, "reviews", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal("system", await fixture.ScalarAsync(
+            "SELECT actor FROM axis.audit_records WHERE process_instance_id = @id AND action = @action", ("id", instanceId), ("action", AuditActions.ProcessFailed)));
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action", ("id", instanceId), ("action", AuditActions.ProcessFailed)));
+    }
+
+    [Fact]
+    public async Task A_child_that_completes_after_its_path_was_cancelled_by_the_rule_changes_nothing()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-sub-late-parent.json", SubProcessAnd("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a05", "ParallelSubLateParent", "ParallelSubLateChild", """{ "rule": "any" }""", QuickBranch)),
+            ("processes/parallel-sub-late-child.json", TaskChild("8f3d0b52-6e19-4c47-b2a8-3c0e5d7f1a06", "ParallelSubLateChild")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelSubLateParent", request, release, model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        // The quick branch ended first, so the rule held and the instance went on while the child still runs.
+        var fulfilment = await PathIdAsync(instanceId, "fulfilment");
+        var childId = await ChildIdAsync("ParallelSubLateChild", model);
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(fulfilment));
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(childId)).State);
+        var childTask = Assert.Single(await fixture.TasksAsync(childId)).Id;
+        var rows = await PathRevisionsAsync(instanceId, fulfilment);
+
+        await fixture.AnswerAndCommitAsync(model, release, childTask, "maria", "approve", CancellationToken);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        // The child's resume item was discarded: the path stays cancelled and gets no row.
+        Assert.Equal(ProcessStarts.Completed, (await fixture.InstanceAsync(childId)).State);
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(fulfilment));
+        Assert.Equal(rows, await PathRevisionsAsync(instanceId, fulfilment));
+        Assert.Equal(0L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.process_step_history WHERE process_instance_id = @id AND path_id = @path AND output->>'next' IS NOT NULL", ("id", instanceId), ("path", fulfilment)));
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+    }
+
+    [Fact]
     public async Task An_operators_cancel_cancels_every_live_path_and_leaves_a_completed_path_alone()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
@@ -1145,6 +1387,12 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND details->>'step' = @step",
             ("id", instanceId),
             ("step", step));
+
+    private async Task<Guid> ChildIdAsync(string process, ApplicationModel model)
+    {
+        Assert.True(model.TryGetProcess(process, out var found));
+        return (Guid)(await fixture.ScalarAsync("SELECT id FROM axis.process_instances WHERE process_id = @process", ("process", found.Id)))!;
+    }
 
     private async Task<Guid> PathIdAsync(Guid instanceId, string branch) =>
         (Guid)(await fixture.ScalarAsync("SELECT id FROM axis.process_paths WHERE process_instance_id = @id AND branch = @branch", ("id", instanceId), ("branch", branch)))!;
