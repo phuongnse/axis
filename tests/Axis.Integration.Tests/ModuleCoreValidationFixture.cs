@@ -11,8 +11,9 @@ namespace Axis.Integration.Tests;
 /// test module under <c>Fixtures/Modules</c>. The module's <c>Ticket</c> entity has the validation
 /// <c>amountNotNegative</c>, a contract with a lifecycle on <c>status</c> and the core validations
 /// <c>amountFrozenAfterSubmit</c> and <c>stepMovesWithNewDecision</c>. The application's layer on <c>Ticket</c> adds the
-/// field <c>costCenter</c> and the validation <c>titleNotBlockedByLayer</c>. The application maps the role slot
-/// <c>requester</c> to <c>employee</c> and adds the process <c>AdvanceTwice</c>. The real server serves it on host
+/// fields <c>costCenter</c> and <c>decidedBy</c> and the validation <c>titleNotBlockedByLayer</c>. The module's <c>Ticket</c>
+/// also holds the child collection <c>reviewers</c> of <c>TicketReviewer</c> rows. The application maps the role slot
+/// <c>requester</c> to <c>employee</c> and adds the processes <c>AdvanceTwice</c> and <c>DecideTogether</c>. The real server serves it on host
 /// <c>a.example.test</c> and signs in <c>requester</c>, who holds <c>employee</c>. The worker is the one of
 /// <see cref="Steps"/>, which runs only when a test calls it, so a started instance stays <c>running</c> until then.
 /// </summary>
@@ -72,6 +73,56 @@ public sealed class ModuleCoreValidationFixture : IAsyncLifetime
         command.Parameters.AddWithValue("title", title);
         await command.ExecuteNonQueryAsync();
         return id;
+    }
+
+    /// <summary>
+    /// Adds one <c>reviewers</c> row for each of <paramref name="users"/> to the ticket <paramref name="ticket"/>, in the order
+    /// given, as the child rows of <c>InsertShipmentAsync</c> are.
+    /// </summary>
+    public async Task InsertReviewersAsync(Guid ticket, params string[] users)
+    {
+        Assert.True(Steps.Model.TryGetEntity("stages/TicketReviewer", out var reviewer));
+        for (var index = 0; index < users.Length; index++)
+        {
+            await using var command = Steps.DataSource.CreateCommand(
+                $"""
+                INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(reviewer.Id))}
+                    ({Column("id")}, {EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)}, {Column("user")})
+                VALUES (@id, @owner, @position, @user)
+                """);
+            command.Parameters.AddWithValue("id", Guid.NewGuid());
+            command.Parameters.AddWithValue("owner", ticket);
+            command.Parameters.AddWithValue("position", index);
+            command.Parameters.AddWithValue("user", users[index]);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    /// <summary>The <c>step</c>, <c>stepDecision</c> and <c>decidedBy</c> values of the ticket <paramref name="id"/>.</summary>
+    public async Task<(long? Step, string? StepDecision, string? DecidedBy)> DecisionAsync(Guid id)
+    {
+        await using var command = Steps.DataSource.CreateCommand(
+            $"SELECT {Column("step")}, {Column("stepDecision")}, {Column("decidedBy")} FROM {Table()} WHERE {Column("id")} = @id");
+        command.Parameters.AddWithValue("id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (
+            await reader.IsDBNullAsync(0) ? null : reader.GetInt64(0),
+            await reader.IsDBNullAsync(1) ? null : reader.GetString(1),
+            await reader.IsDBNullAsync(2) ? null : reader.GetString(2));
+    }
+
+    /// <summary>The accountable user and the deciding task of the instance <paramref name="instance"/>.</summary>
+    public async Task<(string? AccountableUser, Guid? DecisionTask)> InstanceDecisionAsync(Guid instance)
+    {
+        await using var command = Steps.DataSource.CreateCommand(
+            "SELECT accountable_user, decision_task FROM axis.process_instances WHERE id = @id");
+        command.Parameters.AddWithValue("id", instance);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (
+            await reader.IsDBNullAsync(0) ? null : reader.GetString(0),
+            await reader.IsDBNullAsync(1) ? null : reader.GetGuid(1));
     }
 
     /// <summary>The amount, the step and the version of the ticket <paramref name="id"/>.</summary>

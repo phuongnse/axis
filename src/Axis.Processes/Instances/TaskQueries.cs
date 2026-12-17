@@ -199,20 +199,96 @@ public static class TaskQueries
 
     /// <summary>
     /// Reads and locks the task with <paramref name="id"/> in any state until the transaction ends,
-    /// or returns <see langword="null"/> when there is none. A concurrent lock waits for this
-    /// transaction, then reads the task as it committed.
+    /// or returns <see langword="null"/> when there is none. A task of a group first locks every task of
+    /// its group in id order, so every command on a group takes the same locks in the same order, see
+    /// <c>docs/reference/task-api.md#a-task-for-several-people</c>. A task's group never changes, so reading
+    /// it without a lock is safe. A concurrent lock waits for this transaction, then reads the task as it
+    /// committed.
     /// </summary>
     public static async Task<ProcessTaskRow?> LockAsync(NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken = default)
+    {
+        var rows = await LockWithGroupAsync(transaction, id, cancellationToken);
+        return rows.FirstOrDefault(r => r.Id == id);
+    }
+
+    /// <summary>
+    /// Locks the task with <paramref name="id"/> as <see cref="LockAsync"/> does and returns every row it
+    /// locked: the whole group in id order for a task of a group, or the task alone. The list is empty
+    /// when there is no such task. A command that acts on the group reads the other tasks from it, see
+    /// <c>docs/reference/task-api.md#a-task-for-several-people</c>.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ProcessTaskRow>> LockWithGroupAsync(NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        var connection = transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
+
+        Guid? groupId;
+        await using (var groupCommand = new NpgsqlCommand("SELECT group_id FROM axis.process_tasks WHERE id = @id", connection, transaction))
+        {
+            groupCommand.Parameters.AddWithValue("id", id);
+            var value = await groupCommand.ExecuteScalarAsync(cancellationToken);
+            if (value is null)
+            {
+                return [];
+            }
+
+            groupId = value is Guid group ? group : null;
+        }
+
+        var rows = new List<ProcessTaskRow>();
+        if (groupId is null)
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT {Columns} FROM axis.process_tasks WHERE id = @id FOR UPDATE",
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("id", id);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows.Add(ReadTask(reader));
+            }
+
+            return rows;
+        }
+
+        await using var groupLock = new NpgsqlCommand(
+            $"SELECT {Columns} FROM axis.process_tasks WHERE group_id = @group ORDER BY id FOR UPDATE",
+            connection,
+            transaction);
+        groupLock.Parameters.AddWithValue("group", groupId.Value);
+        await using var groupReader = await groupLock.ExecuteReaderAsync(cancellationToken);
+        while (await groupReader.ReadAsync(cancellationToken))
+        {
+            rows.Add(ReadTask(groupReader));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Reads every task of the group <paramref name="groupId"/>, the completed ones first in the order they were
+    /// answered, then the others in id order. The caller has already locked the group with <see cref="LockAsync"/>,
+    /// so the read sees the transaction's own writes.
+    /// </summary>
+    public static async Task<IReadOnlyList<ProcessTaskRow>> ListGroupAsync(NpgsqlTransaction transaction, Guid groupId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
         await using var command = new NpgsqlCommand(
-            $"SELECT {Columns} FROM axis.process_tasks WHERE id = @id FOR UPDATE",
+            $"SELECT {Columns} FROM axis.process_tasks WHERE group_id = @group ORDER BY completed_at NULLS LAST, id",
             transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction)),
             transaction);
-        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("group", groupId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadTask(reader) : null;
+        var tasks = new List<ProcessTaskRow>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            tasks.Add(ReadTask(reader));
+        }
+
+        return tasks;
     }
 
     /// <summary>

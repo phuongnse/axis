@@ -6,10 +6,14 @@
   "locale": "en",
   "texts": {
     "processes.advanceTwice.title": "Advance a request twice",
+    "processes.decideTogether.title": "Decide a ticket together",
     "role.employee": "Employee",
     "ticket.main": "Ticket",
     "ticket.review": "Review the ticket",
     "ticket.go": "Go",
+    "ticket.stop": "Stop",
+    "ticket.prepare": "Prepare the ticket",
+    "ticket.reviewTogether": "Review the ticket together",
     "ticket.blockedByLayer": "This title is blocked by the application."
   }
 }

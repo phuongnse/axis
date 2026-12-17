@@ -46,9 +46,9 @@ public static class ProcessTasks
             """
             INSERT INTO axis.process_tasks
                 (id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
-                 assignee_kind, assignee, form_id, due_at, state, created_at)
+                 assignee_kind, assignee, form_id, due_at, state, group_id, created_at)
             VALUES (@id, @instance, @process, @release, @application, @step, @entity, @subject,
-                    @assigneeKind, @assignee, @form, @due, @state, now())
+                    @assigneeKind, @assignee, @form, @due, @state, @group, now())
             """,
             transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction)),
             transaction);
@@ -65,6 +65,7 @@ public static class ProcessTasks
         command.Parameters.AddWithValue("form", task.FormId);
         command.Parameters.Add(new NpgsqlParameter("due", NpgsqlDbType.TimestampTz) { Value = (object?)task.DueAt?.ToUniversalTime() ?? DBNull.Value });
         command.Parameters.AddWithValue("state", Open);
+        command.Parameters.Add(new NpgsqlParameter("group", NpgsqlDbType.Uuid) { Value = (object?)task.GroupId ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -235,6 +236,48 @@ public static class ProcessTasks
     }
 
     /// <summary>
+    /// Deletes the pending <c>task.escalate</c> and <c>task.deadline</c> items of every task of the group <paramref name="groupId"/>.
+    /// The deciding answer of a task for several people calls it, see <c>docs/reference/task-api.md#a-task-for-several-people</c>.
+    /// </summary>
+    internal static async Task DeleteGroupPendingItemsAsync(NpgsqlTransaction transaction, Guid groupId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        await using var command = new NpgsqlCommand(
+            "DELETE FROM axis.process_work_items WHERE task_id IN (SELECT id FROM axis.process_tasks WHERE group_id = @group)",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("group", groupId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets every <c>open</c> task of the group <paramref name="groupId"/> <c>closed</c> and returns their ids in ascending order.
+    /// Lock the group first with <see cref="TaskQueries.LockAsync"/>.
+    /// </summary>
+    internal static async Task<IReadOnlyList<Guid>> CloseOpenAsync(NpgsqlTransaction transaction, Guid groupId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.process_tasks SET state = @closed WHERE group_id = @group AND state = @open RETURNING id",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("group", groupId);
+        command.Parameters.AddWithValue("closed", Closed);
+        command.Parameters.AddWithValue("open", Open);
+        var ids = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        ids.Sort();
+        return ids;
+    }
+
+    /// <summary>
     /// Resumes the instance of the completed <paramref name="task"/> on the outcome's next step: the
     /// instance becomes <c>running</c> there with the next revision, the task step gets its history
     /// row, the audit record <c>task.completed</c> is appended with the user and their display name
@@ -257,12 +300,71 @@ public static class ProcessTasks
             ?? throw new InvalidOperationException($"The instance of task '{task.Id}' is not waiting on the task's step.");
 
         var connection = Connection(transaction);
-        var output = new JsonObject { ["taskId"] = task.Id, ["outcome"] = completion.Outcome, ["next"] = completion.Next };
+        var output = new JsonObject { ["taskId"] = task.Id, ["outcome"] = completion.Outcome };
+        if (completion.Decided is not null)
+        {
+            output["decided"] = true;
+        }
+
+        output["next"] = completion.Next;
         if (completion.WrittenVersion is { } written)
         {
             output["subjectVersion"] = written;
         }
 
+        await WriteAnswerAsync(transaction, task, completion, revision, output, completion.Decided ?? completion.Outcome, cancellationToken);
+        await WorkItemQueue.EnqueueAsync(
+            connection,
+            transaction,
+            tenantId,
+            ProcessStarts.StepWorkItemKind,
+            DateTimeOffset.UtcNow,
+            cancellationToken,
+            processInstanceId: task.ProcessInstanceId);
+    }
+
+    /// <summary>
+    /// Records the answer of the completed <paramref name="task"/> of a task for several people that does not decide the
+    /// task: the task step gets its history row <c>{ taskId, outcome }</c> at the revision the instance waits at, with no
+    /// decision, and the audit record <c>task.completed</c> is appended. The instance keeps waiting and no work item is queued.
+    /// See <c>docs/reference/task-api.md#a-task-for-several-people</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The instance is not waiting on the task's step.</exception>
+    internal static async Task RecordAnswerAsync(
+        NpgsqlTransaction transaction,
+        ProcessTaskRow task,
+        TaskCompletion completion,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(completion);
+
+        var instance = await ProcessPaths.LockInstanceAsync(transaction, task.ProcessInstanceId, cancellationToken);
+        if (instance is not { State: ProcessStarts.Waiting } waiting || waiting.Step != task.Step)
+        {
+            throw new InvalidOperationException($"The instance of task '{task.Id}' is not waiting on the task's step.");
+        }
+
+        var output = new JsonObject { ["taskId"] = task.Id, ["outcome"] = completion.Outcome };
+        if (completion.WrittenVersion is { } written)
+        {
+            output["subjectVersion"] = written;
+        }
+
+        await WriteAnswerAsync(transaction, task, completion, waiting.Revision, output, null, cancellationToken);
+    }
+
+    // The history row and the audit record of an answer, shared by the answer that resumes the instance and the one that does not.
+    private static async Task WriteAnswerAsync(
+        NpgsqlTransaction transaction,
+        ProcessTaskRow task,
+        TaskCompletion completion,
+        long revision,
+        JsonObject output,
+        string? decision,
+        CancellationToken cancellationToken)
+    {
         await ProcessSteps.InsertHistoryAsync(
             transaction,
             new StepOccurrence(
@@ -271,9 +373,9 @@ public static class ProcessTasks
                 revision,
                 new JsonObject { ["subjectId"] = task.SubjectId, ["subjectVersion"] = completion.SubjectVersion },
                 output,
-                completion.Outcome,
+                decision,
                 null,
-                await RecordQueries.TransactionTimeAsync(connection, cancellationToken),
+                await RecordQueries.TransactionTimeAsync(Connection(transaction), cancellationToken),
                 Changes: completion.Changes),
             cancellationToken);
         await AuditRecords.AppendAsync(
@@ -291,14 +393,6 @@ public static class ProcessTasks
                     ["fields"] = new JsonArray([.. completion.Fields.Select(field => JsonValue.Create(field))]),
                 }),
             cancellationToken);
-        await WorkItemQueue.EnqueueAsync(
-            connection,
-            transaction,
-            tenantId,
-            ProcessStarts.StepWorkItemKind,
-            DateTimeOffset.UtcNow,
-            cancellationToken,
-            processInstanceId: task.ProcessInstanceId);
     }
 
     private static NpgsqlConnection Connection(NpgsqlTransaction transaction) =>
@@ -320,7 +414,15 @@ public sealed record TaskCompletion(
     long? SubjectVersion,
     long? WrittenVersion,
     IReadOnlyList<string> Fields,
-    JsonArray? Changes = null);
+    JsonArray? Changes = null)
+{
+    /// <summary>
+    /// The declared name of the outcome that a task for several people decided on, when this answer decided it, or null.
+    /// It differs from <see cref="Outcome"/>, the person's own answer, when the task took <c>otherwise</c>. Then
+    /// <see cref="Next"/> is the decided outcome's next step.
+    /// </summary>
+    public string? Decided { get; init; }
+}
 
 /// <summary>A task that a <c>task</c> step creates for its instance.</summary>
 /// <param name="AssigneeKind"><c>user</c> or <c>role</c>.</param>
@@ -338,4 +440,11 @@ internal sealed record NewTask(
     string AssigneeKind,
     string Assignee,
     Guid FormId,
-    DateTimeOffset? DueAt);
+    DateTimeOffset? DueAt)
+{
+    /// <summary>
+    /// The group of the tasks that one step for several people made, see
+    /// <c>docs/reference/task-api.md#a-task-for-several-people</c>. Null for a task of one person.
+    /// </summary>
+    public Guid? GroupId { get; init; }
+}

@@ -125,15 +125,18 @@ internal static class ProcessPaths
     /// <summary>
     /// Cancels the live paths <paramref name="pathIds"/> of an instance, see <c>docs/reference/process-execution.md#paths</c>. Each
     /// <c>running</c> or <c>waiting</c> path becomes <c>cancelled</c> with the next revision and its end time, and keeps its step.
-    /// Its <c>open</c> tasks become <c>closed</c>, its <c>pending</c> connector and package calls become <c>cancelled</c>, its work
-    /// items are deleted, and it gets one history row <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at.
-    /// The caller must already hold the locks of <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/> for these paths.
+    /// Its <c>open</c> tasks become <paramref name="taskState"/>, <c>closed</c> when a block cancels its path and <c>cancelled</c> when
+    /// an operator cancels the instance, see <c>docs/reference/process-states.md#task-states</c>. Its <c>pending</c> connector and
+    /// package calls become <c>cancelled</c>, its work items are deleted, and it gets one history row
+    /// <c>{ state: cancelled, block }</c> at the revision it had, on the step it was at. The caller must already hold the lock of
+    /// <see cref="LockInstanceAsync"/> and the locks of <see cref="LockBlockAsync"/> or <see cref="LockLiveAsync"/> for these paths.
     /// It returns the paths it cancelled and the ids of the tasks and calls it closed or cancelled, for the audit of the caller.
     /// </summary>
     public static async Task<CancelledPaths> CancelAsync(
         NpgsqlTransaction transaction,
         Guid instanceId,
         IReadOnlyCollection<Guid> pathIds,
+        string taskState,
         JsonObject input,
         DateTimeOffset startedAt,
         CancellationToken cancellationToken)
@@ -182,7 +185,7 @@ internal static class ProcessPaths
         {
             command.Parameters.AddWithValue("instance", instanceId);
             command.Parameters.AddWithValue("paths", cancelledIds);
-            command.Parameters.AddWithValue("closed", ProcessTasks.Closed);
+            command.Parameters.AddWithValue("closed", taskState);
             command.Parameters.AddWithValue("open", ProcessTasks.Open);
             await ReadIdsAsync(command, taskIds, cancellationToken);
         }
@@ -278,6 +281,66 @@ internal static class ProcessPaths
         }
 
         return paths;
+    }
+
+    /// <summary>
+    /// Locks the <c>running</c> and <c>waiting</c> paths of an instance, parents before children and then in id order, and returns
+    /// their ids. An operator's cancel takes this lock after <see cref="LockInstanceAsync"/> and before the call rows, see
+    /// <c>docs/reference/process-operator-commands.md#cancel</c>.
+    /// </summary>
+    public static async Task<IReadOnlyList<Guid>> LockLiveAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    {
+        // The depth is read without a lock. The caller holds the instance lock, which every step that adds a path takes first.
+        var parents = new Dictionary<Guid, Guid?>();
+        await using (var command = new NpgsqlCommand(
+            "SELECT id, parent_path_id FROM axis.process_paths WHERE process_instance_id = @instance",
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("instance", instanceId);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                parents[reader.GetGuid(0)] = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+            }
+        }
+
+        if (parents.Count == 0)
+        {
+            return [];
+        }
+
+        int Depth(Guid id)
+        {
+            var depth = 0;
+            while (parents.TryGetValue(id, out var parent) && parent is { } up)
+            {
+                depth++;
+                id = up;
+            }
+
+            return depth;
+        }
+
+        var ordered = parents.Keys.OrderBy(Depth).ThenBy(id => id).ToArray();
+        var live = new List<Guid>();
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT id FROM axis.process_paths
+            WHERE id = ANY(@ids) AND state IN (@running, @waiting)
+            ORDER BY array_position(@ids, id)
+            FOR UPDATE
+            """,
+            Connection(transaction),
+            transaction))
+        {
+            command.Parameters.AddWithValue("ids", ordered);
+            command.Parameters.AddWithValue("running", ProcessStarts.Running);
+            command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+            await ReadIdsAsync(command, live, cancellationToken);
+        }
+
+        return live;
     }
 
     private static NpgsqlConnection Connection(NpgsqlTransaction transaction) =>

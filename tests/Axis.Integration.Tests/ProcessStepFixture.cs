@@ -14,6 +14,7 @@ using Axis.Data.Records;
 using Axis.Data.Storage;
 using Axis.Policy;
 using Axis.Processes.Instances;
+using Axis.Processes.Records;
 using Axis.Processes.Storage;
 using Axis.Processes.Work;
 using Axis.Server.Tests;
@@ -238,6 +239,28 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         }
 
         return id;
+    }
+
+    /// <summary>
+    /// Links the shipment <paramref name="shipmentId"/> to <paramref name="departments"/> through its
+    /// <c>departments</c> references field, in the order given.
+    /// </summary>
+    public async Task LinkDepartmentsAsync(Guid shipmentId, params Guid[] departments)
+    {
+        Assert.True(Model.TryGetEntity("Shipment", out var shipment));
+        for (var index = 0; index < departments.Length; index++)
+        {
+            await using var command = DataSource.CreateCommand(
+                $"""
+                INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Junction(shipment.Id, "departments"))}
+                    ({EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.TargetColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)})
+                VALUES (@owner, @target, @position)
+                """);
+            command.Parameters.AddWithValue("owner", shipmentId);
+            command.Parameters.AddWithValue("target", departments[index]);
+            command.Parameters.AddWithValue("position", index);
+            await command.ExecuteNonQueryAsync();
+        }
     }
 
     /// <summary>Sets the <c>title</c> of the request <paramref name="id"/>.</summary>
@@ -471,6 +494,64 @@ public sealed class ProcessStepFixture : IAsyncLifetime
             Tenant,
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Answers the task <paramref name="taskId"/> as the user <paramref name="userId"/> with the outcome <paramref name="outcome"/>
+    /// and no values, as the task API does: it locks the task, then completes it in <paramref name="transaction"/>. The caller
+    /// commits when the result is <see cref="TaskCompletionOutcome.Completed"/> and rolls back otherwise.
+    /// </summary>
+    public async Task<TaskCompletionResult> AnswerAsync(
+        NpgsqlTransaction transaction,
+        ApplicationModel model,
+        Guid releaseId,
+        Guid taskId,
+        string userId,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        var task = await TaskQueries.LockAsync(transaction, taskId, cancellationToken);
+        var body = System.Text.Encoding.UTF8.GetBytes(new JsonObject { ["outcome"] = outcome }.ToJsonString());
+        return await TaskCompletionCommand.CompleteLockedAsync(
+            transaction.Connection!,
+            transaction,
+            Tenant,
+            model,
+            releaseId,
+            task,
+            new RecordActor(userId, []),
+            (_, _) => Task.FromResult(model),
+            _ => Task.FromResult<byte[]?>(body),
+            null,
+            NullLoggerFactory.Instance,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Answers the task <paramref name="taskId"/> in a transaction of its own, as <see cref="AnswerAsync"/> does, and commits
+    /// it when the result is <see cref="TaskCompletionOutcome.Completed"/> and rolls it back otherwise.
+    /// </summary>
+    public async Task<TaskCompletionResult> AnswerAndCommitAsync(
+        ApplicationModel model,
+        Guid releaseId,
+        Guid taskId,
+        string userId,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await DataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var result = await AnswerAsync(transaction, model, releaseId, taskId, userId, outcome, cancellationToken);
+        if (result.Outcome == TaskCompletionOutcome.Completed)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return result;
     }
 
     /// <summary>

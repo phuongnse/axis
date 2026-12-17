@@ -241,7 +241,7 @@ describe('groupsOf and readGroups', () => {
     assert.deepEqual(calls, ['docs/p0.md', 'docs/p8.md', 'docs/p16.md'])
   })
 
-  test('stops at a usage-limit answer: no group is asked after it settles, and the step fails with one line', async () => {
+  test('stops at a usage-limit answer: no group is asked after it settles, and the findings read so far are kept', async () => {
     // Forty pages make five groups: four start at once, and the fifth waits for a free lane that the limit takes away.
     const forty = Array.from({ length: 40 }, (_, i) => `docs/p${i}.md`)
     const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -253,25 +253,63 @@ describe('groupsOf and readGroups', () => {
       result: "You've hit your weekly limit · resets 10pm (UTC)",
     })
     const calls = []
-    await assert.rejects(
-      readGroups(groupsOf(forty), async (group) => {
+    const warnings = []
+    const findings = await readGroups(
+      groupsOf(forty),
+      async (group) => {
         calls.push(group[0])
         if (group[0] === 'docs/p0.md') {
           await delay(5)
           return limit
         }
         await delay(20)
-        return JSON.stringify({ structured_output: { findings: [] } })
-      }),
+        const found = group[0] === 'docs/p8.md' ? [finding(group[0], 1, 'wrong')] : []
+        return JSON.stringify({ structured_output: { findings: found } })
+      },
+      (line) => warnings.push(line),
+    )
+    assert.deepEqual(
+      findings.map((f) => f.page),
+      ['docs/p8.md'],
+    )
+    assert.deepEqual(warnings, [
+      "::warning::Stopped at the Claude subscription's usage limit (You've hit your weekly limit · resets 10pm (UTC)): 2 of 5 groups were not read. Their pages are read again at their next turn.",
+    ])
+    assert.deepEqual(calls, ['docs/p0.md', 'docs/p8.md', 'docs/p16.md', 'docs/p24.md'])
+  })
+
+  test('still fails, naming the group with the other failure, when a usage limit comes with it', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) => `docs/p${i}.md`)
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const limit = JSON.stringify({
+      is_error: true,
+      terminal_reason: 'api_error',
+      api_error_status: 429,
+      subtype: 'success',
+      result: "You've hit your weekly limit · resets 10pm (UTC)",
+    })
+    const prose = JSON.stringify({ subtype: 'success', result: 'The `modules/` pages were read, and no finding was found.' })
+    const warnings = []
+    await assert.rejects(
+      readGroups(
+        groupsOf(forty),
+        async (group) => {
+          if (group[0] === 'docs/p0.md') {
+            await delay(5)
+            return limit
+          }
+          await delay(20)
+          return group[0] === 'docs/p8.md' ? prose : JSON.stringify({ structured_output: { findings: [] } })
+        },
+        (line) => warnings.push(line),
+      ),
       (error) => {
-        assert.equal(
-          error.message,
-          "Stopped at the Claude subscription's usage limit (You've hit your weekly limit · resets 10pm (UTC)): 1 of 5 groups were not asked.",
-        )
+        assert.match(error.message, /^docs\/p8\.md…: .*no structured output/)
+        assert.match(error.message, /usage limit/)
         return true
       },
     )
-    assert.deepEqual(calls, ['docs/p0.md', 'docs/p8.md', 'docs/p16.md', 'docs/p24.md'])
+    assert.deepEqual(warnings, [])
   })
 
   test('never runs more asks at once than readers', async () => {

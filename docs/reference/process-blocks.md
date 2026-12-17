@@ -84,7 +84,13 @@ loop, because its own limits end it.
   `times` only.
 - **Passes.** `as` names a pass, and defaults to `pass`. The body reads the item of its pass as
   `<as>.item`, which `forEach` gives, and the number of its pass as `<as>.number`, which counts from 1.
-  Naming the pass keeps a field or a nested repeat from clashing with it.
+  Every expression of a step in the body reads them, and so does `gather.value`. A nested repeat adds its
+  own pass to those of the repeats around it. The pass name exists only there. `times`, `while`, `until` and
+  `stopWhen`, and every step outside the body, read the scope around the repeat, where the pass name is an
+  unknown name. `<as>.item` is a record of the child, target or data source entity, and a path through its
+  fields, such as `line.item.product.name`, counts `<as>.item` as one hop of the path.
+  Naming the pass keeps a field or a nested repeat from clashing with it: two nested repeats that both leave
+  out `as` clash.
 - **Skipping.** An `end` step in the body may have `"skip": true`. It ends its pass, and leaves that pass's
   item out of `gather`.
 - **Gathering.** `gather` is optional. Its `into` names a list variable of the process, and its `value` is
@@ -167,12 +173,13 @@ as the rest of the process. The block codes are on the [process diagnostic codes
 - `AXC0384` at the property, such as `/steps/{i}/maxPasses`: a `while` or `until` has no positive
   `maxPasses`, `maxPasses` or `maxTime` is set on `forEach` or `times`, or `atOnce` is set on `while` or
   `until`, or is not a positive whole number.
-- `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule or the `as` of an outer
-  repeat.
+- `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule, the reserved name `id` or
+  `outer`, or the pass name of an outer repeat. A repeat that leaves out `as` names its pass `pass`, so a
+  nested one needs an `as` of its own.
 - `AXC0386` at `/steps/{i}/skip`: an `end` step has `skip` outside a repeat body.
 - `AXC0084` at `/steps/{i}/waitBetween` or `/steps/{i}/maxTime`: it is not a positive fixed-length duration.
-- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `value` does not
-  give the type its place needs.
+- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `gather.value`
+  does not give the type its place needs.
 
 Variables, error paths and a task's several assignees have their own checks in
 [processes](processes.md#steps): see [variables](processes.md#variables) and

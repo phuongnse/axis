@@ -377,8 +377,12 @@ public static class DiagnosticCodes
     /// <summary>A repeat's <c>maxPasses</c>, <c>maxTime</c> or <c>atOnce</c> does not fit its kind. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
     public const string InvalidRepeatLimits = "AXC0384";
 
+    /// <summary>A repeat's pass name, <c>as</c>, is already taken or reserved. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidRepeatPass = "AXC0385";
+
     /// <summary>An <c>end</c> step has <c>skip</c> where its list of steps is not a repeat body. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
     public const string SkipOutsideRepeat = "AXC0386";
+
     public const string InvalidProcessVariable = "AXC0387";
     public const string UnknownProcessVariable = "AXC0388";
     public const string InvalidTaskUsers = "AXC0390";

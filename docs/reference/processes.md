@@ -255,9 +255,10 @@ and operations, and where each is described:
     positive whole number. `all` decides when every person chooses one outcome. `any` decides on the first
     answer. `majority` decides when more than half choose one outcome, and `count` when `count` people do.
     `otherwise` names one of the task's outcomes, which is taken when no outcome can still win. A task takes
-    no `condition` rule, and takes `count` only with the rule `count`. The task is
+    no `condition` rule, and takes `count` only with the rule `count`. The people counted are those with an
+    `open` or `completed` task, and `majority` needs more than half of them. The task is
     decided as soon as no answer still to come can change its outcome, and the open tasks of the others are
-    then closed.
+    then closed. It takes `otherwise` once no outcome can reach its rule's number with the open tasks left.
 
   The step's transaction evaluates the assignee, creates the task as `open` and sets the instance to
   `waiting`. A `user` expression that gives `null` or blank text fails the step. Completing the task

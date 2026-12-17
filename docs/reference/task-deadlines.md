@@ -103,6 +103,16 @@ the history row's `decision` is `deadline`, and the audit record is `task.expire
 task that is no longer `open` is left alone. If the handler fails, it logs the error type and does
 not fail the instance, since it can fail only when the stored data is inconsistent.
 
+**A task for several people.** _(planned for M38)_ The deadline is the group's, see
+[a task for several people](task-api.md#a-task-for-several-people). Its `task.deadline` item sits on
+the group's first task by id. When the item runs, it locks the whole group in id order and acts on the
+group, even when that first task was already answered. Every `open` task of the group becomes
+`expired` with its own `task.expired` audit record, by `system`, and an answered task stays
+`completed`. The item deletes the `task.escalate` items of every task of the group. The step gets one
+history row with the decision `deadline`, see [History output](process-tables.md#history-output), and
+the instance resumes at `next` once. A group with no `open` task left, such as a decided group, is left
+alone and its item is deleted.
+
 An open task ends exactly one way. Completion, the deadline, an escalation and a reassign lock the
 task row first, and a cancel closes the instance's open tasks in its own transaction, so a task that
 is no longer `open` makes an item do nothing. Completing a task deletes its pending `task.deadline`

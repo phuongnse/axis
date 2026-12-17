@@ -13,9 +13,16 @@
       "label": { "textKey": "shipment.review" },
       "assignee": { "users": { "from": "lines", "user": "sku" } },
       "completion": { "rule": "majority", "otherwise": "approve" },
+      "dueIn": "P3D",
       "form": "ShipmentReview",
-      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "done" }]
+      "outcomes": [
+        { "name": "approve", "label": { "textKey": "task.approve" }, "next": "done" },
+        { "name": "reject", "label": { "textKey": "task.reject" }, "next": "rejected" }
+      ],
+      "escalations": [{ "name": "remind", "after": "P1D", "reassign": { "role": "reviewer" } }],
+      "deadline": { "after": "P5D", "next": "done" }
     },
-    { "name": "done", "type": "end" }
+    { "name": "done", "type": "end" },
+    { "name": "rejected", "type": "end" }
   ]
 }

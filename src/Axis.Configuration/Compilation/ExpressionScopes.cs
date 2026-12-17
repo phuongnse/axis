@@ -29,7 +29,9 @@ namespace Axis.Configuration.Compilation;
 /// paths, and has the rules it is given. A module contract's effect value sees <c>id</c> as a reference
 /// parameter to the contract's entity, then the entity's fields and child collections and the module's
 /// rules, and resolves no paths. A module contract's core validation sees the same <c>id</c> first, then the entity's fields,
-/// computed ones included, and the module's rules.
+/// computed ones included, and the module's rules. A process scope given the <see cref="RepeatPass"/>es of the repeats around a step
+/// adds each pass's name after the fields, as a name whose <c>number</c> and <c>item</c> a path reads, see
+/// <c>docs/reference/process-blocks.md#repeat-step</c>.
 /// </summary>
 public static class ExpressionScopes
 {
@@ -212,23 +214,26 @@ public static class ExpressionScopes
         IEnumerable<ExpressionRule> rules,
         Func<string, EntityResource?> findEntity,
         IEnumerable<string>? modules = null,
-        IEnumerable<(string Name, ExpressionType Type)>? variables = null)
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null,
+        IReadOnlyList<RepeatPass>? passes = null)
     {
         var all = fields.ToList();
+        var hasPasses = passes is { Count: > 0 };
         return Build(
             [
                 ("id", (ExpressionType?)ExpressionType.ReferenceParameter(subjectEntity)),
                 .. all.Select(field => (field.Name, TypeOf(field))),
                 .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
+                .. PassNames(passes),
             ],
             rules,
             CollectionsOf(all, findEntity),
-            ReferenceFieldsOf(findEntity),
+            hasPasses ? PassFieldsOf(passes!, ReferenceFieldsOf(findEntity)) : ReferenceFieldsOf(findEntity),
             modules,
-            referenceCollections: ReferenceCollectionsOf(findEntity),
+            referenceCollections: hasPasses ? PassCollectionsOf(passes!, ReferenceCollectionsOf(findEntity)) : ReferenceCollectionsOf(findEntity),
             labelKeys: LabelKeysOf(all),
             valueLabelKeys: ValueLabelKeysOf(all),
-            referenceLabels: ReferenceLabelsOf(findEntity));
+            referenceLabels: hasPasses ? PassLabelsOf(passes!, ReferenceLabelsOf(findEntity)) : ReferenceLabelsOf(findEntity));
     }
 
     /// <summary>
@@ -262,22 +267,69 @@ public static class ExpressionScopes
     /// <summary>
     /// The scope of a process without a subject: its parameters by name and the named
     /// <paramref name="rules"/>, then the non-list <paramref name="variables"/> of the process, see
-    /// <c>docs/reference/processes.md#variables</c>. The scope has no collections, no <c>id</c> and resolves no paths.
+    /// <c>docs/reference/processes.md#variables</c>. The scope has no collections, no <c>id</c> and resolves no paths, except
+    /// for the <paramref name="passes"/> of the repeats around the step, which it resolves through
+    /// <paramref name="findEntity"/>.
     /// </summary>
     internal static ExpressionScope ForProcessParameters(
         IEnumerable<ProcessParameterDefinition> parameters,
         IEnumerable<ExpressionRule> rules,
         IEnumerable<string>? modules = null,
-        IEnumerable<(string Name, ExpressionType Type)>? variables = null) =>
-        Build(
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null,
+        Func<string, EntityResource?>? findEntity = null,
+        IReadOnlyList<RepeatPass>? passes = null)
+    {
+        var hasPasses = passes is { Count: > 0 };
+        Func<string, EntityResource?> find = findEntity ?? (_ => null);
+        return Build(
             [
                 .. parameters.Select(parameter => (parameter.Name, (ExpressionType?)TypeOf(parameter.Type))),
                 .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
+                .. PassNames(passes),
             ],
             rules,
             collections: null,
-            referenceFields: null,
-            modules);
+            referenceFields: hasPasses ? PassFieldsOf(passes!, ReferenceFieldsOf(find)) : null,
+            modules,
+            referenceCollections: hasPasses ? PassCollectionsOf(passes!, ReferenceCollectionsOf(find)) : null,
+            referenceLabels: hasPasses ? PassLabelsOf(passes!, ReferenceLabelsOf(find)) : null);
+    }
+
+    /// <summary>
+    /// The pass of a <c>repeat</c> step, which a step in its body and its <c>gather.value</c> read by <see cref="Name"/>.
+    /// <c>&lt;name&gt;.number</c> is an integer. <c>&lt;name&gt;.item</c> is a record of <see cref="ItemEntity"/>, and
+    /// is unknown when that is null. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    internal sealed record RepeatPass(string Name, string? ItemEntity);
+
+    /// <summary>
+    /// The target a pass's name refers to. It has a space, so no entity, whose name has none, can have it.
+    /// </summary>
+    private static string PassTarget(string name) => $"{name} pass";
+
+    private static IEnumerable<(string Name, ExpressionType? Type)> PassNames(IReadOnlyList<RepeatPass>? passes) =>
+        (passes ?? []).Select(pass => (pass.Name, (ExpressionType?)ExpressionType.Reference(PassTarget(pass.Name))));
+
+    private static RepeatPass? PassOf(IReadOnlyList<RepeatPass> passes, string target) =>
+        passes.FirstOrDefault(pass => string.Equals(PassTarget(pass.Name), target, StringComparison.Ordinal));
+
+    /// <summary>The type of <c>number</c> and <c>item</c> of a pass, or null for any other name.</summary>
+    private static ExpressionType? PassFieldType(RepeatPass pass, string name) =>
+        string.Equals(name, "number", StringComparison.OrdinalIgnoreCase) ? ExpressionType.Integer
+        : string.Equals(name, "item", StringComparison.OrdinalIgnoreCase) && pass.ItemEntity is { } item ? ExpressionType.Reference(item)
+        : null;
+
+    /// <summary>Resolves a pass's own fields, and gives any other target to <paramref name="inner"/>.</summary>
+    private static ReferenceFieldResolver PassFieldsOf(IReadOnlyList<RepeatPass> passes, ReferenceFieldResolver inner) =>
+        (target, name) => PassOf(passes, target) is { } pass ? PassFieldType(pass, name) : inner(target, name);
+
+    private static ReferenceLabelResolver PassLabelsOf(IReadOnlyList<RepeatPass> passes, ReferenceLabelResolver inner) =>
+        (target, name) => PassOf(passes, target) is { } pass
+            ? PassFieldType(pass, name) is { } type ? new ExpressionScopeField(name.ToLowerInvariant(), type, null) : null
+            : inner(target, name);
+
+    private static ReferenceCollectionResolver PassCollectionsOf(IReadOnlyList<RepeatPass> passes, ReferenceCollectionResolver inner) =>
+        (target, name) => PassOf(passes, target) is not null ? null : inner(target, name);
 
     /// <summary>
     /// The scope of an endpoint's mapping expression: the input fields only, typed as data source

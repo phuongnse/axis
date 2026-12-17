@@ -2663,7 +2663,7 @@ public sealed class ProcessCompilerTests
         static string Nested(int level) =>
             level > 6
                 ? """[{ "name": "leaf", "type": "end" }]"""
-                : $$"""[{ "name": "r{{level}}", "type": "repeat", "times": "2", "start": "{{(level == 6 ? "leaf" : $"r{level + 1}")}}", "next": "e{{level}}", "steps": {{Nested(level + 1)}} }, { "name": "e{{level}}", "type": "end" }]""";
+                : $$"""[{ "name": "r{{level}}", "type": "repeat", "times": "2", "as": "p{{level}}", "start": "{{(level == 6 ? "leaf" : $"r{level + 1}")}}", "next": "e{{level}}", "steps": {{Nested(level + 1)}} }, { "name": "e{{level}}", "type": "end" }]""";
         using var folder = Folder(Process("Order", Nested(1), start: "r1"));
 
         var result = ApplicationCompiler.Compile(folder.Path);
@@ -2672,6 +2672,283 @@ public sealed class ProcessCompilerTests
         Assert.Equal(
             (DiagnosticCodes.BlockTooDeep, "/steps/0" + string.Concat(Enumerable.Repeat("/steps/0", 5))),
             (diagnostic.Code, diagnostic.Path));
+    }
+
+    private const string PassGather = """ "as": "line", "gather": { "into": "quantities", "value": "line.item.quantity" } """;
+
+    [Fact]
+    public void A_for_each_repeat_that_names_its_pass_and_gathers_a_value_compiles_into_the_model()
+    {
+        using var folder = Folder(Process(
+            "Order", RepeatSteps(
+                $$""" "forEach": "lines", "atOnce": 5, {{PassGather}} """,
+                body: """
+                    [
+                      { "name": "check", "type": "decision", "branches": [{ "name": "later", "when": "line.number > 2 and line.item.quantity > 1", "next": "skipLine" }], "otherwise": "keep" },
+                      { "name": "skipLine", "type": "end", "skip": true },
+                      { "name": "keep", "type": "end" }
+                    ]
+                    """,
+                start: "check"),
+            start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var repeat = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        Assert.Equal("line", repeat.As);
+        Assert.Equal(("quantities", "line.item.quantity"), (repeat.Gather?.Into, repeat.Gather?.Value.Expression));
+        var decision = Assert.IsType<DecisionStepModel>(repeat.Steps[0]);
+        Assert.Equal("line.number > 2 and line.item.quantity > 1", decision.Branches[0].When.Expression);
+    }
+
+    [Fact]
+    public void A_repeat_without_as_names_its_pass_pass_and_gathers_nothing()
+    {
+        using var folder = Folder(Process(
+            "Order", RepeatSteps(
+                """ "times": "3" """,
+                body: """
+                    [
+                      { "name": "check", "type": "decision", "branches": [{ "name": "later", "when": "pass.number > 1", "next": "keep" }], "otherwise": "keep" },
+                      { "name": "keep", "type": "end" }
+                    ]
+                    """,
+                start: "check"),
+            start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        var repeat = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model!.Processes).Steps[0]);
+        Assert.Equal("pass", repeat.As);
+        Assert.Null(repeat.Gather);
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("STATUS")]
+    [InlineData("lines")]
+    [InlineData("NeedsReview")]
+    [InlineData("id")]
+    [InlineData("outer")]
+    public void A_pass_name_that_is_taken_or_reserved_is_reported_at_the_as(string name)
+    {
+        using var folder = Folder(Process("Order", RepeatSteps($$""" "times": "3", "as": "{{name}}" """), start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidRepeatPass, "/steps/0/as"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains($"'{name}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_pass_name_that_names_a_parameter_is_reported_at_the_as_in_a_process_without_a_subject()
+    {
+        using var folder = Folder(Process("Order", """[{ "name": "done", "type": "end" }]""", start: "done"))
+            .With("processes/order-review.json", SubjectlessProcess(
+                """[{ "name": "count", "type": "integer" }]""",
+                RepeatSteps(""" "times": "3", "as": "count" """, body: """[{ "name": "bump", "type": "end" }]"""),
+                start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidRepeatPass, "/steps/0/as"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("parameter 'count'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("total")]
+    [InlineData("TAGS")]
+    public void A_pass_name_that_names_a_variable_is_reported_at_the_as(string name)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps($$""" "times": "3", "as": "{{name}}" """),
+            start: "loop",
+            variables: """[{ "name": "total", "type": "integer" }, { "name": "tags", "type": "text", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidRepeatPass, "/steps/0/as"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("process variable", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_set_variables_step_in_a_repeat_body_reads_the_variables_and_the_pass()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(
+                """ "times": "3" """,
+                body: """
+                    [
+                      { "name": "bump", "type": "operation", "operation": "setVariables", "set": { "total": "total + pass.number" }, "next": "bumped" },
+                      { "name": "bumped", "type": "end" }
+                    ]
+                    """),
+            start: "loop",
+            variables: """[{ "name": "total", "type": "integer" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var repeat = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        var set = Assert.IsType<SetVariablesStepModel>(repeat.Steps[0]);
+        Assert.Equal([("total", "total + pass.number")], set.Set.Select(assignment => (assignment.Variable, assignment.Value.Expression)));
+    }
+
+    [Theory]
+    [InlineData(""" "as": "line" """, """ "as": "LINE" """)]
+    [InlineData("", "")]
+    public void A_nested_repeat_that_repeats_an_outer_pass_name_is_reported_at_its_nested_as(string outerAs, string innerAs)
+    {
+        var outer = outerAs.Length == 0 ? "" : $", {outerAs}";
+        var inner = innerAs.Length == 0 ? "" : $", {innerAs}";
+        using var folder = Folder(Process(
+            "Order", RepeatSteps(
+                $$""" "forEach": "lines"{{outer}} """,
+                body: $$"""
+                    [
+                      { "name": "again", "type": "repeat", "times": "2"{{inner}}, "start": "innerEnd", "next": "bumped", "steps": [{ "name": "innerEnd", "type": "end" }] },
+                      { "name": "bumped", "type": "end" }
+                    ]
+                    """,
+                start: "again"),
+            start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidRepeatPass, "/steps/0/steps/0/as"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("'loop'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nested_repeat_with_a_name_of_its_own_reads_both_passes()
+    {
+        using var folder = Folder(Process(
+            "Order", RepeatSteps(
+                """ "forEach": "lines", "as": "line" """,
+                body: """
+                    [
+                      { "name": "again", "type": "repeat", "times": "line.number", "as": "round", "start": "check", "next": "bumped",
+                        "gather": { "into": "pairs", "value": "line.item.quantity * round.number" },
+                        "steps": [
+                          { "name": "check", "type": "decision", "branches": [{ "name": "late", "when": "round.number > line.number", "next": "stop" }], "otherwise": "stop" },
+                          { "name": "stop", "type": "end" }
+                        ] },
+                      { "name": "bumped", "type": "end" }
+                    ]
+                    """,
+                start: "again"),
+            start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        var outer = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model!.Processes).Steps[0]);
+        var inner = Assert.IsType<RepeatStepModel>(outer.Steps[0]);
+        Assert.Equal(("round", "line.number"), (inner.As, inner.Times?.Expression));
+        Assert.Equal("line.item.quantity * round.number", inner.Gather?.Value.Expression);
+    }
+
+    [Fact]
+    public void A_step_after_a_repeat_that_reads_its_pass_is_reported_as_an_unknown_name_at_the_expression()
+    {
+        using var folder = Folder(Process(
+            "Order", $$"""
+                [
+                  { "name": "loop", "type": "repeat", "forEach": "lines", "as": "line", "start": "bump", "next": "check", "steps": {{RepeatBody}} },
+                  { "name": "check", "type": "decision", "branches": [{ "name": "later", "when": "line.number > 1", "next": "done" }], "otherwise": "done" },
+                  { "name": "done", "type": "end" }
+                ]
+                """,
+            start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((ExpressionDiagnosticCodes.UnknownName, "/steps/1/branches/0/when"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Theory]
+    [InlineData(""" "while": "line.number < 3", "maxPasses": 3, "as": "line" """, "/steps/0/while")]
+    [InlineData(""" "times": "line.number", "as": "line" """, "/steps/0/times")]
+    [InlineData(""" "times": "3", "stopWhen": "line.number > 1", "as": "line" """, "/steps/0/stopWhen")]
+    public void A_repeats_own_limit_does_not_read_its_own_pass(string properties, string path)
+    {
+        using var folder = Folder(Process("Order", RepeatSteps(properties), start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((ExpressionDiagnosticCodes.UnknownName, path), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Theory]
+    [InlineData("line.item.", ExpressionDiagnosticCodes.SyntaxError)]
+    [InlineData("line.item.nope", ExpressionDiagnosticCodes.UnknownName)]
+    [InlineData("line.nope", ExpressionDiagnosticCodes.UnknownName)]
+    [InlineData("pass.number", ExpressionDiagnosticCodes.UnknownName)]
+    [InlineData("line.number + 'x'", ExpressionDiagnosticCodes.TypeMismatch)]
+    public void A_gathered_value_that_does_not_check_is_reported_at_the_value_with_its_own_code(string value, string code)
+    {
+        using var folder = Folder(Process(
+            "Order", RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "quantities", "value": "{{value}}" } """), start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((code, "/steps/0/gather/value"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_pass_item_of_a_for_each_over_a_data_source_resolves_the_entitys_fields_in_a_process_without_a_subject()
+    {
+        using var folder = Folder(Process("Order", """[{ "name": "done", "type": "end" }]""", start: "done"))
+            .With("data-sources/order-list.json", """
+                { "id": "77777777-7777-4777-8777-777777777771", "kind": "dataSource", "name": "OrderList", "formatVersion": 1, "entity": "Order",
+                  "fields": [ { "name": "status", "path": "status" } ] }
+                """)
+            .With("processes/order-review.json", SubjectlessProcess(
+                """[{ "name": "count", "type": "integer" }]""",
+                RepeatSteps(
+                    """ "forEach": { "dataSource": "OrderList" }, "gather": { "into": "statuses", "value": "pass.item.status" } """,
+                    body: """
+                        [
+                          { "name": "check", "type": "decision", "branches": [{ "name": "big", "when": "pass.item.amount > count and pass.number > 1", "next": "keep" }], "otherwise": "keep" },
+                          { "name": "keep", "type": "end" }
+                        ]
+                        """,
+                    start: "check"),
+                start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        var repeat = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model!.Processes).Steps[0]);
+        Assert.Equal(("pass", "pass.item.status"), (repeat.As, repeat.Gather?.Value.Expression));
+    }
+
+    [Fact]
+    public void A_pass_item_of_a_for_each_over_a_child_collection_does_not_reach_a_field_of_the_subject()
+    {
+        using var folder = Folder(Process(
+            "Order", RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "statuses", "value": "line.item.status" } """), start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((ExpressionDiagnosticCodes.UnknownName, "/steps/0/gather/value"), (diagnostic.Code, diagnostic.Path));
     }
 
     [Fact]
