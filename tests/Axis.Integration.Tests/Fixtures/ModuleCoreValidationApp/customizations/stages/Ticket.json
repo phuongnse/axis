@@ -4,7 +4,10 @@
   "formatVersion": 1,
   "target": "stages/Ticket",
   "changes": {
-    "fields": [{ "name": "costCenter", "type": "text", "maxLength": 50 }],
+    "fields": [
+      { "name": "costCenter", "type": "text", "maxLength": 50 },
+      { "name": "decidedBy", "type": "text", "maxLength": 100 }
+    ],
     "validations": [
       {
         "name": "titleNotBlockedByLayer",
