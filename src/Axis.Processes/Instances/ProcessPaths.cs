@@ -55,7 +55,8 @@ internal static class ProcessPaths
     /// <summary>
     /// Inserts the passes of a <c>repeat</c> block in one statement: pass <c>i</c> of <paramref name="items"/> gets the number <c>i</c> counting from 1
     /// and the item id <c>items[i - 1]</c>, or no item for <see langword="null"/>. The first <paramref name="atOnce"/> passes are <c>running</c> at
-    /// <paramref name="start"/>, the others <c>waiting</c> for their turn with no step. Returns the ids of the passes that run. See
+    /// <paramref name="start"/>, the others <c>waiting</c> for their turn with no step. The numbers count from <paramref name="firstPass"/>, which is
+    /// above 1 for the next pass of a <c>while</c> or <c>until</c> repeat. Returns the ids of the passes that run. See
     /// <c>docs/reference/process-execution.md#paths</c>.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> InsertPassesAsync(
@@ -65,13 +66,14 @@ internal static class ProcessPaths
         IReadOnlyList<Guid?> items,
         int atOnce,
         string start,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int firstPass = 1)
     {
         var ids = items.Select(_ => Guid.CreateVersion7()).ToArray();
-        var passes = Enumerable.Range(1, items.Count).ToArray();
+        var passes = Enumerable.Range(firstPass, items.Count).ToArray();
         var itemIds = items.Select(item => item?.ToString("D")).ToArray();
-        var states = passes.Select(pass => pass <= atOnce ? ProcessStarts.Running : ProcessStarts.Waiting).ToArray();
-        var steps = passes.Select(pass => pass <= atOnce ? start : null).ToArray();
+        var states = passes.Select(pass => pass - firstPass < atOnce ? ProcessStarts.Running : ProcessStarts.Waiting).ToArray();
+        var steps = passes.Select(pass => pass - firstPass < atOnce ? start : null).ToArray();
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO axis.process_paths (id, process_instance_id, parent_path_id, block, branch, pass, item, state, step, revision)
@@ -89,6 +91,33 @@ internal static class ProcessPaths
         command.Parameters.Add(new NpgsqlParameter("steps", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = steps });
         await command.ExecuteNonQueryAsync(cancellationToken);
         return [.. ids.Take(Math.Min(atOnce, ids.Length))];
+    }
+
+    /// <summary>
+    /// Whether more than <paramref name="max"/> has passed, by the database clock, since the first pass row of a <c>repeat</c> block was created.
+    /// See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    public static async Task<bool> PastAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid? parentPathId,
+        string block,
+        TimeSpan max,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT coalesce(now() - min(created_at) > @max, false)
+            FROM axis.process_paths
+            WHERE process_instance_id = @instance AND parent_path_id IS NOT DISTINCT FROM @parent AND block = @block
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.Add(new NpgsqlParameter("max", NpgsqlDbType.Interval) { Value = max });
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     /// <summary>
