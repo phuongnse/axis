@@ -120,7 +120,9 @@ public static class ProcessStarter
                 ?? await RecordQueries.GetAsync(connection, application, entity, subjectId, cancellationToken)
                 ?? throw new InvalidOperationException("The subject record of a start could not be read in its transaction.");
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
-            var result = await RecordExpressions.EvaluateAsync(connection, application, entity, record, condition.Expression, now, cancellationToken);
+            // The condition reads the variables' start values, see docs/reference/processes.md#variables.
+            var result = await RecordExpressions.EvaluateAsync(
+                connection, application, entity, record, condition.Expression, now, null, InstanceVariables.Values(process, InstanceVariables.Start(process)).Values, cancellationToken);
             if (result.Value is not true)
             {
                 return new ProcessStartResult(ProcessStartOutcome.ConditionFailed, condition.Message.TextKey, result.Error?.Kind);
@@ -144,6 +146,7 @@ public static class ProcessStarter
             AccountableUser = accountableUser,
             StartedBy = startedBy.ToJson(),
             DecisionTask = decisionTask,
+            Variables = InstanceVariables.Start(process).ToJsonString(),
         };
         return await InsertAsync(connection, transaction, tenantId, application, releaseId, process, instance, actorId, details, cancellationToken);
     }
@@ -205,7 +208,7 @@ public static class ProcessStarter
         if (process.StartCondition is { } condition)
         {
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
-            var result = ProcessParameters.Evaluate(condition.Expression, ProcessParameters.Values(process, parameters), now, application.TimeZone);
+            var result = ProcessParameters.Evaluate(condition.Expression, ProcessParameters.Values(process, parameters, InstanceVariables.Values(process, InstanceVariables.Start(process))), now, application.TimeZone);
             if (result.Value is not true)
             {
                 return new ProcessStartResult(ProcessStartOutcome.ConditionFailed, condition.Message.TextKey, result.Error?.Kind);
@@ -228,6 +231,7 @@ public static class ProcessStarter
             AccountableUser = accountableUser,
             StartedBy = startedBy.ToJson(),
             DecisionTask = decisionTask,
+            Variables = InstanceVariables.Start(process).ToJsonString(),
         };
         return await InsertAsync(connection, transaction, tenantId, application, releaseId, process, instance, actorId, details, cancellationToken);
     }

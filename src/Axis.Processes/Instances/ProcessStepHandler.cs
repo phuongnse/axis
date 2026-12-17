@@ -44,6 +44,7 @@ namespace Axis.Processes.Instances;
 /// writes nothing. An operation step, a <c>createRecord</c> step, a <c>raiseEvent</c> step and a
 /// <c>subProcess</c> step take the application's start lock shared before they read an entity table,
 /// since they can start instances.
+/// A <c>setVariables</c> step evaluates its values and writes the instance's variables in its own move, with no value in the history output, an audit record or a log.
 /// A <c>subProcess</c> step starts its child as <c>system</c> on the release the parent is pinned to,
 /// after the parent's move to <c>waiting</c>, and writes no audit record of its own: the child's
 /// <c>process.started</c> record names the parent. The end step of a child queues the
@@ -224,6 +225,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         // writes what the first run would have, not the operator who retried it.
         var accountability = new ExpressionAccountability(instance.AccountableUser, instance.DecisionTask?.ToString("D"));
 
+        // The variables the step reads, see docs/reference/processes.md#variables. An instance that started before the column reads each as its start value.
+        var variables = InstanceVariables.Values(process, instance.Variables);
+
         // With a subject, the step's expressions read the record. Without one, they read the stored
         // parameter values, and no record is locked, read or written.
         EntityModel? entity = null;
@@ -273,7 +277,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 ? await PendingComputedReads.ApplyAsync(context.Connection, context.Transaction, release.Model, subjectEntity, stored, cancellationToken, model)
                 : stored;
             var subject = record;
-            evaluate = expression => RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, cancellationToken);
+            evaluate = expression => variables.Inexact is { } inexactVariable
+                ? Task.FromResult(new ExpressionEvaluationResult(null, ProcessValues.InexactError("variable", inexactVariable)))
+                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, cancellationToken);
             rowSource = collection => ReadRowsAsync(context, model, subjectEntity, subject, collection, instance, step, input, cancellationToken);
         }
         else
@@ -299,7 +305,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 active = await models.FindActiveAsync(context, instance.ApplicationId, cancellationToken);
             }
 
-            var values = ProcessParameters.Values(process, instance.Parameters);
+            var values = ProcessParameters.Values(process, instance.Parameters, variables);
             evaluate = expression => Task.FromResult(ProcessParameters.Evaluate(expression, values, instance.Now, model.TimeZone, accountability));
         }
 
@@ -316,6 +322,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         JsonObject details;
         string? action;
         string? endResult = null;
+        string? variablesJson = null;
         DateTimeOffset? timerDueAt = null;
         Guid? matchedEventId = null;
         PendingChild? child = null;
@@ -707,13 +714,32 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 details = new JsonObject();
                 action = null;
                 break;
+            case SetVariablesStepModel setStep:
+                if (!TryFind(setStep.Next, out var afterSet))
+                {
+                    throw Failure($"The process '{process.Name}' has no step '{setStep.Next}'.", instance, input);
+                }
+
+                // The values are written in this step's move, see docs/reference/process-tables.md#process-instances. None goes to the output, an audit record or a log.
+                variablesJson = (await SetVariablesAsync(evaluate, process, setStep, instance, input)).ToJsonString();
+                state = ProcessStarts.Running;
+                nextStep = afterSet.Name;
+                decision = null;
+                output = new JsonObject
+                {
+                    ["next"] = afterSet.Name,
+                    ["variables"] = new JsonArray([.. setStep.Set.Select(assignment => (JsonNode?)JsonValue.Create(assignment.Variable))]),
+                };
+                details = new JsonObject { ["step"] = step.Name, ["next"] = afterSet.Name };
+                action = AuditActions.ProcessStepCompleted;
+                break;
             default:
                 throw Failure($"The engine cannot run the step '{step.Name}' of type '{step.GetType().Name}'.", instance, input);
         }
 
         // A step of a path writes the path's row and never the instance's, so two paths never fight over one revision.
         var advanced = path is null
-            ? await ProcessSteps.TryAdvanceAsync(context.Transaction, instance.Id, instance.Revision, state, nextStep, endResult, cancellationToken)
+            ? await ProcessSteps.TryAdvanceAsync(context.Transaction, instance.Id, instance.Revision, state, nextStep, endResult, variablesJson, cancellationToken)
             : await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, state, nextStep, cancellationToken);
         if (!advanced)
         {
@@ -1297,6 +1323,36 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         }
 
         return values;
+    }
+
+    /// <summary>
+    /// Evaluates the value of each variable a <c>setVariables</c> step sets, in order, and returns the instance's variables with them
+    /// written, see <see href="docs/reference/processes.md#variables">variables</see>. A value that fails at run time fails the step, and
+    /// then no variable is written.
+    /// </summary>
+    private static async Task<JsonObject> SetVariablesAsync(
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
+        ProcessModel process,
+        SetVariablesStepModel step,
+        LoadedInstance instance,
+        JsonObject input)
+    {
+        var values = new List<(ProcessVariableModel Variable, object? Value)>();
+        foreach (var assignment in step.Set)
+        {
+            var variable = process.Variables.FirstOrDefault(candidate => string.Equals(candidate.Name, assignment.Variable, StringComparison.OrdinalIgnoreCase))
+                ?? throw Failure($"The process '{process.Name}' has no variable '{assignment.Variable}'.", instance, input);
+            var result = await evaluate(assignment.Value);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure($"value of the variable '{variable.Name}'", step, error, instance, input);
+            }
+
+            values.Add((variable, result.Value));
+        }
+
+        return InstanceVariables.Merge(process, instance.Variables, values)
+            ?? throw Failure($"A value of the step '{step.Name}' does not fit its variable.", instance, input);
     }
 
     /// <summary>

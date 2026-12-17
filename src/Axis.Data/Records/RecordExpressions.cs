@@ -38,11 +38,13 @@ public static class RecordExpressions
         ExpressionModel expression,
         DateTimeOffset now,
         CancellationToken cancellationToken = default) =>
-        EvaluateAsync(connection, application, entity, record, expression, now, null, cancellationToken);
+        EvaluateAsync(connection, application, entity, record, expression, now, null, null, cancellationToken);
 
     /// <summary>
     /// Evaluates like the overload without <paramref name="accountability"/>, and
-    /// <c>accountableUser()</c> and <c>decisionTask()</c> give its values.
+    /// <c>accountableUser()</c> and <c>decisionTask()</c> give its values. The <paramref name="names"/> are more
+    /// values the expression reads by name, such as a process's variables. They come after the record's fields and
+    /// collections, and <c>id</c> still wins.
     /// </summary>
     public static async Task<ExpressionEvaluationResult> EvaluateAsync(
         NpgsqlConnection connection,
@@ -52,6 +54,7 @@ public static class RecordExpressions
         ExpressionModel expression,
         DateTimeOffset now,
         ExpressionAccountability? accountability,
+        IReadOnlyDictionary<string, object?>? names,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -81,6 +84,11 @@ public static class RecordExpressions
         if (!RecordCollections.TryAdd(application, entity, record, [], subject, errors, sets))
         {
             return InexactRow(application, entity, errors);
+        }
+
+        foreach (var (name, value) in names ?? new Dictionary<string, object?>())
+        {
+            subject[name] = (value, true);
         }
 
         // The record's own id comes last, so it wins over a field named id, as in the checker's scope.
