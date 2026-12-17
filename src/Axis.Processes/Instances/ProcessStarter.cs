@@ -122,7 +122,7 @@ public static class ProcessStarter
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
             // The condition reads the variables' start values, see docs/reference/processes.md#variables.
             var result = await RecordExpressions.EvaluateAsync(
-                connection, application, entity, record, condition.Expression, now, null, InstanceVariables.Values(process, InstanceVariables.Start(process)).Values, cancellationToken);
+                connection, application, entity, record, condition.Expression, now, null, InstanceVariables.Values(process, InstanceVariables.Start(process)).Values, cancellationToken: cancellationToken);
             if (result.Value is not true)
             {
                 return new ProcessStartResult(ProcessStartOutcome.ConditionFailed, condition.Message.TextKey, result.Error?.Kind);

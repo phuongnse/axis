@@ -7,7 +7,9 @@ namespace Axis.Processes.Instances;
 
 /// <summary>
 /// Reads the stored parameter values of a process without a subject and evaluates its expressions
-/// over them. The expressions read no record, so no record is locked or read.
+/// over them. The expressions read no record, so no record is locked or read. In the body of a <c>repeat</c> step
+/// they read the pass's <c>number</c> and <c>item</c> id, see
+/// <see href="docs/reference/process-blocks.md#repeat-step">the repeat step</see>. A path through the item is not read.
 /// </summary>
 internal static class ProcessParameters
 {
@@ -40,8 +42,10 @@ internal static class ProcessParameters
     /// Maps each parameter the process declares to the CLR value the interpreter reads, matching names
     /// ignoring letter case. A parameter the values lack reads as null. The <paramref name="variables"/> join the
     /// values, see <see href="docs/reference/processes.md#variables">variables</see>. A parameter cannot share a variable's name (AXC0387).
+    /// The <paramref name="pass"/> is the pass of the <c>repeat</c> step an expression runs in. Its name joins the values after the
+    /// parameters and variables, so one of the same name wins, as in the checker's scope.
     /// </summary>
-    public static ParameterValues Values(ProcessModel process, JsonObject? parameters, VariableValues? variables = null)
+    public static ParameterValues Values(ProcessModel process, JsonObject? parameters, VariableValues? variables = null, ExpressionPass? pass = null)
     {
         ArgumentNullException.ThrowIfNull(process);
         var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -68,8 +72,23 @@ internal static class ProcessParameters
             values[parameter.Name] = value;
         }
 
-        return new ParameterValues(new ExpressionValues(values), inexact, inexactVariable);
+        if (pass is not null)
+        {
+            values.TryAdd(pass.Name, ExpressionPass.Key);
+        }
+
+        return new ParameterValues(new ExpressionValues(values), inexact, inexactVariable, pass);
     }
+
+    /// <summary>
+    /// The resolver of the pass's own target, or null without a pass, so an expression that names a record still fails as before.
+    /// </summary>
+    private static ExpressionRecordResolver? PassRecords(ExpressionPass? pass) =>
+        pass is null
+            ? null
+            : (target, id) => pass.TryResolve(target, out var passValues)
+                ? passValues
+                : throw new InvalidOperationException($"The record '{id}' of '{target}' is not read in a process without a subject.");
 
     /// <summary>
     /// Evaluates <paramref name="expression"/> over <paramref name="values"/>, with <paramref name="now"/> as
@@ -83,15 +102,15 @@ internal static class ProcessParameters
         ArgumentNullException.ThrowIfNull(timeZone);
         return values.InexactError() is { } inexact
             ? new ExpressionEvaluationResult(null, inexact)
-            : ExpressionInterpreter.Evaluate(expression.Syntax, expression.Check, values.Values, null, now, timeZone, accountability: accountability);
+            : ExpressionInterpreter.Evaluate(expression.Syntax, expression.Check, values.Values, PassRecords(values.Pass), now, timeZone, accountability: accountability);
     }
 }
 
 /// <summary>
 /// The values of a process's parameters and variables, the name of the first parameter that cannot be held exactly as a decimal, or null,
-/// and the name of the first variable that cannot, or null.
+/// the name of the first variable that cannot, or null, and the pass of the repeat step the expression runs in, or null.
 /// </summary>
-internal sealed record ParameterValues(ExpressionValues Values, string? Inexact, string? InexactVariable = null)
+internal sealed record ParameterValues(ExpressionValues Values, string? Inexact, string? InexactVariable = null, ExpressionPass? Pass = null)
 {
     /// <summary>The run-time error of the first stored decimal that cannot be held exactly, or null when all can.</summary>
     public ExpressionRuntimeError? InexactError() =>

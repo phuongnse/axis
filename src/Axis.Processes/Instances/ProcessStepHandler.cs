@@ -297,7 +297,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             var subject = record;
             evaluate = expression => variables.Inexact is { } inexactVariable
                 ? Task.FromResult(new ExpressionEvaluationResult(null, ProcessValues.InexactError("variable", inexactVariable)))
-                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, cancellationToken);
+                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, cancellationToken: cancellationToken);
             rowSource = collection => ReadRowsAsync(context, model, subjectEntity, subject, collection, instance, step, input, cancellationToken);
         }
         else
