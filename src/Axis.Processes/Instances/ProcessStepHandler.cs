@@ -62,6 +62,7 @@ namespace Axis.Processes.Instances;
 /// and starts the first pass, or the first <c>atOnce</c> passes. Each pass runs the body on its own path and reads its own number and item, and the <c>end</c> that ends a pass starts the
 /// waiting pass with the lowest number. The repeat goes on when its last pass ends, see <c>docs/reference/process-blocks.md#repeat-step</c>. Its passes that start at once count against
 /// <see cref="PathLimits.MaxPathsAtOnce"/>, and any other kind or option of a repeat fails the step with a fixed text and no problem code.
+/// A repeat with more items than <see cref="PathLimits.MaxRepeatItems"/>, or more passes than <see cref="PathLimits.MaxRepeatPasses"/>, fails with the problem <c>limit</c> and starts no path.
 /// </summary>
 internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathLimits limits, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
 {
@@ -764,7 +765,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                     throw Failure($"The process '{process.Name}' has no step '{repeat.Next}'.", instance, input);
                 }
 
-                var items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, instance, input, cancellationToken);
+                var items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, limits.MaxRepeatItems, instance, input, cancellationToken);
+                if (items.Count > limits.MaxRepeatPasses)
+                {
+                    // Checked after the items limit and before any path is written, see docs/reference/process-execution.md#paths.
+                    throw RepeatLimit(repeat, "Worker:MaxRepeatPasses", limits.MaxRepeatPasses, "passes", instance, input);
+                }
+
                 decision = null;
                 if (items.Count == 0)
                 {
@@ -1241,6 +1248,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         RepeatStepModel repeat,
         EntityModel? subjectEntity,
         Record? subject,
+        int maxItems,
         LoadedInstance instance,
         JsonObject input,
         CancellationToken cancellationToken)
@@ -1254,8 +1262,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             }
 
             var number = result.Value is long count ? count : 0;
-            return number > int.MaxValue
-                ? throw Failure($"The times of the repeat '{repeat.Name}' is more than {int.MaxValue}.", instance, input)
+
+            // Checked before the list is built, so a huge number allocates nothing, see docs/reference/process-execution.md#paths.
+            return number > maxItems
+                ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
                 : [.. Enumerable.Repeat<Guid?>(null, (int)Math.Max(number, 0))];
         }
 
@@ -1273,7 +1283,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         {
             var child = model.FindEntity(field.Target!.Id)
                 ?? throw Failure($"The release has no entity '{field.Target.Id}'.", instance, input);
-            return [.. (await RecordQueries.ReadRowIdsAsync(context.Connection, child, subject.Id, cancellationToken)).Select(id => (Guid?)id)];
+            var rowIds = await RecordQueries.ReadRowIdsAsync(context.Connection, child, subject.Id, cancellationToken);
+            return rowIds.Count > maxItems
+                ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
+                : [.. rowIds.Select(id => (Guid?)id)];
         }
 
         var ids = new List<Guid?>();
@@ -1284,8 +1297,14 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 : throw Failure($"The references field '{field.Name}' of the repeat '{repeat.Name}' holds a value that is no record id.", instance, input));
         }
 
-        return ids;
+        return ids.Count > maxItems
+            ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
+            : ids;
     }
+
+    /// <summary>The failure of a <c>repeat</c> step that would pass a repeat limit, with the problem <c>limit</c> and a fixed text.</summary>
+    private static ProcessStepException RepeatLimit(RepeatStepModel repeat, string setting, int value, string unit, LoadedInstance instance, JsonObject input) =>
+        Failure($"The repeat '{repeat.Name}' would pass the limit {setting} of {value} {unit}.", instance, input, StepProblem.Limit);
 
     /// <summary>
     /// Works out what a <c>subProcess</c> step starts: the child process in the pinned release, the

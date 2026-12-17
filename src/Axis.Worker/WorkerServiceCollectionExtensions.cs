@@ -38,7 +38,7 @@ public static class WorkerServiceCollectionExtensions
     /// A worker in a cell also measures the storage of each tenant every hour and counts the work items it runs and the emails it sends for each tenant per UTC day, in the platform database over <c>ConnectionStrings:Platform</c>. It also counts each tenant's enabled realm users and applications and copies its emails sent into the day's usage row every hour, reading the tenant's Studio folder under <c>Studio:ApplicationsPath</c> and creating none, and brings the first-login deny step of each tenant's realm in step with its <c>users</c> quota every hour. An email past the tenant's <c>emailsPerDay</c> quota waits until 00:00 UTC. The dry run or commit of an import waits for a <c>concurrentImports</c> lease of the tenant, and is due again in one second when none is free.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The tenant, worker, health or cell configuration is invalid, <c>Worker:StatementTimeout</c> is not a duration of at least one millisecond, <c>Worker:IdlePollCeiling</c> is below <c>Worker:PollInterval</c>, <c>Worker:MaxPathsAtOnce</c>, <c>Worker:Concurrency</c> or <c>Worker:Quantum</c> is below 1, <c>Data:ImportMaxRows</c> or <c>Notifications:RetentionDays</c> is not an integer of at least 1, <c>Data:TenantPoolMaxSize</c>, <c>Data:TenantPoolMinSize</c> or <c>Data:TenantPoolIdleLifetime</c> is invalid, <c>Tenancy:Source</c> is unknown, <c>ConnectionStrings:Platform</c>, <c>Platform:SecretKey</c> or <c>Tenancy:RefreshInterval</c> is missing or invalid under
+    /// The tenant, worker, health or cell configuration is invalid, <c>Worker:StatementTimeout</c> is not a duration of at least one millisecond, <c>Worker:IdlePollCeiling</c> is below <c>Worker:PollInterval</c>, <c>Worker:MaxPathsAtOnce</c>, <c>Worker:MaxRepeatItems</c>, <c>Worker:MaxRepeatPasses</c>, <c>Worker:Concurrency</c> or <c>Worker:Quantum</c> is below 1, <c>Data:ImportMaxRows</c> or <c>Notifications:RetentionDays</c> is not an integer of at least 1, <c>Data:TenantPoolMaxSize</c>, <c>Data:TenantPoolMinSize</c> or <c>Data:TenantPoolIdleLifetime</c> is invalid, <c>Tenancy:Source</c> is unknown, <c>ConnectionStrings:Platform</c>, <c>Platform:SecretKey</c> or <c>Tenancy:RefreshInterval</c> is missing or invalid under
     /// <c>directory</c>, <c>ConnectionStrings:Platform</c> sets an SSL mode below <c>VerifyFull</c> or none under <c>directory</c> outside Development and Testing, <c>KeyService:Kind</c> is blank under <c>directory</c> outside Development and Testing, <c>Extensions:Isolation</c> is not <c>process</c> or <c>inProcess</c> or is <c>inProcess</c> outside Development, <c>Extensions:Runners:Dotnet</c>, <c>Extensions:Runners:Node</c>, <c>Extensions:Runners:Python</c> or <c>Extensions:Runners:Application</c> is not a <c>host:port</c>, <c>Extensions:ApplicationPackages</c> is not <c>true</c> or <c>false</c>, <c>Extensions:Runners:Application</c> is not set while <c>Extensions:ApplicationPackages</c> is <c>true</c>, <c>Extensions:Runners:ProxyPort</c> is not a whole number from 0 to 65535, <c>Extensions:Path</c> or <c>Modules:Path</c> names a folder that does not exist, the <c>Email</c> section is invalid, or outside Development an OTLP endpoint variable is set and is not an absolute <c>https</c> URL.
     /// </exception>
     public static IServiceCollection AddAxisWorker(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
@@ -75,6 +75,16 @@ public static class WorkerServiceCollectionExtensions
         if (options.MaxPathsAtOnce < 1)
         {
             throw new InvalidOperationException($"'{WorkerOptions.SectionName}:{nameof(WorkerOptions.MaxPathsAtOnce)}' must be at least 1.");
+        }
+
+        if (options.MaxRepeatItems < 1)
+        {
+            throw new InvalidOperationException($"'{WorkerOptions.SectionName}:{nameof(WorkerOptions.MaxRepeatItems)}' must be at least 1.");
+        }
+
+        if (options.MaxRepeatPasses < 1)
+        {
+            throw new InvalidOperationException($"'{WorkerOptions.SectionName}:{nameof(WorkerOptions.MaxRepeatPasses)}' must be at least 1.");
         }
 
         if (options.Concurrency < 1)
@@ -175,7 +185,7 @@ public static class WorkerServiceCollectionExtensions
         services.AddSingleton(catalog);
         services.AddExtensionPackages(configuration, environment, isolation.InProcess ? PackageLoadMode.Run : PackageLoadMode.MetadataOnly);
         services.AddModules(configuration, environment);
-        services.AddProcesses(environment.IsDevelopment(), environment.IsDevelopment(), options.DeliveryAttempts, options.MaxPathsAtOnce, statementTimeout, ImportMaxRows(configuration), EmailDefaults.Load(configuration));
+        services.AddProcesses(environment.IsDevelopment(), environment.IsDevelopment(), options.DeliveryAttempts, new PathLimits(options.MaxPathsAtOnce, options.MaxRepeatItems, options.MaxRepeatPasses), statementTimeout, ImportMaxRows(configuration), EmailDefaults.Load(configuration));
         services.AddPackageRunners(isolation);
 
         services.AddSingleton(options);

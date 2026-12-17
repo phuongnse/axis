@@ -124,13 +124,16 @@ public sealed class WorkerOptionsTests
         Assert.Contains("Worker:DeliveryAttempts", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_max_paths_at_once_setting_below_one_stops_the_worker_at_startup_naming_the_setting()
+    [Theory]
+    [InlineData("Worker:MaxPathsAtOnce")]
+    [InlineData("Worker:MaxRepeatItems")]
+    [InlineData("Worker:MaxRepeatPasses")]
+    public void A_path_or_repeat_limit_setting_below_one_stops_the_worker_at_startup_naming_the_setting(string setting)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Production", DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Worker:MaxPathsAtOnce"] = "0",
+            [setting] = "0",
             ["Tenants:a:Hosts:0"] = "a.example.test",
 
             // No database is opened: the worker is built, never started.
@@ -139,7 +142,7 @@ public sealed class WorkerOptionsTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => builder.Services.AddAxisWorker(builder.Configuration, builder.Environment));
 
-        Assert.Contains("Worker:MaxPathsAtOnce", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(setting, exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]

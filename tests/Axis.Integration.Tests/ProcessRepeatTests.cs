@@ -371,6 +371,70 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task A_for_each_repeat_over_more_items_than_max_repeat_items_fails_its_step_with_the_problem_limit_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-items-limit.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e41", "RepeatItemsLimit", body: EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatItemsLimit", shipment, release, applicationModel: model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxRepeatItems", "2")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Contains("\"code\": \"limit\"", row.Problem, StringComparison.Ordinal);
+        Assert.Equal("The repeat 'checkLines' would pass the limit Worker:MaxRepeatItems of 2 items.", row.Error);
+    }
+
+    [Fact]
+    public async Task A_times_repeat_over_more_passes_than_max_repeat_passes_fails_its_step_with_the_problem_limit_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-passes-limit.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e42", "RepeatPassesLimit", "\"times\": \"3\"", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatPassesLimit", shipment, release, applicationModel: model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxRepeatPasses", "2")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Contains("\"code\": \"limit\"", row.Problem, StringComparison.Ordinal);
+        Assert.Equal("The repeat 'checkLines' would pass the limit Worker:MaxRepeatPasses of 2 passes.", row.Error);
+    }
+
+    [Fact]
+    public async Task A_repeat_whose_items_and_passes_fit_under_the_repeat_limits_runs_to_its_next()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-limits-allowed.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e43", "RepeatLimitsAllowed")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatLimitsAllowed", shipment, release, applicationModel: model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxRepeatItems", "3"), ("Worker:MaxRepeatPasses", "3")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed), (3, ProcessStarts.Completed)], await PassesAsync(instanceId));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), row => row.Error is not null);
+    }
+
+    [Fact]
     public async Task A_task_in_a_repeat_body_belongs_to_its_pass_and_its_answer_starts_the_next_pass()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
