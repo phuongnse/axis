@@ -248,8 +248,8 @@ Content-Type: application/json
 - **Effect.** The route locks the group's tasks, the instance and the path in the order of the task API.
   It inserts an `open` task for the user with the group's `group_id`, step, form, path, pass and
   `due_at`, and the rule of completion then counts one more person. The task is not decided by being
-  added to.
-- **Response.** `200` with the task `{id}` in the single-read shape of the [task API](task-api.md).
+  added to. The added task gets no escalation items. The group's deadline item covers it.
+- **Response.** `200` with the added task in the single-read shape of the [task API](task-api.md).
 - **Audit.** `task.personAdded`, with the actor, the task id, the subject record and the instance. Its
   details are `{ "taskId", "addedTaskId", "user", "reason" }`.
 

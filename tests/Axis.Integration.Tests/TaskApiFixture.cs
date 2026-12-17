@@ -265,16 +265,23 @@ public sealed class TaskApiFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Starts <paramref name="process"/> in <paramref name="tenant"/> for the request
-    /// <paramref name="subjectId"/>, pinned to <paramref name="releaseId"/> or else the tenant's first StepApp release, as the start endpoint
+    /// Inserts a shipment into <paramref name="tenant"/> with a line for each of <paramref name="lines"/>, as
+    /// <see cref="ProcessStepFixture"/> does, and returns its id.
+    /// </summary>
+    public Task<Guid> InsertShipmentAsync(string tenant, params (string? Sku, long Quantity)[] lines) =>
+        ProcessStepFixture.InsertShipmentAsync(DataSource(tenant), Model, lines);
+
+    /// <summary>
+    /// Starts <paramref name="process"/> in <paramref name="tenant"/> for the <paramref name="subjectEntity"/>
+    /// <paramref name="subjectId"/>, a request unless it says otherwise, pinned to <paramref name="releaseId"/> or else the tenant's first StepApp release, as the start endpoint
     /// does: the instance is <c>running</c> at revision 1 on the process's start step, with its
     /// first work item due a minute ago. The process is looked up in <paramref name="applicationModel"/> when it is given.
     /// Returns the instance id.
     /// </summary>
-    public async Task<Guid> StartAsync(string tenant, string process, Guid subjectId, Guid? releaseId = null, ApplicationModel? applicationModel = null)
+    public async Task<Guid> StartAsync(string tenant, string process, Guid subjectId, Guid? releaseId = null, ApplicationModel? applicationModel = null, string subjectEntity = "Request")
     {
         Assert.True((applicationModel ?? Model).TryGetProcess(process, out var model));
-        Assert.True(Model.TryGetEntity("Request", out var request));
+        Assert.True(Model.TryGetEntity(subjectEntity, out var request));
         var instanceId = Guid.CreateVersion7();
         await using var connection = await DataSource(tenant).OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();

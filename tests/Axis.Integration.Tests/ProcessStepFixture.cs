@@ -211,12 +211,19 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// returns its id. The rows go in reverse order with their <c>position</c> set to their index in
     /// <paramref name="lines"/>, so a read that does not order by position gives the wrong order.
     /// </summary>
-    public async Task<Guid> InsertShipmentAsync(params (string? Sku, long Quantity)[] lines)
+    public Task<Guid> InsertShipmentAsync(params (string? Sku, long Quantity)[] lines) =>
+        InsertShipmentAsync(DataSource, Model, lines);
+
+    /// <summary>
+    /// Inserts the shipment <see cref="InsertShipmentAsync(ValueTuple{string?, long}[])"/> describes into <paramref name="dataSource"/>,
+    /// with the entities of <paramref name="model"/>, and returns its id. The tenant fixtures share it.
+    /// </summary>
+    internal static async Task<Guid> InsertShipmentAsync(NpgsqlDataSource dataSource, ApplicationModel model, params (string? Sku, long Quantity)[] lines)
     {
-        Assert.True(Model.TryGetEntity("Shipment", out var shipment));
-        Assert.True(Model.TryGetEntity("ShipmentLine", out var line));
+        Assert.True(model.TryGetEntity("Shipment", out var shipment));
+        Assert.True(model.TryGetEntity("ShipmentLine", out var line));
         var id = Guid.NewGuid();
-        await using var owner = DataSource.CreateCommand(
+        await using var owner = dataSource.CreateCommand(
             $"INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(shipment.Id))} ({Column("id")}, {Column("title")}) VALUES (@id, @title)");
         owner.Parameters.AddWithValue("id", id);
         owner.Parameters.AddWithValue("title", $"Shipment {id:N}");
@@ -224,7 +231,7 @@ public sealed class ProcessStepFixture : IAsyncLifetime
 
         for (var index = lines.Length - 1; index >= 0; index--)
         {
-            await using var row = DataSource.CreateCommand(
+            await using var row = dataSource.CreateCommand(
                 $"""
                 INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(line.Id))}
                     ({Column("id")}, {EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)}, {Column("sku")}, {Column("quantity")})
