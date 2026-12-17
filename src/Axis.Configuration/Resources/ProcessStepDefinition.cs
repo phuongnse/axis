@@ -39,6 +39,9 @@ public sealed record ProcessStepDefinition
     /// <summary>The built-in operation that sets fields of the subject record.</summary>
     public const string UpdateRecord = "updateRecord";
 
+    /// <summary>The built-in operation that sets process variables, see <c>docs/reference/processes.md#variables</c>.</summary>
+    public const string SetVariables = "setVariables";
+
     /// <summary>The built-in operation that calls an operation of a connector.</summary>
     public const string CallConnector = "callConnector";
 
@@ -68,12 +71,13 @@ public sealed record ProcessStepDefinition
     /// <summary>The step a decision takes when no branch is true, or null for any other step.</summary>
     public string? Otherwise { get; init; }
 
-    /// <summary>The operation an operation step runs, such as <c>updateRecord</c>, <c>callConnector</c>, <c>raiseEvent</c>, <c>createRecord</c> or <c>notify</c>, or null for any other step.</summary>
+    /// <summary>The operation an operation step runs, such as <c>updateRecord</c>, <c>setVariables</c>, <c>callConnector</c>, <c>raiseEvent</c>, <c>createRecord</c> or <c>notify</c>, or null for any other step.</summary>
     public string? Operation { get; init; }
 
     /// <summary>
-    /// The fields of the subject record an <c>updateRecord</c> step sets, or of the record a
-    /// <c>createRecord</c> step creates, each to an expression, in file order, or null for any other step.
+    /// The fields of the subject record an <c>updateRecord</c> step sets, of the record a
+    /// <c>createRecord</c> step creates, or the variables a <c>setVariables</c> step sets, each to an
+    /// expression, in file order, or null for any other step.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Set { get; init; }
 

@@ -205,6 +205,8 @@ public static class ExpressionScopes
     /// included, its child collections, which only aggregates accept, and the named
     /// <paramref name="rules"/>. A field named <c>id</c> is hidden by it. A path through a reference
     /// field resolves to a field of the entity <paramref name="findEntity"/> returns for the target's name.
+    /// The non-list <paramref name="variables"/> of the process, see
+    /// <c>docs/reference/processes.md#variables</c>, follow the fields, so a name that a field has is the field's.
     /// </summary>
     internal static ExpressionScope ForProcess(
         string subjectEntity,
@@ -212,6 +214,7 @@ public static class ExpressionScopes
         IEnumerable<ExpressionRule> rules,
         Func<string, EntityResource?> findEntity,
         IEnumerable<string>? modules = null,
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null,
         IReadOnlyList<RepeatPass>? passes = null)
     {
         var all = fields.ToList();
@@ -220,6 +223,7 @@ public static class ExpressionScopes
             [
                 ("id", (ExpressionType?)ExpressionType.ReferenceParameter(subjectEntity)),
                 .. all.Select(field => (field.Name, TypeOf(field))),
+                .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
                 .. PassNames(passes),
             ],
             rules,
@@ -262,7 +266,8 @@ public static class ExpressionScopes
 
     /// <summary>
     /// The scope of a process without a subject: its parameters by name and the named
-    /// <paramref name="rules"/>. The scope has no collections, no <c>id</c> and resolves no paths, except
+    /// <paramref name="rules"/>, then the non-list <paramref name="variables"/> of the process, see
+    /// <c>docs/reference/processes.md#variables</c>. The scope has no collections, no <c>id</c> and resolves no paths, except
     /// for the <paramref name="passes"/> of the repeats around the step, which it resolves through
     /// <paramref name="findEntity"/>.
     /// </summary>
@@ -270,6 +275,7 @@ public static class ExpressionScopes
         IEnumerable<ProcessParameterDefinition> parameters,
         IEnumerable<ExpressionRule> rules,
         IEnumerable<string>? modules = null,
+        IEnumerable<(string Name, ExpressionType Type)>? variables = null,
         Func<string, EntityResource?>? findEntity = null,
         IReadOnlyList<RepeatPass>? passes = null)
     {
@@ -278,6 +284,7 @@ public static class ExpressionScopes
         return Build(
             [
                 .. parameters.Select(parameter => (parameter.Name, (ExpressionType?)TypeOf(parameter.Type))),
+                .. variables?.Select(variable => (variable.Name, (ExpressionType?)variable.Type)) ?? [],
                 .. PassNames(passes),
             ],
             rules,

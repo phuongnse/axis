@@ -1202,6 +1202,16 @@ describe('ProcessEditor fields', () => {
     ).toHaveAccessibleDescription(help('parameters.type'))
   })
 
+  it('draws no field for the variables of a process and keeps them in the draft', async () => {
+    const variables = [{ name: 'reviewNotes', type: 'text' }]
+    const latest = renderEditor({ ...complete, variables })
+
+    expect(screen.queryByTestId('studio-field-/variables')).toBeNull()
+    await userEvent.type(within(screen.getByTestId('studio-field-/name')).getByRole('textbox'), 'X')
+
+    expect(latest.value.variables).toEqual(variables)
+  })
+
   it('shows no text key of the catalogue anywhere', () => {
     renderEditor({ ...complete, steps: [process.steps[0], ...complete.steps] })
 

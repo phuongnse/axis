@@ -310,8 +310,8 @@ call's input follows.
 - **Setting.** The `setVariables` operation has a `set` that maps variable names to expressions, with the
   scope of a `when`. Each value must fit its variable's type. The step writes in its own transaction, and a
   later write replaces an earlier one.
-- **Checks.** A variable's declaration is checked with `AXC0387`. A `set` key that names no variable, or a
-  `gather.into` that is not a list variable, is `AXC0388`. A value of the wrong type is `AXC0048`.
+- **Checks.** A variable's declaration is checked with `AXC0387`. A `set` key that names no variable or a
+  variable that an earlier key of the step sets, or a `gather.into` that is not a list variable, is `AXC0388`. A value of the wrong type is `AXC0048`.
 
 ## Error paths
 
@@ -379,7 +379,7 @@ codes that a process reports are on the page of their topic.
   `AXC0047`. A problem is reported at `/startCondition/expression` or
   `/steps/{i}/branches/{j}/when` with its expression code. See
   [Scope in a process expression](expressions.md#names-and-references).
-- An operation names `updateRecord`, `callConnector`, `raiseEvent`, `createRecord`, `notify` or a
+- An operation names `updateRecord`, `setVariables`, `callConnector`, `raiseEvent`, `createRecord`, `notify` or a
   package operation written `<package>/<operation>`, matched exactly as a step `type` is (`AXC0078`
   at `/steps/{i}/operation`). The other properties of a step with an unknown operation are not
   checked.
@@ -445,7 +445,7 @@ codes that a process reports are on the page of their topic.
     letter case.
   - `users.user` gives `text` over the fields of one item of `from`. A problem is reported at
     `/steps/{i}/assignee/users/user` with its expression code, such as `AXC0048` for a number.
-- **Variables.** _(planned for M38)_ A variable's declaration is checked with `AXC0387`, and a `setVariables`
+- **Variables.** A variable's declaration is checked with `AXC0387`, and a `setVariables`
   key with `AXC0388`, see [Variables](#variables).
 - **Error paths.** An `onError` entry is checked with `AXC0389`, see
   [Error paths](#error-paths).
@@ -476,7 +476,7 @@ codes that a process reports are on the page of their topic.
 | `waitEvent` with `events`   | `events`                                         | Any property but `label`, `events` and `timeout`                                                                                         |
 | `parallel`                  | `branches` and `next`                            | Any property but `label`, `branches`, `completion` and `next`                                                                            |
 | _(planned for M38)_ `repeat`                   | Exactly one of `forEach`, `times`, `while` and `until`, with `start`, `steps` and `next` | Any property not listed in [Repeat step](process-blocks.md#repeat-step)                  |
-| _(planned for M38)_ `operation` with `setVariables` | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
+| `operation` with `setVariables`                     | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `subProcess`                | `process` and `next`                             | Any property but `label`, `subject` and `parameters`                                                                                     |
 
 - **Error paths and skip.** Every step but `end` may have `onError`, see

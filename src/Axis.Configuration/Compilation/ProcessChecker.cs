@@ -17,12 +17,15 @@ namespace Axis.Configuration.Compilation;
 /// <c>end</c> step and is in no cycle without a waiting step, a <c>task</c>, a <c>timer</c> or a <c>waitEvent</c>. The start condition and each decision <c>when</c> parse and
 /// type-check as a boolean over the subject entity's fields, computed ones included, its child
 /// collections, which only aggregates accept, the named rules, and paths through reference fields
-/// of at most 3 hops. An operation step runs <c>updateRecord</c>, <c>callConnector</c>,
+/// of at most 3 hops, and over the non-list variables of the process, see <c>docs/reference/processes.md#variables</c>. An operation step runs <c>updateRecord</c>, <c>setVariables</c>, <c>callConnector</c>,
 /// <c>raiseEvent</c>, <c>createRecord</c>, <c>notify</c> or a package operation, named <c>&lt;package&gt;/&lt;operation&gt;</c>. Each field an <c>updateRecord</c> <c>set</c> names is a field of the subject
 /// entity, named once, that is not computed, numbered by a sequence or a child collection. Each
 /// <c>set</c> expression type-checks against its field's type over the same scope as a condition.
 /// A <c>createRecord</c> step names a loaded root entity, and its <c>set</c> is checked the same
 /// way against that entity, except that a creator field cannot be set either.
+/// Each <c>variables</c> entry has a name that no earlier variable, field, parameter or rule has, and a scalar type.
+/// Each <c>set</c> key of a <c>setVariables</c> step names a variable that is not a list, and its expression fits the
+/// variable's type over the same scope.
 /// A <c>callConnector</c> step names a loaded connector and one of its operations. Its inputs are inputs of the operation,
 /// named once, that cover every required input, and each input expression type-checks against the
 /// input's type over the same scope. Its outputs are outputs of the operation, named once, each
@@ -193,16 +196,18 @@ internal static class ProcessChecker
 
             CheckGraph(process, Report);
 
+            var variables = CheckVariables(process, entity?.Fields.Select(field => field.Name) ?? [], rules, Report);
+
             // The expressions cannot be checked without the entity.
             StepScopes? scopes = null;
             if (entity is not null)
             {
                 scopes = new StepScopes(
                     process,
-                    ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules),
-                    passes => ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, passes),
+                    ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables.ScopeNames),
+                    passes => ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables.ScopeNames, passes),
                     repeat => ItemEntityOf(repeat, entity, findDataSource));
-                CheckConditions(process, scopes, references, Report);
+                CheckConditions(process, scopes, variables, references, Report);
             }
 
             CheckRepeatPasses(process, entity, rules, Report);
@@ -214,6 +219,7 @@ internal static class ProcessChecker
                 process,
                 entity,
                 scopes,
+                variables,
                 ChildScope,
                 findEntity,
                 ownerOf,
@@ -316,12 +322,13 @@ internal static class ProcessChecker
 
         CheckGraph(process, report);
 
+        var variables = CheckVariables(process, [], rules, report);
         var scopes = new StepScopes(
             process,
-            ExpressionScopes.ForProcessParameters(parameters, rules, modules),
-            passes => ExpressionScopes.ForProcessParameters(parameters, rules, modules, findEntity, passes),
+            ExpressionScopes.ForProcessParameters(parameters, rules, modules, variables.ScopeNames),
+            passes => ExpressionScopes.ForProcessParameters(parameters, rules, modules, variables.ScopeNames, findEntity, passes),
             repeat => ItemEntityOf(repeat, null, findDataSource));
-        CheckConditions(process, scopes, references, report);
+        CheckConditions(process, scopes, variables, references, report);
         CheckRepeatPasses(process, null, rules, report);
         CheckSubjectSteps(process, report);
 
@@ -330,6 +337,7 @@ internal static class ProcessChecker
             process,
             null,
             scopes,
+            variables,
             child => ExpressionScopes.ForProcess(child.Name, child.Fields, rules, findEntity, modules),
             findEntity,
             ownerOf,
@@ -711,7 +719,9 @@ internal static class ProcessChecker
     /// order of their names. The page it opens holds the page's declared name, and the parameters it gives
     /// are in the page's declaration order. A
     /// sub-process step holds the child's id and declared name, the compiled <c>subject</c> as a
-    /// reference to the child's entity, and the parameters in the child's declaration order.
+    /// reference to the child's entity, and the parameters in the child's declaration order. The model
+    /// holds the declared variables, and a <c>setVariables</c> step holds its assignments in the order
+    /// the variables are declared.
     /// </summary>
     public static ProcessModel Build(
         ProcessResource process,
@@ -730,15 +740,18 @@ internal static class ProcessChecker
         // A checked process without a subject has no task, update, raised event or output, so the
         // builders of those use the entity only when there is one.
         var entity = process.Entity is { } subjectName ? findEntity(subjectName)! : null;
+        // A checked process has no refused variable, so every declaration is valid and ScopeNames is the one list of names the scope reads.
+        var declared = process.Variables ?? [];
+        var variables = new ProcessVariables(declared, declared).ScopeNames.ToList();
         var rootScope = entity is null
-            ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules)
-            : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules);
+            ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules, variables)
+            : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables);
         var scopes = new StepScopes(
             process,
             rootScope,
             passes => entity is null
-                ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules, findEntity, passes)
-                : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, passes),
+                ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules, variables, findEntity, passes)
+                : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables, passes),
             repeat => ItemEntityOf(repeat, entity, findDataSource));
 
         static ExpressionModel Compile(string expression, ExpressionScope scope) =>
@@ -762,6 +775,22 @@ internal static class ProcessChecker
                         field.Name,
                         ExpressionModel.Compile(values[field.Name], scope, ExpressionScopes.TypeOf(field)!, stepSet: true))),
             ];
+        }
+
+        // A checked set names each variable once, ignoring letter case, and a variable that is not a list.
+        SetVariablesStepModel BuildSetVariables(ProcessStepDefinition step)
+        {
+            var values = new Dictionary<string, string>(step.Set!, StringComparer.OrdinalIgnoreCase);
+            return new SetVariablesStepModel(
+                step.Name,
+                [
+                    .. process.Variables!
+                        .Where(variable => values.ContainsKey(variable.Name))
+                        .Select(variable => new VariableAssignmentModel(
+                            variable.Name,
+                            ExpressionModel.Compile(values[variable.Name], scopes.Of(step), ExpressionScopes.TypeOf(variable.Type)))),
+                ],
+                Resolve(step.Next!));
         }
 
         // A checked timer has exactly one of wait and until, and a valid wait.
@@ -1105,6 +1134,7 @@ internal static class ProcessChecker
             File = process.File,
             Entity = entity is null ? null : new EntityReference(entity.Id, entity.Name),
             Parameters = [.. process.Parameters?.Select(parameter => new ProcessParameterModel(parameter.Name, FieldTypes.Parse(parameter.Type))) ?? []],
+            Variables = [.. process.Variables?.Select(variable => new ProcessVariableModel(variable.Name, FieldTypes.Parse(variable.Type), variable.List == true)) ?? []],
             StartCondition = process.StartCondition is { } startCondition
                 ? new ProcessStartConditionModel(Compile(startCondition.Expression, rootScope), startCondition.Message)
                 : null,
@@ -1149,6 +1179,7 @@ internal static class ProcessChecker
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.Notify => BuildNotify(step),
                 ProcessStepDefinition.OperationStep when step.Operation!.Contains('/', StringComparison.Ordinal) => BuildPackageCall(step),
                 ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.CreateRecord => BuildCreateRecord(step),
+                ProcessStepDefinition.OperationStep when step.Operation == ProcessStepDefinition.SetVariables => BuildSetVariables(step),
                 ProcessStepDefinition.OperationStep => new OperationStepModel(
                     step.Name,
                     step.Operation!,
@@ -1433,7 +1464,7 @@ internal static class ProcessChecker
     /// <summary>
     /// Checks the pass name of each <c>repeat</c> step, its <c>as</c>, or <c>pass</c> when it has none. It may not be <c>id</c> or <c>outer</c>,
     /// which an expression reads in a way of its own, nor the name of a field of <paramref name="entity"/>, a collection included, a
-    /// parameter of the process, a rule of the application, or the pass name of a repeat around the step. Names are compared ignoring
+    /// parameter or a variable of the process, a rule of the application, or the pass name of a repeat around the step. Names are compared ignoring
     /// letter case. A clash is <see cref="DiagnosticCodes.InvalidRepeatPass"/> at <c>{path}/as</c>, also when <c>as</c> is left out.
     /// See <c>docs/reference/process-blocks.md#compile-checks</c>.
     /// </summary>
@@ -1455,7 +1486,7 @@ internal static class ProcessChecker
                 }
 
                 var name = PassName(step);
-                var message = PassClash(name, step.As is null, entity, process.Parameters, ruleNames, list.Repeats);
+                var message = PassClash(name, step.As is null, entity, process.Parameters, process.Variables, ruleNames, list.Repeats);
                 if (message is not null)
                 {
                     report(DiagnosticCodes.InvalidRepeatPass, message, $"{list.Path}/{index}/as");
@@ -1470,6 +1501,7 @@ internal static class ProcessChecker
         bool isDefault,
         EntityResource? entity,
         IReadOnlyList<ProcessParameterDefinition>? parameters,
+        IReadOnlyList<ProcessVariableDefinition>? variables,
         IReadOnlyList<string> ruleNames,
         IReadOnlyList<ProcessStepDefinition> outerRepeats)
     {
@@ -1495,6 +1527,11 @@ internal static class ProcessChecker
         if (parameters?.FirstOrDefault(parameter => Same(parameter.Name)) is { } clashingParameter)
         {
             return $"{given} is already the name of the process parameter '{clashingParameter.Name}'. {fix}";
+        }
+
+        if (variables?.FirstOrDefault(variable => Same(variable.Name)) is { } clashingVariable)
+        {
+            return $"{given} is already the name of the process variable '{clashingVariable.Name}'. {fix}";
         }
 
         if (ruleNames.FirstOrDefault(Same) is { } clashingRule)
@@ -1868,12 +1905,13 @@ internal static class ProcessChecker
     /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c>, each parallel completion's <c>condition</c> and
     /// each repeat's <c>while</c>, <c>until</c> and <c>stopWhen</c> as a boolean, and each repeat's <c>times</c> as an integer. Each
     /// is checked in the scope of the list its step is in, so a step in a repeat's body reads the pass, and the repeat's own limits
-    /// read the scope around it. A repeat's <c>gather.value</c> is checked in the scope of its body as an expression of any type.
+    /// read the scope around it. A repeat's <c>gather.value</c> is checked in the scope of its body as an expression of any type,
+    /// and its <c>gather.into</c> must name a list variable, or it is <c>AXC0388</c>.
     /// A problem is reported at the expression with its own code.
     /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     private static void CheckConditions(
-        ProcessResource process, StepScopes scopes, ReferenceIndexBuilder references, Action<string, string, string> report)
+        ProcessResource process, StepScopes scopes, ProcessVariables variables, ReferenceIndexBuilder references, Action<string, string, string> report)
     {
         void Check(string expression, ExpressionScope scope, ExpressionType expected, string path)
         {
@@ -1931,9 +1969,30 @@ internal static class ProcessChecker
                 Check(stopWhen, scope, ExpressionType.Boolean, $"{path}/stopWhen");
             }
 
-            // With no variables yet, the place has no type to compare the value to, so it may be of any type.
+            // The value may be of any type: the list variable it is gathered into is not typed by the value.
             if (step.Gather is { } gather)
             {
+                var into = variables.Valid.FirstOrDefault(
+                    candidate => string.Equals(candidate.Name, gather.Into, StringComparison.OrdinalIgnoreCase));
+                if (into is null)
+                {
+                    // A variable that has AXC0387 is reported at its declaration.
+                    if (!variables.Declared.Any(candidate => string.Equals(candidate.Name, gather.Into, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        report(
+                            DiagnosticCodes.UnknownProcessVariable,
+                            $"The variable '{gather.Into}' was not found. The process declares no variable with that name in 'variables'.",
+                            $"{path}/gather/into");
+                    }
+                }
+                else if (into.List != true)
+                {
+                    report(
+                        DiagnosticCodes.UnknownProcessVariable,
+                        $"The variable '{into.Name}' is not a list, so a repeat cannot gather into it. Declare it with 'list': true.",
+                        $"{path}/gather/into");
+                }
+
                 Check(gather.Value, scopes.BodyOf(step), ExpressionType.Null, $"{path}/gather/value");
             }
         }
@@ -1984,12 +2043,12 @@ internal static class ProcessChecker
     }
 
     /// <summary>
-    /// Checks each operation step: its operation is <c>updateRecord</c>, <c>callConnector</c>,
+    /// Checks each operation step: its operation is <c>updateRecord</c>, <c>setVariables</c>, <c>callConnector</c>,
     /// <c>raiseEvent</c>, <c>createRecord</c>, <c>notify</c> or a package operation, which contains a <c>/</c>,
     /// matched exactly as a step <c>type</c> is. A connector call is checked by
     /// <see cref="CheckConnectorCall"/>, a package operation by <see cref="CheckPackageCall"/>, a
     /// raised event by <see cref="CheckRaiseEvent"/>, a record create by
-    /// <see cref="CheckCreateRecord"/> and a notification by <see cref="CheckNotify"/>. Each <c>set</c> key
+    /// <see cref="CheckCreateRecord"/>, a variable set by <see cref="CheckSetVariables"/> and a notification by <see cref="CheckNotify"/>. Each <c>set</c> key
     /// of an <c>updateRecord</c> names a field of <paramref name="entity"/>, ignoring letter case, that no
     /// earlier key of the step names and that can be set. Its expression then fits the field's type over
     /// <paramref name="scopes"/>. The
@@ -2000,6 +2059,7 @@ internal static class ProcessChecker
         ProcessResource process,
         EntityResource? entity,
         StepScopes? scopes,
+        ProcessVariables variables,
         Func<EntityResource, ExpressionScope> childScope,
         Func<string, EntityResource?> findEntity,
         Func<string, string?> ownerOf,
@@ -2081,11 +2141,17 @@ internal static class ProcessChecker
                 continue;
             }
 
+            if (string.Equals(step.Operation, ProcessStepDefinition.SetVariables, StringComparison.Ordinal))
+            {
+                CheckSetVariables(process, step, path, variables, scope, references, report);
+                continue;
+            }
+
             if (!string.Equals(step.Operation, ProcessStepDefinition.UpdateRecord, StringComparison.Ordinal))
             {
                 report(
                     DiagnosticCodes.UnknownOperation,
-                    $"The operation '{step.Operation}' was not found. The built-in operations are '{ProcessStepDefinition.UpdateRecord}', '{ProcessStepDefinition.CallConnector}', '{ProcessStepDefinition.RaiseEvent}', '{ProcessStepDefinition.CreateRecord}' and '{ProcessStepDefinition.Notify}'. A package operation is written '<package>/<operation>'.",
+                    $"The operation '{step.Operation}' was not found. The built-in operations are '{ProcessStepDefinition.UpdateRecord}', '{ProcessStepDefinition.SetVariables}', '{ProcessStepDefinition.CallConnector}', '{ProcessStepDefinition.RaiseEvent}', '{ProcessStepDefinition.CreateRecord}' and '{ProcessStepDefinition.Notify}'. A package operation is written '<package>/<operation>'.",
                     $"{path}/operation");
                 continue;
             }
@@ -2097,6 +2163,142 @@ internal static class ProcessChecker
             }
 
             CheckSet(process, step, path, entity, scope, references, report, create: false);
+        }
+    }
+
+    /// <summary>
+    /// The variables a process declares: <see cref="Declared"/> holds every declaration and
+    /// <see cref="Valid"/> those without <c>AXC0387</c>, which are the only ones in the scope.
+    /// </summary>
+    private sealed record ProcessVariables(IReadOnlyList<ProcessVariableDefinition> Declared, IReadOnlyList<ProcessVariableDefinition> Valid)
+    {
+        /// <summary>The name and type of each valid variable that is not a list, which are the ones an expression reads.</summary>
+        public IEnumerable<(string Name, ExpressionType Type)> ScopeNames =>
+            Valid.Where(variable => variable.List != true).Select(variable => (variable.Name, ExpressionScopes.TypeOf(variable.Type)));
+    }
+
+    /// <summary>
+    /// Checks the <c>variables</c> of a process, see <c>docs/reference/processes.md#variables</c>. A variable
+    /// is refused with <c>AXC0387</c> at <c>/variables/{i}</c>, once, when its name repeats the name of an earlier
+    /// variable, ignoring letter case, or is the name of one of <paramref name="fieldNames"/>, of a parameter or of a
+    /// rule, or when its type is not <c>text</c>, <c>integer</c>, <c>decimal</c>, <c>boolean</c>, <c>date</c> or <c>date-time</c>.
+    /// It gives the declarations and those that were not refused.
+    /// </summary>
+    private static ProcessVariables CheckVariables(
+        ProcessResource process,
+        IEnumerable<string> fieldNames,
+        IEnumerable<ExpressionRule> rules,
+        Action<string, string, string> report)
+    {
+        var declared = process.Variables ?? [];
+        var fields = new HashSet<string>(fieldNames, StringComparer.OrdinalIgnoreCase);
+        var parameters = new HashSet<string>(process.Parameters?.Select(parameter => parameter.Name) ?? [], StringComparer.OrdinalIgnoreCase);
+        var ruleNames = new HashSet<string>(rules.Select(rule => rule.Name), StringComparer.OrdinalIgnoreCase);
+        var firstIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var valid = new List<ProcessVariableDefinition>();
+        for (var index = 0; index < declared.Count; index++)
+        {
+            var variable = declared[index];
+            string? problem = null;
+            if (!firstIndexByName.TryAdd(variable.Name, index))
+            {
+                var firstIndex = firstIndexByName[variable.Name];
+                problem = $"The variable name '{variable.Name}' is already used by variable '{declared[firstIndex].Name}' at '/variables/{firstIndex}'.";
+            }
+            else if (fields.Contains(variable.Name))
+            {
+                problem = $"The variable name '{variable.Name}' is the name of a field of the subject entity. Choose another name.";
+            }
+            else if (parameters.Contains(variable.Name))
+            {
+                problem = $"The variable name '{variable.Name}' is the name of a parameter of the process. Choose another name.";
+            }
+            else if (ruleNames.Contains(variable.Name))
+            {
+                problem = $"The variable name '{variable.Name}' is the name of a rule. Choose another name.";
+            }
+            else if (!(FieldTypes.TryParse(variable.Type, out var type) && EventChecker.IsScalar(type)))
+            {
+                problem = $"The variable type '{variable.Type}' is not a scalar type. A variable has the type text, integer, decimal, boolean, date or date-time.";
+            }
+
+            if (problem is null)
+            {
+                valid.Add(variable);
+            }
+            else
+            {
+                report(DiagnosticCodes.InvalidProcessVariable, problem, $"/variables/{index}");
+            }
+        }
+
+        return new ProcessVariables(declared, valid);
+    }
+
+    /// <summary>
+    /// Checks each <c>set</c> key of a <c>setVariables</c> step, see <c>docs/reference/processes.md#variables</c>.
+    /// A key that names no declared variable, ignoring letter case, or a variable that an earlier key of the step
+    /// sets, is <c>AXC0388</c>. A key that names a variable with <c>AXC0387</c> is not reported again. A list
+    /// variable is <c>AXC0048</c>, because no expression gives a list. Any other value fits the variable's type over
+    /// <paramref name="scope"/>, which is not checked when it is null.
+    /// </summary>
+    private static void CheckSetVariables(
+        ProcessResource process,
+        ProcessStepDefinition step,
+        string stepPath,
+        ProcessVariables variables,
+        ExpressionScope? scope,
+        ReferenceIndexBuilder references,
+        Action<string, string, string> report)
+    {
+        // The key that first set each variable, by the variable's declared name.
+        var setBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, expression) in step.Set ?? new Dictionary<string, string>())
+        {
+            var path = $"{stepPath}/set/{key}";
+            var variable = variables.Valid.FirstOrDefault(candidate => string.Equals(candidate.Name, key, StringComparison.OrdinalIgnoreCase));
+            if (variable is null)
+            {
+                // A variable that has AXC0387 is reported at its declaration.
+                if (!variables.Declared.Any(candidate => string.Equals(candidate.Name, key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    report(
+                        DiagnosticCodes.UnknownProcessVariable,
+                        $"The variable '{key}' was not found. The process declares no variable with that name in 'variables'.",
+                        path);
+                }
+
+                continue;
+            }
+
+            if (!setBy.TryAdd(variable.Name, key))
+            {
+                report(
+                    DiagnosticCodes.UnknownProcessVariable,
+                    $"The variable '{variable.Name}' is already set by '{setBy[variable.Name]}' in this step.",
+                    path);
+                continue;
+            }
+
+            if (variable.List == true)
+            {
+                report(
+                    ExpressionDiagnosticCodes.ResultTypeMismatch,
+                    $"The variable '{variable.Name}' is a list, and no expression gives a list, so a step cannot set it.",
+                    path);
+                continue;
+            }
+
+            if (scope is null)
+            {
+                continue;
+            }
+
+            var problem = CheckExpression(process, expression, scope, ExpressionScopes.TypeOf(variable.Type), path, references);
+            if (problem is not null)
+            {
+                report(problem.Code, problem.Message, path);
+            }
         }
     }
 

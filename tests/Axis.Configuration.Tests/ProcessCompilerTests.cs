@@ -1114,8 +1114,8 @@ public sealed class ProcessCompilerTests
     }
 
     [Theory]
-    [InlineData("sendEmail", """{ "status": "'x'" }""", DiagnosticCodes.UnknownOperation, "/steps/0/operation", "The operation 'sendEmail' was not found. The built-in operations are 'updateRecord', 'callConnector', 'raiseEvent', 'createRecord' and 'notify'. A package operation is written '<package>/<operation>'.")]
-    [InlineData("UpdateRecord", """{ "status": "'x'" }""", DiagnosticCodes.UnknownOperation, "/steps/0/operation", "The operation 'UpdateRecord' was not found. The built-in operations are 'updateRecord', 'callConnector', 'raiseEvent', 'createRecord' and 'notify'. A package operation is written '<package>/<operation>'.")]
+    [InlineData("sendEmail", """{ "status": "'x'" }""", DiagnosticCodes.UnknownOperation, "/steps/0/operation", "The operation 'sendEmail' was not found. The built-in operations are 'updateRecord', 'setVariables', 'callConnector', 'raiseEvent', 'createRecord' and 'notify'. A package operation is written '<package>/<operation>'.")]
+    [InlineData("UpdateRecord", """{ "status": "'x'" }""", DiagnosticCodes.UnknownOperation, "/steps/0/operation", "The operation 'UpdateRecord' was not found. The built-in operations are 'updateRecord', 'setVariables', 'callConnector', 'raiseEvent', 'createRecord' and 'notify'. A package operation is written '<package>/<operation>'.")]
     [InlineData("updateRecord", """{ "nope": "'x'" }""", DiagnosticCodes.UnknownSetField, "/steps/0/set/nope", "The field 'nope' was not found. The entity 'Order' has no field with that name.")]
     [InlineData("updateRecord", """{ "status": "'x'", "STATUS": "'y'" }""", DiagnosticCodes.UnknownSetField, "/steps/0/set/STATUS", "The field 'status' is already set by 'status' in this step.")]
     [InlineData("updateRecord", """{ "large": "true" }""", DiagnosticCodes.ReadOnlySetField, "/steps/0/set/large", "The field 'large' is computed, so an operation cannot set it.")]
@@ -1137,6 +1137,225 @@ public sealed class ProcessCompilerTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal((code, "processes/order-review.json", path, message), (diagnostic.Code, diagnostic.File, diagnostic.Path, diagnostic.Message));
         Assert.Null(result.Model);
+    }
+
+    [Theory]
+    [InlineData("""[{ "name": "note", "type": "text" }, { "name": "Note", "type": "text" }]""", "/variables/1", "The variable name 'Note' is already used by variable 'note' at '/variables/0'.")]
+    [InlineData("""[{ "name": "amount", "type": "decimal" }]""", "/variables/0", "The variable name 'amount' is the name of a field of the subject entity. Choose another name.")]
+    [InlineData("""[{ "name": "NeedsReview", "type": "text" }]""", "/variables/0", "The variable name 'NeedsReview' is the name of a rule. Choose another name.")]
+    [InlineData("""[{ "name": "note", "type": "reference" }]""", "/variables/0", "The variable type 'reference' is not a scalar type. A variable has the type text, integer, decimal, boolean, date or date-time.")]
+    [InlineData("""[{ "name": "note", "type": "money" }]""", "/variables/0", "The variable type 'money' is not a scalar type. A variable has the type text, integer, decimal, boolean, date or date-time.")]
+    public void An_invalid_process_variable_is_reported_at_its_declaration(string variables, string path, string message)
+    {
+        using var folder = Folder(Process("Order", EndOnly, start: "done", variables: variables));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.InvalidProcessVariable, "processes/order-review.json", path, message),
+            (diagnostic.Code, diagnostic.File, diagnostic.Path, diagnostic.Message));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_process_variable_named_like_a_parameter_is_reported_at_its_declaration()
+    {
+        using var folder = Folder(SubjectlessProcess(
+            """[{ "name": "limit", "type": "decimal" }]""",
+            """
+            [
+              { "name": "check", "type": "decision", "branches": [{ "name": "branch1", "when": "limit > 0", "next": "done" }], "otherwise": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            variables: """[{ "name": "Limit", "type": "text" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(
+            (DiagnosticCodes.InvalidProcessVariable, "/variables/0", "The variable name 'Limit' is the name of a parameter of the process. Choose another name."),
+            (diagnostic.Code, diagnostic.Path, diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("""{ "nope": "'x'" }""", DiagnosticCodes.UnknownProcessVariable, "/steps/0/set/nope", "The variable 'nope' was not found. The process declares no variable with that name in 'variables'.")]
+    [InlineData("""{ "note": "'x'", "NOTE": "'y'" }""", DiagnosticCodes.UnknownProcessVariable, "/steps/0/set/NOTE", "The variable 'note' is already set by 'note' in this step.")]
+    [InlineData("""{ "total": "'many'" }""", ExpressionDiagnosticCodes.ResultTypeMismatch, "/steps/0/set/total", "The expression must be decimal, but it is text.")]
+    [InlineData("""{ "tags": "'x'" }""", ExpressionDiagnosticCodes.ResultTypeMismatch, "/steps/0/set/tags", "The variable 'tags' is a list, and no expression gives a list, so a step cannot set it.")]
+    public void A_set_variables_problem_is_reported_at_its_key_and_gives_no_model(string set, string code, string path, string message)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            $$"""
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "set": {{set}}, "next": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "note", "type": "text" }, { "name": "total", "type": "decimal" }, { "name": "tags", "type": "text", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((code, path, message), (diagnostic.Code, diagnostic.Path, diagnostic.Message));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_set_variables_step_with_another_property_is_reported_as_a_shape_problem()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "set": { "note": "'x'" }, "event": "OrderPlaced", "next": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "note", "type": "text" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.SchemaViolation);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_set_variables_step_without_a_set_is_reported_as_a_shape_problem()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "next": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "note", "type": "text" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.SchemaViolation);
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_set_variables_key_that_names_an_invalid_variable_is_not_reported_again()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "set": { "amount": "1" }, "next": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "amount", "type": "decimal" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidProcessVariable, "/variables/0"), (diagnostic.Code, diagnostic.Path));
+    }
+
+    [Fact]
+    public void A_set_variables_step_compiles_and_a_decision_reads_the_variable()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "set": { "TOTAL": "amount * 2", "note": "'big'" }, "next": "check" },
+              { "name": "check", "type": "decision", "branches": [{ "name": "branch1", "when": "total > 10 and note == 'big'", "next": "done" }], "otherwise": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "note", "type": "text" }, { "name": "total", "type": "decimal" }, { "name": "tags", "type": "text", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var process = Assert.Single(result.Model.Processes);
+        Assert.Equal(
+            [("note", FieldType.Text, false), ("total", FieldType.Decimal, false), ("tags", FieldType.Text, true)],
+            process.Variables.Select(variable => (variable.Name, variable.Type, variable.List)));
+        var record = Assert.IsType<SetVariablesStepModel>(process.Steps[0]);
+        Assert.Equal("check", record.Next);
+        Assert.Equal(
+            [("note", "'big'"), ("total", "amount * 2")],
+            record.Set.Select(assignment => (assignment.Variable, assignment.Value.Expression)));
+    }
+
+    [Fact]
+    public void A_set_variables_step_compiles_in_a_process_without_a_subject()
+    {
+        using var folder = Folder(SubjectlessProcess(
+            """[{ "name": "limit", "type": "decimal" }]""",
+            """
+            [
+              { "name": "record", "type": "operation", "operation": "setVariables", "set": { "note": "'big'" }, "next": "check" },
+              { "name": "check", "type": "decision", "branches": [{ "name": "branch1", "when": "note == 'big' and limit > 0", "next": "done" }], "otherwise": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            start: "record",
+            variables: """[{ "name": "note", "type": "text" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var process = Assert.Single(result.Model.Processes);
+        Assert.Equal([("note", FieldType.Text, false)], process.Variables.Select(variable => (variable.Name, variable.Type, variable.List)));
+        var record = Assert.IsType<SetVariablesStepModel>(process.Steps[0]);
+        Assert.Equal([("note", "'big'")], record.Set.Select(assignment => (assignment.Variable, assignment.Value.Expression)));
+    }
+
+    [Fact]
+    public void A_variable_with_an_invalid_declaration_is_an_unknown_name_in_an_expression()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "check", "type": "decision", "branches": [{ "name": "branch1", "when": "note == 'big'", "next": "done" }], "otherwise": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            variables: """[{ "name": "note", "type": "money" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Equal(2, result.Diagnostics.Count);
+        Assert.Contains(result.Diagnostics, diagnostic => (diagnostic.Code, diagnostic.Path) == (DiagnosticCodes.InvalidProcessVariable, "/variables/0"));
+        Assert.Contains(result.Diagnostics, diagnostic => (diagnostic.Code, diagnostic.Path) == (ExpressionDiagnosticCodes.UnknownName, "/steps/0/branches/0/when"));
+    }
+
+    [Fact]
+    public void A_list_variable_is_not_in_the_scope_of_an_expression()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            """
+            [
+              { "name": "check", "type": "decision", "branches": [{ "name": "branch1", "when": "tags == 'big'", "next": "done" }], "otherwise": "done" },
+              { "name": "done", "type": "end" }
+            ]
+            """,
+            variables: """[{ "name": "tags", "type": "text", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((ExpressionDiagnosticCodes.UnknownName, "/steps/0/branches/0/when"), (diagnostic.Code, diagnostic.Path));
     }
 
     [Fact]
@@ -2615,6 +2834,8 @@ public sealed class ProcessCompilerTests
             (diagnostic.Code, diagnostic.Path));
     }
 
+    private const string GatherVariables = """[{ "name": "quantities", "type": "integer", "list": true }, { "name": "statuses", "type": "text", "list": true }, { "name": "pairs", "type": "integer", "list": true }]""";
+
     private const string PassGather = """ "as": "line", "gather": { "into": "quantities", "value": "line.item.quantity" } """;
 
     [Fact]
@@ -2631,7 +2852,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "check"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2703,6 +2925,49 @@ public sealed class ProcessCompilerTests
     }
 
     [Theory]
+    [InlineData("total")]
+    [InlineData("TAGS")]
+    public void A_pass_name_that_names_a_variable_is_reported_at_the_as(string name)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps($$""" "times": "3", "as": "{{name}}" """),
+            start: "loop",
+            variables: """[{ "name": "total", "type": "integer" }, { "name": "tags", "type": "text", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidRepeatPass, "/steps/0/as"), (diagnostic.Code, diagnostic.Path));
+        Assert.Contains("process variable", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_set_variables_step_in_a_repeat_body_reads_the_variables_and_the_pass()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(
+                """ "times": "3" """,
+                body: """
+                    [
+                      { "name": "bump", "type": "operation", "operation": "setVariables", "set": { "total": "total + pass.number" }, "next": "bumped" },
+                      { "name": "bumped", "type": "end" }
+                    ]
+                    """),
+            start: "loop",
+            variables: """[{ "name": "total", "type": "integer" }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var repeat = Assert.IsType<RepeatStepModel>(Assert.Single(result.Model.Processes).Steps[0]);
+        var set = Assert.IsType<SetVariablesStepModel>(repeat.Steps[0]);
+        Assert.Equal([("total", "total + pass.number")], set.Set.Select(assignment => (assignment.Variable, assignment.Value.Expression)));
+    }
+
+    [Theory]
     [InlineData(""" "as": "line" """, """ "as": "LINE" """)]
     [InlineData("", "")]
     public void A_nested_repeat_that_repeats_an_outer_pass_name_is_reported_at_its_nested_as(string outerAs, string innerAs)
@@ -2719,7 +2984,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "again"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2746,7 +3012,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "again"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2800,7 +3067,7 @@ public sealed class ProcessCompilerTests
     public void A_gathered_value_that_does_not_check_is_reported_at_the_value_with_its_own_code(string value, string code)
     {
         using var folder = Folder(Process(
-            "Order", RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "quantities", "value": "{{value}}" } """), start: "loop"));
+            "Order", RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "quantities", "value": "{{value}}" } """), start: "loop", variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2828,7 +3095,8 @@ public sealed class ProcessCompilerTests
                         ]
                         """,
                     start: "check"),
-                start: "loop"));
+                start: "loop",
+                variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2837,11 +3105,58 @@ public sealed class ProcessCompilerTests
         Assert.Equal(("pass", "pass.item.status"), (repeat.As, repeat.Gather?.Value.Expression));
     }
 
+    [Theory]
+    [InlineData("nope", """[{ "name": "quantities", "type": "integer", "list": true }]""")]
+    [InlineData("quantities", """[{ "name": "quantities", "type": "integer" }]""")]
+    public void A_gather_into_that_is_no_list_variable_is_reported_at_the_into(string into, string variables)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "{{into}}", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: variables));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnknownProcessVariable, "/steps/0/gather/into"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_gather_into_a_list_variable_finds_it_ignoring_letter_case()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "QUANTITIES", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: GatherVariables));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void A_gather_into_a_variable_with_an_invalid_declaration_is_not_reported_again()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "amount", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: """[{ "name": "amount", "type": "integer", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidProcessVariable, "/variables/0"), (diagnostic.Code, diagnostic.Path));
+    }
+
     [Fact]
     public void A_pass_item_of_a_for_each_over_a_child_collection_does_not_reach_a_field_of_the_subject()
     {
         using var folder = Folder(Process(
-            "Order", RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "statuses", "value": "line.item.status" } """), start: "loop"));
+            "Order", RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "statuses", "value": "line.item.status" } """), start: "loop", variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -3621,15 +3936,16 @@ public sealed class ProcessCompilerTests
     /// </summary>
     private static string Process(
         string entity, string steps, string start = "check", string? startCondition = null, string textKey = "order.cannotStart",
-        string? title = "order.title")
+        string? title = "order.title", string? variables = null)
     {
+        var variableText = variables is null ? "" : $$""" "variables": {{variables}}, """;
         var condition = startCondition is null
             ? ""
             : $$""" "startCondition": { "expression": "{{startCondition}}", "message": { "textKey": "{{textKey}}" } }, """;
         var titleText = title is null ? "" : $$""" "title": { "textKey": "{{title}}" }, """;
         return $$"""
             { "id": "{{ProcessId}}", "kind": "process", "name": "OrderReview", {{titleText}} "formatVersion": 1,
-              "entity": "{{entity}}", {{condition}} "start": "{{start}}", "steps": {{steps}} }
+              "entity": "{{entity}}", {{variableText}} {{condition}} "start": "{{start}}", "steps": {{steps}} }
             """;
     }
 
@@ -3637,14 +3953,16 @@ public sealed class ProcessCompilerTests
     /// The process <c>OrderReview</c> with the title <c>order.title</c>, no entity and the given <paramref name="parameters"/>
     /// array, with an optional start condition.
     /// </summary>
-    private static string SubjectlessProcess(string parameters, string steps, string start = "check", string? startCondition = null)
+    private static string SubjectlessProcess(
+        string parameters, string steps, string start = "check", string? startCondition = null, string? variables = null)
     {
+        var variableText = variables is null ? "" : $$""" "variables": {{variables}}, """;
         var condition = startCondition is null
             ? ""
             : $$""" "startCondition": { "expression": "{{startCondition}}", "message": { "textKey": "order.cannotStart" } }, """;
         return $$"""
             { "id": "{{ProcessId}}", "kind": "process", "name": "OrderReview", "title": { "textKey": "order.title" }, "formatVersion": 1,
-              "parameters": {{parameters}}, {{condition}} "start": "{{start}}", "steps": {{steps}} }
+              "parameters": {{parameters}}, {{variableText}} {{condition}} "start": "{{start}}", "steps": {{steps}} }
             """;
     }
 

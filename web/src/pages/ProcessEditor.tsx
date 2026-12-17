@@ -170,13 +170,16 @@ export function ProcessEditor({
   )
 }
 
-/** The schema without `entity` and `parameters`, which the Subject choice edits. */
+/**
+ * The schema without `entity` and `parameters`, which the Subject choice edits, and without `variables`, which the Form
+ * tab has no part for yet. The JSON view edits `variables`, see docs/reference/process-designer.md#set-variables (planned).
+ */
 function withoutSubject(schema: JsonSchema): JsonSchema {
-  const { entity: _entity, parameters: _parameters, ...properties } = schema.properties ?? {}
+  const { entity: _entity, parameters: _parameters, variables: _variables, ...properties } = schema.properties ?? {}
   return {
     ...schema,
     properties,
-    required: schema.required?.filter((name) => name !== 'entity' && name !== 'parameters'),
+    required: schema.required?.filter((name) => name !== 'entity' && name !== 'parameters' && name !== 'variables'),
   }
 }
 
