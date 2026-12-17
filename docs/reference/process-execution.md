@@ -298,7 +298,10 @@ for it as written. This section says what changes when paths run at once.
 - **Limits.** Four limits keep an instance bounded, as [limits](process-blocks.md#limits) say. A limit
   at run time fails the step that would pass it with the error kind `limit`, so an `onError` entry can
   take it, and each has its [worker setting](#worker-settings):
-  - `Worker:MaxPathsAtOnce` bounds the paths that an instance runs at once, across all its blocks.
+  - `Worker:MaxPathsAtOnce` bounds the paths that an instance runs at once, across all its blocks. A
+    `parallel` step adds the instance's `running` and `waiting` paths to the branches it would start,
+    and the root path, which has no row, is not counted. Over the limit, the step fails and starts no
+    path.
   - `Worker:MaxRepeatItems` bounds the items of a `forEach` and the `times` of a repeat.
   - `Worker:MaxRepeatPasses` bounds the passes of one repeat.
   - Depth has no worker setting. It is a compile check, `AXC0379` in

@@ -910,6 +910,7 @@
   "shell.stepProblem.exception": "The step stopped on an unexpected error.",
   "shell.stepProblem.expressionFailed": "An expression in the step could not be worked out.",
   "shell.stepProblem.writeRefused": "The record could not be saved because a rule refused it.",
+  "shell.stepProblem.limit": "The step stopped at a limit on what one process may run at once.",
   "shell.inspector.outcome": "Outcome",
   "shell.inspector.completedBy": "Completed by",
   "shell.inspector.operation": "Operation",

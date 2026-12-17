@@ -235,6 +235,23 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Counts the <c>running</c> and <c>waiting</c> paths of an instance, for <c>Worker:MaxPathsAtOnce</c>, see
+    /// <c>docs/reference/process-execution.md#paths</c>. It takes no lock: the root path runs a <c>parallel</c> step while the
+    /// instance is <c>running</c>, and a path's step runs only while the instance is <c>waiting</c>, so no path changes meanwhile.
+    /// </summary>
+    public static async Task<long> CountLiveAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @instance AND state IN (@running, @waiting)",
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
     /// Locks the instance row and reads its state, step and revision, or returns <see langword="null"/> when there is no
     /// instance. This is the first lock of a transaction that ends or fails a path.
     /// </summary>

@@ -272,6 +272,55 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task A_block_that_would_pass_the_path_limit_fails_the_step_with_the_problem_limit_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-limit-refused.json", Review("8c3f5a21-9d4e-4b70-a1c8-6e2f0b7d9a13", "ParallelLimitRefused")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelLimitRefused", request, release, model);
+
+        // One branch more than the limit allows: both branches would run, and the limit is 1.
+        await using (var worker = fixture.CreateWorker(("Worker:MaxPathsAtOnce", "1")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        var instance = await fixture.InstanceAsync(instanceId);
+        Assert.Equal((ProcessStarts.Failed, "reviews", true), (instance.State, instance.Step, instance.Ended));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        Assert.Equal(0L, await CountItemsAsync(instanceId));
+        var row = (await fixture.HistoryAsync(instanceId)).Single(history => history.Step == "reviews");
+        Assert.Contains("\"code\": \"limit\"", row.Problem, StringComparison.Ordinal);
+        Assert.Equal("The block 'reviews' would pass the limit Worker:MaxPathsAtOnce of 1 paths at once.", row.Error);
+        Assert.Equal(1L, await fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+            ("id", instanceId),
+            ("action", AuditActions.ProcessFailed)));
+    }
+
+    [Fact]
+    public async Task A_block_whose_paths_fit_under_the_path_limit_runs_to_its_next()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/parallel-limit-allowed.json", Review("5e9b1d34-2a6c-4c88-8f07-3d1a7c4e6b25", "ParallelLimitAllowed")));
+        var request = await fixture.InsertRequestAsync(2000m, 1);
+        var instanceId = await fixture.StartAsync("ParallelLimitAllowed", request, release, model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxPathsAtOnce", "2")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([ProcessStarts.Completed, ProcessStarts.Completed], await PathStatesAsync(instanceId));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), history => history.Error is not null);
+    }
+
+    [Fact]
     public async Task A_branch_whose_when_is_false_gets_no_path_row_and_the_block_goes_on_after_the_other_branch()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
@@ -815,6 +864,12 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         command.Parameters.AddWithValue("id", instanceId);
         command.Parameters.AddWithValue("path", path);
         return await ReadStringsAsync(command);
+    }
+
+    private async Task<(string State, string Step, bool Ended)> StateStepEndedAsync(Guid instanceId)
+    {
+        var instance = await fixture.InstanceAsync(instanceId);
+        return (instance.State, instance.Step, instance.Ended);
     }
 
     private async Task<(string State, string Step)> StateAndStepAsync(Guid instanceId)

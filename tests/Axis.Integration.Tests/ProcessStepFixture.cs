@@ -131,14 +131,27 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         FirstReleaseId = releaseId;
         _model = model;
 
-        var settings = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"Tenants:{_tenantId}:Hosts:0"] = $"{_tenantId}.example.test",
-                [$"Tenants:{_tenantId}:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(_connectionString),
-            })
-            .Build();
-        _services = new ServiceCollection().AddLogging(logging => logging.AddProvider(Logs)).AddAxisWorker(settings, new HostingEnvironment { EnvironmentName = "Testing" }).BuildServiceProvider();
+        _services = CreateWorker();
+    }
+
+    /// <summary>
+    /// Builds a worker on the class's tenant database, with <paramref name="settings"/> added to its configuration, such as
+    /// <c>Worker:MaxPathsAtOnce</c>. The caller disposes it.
+    /// </summary>
+    internal ServiceProvider CreateWorker(params (string Key, string Value)[] settings)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            [$"Tenants:{_tenantId}:Hosts:0"] = $"{_tenantId}.example.test",
+            [$"Tenants:{_tenantId}:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(ConnectionString),
+        };
+        foreach (var (key, value) in settings)
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        return new ServiceCollection().AddLogging(logging => logging.AddProvider(Logs)).AddAxisWorker(configuration, new HostingEnvironment { EnvironmentName = "Testing" }).BuildServiceProvider();
     }
 
     public async ValueTask DisposeAsync()
@@ -606,7 +619,13 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// Claims and runs the tenant's next due <c>process.step</c> item, so no staged connector call
     /// is sent. Returns <see langword="false"/> when there is none.
     /// </summary>
-    public async Task<bool> RunNextStepAsync(CancellationToken cancellationToken)
+    public Task<bool> RunNextStepAsync(CancellationToken cancellationToken) => RunNextStepAsync(Runner, cancellationToken);
+
+    /// <summary>The same as <see cref="RunNextStepAsync(CancellationToken)"/>, run by the worker that <see cref="CreateWorker"/> built.</summary>
+    public Task<bool> RunNextStepAsync(ServiceProvider worker, CancellationToken cancellationToken) =>
+        RunNextStepAsync(worker.GetRequiredService<WorkItemRunner>(), cancellationToken);
+
+    private async Task<bool> RunNextStepAsync(WorkItemRunner runner, CancellationToken cancellationToken)
     {
         var item = await ClaimAsync(ProcessStarts.StepWorkItemKind, _lease, cancellationToken);
         if (item is null)
@@ -614,7 +633,7 @@ public sealed class ProcessStepFixture : IAsyncLifetime
             return false;
         }
 
-        await Runner.ExecuteAsync(item, cancellationToken);
+        await runner.ExecuteAsync(item, cancellationToken);
         return true;
     }
 
