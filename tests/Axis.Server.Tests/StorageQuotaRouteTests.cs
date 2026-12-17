@@ -177,6 +177,7 @@ public sealed class StorageQuotaRouteTests
         "POST /api/apps/{app}/processes/{process}/dead-letters/{id}/redeliver",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/calls/{callId}/resolve",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/cancel",
+        "POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel",
         "POST /api/apps/{app}/processes/{process}/instances/{id}/retry",
         "POST /api/console/dead-letters/{id}/discard",
         "POST /api/console/dead-letters/{id}/redeliver",

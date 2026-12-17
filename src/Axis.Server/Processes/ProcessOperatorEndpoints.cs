@@ -34,7 +34,12 @@ namespace Axis.Server.Processes;
 /// a computed field that is being recomputed, 409 for an instance that is not running or waiting, and 409 with the call's id
 /// in <c>callId</c> when a call may have reached the other system. A cancel that is refused
 /// writes nothing. The cancel takes no start lock, because it writes no record and starts no
-/// trigger. A retry at <c>POST /api/apps/{app}/processes/{process}/instances/{id}/retry</c> sends a
+/// trigger. A task cancel at <c>POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel</c> ends one open
+/// task of a task for several people and answers 200 with the instance. It is checked in the same order, with the same body, and the
+/// <c>taskId</c> that is not a hyphenated UUID is a 404 after the <c>id</c>. Then one transaction runs <see cref="TaskCancelCommand"/>,
+/// which answers the same 409 for a <c>read</c> filter, 404 for a task that is not of the instance, and 409 for a task that is
+/// not open, has no group, or is the last of its group that can still be answered. A refused task cancel writes nothing, and takes
+/// no start lock either. A retry at <c>POST /api/apps/{app}/processes/{process}/instances/{id}/retry</c> sends a
 /// <c>failed</c> instance back to <c>running</c> on its failed step and answers 200 with the instance.
 /// It is checked in the same order with the user's <c>retry</c> grant and the same body. Then one
 /// transaction takes the application's start lock shared first, because the retry makes an instance
@@ -77,6 +82,8 @@ internal static class ProcessOperatorEndpoints
     public static void MapProcessOperatorEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/apps/{app}/processes/{process}/instances/{id}/cancel", CancelAsync)
+            .WithMetadata(ServiceAccountRoute.Instance);
+        endpoints.MapPost("/api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel", CancelTaskAsync)
             .WithMetadata(ServiceAccountRoute.Instance);
         endpoints.MapPost("/api/apps/{app}/processes/{process}/instances/{id}/retry", RetryAsync)
             .WithMetadata(ServiceAccountRoute.Instance);
@@ -190,6 +197,128 @@ internal static class ProcessOperatorEndpoints
         await transaction.CommitAsync(cancellationToken);
         return Results.Json(
             new ProcessInstanceResponse(instanceId, model.Name, result.SubjectId, result.ReleaseId!.Value, ProcessStarts.Cancelled));
+    }
+
+    private static async Task<IResult> CancelTaskAsync(
+        string app,
+        string process,
+        string id,
+        string taskId,
+        HttpRequest request,
+        ActiveApplicationResolver resolver,
+        TenantDatabase database,
+        SensitiveValues sensitive,
+        ITenantContextAccessor tenants,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (await CurrentUsers.FindAsync(request.HttpContext) is not { } user)
+        {
+            return Grants.SignInRequired(request.HttpContext);
+        }
+
+        if (await resolver.ResolveReleaseAsync(app, cancellationToken) is not { } active)
+        {
+            return NotFound("No application is active under this name.");
+        }
+
+        var application = active.Model;
+        if (!application.TryGetProcess(process, out var model))
+        {
+            return NotFound("The application has no process with this name.");
+        }
+
+        if (!PolicyEvaluator.AllowsCancel(application, user.RolesIn(application), model))
+        {
+            return Grants.Forbidden();
+        }
+
+        if (!JsonRequest.IsJson(request))
+        {
+            return JsonRequest.UnsupportedMediaType();
+        }
+
+        var (reason, errors) = ReadReason(await ReadBodyAsync(request, cancellationToken));
+        if (errors is not null)
+        {
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
+        }
+
+        if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
+        {
+            return InstanceNotFound();
+        }
+
+        if (taskId is not { Length: 36 } || !Guid.TryParseExact(taskId, "D", out var task))
+        {
+            return TaskNotFound();
+        }
+
+        var tenant = (tenants.Current ?? throw new InvalidOperationException("No tenant context is set.")).TenantId;
+        var (entity, read) = SubjectAccess(application, user, model);
+        return await RunTaskCancelAsync(
+            database, resolver, tenant, application, model, entity, read, instanceId, task, user.Id, reason!, RecordEndpoints.Cipher(sensitive, tenants), loggerFactory, cancellationToken);
+    }
+
+    /// <summary>
+    /// Cancels the task in one transaction and maps the outcome to the response. The caller has checked the grant and the
+    /// body, and passes the read access of the actor on the subject record, or none for a process without a subject.
+    /// </summary>
+    internal static async Task<IResult> RunTaskCancelAsync(
+        TenantDatabase database,
+        ActiveApplicationResolver resolver,
+        string tenantId,
+        ApplicationModel application,
+        ProcessModel model,
+        EntityModel? entity,
+        RecordAccess? read,
+        Guid instanceId,
+        Guid taskId,
+        string userId,
+        string reason,
+        RecordCipher? cipher,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var connection = await database.GetConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var result = await TaskCancelCommand.CancelAsync(
+            connection,
+            transaction,
+            tenantId,
+            application,
+            model,
+            entity,
+            instanceId,
+            taskId,
+            read,
+            userId,
+            reason,
+            resolver.GetReleaseModelAsync,
+            cipher,
+            loggerFactory,
+            cancellationToken);
+        if (result.Outcome != TaskCancelOutcome.Cancelled)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return result.Outcome switch
+            {
+                TaskCancelOutcome.NotFound => InstanceNotFound(),
+                TaskCancelOutcome.TaskNotFound => TaskNotFound(),
+                TaskCancelOutcome.PendingFilter => Grants.PendingFilter(),
+                TaskCancelOutcome.NotOpen => ProblemAnswer.Of(ProblemTypes.StateConflict, title: "The task is not open."),
+                TaskCancelOutcome.NoGroup => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
+                    title: "Only a task for several people can be cancelled on its own."),
+                _ => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
+                    title: "The task is the last task of its group that can still be answered."),
+            };
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Results.Json(
+            new ProcessInstanceResponse(instanceId, model.Name, result.SubjectId, result.ReleaseId!.Value, result.State!));
     }
 
     private static async Task<IResult> RetryAsync(
@@ -742,6 +871,8 @@ internal static class ProcessOperatorEndpoints
     }
 
     private static IResult InstanceNotFound() => NotFound("No instance of this process exists with this id.");
+
+    private static IResult TaskNotFound() => NotFound("No task of this instance exists with this id.");
 
     private static IResult CallNotFound() => NotFound("No call of this instance exists with this id.");
 
