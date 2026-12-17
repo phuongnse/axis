@@ -248,7 +248,7 @@ call attempt row keeps its response, as [call input kept](process-inspection.md#
 | `step` | `text` | The declared name of the `callConnector` step |
 | `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
 | `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
-| `staged_revision` | `bigint` | The instance revision the step ran at. A retry restage sets it to the new run's revision |
+| `staged_revision` | `bigint` | The revision of the path the step ran on, the instance's for the root path. A retry restage sets it to the new run's revision |
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `connector` | `text` | The connector's name |
 | `operation` | `text` | The operation's name |

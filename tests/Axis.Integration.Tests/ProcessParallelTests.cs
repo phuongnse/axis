@@ -1566,7 +1566,7 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
         }
     }
 
-    /// <summary>Inserts an <c>open</c> task and a <c>pending</c> connector call on a path, where only the connector call has no step on a path that creates it yet.</summary>
+    /// <summary>Inserts an <c>open</c> task and a <c>pending</c> connector call on a path, with no step of the path to create them and no work item for the call.</summary>
     private async Task<(Guid Task, Guid Call)> SeedAsync(Guid instanceId, Guid pathId, Guid release, ApplicationModel model)
     {
         Assert.True(model.TryGetForm("RequestReview", out var form));
@@ -1589,14 +1589,11 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             PathId = pathId,
         };
         await ProcessTasks.InsertAsync(transaction, task, CancellationToken);
-        var call = new NewConnectorCall(Guid.NewGuid(), instanceId, "archive1", 1, release, "Archive", "store", new JsonObject());
-        await ConnectorCalls.InsertAsync(transaction, call, CancellationToken);
-        await using (var attach = new NpgsqlCommand("UPDATE axis.connector_calls SET path_id = @path WHERE id = @id", connection, transaction))
+        var call = new NewConnectorCall(Guid.NewGuid(), instanceId, "archive1", 1, release, "Archive", "store", new JsonObject())
         {
-            attach.Parameters.AddWithValue("path", pathId);
-            attach.Parameters.AddWithValue("id", call.Id);
-            await attach.ExecuteNonQueryAsync(CancellationToken);
-        }
+            PathId = pathId,
+        };
+        await ConnectorCalls.InsertAsync(transaction, call, CancellationToken);
 
         await transaction.CommitAsync(CancellationToken);
         return (task.Id, call.Id);
