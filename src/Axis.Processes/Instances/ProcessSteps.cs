@@ -237,10 +237,10 @@ internal static class ProcessSteps
     public static async Task InsertHistoryAsync(NpgsqlTransaction transaction, StepOccurrence occurrence, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            """
+            $"""
             INSERT INTO axis.process_step_history
-                (id, process_instance_id, path_id, step, revision, input, output, decision, error, problem, read, changes, notified, started_at, finished_at, trace_id)
-            VALUES (@id, @instance, @path, @step, @revision, @input, @output, @decision, @error, @problem, @read, @changes, @notified, @started, clock_timestamp(), @trace)
+                (id, process_instance_id, path_id, pass, step, revision, input, output, decision, error, problem, read, changes, notified, started_at, finished_at, trace_id)
+            VALUES (@id, @instance, @path, {ProcessPaths.PassOfPathSql}, @step, @revision, @input, @output, @decision, @error, @problem, @read, @changes, @notified, @started, clock_timestamp(), @trace)
             """,
             Connection(transaction),
             transaction);

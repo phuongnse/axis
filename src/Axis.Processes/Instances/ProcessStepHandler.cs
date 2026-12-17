@@ -58,6 +58,10 @@ namespace Axis.Processes.Instances;
 /// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c>, <c>callConnector</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
+/// A <c>repeat</c> step of the kind <c>forEach</c>, over a child collection or a <c>references</c> field, or <c>times</c> reads its items once, inserts one path for each pass
+/// and starts the first pass, or the first <c>atOnce</c> passes. Each pass runs the body on its own path and reads its own number and item, and the <c>end</c> that ends a pass starts the
+/// waiting pass with the lowest number. The repeat goes on when its last pass ends, see <c>docs/reference/process-blocks.md#repeat-step</c>. Its passes that start at once count against
+/// <see cref="PathLimits.MaxPathsAtOnce"/>, and any other kind or option of a repeat fails the step with a fixed text and no problem code.
 /// </summary>
 internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathLimits limits, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
 {
@@ -203,7 +207,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
     private async Task RunStepCoreAsync(WorkItemContext context, LoadedInstance instance, LoadedPath? path, JsonObject input, ApplicationModel model, ProcessModel process, CancellationToken cancellationToken)
     {
         // The step is a step of the process, or of the branch of the path. A transition finds its target the same way.
-        var branchSteps = path is null ? null : FindBranchSteps(process, path, instance, input);
+        var branchSteps = path is null ? null : FindPathSteps(process, path, instance, input);
         bool TryFind(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ProcessStepModel? found)
         {
             if (branchSteps is null)
@@ -238,6 +242,15 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 }
             }
         }
+
+        if (path is null && step is RepeatStepModel unsupported)
+        {
+            // Before any lock or record read, so a repeat the engine does not run touches nothing.
+            RequireRunnableRepeat(unsupported, instance, input);
+        }
+
+        // A step of a pass reads the pass's number and item, see docs/reference/process-blocks.md#repeat-step.
+        var pass = PassOf(model, process, path, instance);
 
         // The step's set can write the instance's stored accountable user and deciding task, so a retry
         // writes what the first run would have, not the operator who retried it.
@@ -297,7 +310,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             var subject = record;
             evaluate = expression => variables.Inexact is { } inexactVariable
                 ? Task.FromResult(new ExpressionEvaluationResult(null, ProcessValues.InexactError("variable", inexactVariable)))
-                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, cancellationToken: cancellationToken);
+                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, pass, cancellationToken);
             rowSource = collection => ReadRowsAsync(context, model, subjectEntity, subject, collection, instance, step, input, cancellationToken);
         }
         else
@@ -323,7 +336,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 active = await models.FindActiveAsync(context, instance.ApplicationId, cancellationToken);
             }
 
-            var values = ProcessParameters.Values(process, instance.Parameters, variables);
+            var values = ProcessParameters.Values(process, instance.Parameters, variables, pass);
             evaluate = expression => Task.FromResult(ProcessParameters.Evaluate(expression, values, instance.Now, model.TimeZone, accountability));
         }
 
@@ -362,6 +375,8 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         EntityModel? created = null;
         List<KeyValuePair<FieldModel, object?>>? creation = null;
         IReadOnlyList<ParallelBranchModel> startedBranches = [];
+        IReadOnlyList<Guid?> startedPasses = [];
+        RepeatStepModel? startedRepeat = null;
 
         // An updateRecord, raiseEvent or task step ran only with a subject, so its entity and record are set below.
         switch (step)
@@ -742,6 +757,47 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 details = new JsonObject();
                 action = null;
                 break;
+            case RepeatStepModel repeat:
+                // A repeat on a path never gets here, since RequirePathStep refuses it. The kinds and options the engine does not run were refused above.
+                if (!process.TryGetStep(repeat.Next, out _))
+                {
+                    throw Failure($"The process '{process.Name}' has no step '{repeat.Next}'.", instance, input);
+                }
+
+                var items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, instance, input, cancellationToken);
+                decision = null;
+                if (items.Count == 0)
+                {
+                    // With no pass to run the repeat goes on at once, as a parallel block with no branch does.
+                    state = ProcessStarts.Running;
+                    nextStep = repeat.Next;
+                    output = new JsonObject { ["next"] = repeat.Next };
+                    details = new JsonObject { ["step"] = step.Name, ["next"] = repeat.Next };
+                    action = AuditActions.ProcessStepCompleted;
+                    break;
+                }
+
+                // Only the passes that start at once count against the limit, not the passes waiting for their turn,
+                // see docs/reference/process-execution.md#paths.
+                var startNow = Math.Min(repeat.AtOnce ?? 1, items.Count);
+                var livePaths = await ProcessPaths.CountLiveAsync(context.Transaction, instance.Id, cancellationToken);
+                if (livePaths + startNow > limits.MaxPathsAtOnce)
+                {
+                    throw Failure(
+                        $"The repeat '{repeat.Name}' would pass the limit Worker:MaxPathsAtOnce of {limits.MaxPathsAtOnce} paths at once.",
+                        instance,
+                        input,
+                        StepProblem.Limit);
+                }
+
+                startedPasses = items;
+                startedRepeat = repeat;
+                state = ProcessStarts.Waiting;
+                nextStep = step.Name;
+                output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["totalPasses"] = items.Count };
+                details = new JsonObject();
+                action = null;
+                break;
             case SetVariablesStepModel setStep:
                 if (!TryFind(setStep.Next, out var afterSet))
                 {
@@ -789,6 +845,25 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 cancellationToken,
                 processInstanceId: instance.Id,
                 pathId: started);
+        }
+
+        if (startedRepeat is not null)
+        {
+            // All the pass rows are written now, and the first passes run. The others wait with no step for their turn.
+            var running = await ProcessPaths.InsertPassesAsync(
+                context.Transaction, instance.Id, step.Name, startedPasses, Math.Min(startedRepeat.AtOnce ?? 1, startedPasses.Count), startedRepeat.Start, cancellationToken);
+            foreach (var started in running)
+            {
+                await WorkItemQueue.EnqueueAsync(
+                    context.Connection,
+                    context.Transaction,
+                    context.Item.TenantId,
+                    ProcessStarts.StepWorkItemKind,
+                    DateTimeOffset.UtcNow,
+                    cancellationToken,
+                    processInstanceId: instance.Id,
+                    pathId: started);
+            }
         }
 
         if (matchedEventId is { } usedEventId)
@@ -1100,6 +1175,116 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 processInstanceId: instance.Id,
                 packageCallId: packageCall.Id);
         }
+    }
+
+    /// <summary>
+    /// A <c>repeat</c> step on the main line runs only the kinds <c>forEach</c> over a child collection or a <c>references</c> field, and <c>times</c>,
+    /// with no <c>stopWhen</c> or <c>waitBetween</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
+    /// see <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private static void RequireRunnableRepeat(RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
+    {
+        if (repeat.Kind is not ("forEach" or "times"))
+        {
+            throw Failure($"The engine does not run the repeat '{repeat.Name}' of kind '{repeat.Kind}' yet.", instance, input);
+        }
+
+        if (repeat.ForEachDataSource is not null)
+        {
+            throw Failure($"The engine does not run the repeat '{repeat.Name}' over a data source yet.", instance, input);
+        }
+
+        if (repeat.StopWhen is not null)
+        {
+            throw Failure($"The engine does not run the option 'stopWhen' of the repeat '{repeat.Name}' yet.", instance, input);
+        }
+
+        if (repeat.WaitBetween is not null)
+        {
+            throw Failure($"The engine does not run the option 'waitBetween' of the repeat '{repeat.Name}' yet.", instance, input);
+        }
+    }
+
+    /// <summary>
+    /// The pass a step of a <c>repeat</c> body runs on, or null on the main line and in a branch. Its item is the id the path row holds, of a record
+    /// of the child or referenced entity of the repeat's <c>forEach</c> field.
+    /// </summary>
+    private static ExpressionPass? PassOf(ApplicationModel model, ProcessModel process, LoadedPath? path, LoadedInstance instance)
+    {
+        if (path is not { Pass: { } number } || FindBlock(process, path) is not RepeatStepModel repeat)
+        {
+            return null;
+        }
+
+        EntityModel? itemEntity = null;
+        if (repeat.ForEachField is { } fieldName
+            && instance.SubjectEntityId is { } entityId
+            && model.FindEntity(entityId) is { } subjectEntity
+            && subjectEntity.TryGetField(fieldName, out var field)
+            && field.Target is { } target)
+        {
+            itemEntity = model.FindEntity(target.Id);
+        }
+
+        return new ExpressionPass(repeat.As, number, itemEntity, path.Item);
+    }
+
+    /// <summary>
+    /// Reads the items of a <c>repeat</c> step once, one for each pass: the ids of the rows of a child collection in position order, the ids of a
+    /// <c>references</c> field in the order written, or null for each pass of <c>times</c>. A <c>times</c> expression that gives null or a number below 1
+    /// gives no pass, and one that fails at run time fails the step. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private static async Task<IReadOnlyList<Guid?>> PassItemsAsync(
+        WorkItemContext context,
+        ApplicationModel model,
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
+        RepeatStepModel repeat,
+        EntityModel? subjectEntity,
+        Record? subject,
+        LoadedInstance instance,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (repeat.Kind == "times")
+        {
+            var result = await evaluate(repeat.Times!);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure("times", repeat, error, instance, input);
+            }
+
+            var number = result.Value is long count ? count : 0;
+            return number > int.MaxValue
+                ? throw Failure($"The times of the repeat '{repeat.Name}' is more than {int.MaxValue}.", instance, input)
+                : [.. Enumerable.Repeat<Guid?>(null, (int)Math.Max(number, 0))];
+        }
+
+        if (subjectEntity is null || subject is null)
+        {
+            throw Failure($"The repeat '{repeat.Name}' needs a subject.", instance, input);
+        }
+
+        if (repeat.ForEachField is not { } fieldName || !subjectEntity.TryGetField(fieldName, out var field) || field.Type is not (FieldType.ChildCollection or FieldType.References))
+        {
+            throw Failure($"The entity '{subjectEntity.Name}' has no child collection or references field '{repeat.ForEachField}'.", instance, input);
+        }
+
+        if (field.Type == FieldType.ChildCollection)
+        {
+            var child = model.FindEntity(field.Target!.Id)
+                ?? throw Failure($"The release has no entity '{field.Target.Id}'.", instance, input);
+            return [.. (await RecordQueries.ReadRowIdsAsync(context.Connection, child, subject.Id, cancellationToken)).Select(id => (Guid?)id)];
+        }
+
+        var ids = new List<Guid?>();
+        foreach (var node in subject.Values.GetValueOrDefault(field.Name) as JsonArray ?? [])
+        {
+            ids.Add(node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed)
+                ? parsed
+                : throw Failure($"The references field '{field.Name}' of the repeat '{repeat.Name}' holds a value that is no record id.", instance, input));
+        }
+
+        return ids;
     }
 
     /// <summary>

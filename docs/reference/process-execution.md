@@ -276,7 +276,8 @@ for it as written. This section says what changes when paths run at once.
   revision. A path that ends does not start a path outside its block. The `parallel` step and the `end`
   of a path write no audit record. When the block goes on, its transaction writes the block step's
   history row `{ "next" }`, the audit record `process.stepCompleted` with the details `{ "step", "next" }`
-  and the actor `system`, and the next item. A block with no branch to run does the same at once.
+  and the actor `system`, and the next item. A block with no branch to run does the same at once, and so does a
+  `repeat` step with no pass to run.
 - **Cancelling.** The transaction that finds the rule holding also cancels the paths of the block that
   still run. Each live sibling path and its descendants become `cancelled`, their open tasks become
   `closed`, their `pending` calls become `cancelled`, their work items are deleted, and one history row
@@ -320,8 +321,9 @@ for it as written. This section says what changes when paths run at once.
   take it, and each has its [worker setting](#worker-settings):
   - `Worker:MaxPathsAtOnce` bounds the paths that an instance runs at once, across all its blocks. A
     `parallel` step adds the instance's `running` and `waiting` paths to the branches it would start,
-    and the root path, which has no row, is not counted. Over the limit, the step fails and starts no
-    path.
+    and the root path, which has no row, is not counted. A `repeat` step adds the passes it starts at
+    once, which is one pass, or `atOnce` passes, and not the passes waiting for their turn. Over the
+    limit, the step fails and starts no path.
   - `Worker:MaxRepeatItems` bounds the items of a `forEach` and the `times` of a repeat.
   - `Worker:MaxRepeatPasses` bounds the passes of one repeat.
   - Depth has no worker setting. It is a compile check, `AXC0379` in

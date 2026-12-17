@@ -122,7 +122,7 @@ The `output` column holds what each step or event wrote:
 | `end` step | `{ "state": "completed" }` |
 | `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
 | `forEach` or `times` `repeat` step that started its passes _(planned for M38, #6114)_ | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
-| `parallel` step that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
+| `parallel` step, or `forEach` or `times` `repeat` step, that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
 | Step that took an error path | `{ "error", "next" }` |

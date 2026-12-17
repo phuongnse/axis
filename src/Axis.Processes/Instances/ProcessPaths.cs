@@ -5,7 +5,7 @@ using NpgsqlTypes;
 namespace Axis.Processes.Instances;
 
 /// <summary>
-/// Reads and writes the rows of <c>axis.process_paths</c>: the paths that a <c>parallel</c> block starts, see
+/// Reads and writes the rows of <c>axis.process_paths</c>: the paths that a <c>parallel</c> or <c>repeat</c> block starts, see
 /// <c>docs/reference/process-execution.md#paths</c>. The root path has no row, since the instance is its own root path.
 /// Every change of a path is guarded by the revision the step loaded, so a step that lost a race writes nothing.
 /// </summary>
@@ -18,6 +18,12 @@ namespace Axis.Processes.Instances;
 /// </remarks>
 internal static class ProcessPaths
 {
+    /// <summary>
+    /// The SQL of the <c>pass</c> a history, task or call row takes from its path, for a parameter named <c>path</c>: the pass of the path
+    /// row, or null for the root path and a branch. See <c>docs/reference/process-tables.md</c>.
+    /// </summary>
+    internal const string PassOfPathSql = "(SELECT pass FROM axis.process_paths WHERE id = @path)";
+
     /// <summary>Adds a <c>running</c> path at revision 1 that is at <paramref name="step"/> of the branch.</summary>
     public static async Task InsertAsync(
         NpgsqlTransaction transaction,
@@ -47,13 +53,87 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Inserts the passes of a <c>repeat</c> block in one statement: pass <c>i</c> of <paramref name="items"/> gets the number <c>i</c> counting from 1
+    /// and the item id <c>items[i - 1]</c>, or no item for <see langword="null"/>. The first <paramref name="atOnce"/> passes are <c>running</c> at
+    /// <paramref name="start"/>, the others <c>waiting</c> for their turn with no step. Returns the ids of the passes that run. See
+    /// <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    public static async Task<IReadOnlyList<Guid>> InsertPassesAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        string block,
+        IReadOnlyList<Guid?> items,
+        int atOnce,
+        string start,
+        CancellationToken cancellationToken)
+    {
+        var ids = items.Select(_ => Guid.CreateVersion7()).ToArray();
+        var passes = Enumerable.Range(1, items.Count).ToArray();
+        var itemIds = items.Select(item => item?.ToString("D")).ToArray();
+        var states = passes.Select(pass => pass <= atOnce ? ProcessStarts.Running : ProcessStarts.Waiting).ToArray();
+        var steps = passes.Select(pass => pass <= atOnce ? start : null).ToArray();
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO axis.process_paths (id, process_instance_id, parent_path_id, block, branch, pass, item, state, step, revision)
+            SELECT id, @instance, NULL, @block, NULL, pass, CASE WHEN item IS NULL THEN NULL ELSE to_jsonb(item) END, state, step, 1
+            FROM unnest(@ids, @passes, @items, @states, @steps) AS passes (id, pass, item, state, step)
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = ids });
+        command.Parameters.Add(new NpgsqlParameter("passes", NpgsqlDbType.Array | NpgsqlDbType.Integer) { Value = passes });
+        command.Parameters.Add(new NpgsqlParameter("items", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = itemIds });
+        command.Parameters.Add(new NpgsqlParameter("states", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = states });
+        command.Parameters.Add(new NpgsqlParameter("steps", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = steps });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return [.. ids.Take(Math.Min(atOnce, ids.Length))];
+    }
+
+    /// <summary>
+    /// Starts the waiting pass of a <c>repeat</c> block with the lowest number: it becomes <c>running</c> at <paramref name="start"/> with the
+    /// next revision. Returns its id, or <see langword="null"/> when no pass waits for its turn. The caller holds the lock of
+    /// <see cref="LockBlockAsync"/>, so two passes that end together never start one pass twice.
+    /// </summary>
+    public static async Task<Guid?> TryStartNextPassAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid? parentPathId,
+        string block,
+        string start,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE axis.process_paths
+            SET state = @running, step = @start, revision = revision + 1
+            WHERE id = (
+                SELECT id FROM axis.process_paths
+                WHERE process_instance_id = @instance AND parent_path_id IS NOT DISTINCT FROM @parent AND block = @block
+                  AND state = @waiting AND step IS NULL
+                ORDER BY pass LIMIT 1)
+            RETURNING id
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.AddWithValue("start", start);
+        command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        return await command.ExecuteScalarAsync(cancellationToken) as Guid?;
+    }
+
+    /// <summary>
     /// Reads the path <paramref name="pathId"/>, or <see langword="null"/> when there is none. With <paramref name="forUpdate"/>
     /// it locks the path row too, which comes after <see cref="LockInstanceAsync"/> in the lock order.
     /// </summary>
     public static async Task<LoadedPath?> LoadAsync(NpgsqlTransaction transaction, Guid pathId, CancellationToken cancellationToken, bool forUpdate = false)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT process_instance_id, parent_path_id, block, branch, state, step, revision FROM axis.process_paths WHERE id = @id"
+            "SELECT process_instance_id, parent_path_id, block, branch, state, step, revision, pass, item #>> '{}' FROM axis.process_paths WHERE id = @id"
             + (forUpdate ? " FOR UPDATE" : string.Empty),
             Connection(transaction),
             transaction);
@@ -72,7 +152,9 @@ internal static class ProcessPaths
             reader.IsDBNull(3) ? null : reader.GetString(3),
             reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.GetInt64(6));
+            reader.GetInt64(6),
+            reader.IsDBNull(7) ? null : reader.GetInt32(7),
+            !reader.IsDBNull(8) && Guid.TryParse(reader.GetString(8), out var item) ? item : null);
     }
 
     /// <summary>
@@ -519,8 +601,21 @@ internal static class ProcessPaths
         transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction));
 }
 
-/// <summary>A path as a step loads it: the block and branch that started it, its state, its step and its revision.</summary>
-internal sealed record LoadedPath(Guid Id, Guid InstanceId, Guid? ParentPathId, string Block, string? Branch, string State, string? Step, long Revision);
+/// <summary>
+/// A path as a step loads it: the block and branch that started it, its state, its step and its revision, and for a pass of a
+/// <c>repeat</c> block its number and its item's id.
+/// </summary>
+internal sealed record LoadedPath(
+    Guid Id,
+    Guid InstanceId,
+    Guid? ParentPathId,
+    string Block,
+    string? Branch,
+    string State,
+    string? Step,
+    long Revision,
+    int? Pass = null,
+    Guid? Item = null);
 
 /// <summary>The paths <see cref="ProcessPaths.CancelAsync"/> cancelled, and the tasks it closed and the calls it cancelled.</summary>
 internal sealed record CancelledPaths(IReadOnlyList<Guid> PathIds, IReadOnlyList<Guid> TaskIds, IReadOnlyList<Guid> CallIds);

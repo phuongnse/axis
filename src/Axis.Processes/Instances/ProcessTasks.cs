@@ -43,12 +43,12 @@ public static class ProcessTasks
     internal static async Task InsertAsync(NpgsqlTransaction transaction, NewTask task, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            """
+            $"""
             INSERT INTO axis.process_tasks
                 (id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id,
-                 assignee_kind, assignee, form_id, due_at, state, group_id, path_id, created_at)
+                 assignee_kind, assignee, form_id, due_at, state, group_id, path_id, pass, created_at)
             VALUES (@id, @instance, @process, @release, @application, @step, @entity, @subject,
-                    @assigneeKind, @assignee, @form, @due, @state, @group, @path, now())
+                    @assigneeKind, @assignee, @form, @due, @state, @group, @path, {ProcessPaths.PassOfPathSql}, now())
             """,
             transaction.Connection ?? throw new ArgumentException("The transaction is completed.", nameof(transaction)),
             transaction);

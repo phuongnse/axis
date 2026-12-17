@@ -2839,6 +2839,24 @@ public sealed class ProcessCompilerTests
     private const string PassGather = """ "as": "line", "gather": { "into": "quantities", "value": "line.item.quantity" } """;
 
     [Fact]
+    public void Try_find_step_finds_a_step_in_the_body_of_a_repeat_and_try_get_step_does_not()
+    {
+        using var folder = Folder(Process("Order", RepeatSteps(""" "forEach": "lines" """), start: "loop"));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        var process = Assert.Single(result.Model.Processes);
+        Assert.True(process.TryFindStep("BUMP", out var found));
+        Assert.IsType<OperationStepModel>(found);
+        Assert.True(process.TryFindStep("loop", out var repeat));
+        Assert.IsType<RepeatStepModel>(repeat);
+        Assert.False(process.TryGetStep("bump", out _));
+        Assert.False(process.TryFindStep("missing", out _));
+    }
+
+    [Fact]
     public void A_for_each_repeat_that_names_its_pass_and_gathers_a_value_compiles_into_the_model()
     {
         using var folder = Folder(Process(

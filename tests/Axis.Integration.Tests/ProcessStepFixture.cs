@@ -429,12 +429,15 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// Starts <paramref name="process"/> for the record <paramref name="subjectId"/> of the process's own
     /// entity, pinned to <paramref name="releaseId"/>, as <see cref="StartAsync"/> does. The process may be
     /// a module process, which works on the application's copy of a module entity. The instance's
-    /// accountable user is <paramref name="accountableUser"/>, or nobody.
+    /// accountable user is <paramref name="accountableUser"/>, or nobody. The process comes from <paramref name="applicationModel"/>, or from StepApp
+    /// when none is given.
     /// </summary>
-    public async Task<Guid> StartOnSubjectAsync(string process, Guid subjectId, Guid releaseId, string? accountableUser = null)
+    public async Task<Guid> StartOnSubjectAsync(
+        string process, Guid subjectId, Guid releaseId, string? accountableUser = null, ApplicationModel? applicationModel = null)
     {
-        Assert.True(Model.TryGetProcess(process, out var model));
-        var entity = Model.FindEntity(model.Entity!.Id)!;
+        applicationModel ??= Model;
+        Assert.True(applicationModel.TryGetProcess(process, out var model));
+        var entity = applicationModel.FindEntity(model.Entity!.Id)!;
         var instanceId = Guid.CreateVersion7();
         await using var connection = await DataSource.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();

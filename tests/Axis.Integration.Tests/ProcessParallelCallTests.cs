@@ -251,6 +251,69 @@ public sealed class ProcessParallelCallTests(ConnectorCallFixture fixture) : ICl
         Assert.Equal(0L, await Database.CountAsync("SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action", ("id", instanceId), ("action", AuditActions.ProcessFailed)));
     }
 
+    /// <summary>
+    /// The repeat <c>orders</c> that runs one pass of <c>times: 1</c>. Its body calls the operation <c>Purchasing.createOrder</c> and ends.
+    /// </summary>
+    private static string OneRepeatedCall(string id, string name) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "name": "{{name}}",
+          "title": { "textKey": "processes.review.title" },
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "orders",
+          "steps": [
+            {
+              "name": "orders",
+              "type": "repeat",
+              "times": "1",
+              "start": "callOrder",
+              "next": "done",
+              "steps": [
+                {
+                  "name": "callOrder",
+                  "type": "operation",
+                  "operation": "callConnector",
+                  "connector": { "name": "Purchasing", "operation": "createOrder" },
+                  "input": { "reference": "title", "amount": "amount", "note": "comment" },
+                  "next": "endOrder"
+                },
+                { "name": "endOrder", "type": "end" }
+              ]
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task A_call_on_a_pass_of_a_repeat_carries_the_pass_number_and_its_success_goes_on_to_the_next_of_the_repeat()
+    {
+        var (release, model) = await Database.ActivateCopyWithFilesAsync(("processes/RepeatCall.json", OneRepeatedCall("5b1d7e20-3a4c-4f68-8d92-1e0c6a7b3f05", "RepeatCall")));
+        var subject = await Database.InsertRequestAsync(500m, 1);
+        var instanceId = await Database.StartAsync("RepeatCall", subject, release, model);
+        for (var step = 0; step < 2; step++)
+        {
+            Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync(Tenant, CancellationToken));
+        }
+
+        var call = Assert.Single(await CallsAsync(instanceId));
+        Assert.Equal(1, await Database.ScalarAsync("SELECT pass FROM axis.connector_calls WHERE id = @id", ("id", call.Id)));
+        Assert.Equal(1, await Database.ScalarAsync("SELECT pass FROM axis.process_paths WHERE id = @id", ("id", call.PathId!.Value)));
+
+        fixture.Stub.Respond(200, """{ "orderNumber": "PO-9" }""");
+        await RunUntilIdleAsync();
+
+        Assert.Equal(ConnectorCalls.Succeeded, Assert.Single(await CallsAsync(instanceId)).State);
+        Assert.Equal((ProcessStarts.Completed, "done", true), await InstanceWithEndAsync(instanceId));
+        Assert.Equal(1L, await Database.CountAsync(
+            "SELECT count(*) FROM axis.process_step_history WHERE process_instance_id = @id AND step = 'callOrder' AND pass = 1 AND output->>'outcome' = @outcome",
+            ("id", instanceId),
+            ("outcome", ConnectorCalls.Succeeded)));
+    }
+
     /// <summary>Activates a copy of StepApp with the process <paramref name="name"/> and starts it for a new request.</summary>
     private async Task<(Guid InstanceId, Guid Subject, Guid Release, ApplicationModel Model)> StartAsync(string name, string processId)
     {

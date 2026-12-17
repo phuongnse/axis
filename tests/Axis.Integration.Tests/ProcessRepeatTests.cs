@@ -1,0 +1,507 @@
+using System.Text.Json.Nodes;
+using Axis.Configuration.Model;
+using Axis.Configuration.Tests;
+using Axis.Data.Audit;
+using Axis.Processes.Instances;
+using Axis.Processes.Work;
+
+namespace Axis.Integration.Tests;
+
+/// <summary>
+/// A <c>repeat</c> step of the kind <c>forEach</c>, over the lines of a shipment, or <c>times</c> starts one path for each pass. The passes run in
+/// order or <c>atOnce</c> together, each reads its own number and item, and the instance goes on to the step's <c>next</c> when the last pass ends,
+/// see <c>docs/reference/process-blocks.md#repeat-step</c> and <c>docs/reference/process-execution.md#paths</c>. Each test activates a copy of
+/// StepApp with its own process and its own shipment, so the tests of the class do not meet on the unique index of a process and record.
+/// </summary>
+public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>, IAsyncLifetime
+{
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    // The tests share one database and tenant, so an item that one test leaves queued would be claimed by the next test's RunNextAsync.
+    public async ValueTask InitializeAsync()
+    {
+        await using var clear = fixture.DataSource.CreateCommand("DELETE FROM axis.process_work_items");
+        await clear.ExecuteNonQueryAsync(CancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>
+    /// The repeat <c>checkLines</c> over the lines of a shipment, named <c>line</c> in its body, with <paramref name="properties"/> in its
+    /// object. Its body is the decision <c>check</c>, which takes the branch of the line that has the sku and the number of its own pass
+    /// (branch 0 for A and 1, 1 for B and 2, 2 for C and 3) and ends on <c>matched</c>, or on <c>unmatched</c> for any other line.
+    /// The repeat goes on to <c>done</c>.
+    /// </summary>
+    private static string Lines(string id, string name, string properties = "\"forEach\": \"lines\", \"as\": \"line\"", string? body = null, string start = "check") =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "name": "{{name}}",
+          "title": { "textKey": "processes.reviewLines.title" },
+          "formatVersion": 1,
+          "entity": "Shipment",
+          "start": "checkLines",
+          "steps": [
+            {
+              "name": "checkLines",
+              "type": "repeat",
+              {{properties}},
+              "start": "{{start}}",
+              "next": "done",
+              "steps": {{body ?? Check}}
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    private const string Check = """
+        [
+          {
+            "name": "check",
+            "type": "decision",
+            "branches": [
+              { "name": "first", "when": "(line.item.sku == 'A' and line.number == 1)", "next": "matched" },
+              { "name": "second", "when": "(line.item.sku == 'B' and line.number == 2)", "next": "matched" },
+              { "name": "third", "when": "(line.item.sku == 'C' and line.number == 3)", "next": "matched" }
+            ],
+            "otherwise": "unmatched"
+          },
+          { "name": "matched", "type": "end" },
+          { "name": "unmatched", "type": "end" }
+        ]
+        """;
+
+    /// <summary>
+    /// The decision <c>check</c> of a line whose division by the quantity fails at run time for a quantity of 0, and the end <c>matched</c> that both
+    /// of its outcomes reach.
+    /// </summary>
+    private const string Divide = """
+        [
+          {
+            "name": "check",
+            "type": "decision",
+            "branches": [{ "name": "positive", "when": "100 / line.item.quantity > 0", "next": "matched" }],
+            "otherwise": "matched"
+          },
+          { "name": "matched", "type": "end" }
+        ]
+        """;
+
+    /// <summary>A body of the single end <c>check</c>, for a repeat that the engine does not run.</summary>
+    private const string EndOnly = """[{ "name": "check", "type": "end" }]""";
+
+    /// <summary>A repeat over the lines whose body is the task <c>reviewLine</c> for <c>maria</c> and the end that its outcome <c>approve</c> reaches.</summary>
+    private const string TaskBody = """
+        [
+          {
+            "name": "reviewLine",
+            "type": "task",
+            "label": { "textKey": "shipment.review" },
+            "assignee": { "user": "'maria'" },
+            "form": "ShipmentReview",
+            "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "lineDone" }]
+          },
+          { "name": "lineDone", "type": "end" }
+        ]
+        """;
+
+    /// <summary>
+    /// A process without a subject that repeats <c>days</c> times. The decision <c>check</c> of each pass takes <c>first</c> on the pass
+    /// number 1 and <c>otherwise</c> on any other.
+    /// </summary>
+    private const string NoSubject = """
+        {
+          "id": "c4a0e6b2-8d13-4f57-a9e8-2b6d1f3c7e90",
+          "kind": "process",
+          "title": { "textKey": "processes.submit.title" },
+          "name": "RepeatNoSubject",
+          "formatVersion": 1,
+          "parameters": [{ "name": "days", "type": "integer" }],
+          "start": "rounds",
+          "steps": [
+            {
+              "name": "rounds",
+              "type": "repeat",
+              "times": "days",
+              "start": "check",
+              "next": "done",
+              "steps": [
+                { "name": "check", "type": "decision", "branches": [{ "name": "first", "when": "pass.number == 1", "next": "passEnd" }], "otherwise": "passEnd" },
+                { "name": "passEnd", "type": "end" }
+              ]
+            },
+            { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    [Fact]
+    public async Task A_for_each_repeat_runs_one_pass_at_a_time_in_item_order_and_each_pass_reads_its_own_item_and_number()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-lines.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e21", "RepeatLines")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatLines", shipment, release, applicationModel: model);
+
+        var items = 0;
+        var mostRunning = 0L;
+        while (await fixture.RunNextAsync(CancellationToken))
+        {
+            items++;
+            Assert.True(items <= 20, "The repeat needed more than twenty items.");
+            var running = await PathCountAsync(instanceId, ProcessStarts.Running);
+            Assert.True(running <= 1, "More than one pass is running.");
+            mostRunning = Math.Max(mostRunning, running);
+        }
+
+        Assert.Equal(1L, mostRunning);
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed), (3, ProcessStarts.Completed)], await PassesAsync(instanceId));
+
+        // Each pass's decision has its own pass and the branch of its own item and number.
+        Assert.Equal([(1, "0"), (2, "1"), (3, "2")], await DecisionsAsync(instanceId, "check"));
+        Assert.Equal([1, 2, 3], await PassesOfStepAsync(instanceId, "matched"));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), row => row.Error is not null);
+
+        // The repeat's own rows are on the root path and have no pass.
+        Assert.Equal([null, null], await PassesOfStepAsync(instanceId, "checkLines"));
+
+        // The three decisions and the repeat each write process.stepCompleted, and the end of the instance writes process.completed.
+        var actions = await fixture.SystemAuditActionsAsync(instanceId);
+        Assert.Equal(4, actions.Count(action => action == AuditActions.ProcessStepCompleted));
+        Assert.Equal(1, actions.Count(action => action == AuditActions.ProcessCompleted));
+    }
+
+    [Fact]
+    public async Task A_repeat_with_at_once_two_never_runs_more_than_two_passes_and_ends_all_five_before_it_goes_on()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-at-once.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e22", "RepeatAtOnce", "\"forEach\": \"lines\", \"as\": \"line\", \"atOnce\": 2")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1), ("D", 1), ("E", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatAtOnce", shipment, release, applicationModel: model);
+
+        // The first item runs the repeat, which starts two passes and leaves the other three waiting for their turn.
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+        Assert.Equal((ProcessStarts.Waiting, "checkLines"), await StateAndStepAsync(instanceId));
+        Assert.Equal(
+            [(1, ProcessStarts.Running), (2, ProcessStarts.Running), (3, ProcessStarts.Waiting), (4, ProcessStarts.Waiting), (5, ProcessStarts.Waiting)],
+            await PassesAsync(instanceId));
+        Assert.Equal(2L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND path_id IS NOT NULL", ("id", instanceId)));
+
+        var items = 0;
+        var mostRunning = 0L;
+        var leftRepeatAfterAllEnded = false;
+        while (await fixture.RunNextAsync(CancellationToken))
+        {
+            items++;
+            Assert.True(items <= 40, "The repeat needed more than forty items.");
+            var running = await PathCountAsync(instanceId, ProcessStarts.Running);
+            Assert.True(running <= 2, "More than two passes are running.");
+            mostRunning = Math.Max(mostRunning, running);
+            if ((await StateAndStepAsync(instanceId)).Step != "checkLines")
+            {
+                leftRepeatAfterAllEnded = await PathCountAsync(instanceId, ProcessStarts.Completed) == 5;
+                break;
+            }
+        }
+
+        Assert.Equal(2L, mostRunning);
+        Assert.True(leftRepeatAfterAllEnded, "The instance left the repeat before all five passes were completed.");
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(5, (await PassesAsync(instanceId)).Count(pass => pass.State == ProcessStarts.Completed));
+        Assert.Equal(5, (await DecisionsAsync(instanceId, "check")).Count);
+    }
+
+    [Fact]
+    public async Task A_repeat_records_its_total_passes_while_it_waits_and_its_next_when_its_last_pass_ends()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-total.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e23", "RepeatTotal")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatTotal", shipment, release, applicationModel: model);
+
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+
+        var waiting = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Equal("checkLines", waiting.Step);
+        JsonAssert.Equal(new JsonObject { ["state"] = ProcessStarts.Waiting, ["totalPasses"] = 3 }, JsonNode.Parse(waiting.Output!));
+        Assert.Empty(await fixture.SystemAuditActionsAsync(instanceId));
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var rows = (await fixture.HistoryAsync(instanceId)).Where(row => row.Step == "checkLines").ToList();
+        Assert.Equal(2, rows.Count);
+        JsonAssert.Equal(new JsonObject { ["next"] = "done" }, JsonNode.Parse(rows[1].Output!));
+        Assert.Equal(
+            1L,
+            await fixture.CountAsync(
+                "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND details->>'step' = 'checkLines'",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessStepCompleted)));
+    }
+
+    [Fact]
+    public async Task A_times_repeat_whose_number_is_zero_goes_on_at_once_with_its_next_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-none.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e24", "RepeatNone", "\"times\": \"0\"", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatNone", shipment, release, applicationModel: model);
+
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+
+        Assert.Equal((ProcessStarts.Running, 2L, "done", false), await fixture.InstanceAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Equal(("checkLines", "done"), (row.Step, row.Next));
+        JsonAssert.Equal(new JsonObject { ["next"] = "done" }, JsonNode.Parse(row.Output!));
+        Assert.Equal([AuditActions.ProcessStepCompleted], await fixture.SystemAuditActionsAsync(instanceId));
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task A_for_each_repeat_over_a_references_field_runs_a_pass_for_each_referenced_record_in_the_order_written()
+    {
+        var body = """
+            [
+              {
+                "name": "check",
+                "type": "decision",
+                "branches": [{ "name": "first", "when": "dept.item.manager == 'sales'", "next": "matched" }, { "name": "second", "when": "dept.item.manager == 'legal'", "next": "matched" }],
+                "otherwise": "matched"
+              },
+              { "name": "matched", "type": "end" }
+            ]
+            """;
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-departments.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e25", "RepeatDepartments", "\"forEach\": \"departments\", \"as\": \"dept\"", body)));
+        var shipment = await fixture.InsertShipmentAsync();
+        var legal = await fixture.InsertDepartmentAsync("legal");
+        var sales = await fixture.InsertDepartmentAsync("sales");
+        await fixture.LinkDepartmentsAsync(shipment, sales, legal);
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatDepartments", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, "0"), (2, "1")], await DecisionsAsync(instanceId, "check"));
+    }
+
+    [Fact]
+    public async Task A_times_repeat_in_a_process_without_a_subject_reads_its_pass_number()
+    {
+        var (releaseId, model) = await fixture.ActivateCopyWithFilesAsync(("processes/repeat-no-subject.json", NoSubject));
+        var instanceId = await StartWithoutSubjectAsync(model, releaseId, 2);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, "0"), (2, "otherwise")], await DecisionsAsync(instanceId, "check"));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed)], await PassesAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task A_pass_that_fails_with_no_error_path_fails_its_instance_and_cancels_the_pass_still_waiting()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-failure.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e26", "RepeatFailure", body: Divide)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 0), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatFailure", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Failed), (3, ProcessStarts.Cancelled)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "check" && row.Error is not null);
+        Assert.Contains("failed", failed.Error, StringComparison.Ordinal);
+        Assert.Contains("expressionFailed", failed.Problem, StringComparison.Ordinal);
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessFailed));
+
+        // The pass that waited for its turn is cancelled with its own history row, on the block's name since it has no step.
+        Assert.Equal(
+            1L,
+            await fixture.CountAsync(
+                "SELECT count(*) FROM axis.process_step_history WHERE process_instance_id = @id AND pass = 3 AND step = 'checkLines' AND output->>'state' = @state",
+                ("id", instanceId),
+                ("state", ProcessStarts.Cancelled)));
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id", ("id", instanceId)));
+    }
+
+    [Fact]
+    public async Task A_while_repeat_fails_its_step_with_a_fixed_text_and_no_problem_code_and_starts_no_path()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-while.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e27", "RepeatWhile", "\"while\": \"title != 'x'\", \"maxPasses\": 3", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatWhile", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Equal("The engine does not run the repeat 'checkLines' of kind 'while' yet.", row.Error);
+        Assert.Null(row.Problem);
+    }
+
+    [Theory]
+    [InlineData("RepeatUntil", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e31", "\"until\": \"title == 'x'\", \"maxPasses\": 3", "The engine does not run the repeat 'checkLines' of kind 'until' yet.")]
+    [InlineData("RepeatStopWhen", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e32", "\"forEach\": \"lines\", \"stopWhen\": \"title == 'x'\"", "The engine does not run the option 'stopWhen' of the repeat 'checkLines' yet.")]
+    [InlineData("RepeatWaitBetween", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e33", "\"forEach\": \"lines\", \"waitBetween\": \"PT5M\"", "The engine does not run the option 'waitBetween' of the repeat 'checkLines' yet.")]
+    public async Task A_repeat_with_a_kind_or_an_option_the_engine_does_not_run_fails_its_step_with_a_fixed_text(string name, string id, string properties, string text)
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ($"processes/{name}.json", Lines(id, name, properties, EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync(name, shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
+        Assert.Equal(text, row.Error);
+        Assert.Null(row.Problem);
+    }
+
+    [Fact]
+    public async Task A_task_in_a_repeat_body_belongs_to_its_pass_and_its_answer_starts_the_next_pass()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-task.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e28", "RepeatTask", body: TaskBody, start: "reviewLine")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatTask", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var first = Assert.Single(await fixture.TasksAsync(instanceId));
+        Assert.Equal(1, await TaskPassAsync(first.Id));
+        Assert.Equal([(1, ProcessStarts.Waiting), (2, ProcessStarts.Waiting)], await PassesAsync(instanceId));
+
+        // The second pass has no step yet, so it has no task until the first pass ends.
+        var denied = await fixture.AnswerAndCommitAsync(model, release, first.Id, "carl", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.Denied, denied.Outcome);
+        var answered = await fixture.AnswerAndCommitAsync(model, release, first.Id, "maria", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.Completed, answered.Outcome);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var tasks = await fixture.TasksAsync(instanceId);
+        Assert.Equal(2, tasks.Count);
+        var second = tasks[1];
+        Assert.Equal(2, await TaskPassAsync(second.Id));
+        Assert.Equal((ProcessStarts.Waiting, "checkLines"), await StateAndStepAsync(instanceId));
+        await fixture.AnswerAndCommitAsync(model, release, second.Id, "maria", "approve", CancellationToken);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed)], await PassesAsync(instanceId));
+    }
+
+    /// <summary>Starts <c>RepeatNoSubject</c> with <paramref name="days"/> as the only parameter and commits it.</summary>
+    private async Task<Guid> StartWithoutSubjectAsync(ApplicationModel model, Guid releaseId, long days)
+    {
+        Assert.True(model.TryGetProcess("RepeatNoSubject", out var process));
+        var instanceId = Guid.CreateVersion7();
+        await using var connection = await fixture.DataSource.OpenConnectionAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+        var result = await ProcessStarter.StartWithParametersAsync(
+            connection,
+            transaction,
+            fixture.Tenant,
+            model,
+            releaseId,
+            process,
+            new JsonObject { ["days"] = days },
+            instanceId,
+            "requester",
+            "requester",
+            ProcessStartedBy.Person("requester", null),
+            null,
+            CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
+        Assert.Equal(ProcessStartOutcome.Started, result.Outcome);
+        return instanceId;
+    }
+
+    private async Task<(string State, string Step, bool Ended)> StateStepEndedAsync(Guid instanceId)
+    {
+        var instance = await fixture.InstanceAsync(instanceId);
+        return (instance.State, instance.Step, instance.Ended);
+    }
+
+    private async Task<(string State, string Step)> StateAndStepAsync(Guid instanceId)
+    {
+        var instance = await fixture.InstanceAsync(instanceId);
+        return (instance.State, instance.Step);
+    }
+
+    private Task<long> PathCountAsync(Guid instanceId) =>
+        fixture.CountAsync("SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @id", ("id", instanceId));
+
+    private Task<long> PathCountAsync(Guid instanceId, string state) =>
+        fixture.CountAsync("SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @id AND state = @state", ("id", instanceId), ("state", state));
+
+    private Task<long> ActionCountAsync(Guid instanceId, string action) =>
+        fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+            ("id", instanceId),
+            ("action", action));
+
+    /// <summary>The pass number and state of each path of the instance, in pass order.</summary>
+    private async Task<IReadOnlyList<(int Pass, string State)>> PassesAsync(Guid instanceId)
+    {
+        await using var command = fixture.DataSource.CreateCommand("SELECT pass, state FROM axis.process_paths WHERE process_instance_id = @id ORDER BY pass");
+        command.Parameters.AddWithValue("id", instanceId);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        var rows = new List<(int, string)>();
+        while (await reader.ReadAsync(CancellationToken))
+        {
+            rows.Add((reader.GetInt32(0), reader.GetString(1)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>The pass and the decision of each history row of <paramref name="step"/>, in pass order.</summary>
+    private async Task<IReadOnlyList<(int Pass, string Decision)>> DecisionsAsync(Guid instanceId, string step)
+    {
+        await using var command = fixture.DataSource.CreateCommand(
+            "SELECT pass, decision FROM axis.process_step_history WHERE process_instance_id = @id AND step = @step ORDER BY pass");
+        command.Parameters.AddWithValue("id", instanceId);
+        command.Parameters.AddWithValue("step", step);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        var rows = new List<(int, string)>();
+        while (await reader.ReadAsync(CancellationToken))
+        {
+            rows.Add((reader.GetInt32(0), reader.GetString(1)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>The <c>pass</c> of each history row of <paramref name="step"/>, in the order of the rows, null for a row of the root path.</summary>
+    private async Task<IReadOnlyList<int?>> PassesOfStepAsync(Guid instanceId, string step)
+    {
+        await using var command = fixture.DataSource.CreateCommand(
+            "SELECT pass FROM axis.process_step_history WHERE process_instance_id = @id AND step = @step ORDER BY started_at, finished_at");
+        command.Parameters.AddWithValue("id", instanceId);
+        command.Parameters.AddWithValue("step", step);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        var rows = new List<int?>();
+        while (await reader.ReadAsync(CancellationToken))
+        {
+            rows.Add(reader.IsDBNull(0) ? null : reader.GetInt32(0));
+        }
+
+        return rows;
+    }
+
+    private async Task<int?> TaskPassAsync(Guid taskId) =>
+        await fixture.ScalarAsync("SELECT pass FROM axis.process_tasks WHERE id = @id", ("id", taskId)) as int?;
+}
