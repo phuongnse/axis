@@ -458,7 +458,14 @@ public sealed record SubProcessParameterModel(string Parameter, ExpressionModel 
 /// A block of branches that run at once. <see cref="Completion"/> says when the step is complete, and the process goes on at
 /// <see cref="Next"/>: see <c>docs/reference/process-blocks.md#parallel-step</c>.
 /// </summary>
-public sealed record ParallelStepModel(string Name, IReadOnlyList<ParallelBranchModel> Branches, ParallelCompletionModel Completion, string Next) : ProcessStepModel(Name);
+public sealed record ParallelStepModel(string Name, IReadOnlyList<ParallelBranchModel> Branches, ParallelCompletionModel Completion, string Next) : ProcessStepModel(Name)
+{
+    /// <summary>
+    /// Whether the file names a <c>completion</c> rule. <see cref="Completion"/> holds <c>all</c> when it names none, and the instance detail
+    /// shows <c>completion</c> as null for such a block, see <c>docs/reference/process-inspection.md#instance-detail</c>.
+    /// </summary>
+    public bool NamesCompletion { get; init; }
+}
 
 /// <summary>
 /// A branch of a parallel step: its declared name, the condition that starts it or null when it always starts, the declared name of

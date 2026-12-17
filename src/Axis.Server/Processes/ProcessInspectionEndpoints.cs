@@ -453,6 +453,7 @@ internal static class ProcessInspectionEndpoints
         var events = await InstanceQueries.EventsAsync(connection, eventIds, cancellationToken);
         var tasks = await TaskQueries.ListByInstanceAsync(connection, row.Id, cancellationToken);
         var calls = await CallQueries.ListByInstanceAsync(connection, row.Id, cancellationToken);
+        var paths = await InstanceQueries.PathsAsync(connection, row.Id, cancellationToken);
         var mappings = new Dictionary<string, IReadOnlySet<MappedField>?>(StringComparer.Ordinal);
         var pinnedSubject = subject is null ? null : pinned.FindEntity(subject.Id);
 
@@ -508,6 +509,7 @@ internal static class ProcessInspectionEndpoints
             labels.ReleaseNumber,
             row.State,
             row.Step,
+            row.Revision,
             row.CreatedAt.UtcDateTime,
             row.EndedAt?.UtcDateTime,
             timerDueAt?.UtcDateTime,
@@ -533,7 +535,24 @@ internal static class ProcessInspectionEndpoints
                         RunChanges(entry.Changes, pinned, active, subject, viewer),
                         RunEvent(entry, pinnedProcess, events, pinned, pinnedSubject, active, subject, viewer),
                         RunNotified(entry, pinnedProcess, pinned, pinnedSubject, active, subject, viewer, Name),
-                        RunCreated(entry, pinnedProcess, pinned))))
+                        RunCreated(entry, pinnedProcess, pinned)),
+                    entry.PathId,
+                    entry.Pass))
+                .ToList(),
+            paths
+                .Select(path => new ProcessInstancePath(
+                    path.Id,
+                    path.ParentPathId,
+                    path.Block,
+                    path.Branch,
+                    path.Pass,
+                    path.State,
+                    path.Step,
+                    path.Revision,
+                    path.CreatedAt.UtcDateTime,
+                    path.EndedAt?.UtcDateTime,
+                    // The path cancel route (#6353) fills the commands.
+                    []))
                 .ToList(),
             tasks
                 .Select(task => new ProcessInstanceTask(
@@ -549,7 +568,9 @@ internal static class ProcessInspectionEndpoints
                     task.CreatedAt.UtcDateTime,
                     task.DueAt?.UtcDateTime,
                     task.CompletedAt?.UtcDateTime,
-                    allowsTaskCancel && CanCancel(task, tasks) ? ["cancel"] : []))
+                    allowsTaskCancel && CanCancel(task, tasks) ? ["cancel"] : [],
+                    task.PathId,
+                    task.Pass))
                 .ToList(),
             calls
                 .Select(call =>
@@ -594,6 +615,8 @@ internal static class ProcessInspectionEndpoints
                         Kept(call.Request, concealed),
                         Kept(call.Returned, concealed),
                         outputs is not null,
+                        call.PathId,
+                        call.Pass,
                         outputs);
                 })
                 .ToList(),
@@ -974,11 +997,48 @@ internal static class ProcessInspectionEndpoints
     // A transition's On is text: a decision branch gives its index and the fallback gives "otherwise". A step's label key is its own
     // for every type. A decision branch's and a task outcome's transition gives the label's key, and a decision branch also its name.
     // A raise and a wait for one event give their event's name and label key. A wait for several events gives each event on its
-    // own transition. See docs/reference/process-inspection.md#instance-detail.
-    internal static ProcessGraph Graph(ProcessModel model, IReadOnlyList<EventModel> events) =>
-        new(model.Start, model.Steps.Select(step => GraphStep(step, events)).ToList());
+    // own transition. A block's steps follow the block in list order, each with its block and branch, and each onError entry adds an
+    // error transition. See docs/reference/process-inspection.md#instance-detail.
+    internal static ProcessGraph Graph(ProcessModel model, IReadOnlyList<EventModel> events)
+    {
+        var steps = new List<ProcessGraphStep>();
+        AddSteps(steps, model.Steps, null, null, events);
+        return new(model.Start, steps);
+    }
 
-    private static ProcessGraphStep GraphStep(ProcessStepModel step, IReadOnlyList<EventModel> events) =>
+    private static void AddSteps(List<ProcessGraphStep> steps, IReadOnlyList<ProcessStepModel> models, string? block, string? branch, IReadOnlyList<EventModel> events)
+    {
+        foreach (var step in models)
+        {
+            steps.Add(GraphStep(step, events) with { Block = block, Branch = branch });
+            switch (step)
+            {
+                case ParallelStepModel parallel:
+                    foreach (var parallelBranch in parallel.Branches)
+                    {
+                        AddSteps(steps, parallelBranch.Steps, parallel.Name, parallelBranch.Name, events);
+                    }
+
+                    break;
+                case RepeatStepModel repeat:
+                    AddSteps(steps, repeat.Steps, repeat.Name, null, events);
+                    break;
+            }
+        }
+    }
+
+    private static ProcessGraphStep GraphStep(ProcessStepModel step, IReadOnlyList<EventModel> events)
+    {
+        var graphStep = StepOf(step, events);
+        return step.OnError.Count == 0
+            ? graphStep
+            : graphStep with
+            {
+                Transitions = [.. graphStep.Transitions, .. step.OnError.Select(entry => new ProcessGraphTransition(entry.Next, $"error:{entry.Error}", null, null, null))],
+            };
+    }
+
+    private static ProcessGraphStep StepOf(ProcessStepModel step, IReadOnlyList<EventModel> events) =>
         step switch
         {
             DecisionStepModel decision => new(
@@ -997,7 +1057,15 @@ internal static class ProcessInspectionEndpoints
                 task.Label.TextKey,
                 null,
                 null,
-                task.Outcomes.Select(outcome => new ProcessGraphTransition(outcome.Next, outcome.Name, null, outcome.Label.TextKey, null)).ToList()),
+                task.Outcomes.Select(outcome => new ProcessGraphTransition(outcome.Next, outcome.Name, null, outcome.Label.TextKey, null)).ToList())
+            {
+                Completion = task.Completion is { } completion ? new(completion.Rule, completion.Count) : null,
+            },
+            ParallelStepModel parallel => new(parallel.Name, "parallel", step.Label?.TextKey, null, null, [Next(parallel.Next)])
+            {
+                Completion = parallel.NamesCompletion ? new(parallel.Completion.Rule, parallel.Completion.Count) : null,
+            },
+            RepeatStepModel repeat => new(repeat.Name, "repeat", step.Label?.TextKey, null, null, [Next(repeat.Next)]),
             OperationStepModel operation => Operation(step, operation.Name, operation.Next),
             SetVariablesStepModel set => Operation(step, set.Name, set.Next),
             CallConnectorStepModel call => Operation(step, call.Name, call.Next),
@@ -1126,7 +1194,8 @@ internal sealed record ProcessInstanceListItem(
 /// fires, or null when the instance is not waiting on a timer. The detail names the parent and the sub-processes whose process the user may
 /// inspect in the active release, with no subject id. <paramref name="Input"/> lists the parameters of an instance of a process without a subject,
 /// and is null for a process with one. <paramref name="Result"/> is the end step and the values of a completed instance, and null before.
-/// <paramref name="Variables"/> lists the process variables in declared order, each masked on its own.
+/// <paramref name="Variables"/> lists the process variables in declared order, each masked on its own. <paramref name="Revision"/> is the revision of
+/// the root path, which is the instance, and <paramref name="Paths"/> lists the paths that blocks started, see <c>docs/reference/process-inspection.md#instance-detail</c>.
 /// </summary>
 internal sealed record ProcessInstanceDetailResponse(
     Guid Id,
@@ -1139,6 +1208,7 @@ internal sealed record ProcessInstanceDetailResponse(
     int? ReleaseNumber,
     string State,
     string Step,
+    long Revision,
     DateTime CreatedAt,
     DateTime? EndedAt,
     DateTime? TimerDueAt,
@@ -1150,6 +1220,7 @@ internal sealed record ProcessInstanceDetailResponse(
     IReadOnlyList<ProcessSubProcess> SubProcesses,
     ProcessGraph Graph,
     IReadOnlyList<ProcessPathEntry> Path,
+    IReadOnlyList<ProcessInstancePath> Paths,
     IReadOnlyList<ProcessInstanceTask> Tasks,
     IReadOnlyList<ProcessInstanceCall> Calls,
     IReadOnlyList<string> Commands,
@@ -1200,7 +1271,7 @@ internal sealed record ProcessSubProcess(Guid Id, string Process, string Process
 internal sealed record ProcessGraph(string Start, IReadOnlyList<ProcessGraphStep> Steps);
 
 /// <summary>
-/// A step of the graph: its type (<c>decision</c>, <c>task</c>, <c>operation</c>, <c>timer</c>, <c>waitEvent</c>, <c>end</c>), the text key of its
+/// A step of the graph: its type (<c>decision</c>, <c>task</c>, <c>operation</c>, <c>timer</c>, <c>waitEvent</c>, <c>parallel</c>, <c>repeat</c>, <c>end</c>), the text key of its
 /// label or null, where it leads, and the event of a <c>waitEvent</c> or a <c>raiseEvent</c> step. <paramref name="Event"/> is that event's name,
 /// and <paramref name="EventLabelKey"/> the text key of its label, or null when it has none. Both are null for any other step, and for a
 /// <c>waitEvent</c> step with two or more events, whose transitions name them instead.
@@ -1211,7 +1282,23 @@ internal sealed record ProcessGraphStep(
     string? LabelKey,
     string? Event,
     string? EventLabelKey,
-    IReadOnlyList<ProcessGraphTransition> Transitions);
+    IReadOnlyList<ProcessGraphTransition> Transitions)
+{
+    /// <summary>The name of the <c>parallel</c> or <c>repeat</c> step this step is inside, or null for a top-level step.</summary>
+    public string? Block { get; init; }
+
+    /// <summary>The name of the <c>parallel</c> branch this step is on, or null in a <c>repeat</c> and for a top-level step.</summary>
+    public string? Branch { get; init; }
+
+    /// <summary>
+    /// How a <c>parallel</c> block, whose file names a rule, or a task for several people is decided, or null for every other step.
+    /// See <c>docs/reference/process-inspection.md#instance-detail</c>.
+    /// </summary>
+    public ProcessGraphCompletion? Completion { get; init; }
+}
+
+/// <summary>The rule that completes a block or a task for several people, and the <paramref name="Count"/> of the rule <c>count</c>, which is left out for any other rule.</summary>
+internal sealed record ProcessGraphCompletion(string Rule, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Count);
 
 /// <summary>
 /// A transition to the step <paramref name="Next"/>. <paramref name="On"/> says when it is taken: a decision branch's index, <c>otherwise</c>, a task
@@ -1227,6 +1314,7 @@ internal sealed record ProcessGraphTransition(string Next, string? On, string? B
 /// <paramref name="TraceId"/> is the trace id of the run that wrote the entry, or null when it stored none.
 /// <paramref name="Read"/> is the subject fields a decision's conditions read, or null for another run, for a process without a subject and for an entry stored before the engine kept them.
 /// <paramref name="Made"/> is what the run made, with each part null when it made none.
+/// <paramref name="PathId"/> and <paramref name="Pass"/> name the path the run belongs to and its pass, each null on the root path.
 /// </summary>
 internal sealed record ProcessPathEntry(
     string Step,
@@ -1238,7 +1326,9 @@ internal sealed record ProcessPathEntry(
     JsonNode? Problem,
     string? TraceId,
     IReadOnlyList<ProcessInstanceValue>? Read,
-    ProcessRunMade Made);
+    ProcessRunMade Made,
+    Guid? PathId,
+    int? Pass);
 
 /// <summary>
 /// What a run made, see "Runs" in docs/reference/process-inspection.md#instance-detail. <paramref name="Changes"/> is the fields a run that wrote the
@@ -1274,6 +1364,24 @@ internal sealed record ProcessRunCreated(string Entity, Guid Id);
 internal sealed record ProcessRunChange(string Field, JsonNode? Before, JsonNode? After, bool Hidden);
 
 /// <summary>
+/// A path that a block started, see "Paths" in <c>docs/reference/process-inspection.md#instance-detail</c>. <paramref name="Branch"/> is a <c>parallel</c>
+/// branch's name and <paramref name="Pass"/> a <c>repeat</c> pass's number, each null for the other kind. The path's <c>item</c> and <c>gathered</c> are never
+/// sent, because they can hold field values. <paramref name="Commands"/> is empty until the path cancel route offers <c>cancel</c> (#6353).
+/// </summary>
+internal sealed record ProcessInstancePath(
+    Guid Id,
+    Guid? ParentPathId,
+    string Block,
+    string? Branch,
+    int? Pass,
+    string State,
+    string? Step,
+    long Revision,
+    DateTime CreatedAt,
+    DateTime? EndedAt,
+    IReadOnlyList<string> Commands);
+
+/// <summary>
 /// A task of the instance, with who it is assigned to and how it ended. <paramref name="Assignee"/> is a user assignee's name,
 /// or its user id when the user has no profile, and a role assignee's role name. <paramref name="AssigneeId"/> is the user
 /// assignee's id, or the id of the person who claimed a role task, and null while no one holds it. <paramref name="CompletedBy"/>
@@ -1294,7 +1402,9 @@ internal sealed record ProcessInstanceTask(
     DateTime CreatedAt,
     DateTime? DueAt,
     DateTime? CompletedAt,
-    IReadOnlyList<string> Commands);
+    IReadOnlyList<string> Commands,
+    Guid? PathId,
+    int? Pass);
 
 /// <summary>
 /// A connector call or package call of the instance, with its attempts and lookups. A connector
@@ -1307,7 +1417,8 @@ internal sealed record ProcessInstanceTask(
 /// A package call has <paramref name="Idempotent"/>, as stored when the call was staged.
 /// <paramref name="Resolvable"/> is true when the user holds <c>resolve</c>, the call is <c>unknown</c>, the instance
 /// is <c>waiting</c> on the call's step, and the pinned release or the installed package version declares the
-/// operation. Only then are its declared <paramref name="Outputs"/> listed.
+/// operation. Only then are its declared <paramref name="Outputs"/> listed. <paramref name="PathId"/> and <paramref name="Pass"/> name the path the call belongs to
+/// and its pass, each null on the root path.
 /// </summary>
 internal sealed record ProcessInstanceCall(
     Guid Id,
@@ -1325,6 +1436,8 @@ internal sealed record ProcessInstanceCall(
     JsonNode? Request,
     JsonNode? Returned,
     bool Resolvable,
+    Guid? PathId,
+    int? Pass,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProcessCallOutput>? Outputs);
 
 /// <summary>An output that a call's operation declares, with its field type and whether a resolve must give it.</summary>
