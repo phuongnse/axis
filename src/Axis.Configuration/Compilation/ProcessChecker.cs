@@ -207,7 +207,7 @@ internal static class ProcessChecker
                     ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables.ScopeNames),
                     passes => ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables.ScopeNames, passes),
                     repeat => ItemEntityOf(repeat, entity, findDataSource));
-                CheckConditions(process, scopes, references, Report);
+                CheckConditions(process, scopes, variables, references, Report);
             }
 
             CheckRepeatPasses(process, entity, rules, Report);
@@ -328,7 +328,7 @@ internal static class ProcessChecker
             ExpressionScopes.ForProcessParameters(parameters, rules, modules, variables.ScopeNames),
             passes => ExpressionScopes.ForProcessParameters(parameters, rules, modules, variables.ScopeNames, findEntity, passes),
             repeat => ItemEntityOf(repeat, null, findDataSource));
-        CheckConditions(process, scopes, references, report);
+        CheckConditions(process, scopes, variables, references, report);
         CheckRepeatPasses(process, null, rules, report);
         CheckSubjectSteps(process, report);
 
@@ -740,7 +740,9 @@ internal static class ProcessChecker
         // A checked process without a subject has no task, update, raised event or output, so the
         // builders of those use the entity only when there is one.
         var entity = process.Entity is { } subjectName ? findEntity(subjectName)! : null;
-        var variables = (process.Variables ?? []).Where(variable => variable.List != true).Select(variable => (variable.Name, ExpressionScopes.TypeOf(variable.Type))).ToList();
+        // A checked process has no refused variable, so every declaration is valid and ScopeNames is the one list of names the scope reads.
+        var declared = process.Variables ?? [];
+        var variables = new ProcessVariables(declared, declared).ScopeNames.ToList();
         var rootScope = entity is null
             ? ExpressionScopes.ForProcessParameters(process.Parameters!, rules, modules, variables)
             : ExpressionScopes.ForProcess(entity.Name, entity.Fields, rules, findEntity, modules, variables);
@@ -1847,12 +1849,13 @@ internal static class ProcessChecker
     /// Checks the start condition, each decision <c>when</c>, each parallel branch's <c>when</c>, each parallel completion's <c>condition</c> and
     /// each repeat's <c>while</c>, <c>until</c> and <c>stopWhen</c> as a boolean, and each repeat's <c>times</c> as an integer. Each
     /// is checked in the scope of the list its step is in, so a step in a repeat's body reads the pass, and the repeat's own limits
-    /// read the scope around it. A repeat's <c>gather.value</c> is checked in the scope of its body as an expression of any type.
+    /// read the scope around it. A repeat's <c>gather.value</c> is checked in the scope of its body as an expression of any type,
+    /// and its <c>gather.into</c> must name a list variable, or it is <c>AXC0388</c>.
     /// A problem is reported at the expression with its own code.
     /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     private static void CheckConditions(
-        ProcessResource process, StepScopes scopes, ReferenceIndexBuilder references, Action<string, string, string> report)
+        ProcessResource process, StepScopes scopes, ProcessVariables variables, ReferenceIndexBuilder references, Action<string, string, string> report)
     {
         void Check(string expression, ExpressionScope scope, ExpressionType expected, string path)
         {
@@ -1910,9 +1913,30 @@ internal static class ProcessChecker
                 Check(stopWhen, scope, ExpressionType.Boolean, $"{path}/stopWhen");
             }
 
-            // With no variables yet, the place has no type to compare the value to, so it may be of any type.
+            // The value may be of any type: the list variable it is gathered into is not typed by the value.
             if (step.Gather is { } gather)
             {
+                var into = variables.Valid.FirstOrDefault(
+                    candidate => string.Equals(candidate.Name, gather.Into, StringComparison.OrdinalIgnoreCase));
+                if (into is null)
+                {
+                    // A variable that has AXC0387 is reported at its declaration.
+                    if (!variables.Declared.Any(candidate => string.Equals(candidate.Name, gather.Into, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        report(
+                            DiagnosticCodes.UnknownProcessVariable,
+                            $"The variable '{gather.Into}' was not found. The process declares no variable with that name in 'variables'.",
+                            $"{path}/gather/into");
+                    }
+                }
+                else if (into.List != true)
+                {
+                    report(
+                        DiagnosticCodes.UnknownProcessVariable,
+                        $"The variable '{into.Name}' is not a list, so a repeat cannot gather into it. Declare it with 'list': true.",
+                        $"{path}/gather/into");
+                }
+
                 Check(gather.Value, scopes.BodyOf(step), ExpressionType.Null, $"{path}/gather/value");
             }
         }

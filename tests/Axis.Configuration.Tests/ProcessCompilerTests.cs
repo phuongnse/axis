@@ -2674,6 +2674,8 @@ public sealed class ProcessCompilerTests
             (diagnostic.Code, diagnostic.Path));
     }
 
+    private const string GatherVariables = """[{ "name": "quantities", "type": "integer", "list": true }, { "name": "statuses", "type": "text", "list": true }, { "name": "pairs", "type": "integer", "list": true }]""";
+
     private const string PassGather = """ "as": "line", "gather": { "into": "quantities", "value": "line.item.quantity" } """;
 
     [Fact]
@@ -2690,7 +2692,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "check"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2821,7 +2824,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "again"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2848,7 +2852,8 @@ public sealed class ProcessCompilerTests
                     ]
                     """,
                 start: "again"),
-            start: "loop"));
+            start: "loop",
+            variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2902,7 +2907,7 @@ public sealed class ProcessCompilerTests
     public void A_gathered_value_that_does_not_check_is_reported_at_the_value_with_its_own_code(string value, string code)
     {
         using var folder = Folder(Process(
-            "Order", RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "quantities", "value": "{{value}}" } """), start: "loop"));
+            "Order", RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "quantities", "value": "{{value}}" } """), start: "loop", variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2930,7 +2935,8 @@ public sealed class ProcessCompilerTests
                         ]
                         """,
                     start: "check"),
-                start: "loop"));
+                start: "loop",
+                variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
@@ -2939,11 +2945,58 @@ public sealed class ProcessCompilerTests
         Assert.Equal(("pass", "pass.item.status"), (repeat.As, repeat.Gather?.Value.Expression));
     }
 
+    [Theory]
+    [InlineData("nope", """[{ "name": "quantities", "type": "integer", "list": true }]""")]
+    [InlineData("quantities", """[{ "name": "quantities", "type": "integer" }]""")]
+    public void A_gather_into_that_is_no_list_variable_is_reported_at_the_into(string into, string variables)
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps($$""" "forEach": "lines", "as": "line", "gather": { "into": "{{into}}", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: variables));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnknownProcessVariable, "/steps/0/gather/into"), (diagnostic.Code, diagnostic.Path));
+        Assert.Null(result.Model);
+    }
+
+    [Fact]
+    public void A_gather_into_a_list_variable_finds_it_ignoring_letter_case()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "QUANTITIES", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: GatherVariables));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void A_gather_into_a_variable_with_an_invalid_declaration_is_not_reported_again()
+    {
+        using var folder = Folder(Process(
+            "Order",
+            RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "amount", "value": "line.item.quantity" } """),
+            start: "loop",
+            variables: """[{ "name": "amount", "type": "integer", "list": true }]"""));
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.InvalidProcessVariable, "/variables/0"), (diagnostic.Code, diagnostic.Path));
+    }
+
     [Fact]
     public void A_pass_item_of_a_for_each_over_a_child_collection_does_not_reach_a_field_of_the_subject()
     {
         using var folder = Folder(Process(
-            "Order", RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "statuses", "value": "line.item.status" } """), start: "loop"));
+            "Order", RepeatSteps(""" "forEach": "lines", "as": "line", "gather": { "into": "statuses", "value": "line.item.status" } """), start: "loop", variables: GatherVariables));
 
         var result = ApplicationCompiler.Compile(folder.Path);
 
