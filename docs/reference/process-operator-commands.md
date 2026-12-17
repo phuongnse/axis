@@ -126,6 +126,35 @@ The worker then runs the step as usual, see [Running a step](process-execution.m
 It reads the subject record as it is now. A step that failed because of the
 record's data can succeed after the record is fixed.
 
+**Paths.** _(planned for M38)_ An instance that failed inside a `parallel` or
+`repeat` block runs again only what failed, as AWS Step Functions' redrive does.
+The same transaction finds the paths of the block that became `failed` or
+`cancelled` with the instance: the failed path, and the paths that its failure
+cancelled. They share the end time of the instance. A path that ended before
+the failure, `completed`, and a path that an `any` rule cancelled, keeps its
+state, history, tasks and calls, and none of its steps runs again. A path of an
+earlier run of the block ended at another time and stays as it was. Then:
+
+- Steps 5 and 6 change. Each path it found becomes `running` again with the next
+  revision and no `ended_at`, at the step it was at, and gets its own
+  `process.step` item. The instance becomes `waiting` on the block step again,
+  not `running`, and gets no item of its own. The `200` answer carries that
+  state. A path's step only runs while the instance waits on its block.
+- A path that was cancelled while a task step was open runs that step again, so
+  the step creates a new task. The task that the cancel closed stays `closed`.
+  A path that was cancelled on a timer starts the whole wait again from the time
+  of the retry. A pass of a `repeat` that the failure cancelled before its turn
+  has no step. It becomes `waiting` again with no step and no `ended_at`, gets no
+  item and no history row, and starts when a running pass ends, so the repeat
+  still runs every item.
+- Step 7 also writes a history row `{ "command": "retry" }` for each of these
+  paths, at the revision the path had when it ended, on the step it was at.
+- Step 8 adds `pathIds` to the details, the paths that ran again. Without paths
+  the details stay `{ "step", "reason" }`.
+
+A retry of an instance that failed outside a block, or at the block step itself,
+changes no path and works as the steps above say.
+
 A `callConnector` step or a package operation step whose
 call row is `failed` stages the call again under the **same operation identity**, see
 [Staging and the call](connector-and-package-calls.md#staging-and-the-call). The input is evaluated again

@@ -316,6 +316,10 @@ for it as written. This section says what changes when paths run at once.
   fails the instance, as [When a step fails](#when-a-step-fails) says. A path failed by a timer resume that
   throws, or by a cancelled child, takes no error path, and neither does its block, as
   [When a step fails](#when-a-step-fails) says of the main line.
+- **Retry.** An operator's retry of an instance that failed inside a block runs again only the failed
+  path and the paths that its failure cancelled. Each becomes `running` at the step it was at, the
+  instance becomes `waiting` on the block again, and a path that had ended keeps its state, history
+  and tasks. See [Retry](process-operator-commands.md#retry).
 - **Limits.** Four limits keep an instance bounded, as [limits](process-blocks.md#limits) say. A limit
   at run time fails the step that would pass it with the error kind `limit`, so an `onError` entry can
   take it, and each has its [worker setting](#worker-settings):
