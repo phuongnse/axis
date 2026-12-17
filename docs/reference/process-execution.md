@@ -325,7 +325,9 @@ for it as written. This section says what changes when paths run at once.
     once, which is one pass, or `atOnce` passes, and not the passes waiting for their turn. Over the
     limit, the step fails and starts no path.
   - `Worker:MaxRepeatItems` bounds the items of a `forEach` and the `times` of a repeat.
-  - `Worker:MaxRepeatPasses` bounds the passes of one repeat.
+  - `Worker:MaxRepeatPasses` bounds the passes of one repeat. A `repeat` step reads its items, then
+    checks the items limit and then the passes limit, before it writes a path. Over either, it fails
+    and starts no path.
   - Depth has no worker setting. It is a compile check, `AXC0379` in
     [compile checks](process-blocks.md#compile-checks), because the publisher cannot read a worker's
     settings.
@@ -395,19 +397,16 @@ does not hold back the tenant's work items.
 | `Worker:DeliveryAttempts`     | `5`                     | Failures of a delivery before it becomes a [dead letter](process-events.md#dead-letters). It must be at least 1.                                                                                                                                                                              |
 | `Worker:StatementTimeout`     | `00:01:00`              | The `statement_timeout` of every transaction a work item runs. A statement past it fails the attempt, so the item is retried like any other failure of its kind, and a delivery counts it toward its dead letter. A value that is not a duration of at least one millisecond stops the start. |
 | `Worker:MaxPathsAtOnce` | `100` | The paths one instance runs at once, across all its blocks, see [limits](#paths). It must be at least 1. |
-| `Worker:MaxRepeatItems` _(planned for M38)_ | `1000` | The items of a `forEach` repeat, and the `times` of a repeat, see [limits](#paths). It must be at least 1. |
-| `Worker:MaxRepeatPasses` _(planned for M38)_ | `1000` | The passes of one repeat, see [limits](#paths). It must be at least 1. |
+| `Worker:MaxRepeatItems` | `1000` | The items of a `forEach` repeat, and the `times` of a repeat, see [limits](#paths). It must be at least 1. |
+| `Worker:MaxRepeatPasses` | `1000` | The passes of one repeat, see [limits](#paths). It must be at least 1. |
 | `Notifications:RetentionDays` | `90`                    | How many days the worker keeps [in-app notifications](notifications.md#in-app-notifications). A value that is not a whole number of at least 1 stops the worker at start.                                                                                                                    |
 | `Health:Urls`                 | `http://127.0.0.1:5208` | The address of the worker's health endpoints, `/health/live` and `/health/ready`. It serves nothing else.                                                                                                                                                                                     |
 
 As environment variables they are `Worker__LeaseDuration`, `Worker__PollInterval`,
 `Worker__IdlePollCeiling`, `Worker__Concurrency`, `Worker__Quantum`, `Worker__MetricsInterval`,
-`Worker__DeliveryAttempts`, `Worker__StatementTimeout`, `Worker__MaxPathsAtOnce`,
+`Worker__DeliveryAttempts`, `Worker__StatementTimeout`, `Worker__MaxPathsAtOnce`, `Worker__MaxRepeatItems`, `Worker__MaxRepeatPasses`,
 `Notifications__RetentionDays` and `Health__Urls`. What the health endpoints answer is in
 [health checks](../architecture.md#health-checks).
-
-**Limits.** _(planned for M38)_ As environment variables the two repeat limits are
-`Worker__MaxRepeatItems` and `Worker__MaxRepeatPasses`.
 
 ### Worker metrics
 

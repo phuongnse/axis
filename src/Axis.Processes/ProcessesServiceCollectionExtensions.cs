@@ -40,12 +40,13 @@ public static class ProcessesServiceCollectionExtensions
         bool allowHttpConnectorUrls,
         bool allowPlainSmtp,
         int deliveryAttempts,
-        int maxPathsAtOnce,
+        PathLimits pathLimits,
         TimeSpan statementTimeout,
         int importMaxRows,
         EmailDefaults email)
     {
         ArgumentNullException.ThrowIfNull(email);
+        ArgumentNullException.ThrowIfNull(pathLimits);
 
         services.AddSingleton<WorkItemRunner>();
         services.AddSingleton<ReleaseModelCache>();
@@ -56,7 +57,7 @@ public static class ProcessesServiceCollectionExtensions
         services.AddSingleton<IWorkItemHandler, TaskDeadlineHandler>();
         services.AddSingleton(new ConnectorCallSettings(allowHttpConnectorUrls));
         services.AddSingleton(new DeliverySettings(deliveryAttempts));
-        services.AddSingleton(new PathLimits(maxPathsAtOnce));
+        services.AddSingleton(pathLimits);
         services.AddSingleton(new WorkItemSettings(statementTimeout));
         services.AddSingleton<ConnectorClient>();
         services.TryAddSingleton(TimeProvider.System);
