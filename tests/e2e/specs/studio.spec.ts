@@ -17,6 +17,7 @@ import {
   openProblems,
   openTab,
   saveResource,
+  waitForExpressions,
   writeLabel,
 } from '../studio-resources'
 
@@ -713,12 +714,15 @@ test.describe('Studio on a copy of its own', () => {
     try {
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${endpoint.id}`)
       const row = page.getByTestId('studio-field-/values/title')
-      const expression = row.getByRole('textbox')
       // The editor shows only once CodeMirror has replaced the read-only Suspense fallback.
       await expect(row.locator('.cm-editor')).toBeVisible()
-      await expression.fill('trim(title)')
-      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
-      await expect(page.getByTestId('studio-saved')).toBeVisible()
+      await waitForExpressions(page)
+      const expression = row.getByRole('textbox', { name: text('shell.studio.endpoint.expression'), exact: true })
+      await expression.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.type('trim(title)')
+      await expect(expression).toHaveText('trim(title)')
+      await saveResource(page)
 
       const diagnosticsAfter = await (
         await page.request.get(`${server.url}/api/studio/apps/PurchaseRequests/diagnostics`)
