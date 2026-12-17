@@ -7,6 +7,7 @@
   "grants": [
     { "name": "requestRead", "entity": "Request", "actions": ["read"], "fields": ["status"] },
     { "name": "submitInspect", "process": "Submit", "actions": ["inspect"] },
+    { "name": "tallyInspect", "process": "Tally", "actions": ["inspect"] },
     { "name": "titledJobInspect", "process": "TitledJob", "actions": ["inspect"] }
   ]
 }

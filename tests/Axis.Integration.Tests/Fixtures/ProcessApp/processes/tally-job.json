@@ -1,0 +1,17 @@
+{
+  "id": "c9d2f7b3-5a18-4e60-9b4c-1f8a3e6d0b25",
+  "kind": "process",
+  "name": "TallyJob",
+  "title": { "textKey": "processes.tallyJob.title" },
+  "formatVersion": 1,
+  "parameters": [{ "name": "days", "type": "integer" }],
+  "variables": [
+    { "name": "doubled", "type": "integer" },
+    { "name": "untouched", "type": "text" }
+  ],
+  "start": "double",
+  "steps": [
+    { "name": "double", "type": "operation", "operation": "setVariables", "set": { "doubled": "days * 2" }, "next": "done" },
+    { "name": "done", "type": "end" }
+  ]
+}

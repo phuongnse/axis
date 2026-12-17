@@ -11,6 +11,8 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
 {
     private const string Instances = "/api/apps/ProcessApp/processes/Submit/instances";
     private const string JobInstances = "/api/apps/ProcessApp/processes/NightlyJob/instances";
+    private const string TallyInstances = "/api/apps/ProcessApp/processes/Tally/instances";
+    private const string TallyJobInstances = "/api/apps/ProcessApp/processes/TallyJob/instances";
     private const string TitledInstances = "/api/apps/ProcessApp/processes/TitledJob/instances";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -506,6 +508,89 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
             WHERE EXISTS (SELECT 1 FROM {table} r WHERE r.{id} = i.subject_id AND starts_with(r.{title}, 'Request'))
             """);
     }
+
+    [Fact]
+    public async Task A_variable_set_from_a_field_the_reader_may_not_read_is_hidden_and_shown_to_a_reader_who_may()
+    {
+        var marker = Marker();
+        var instance = await InsertTallyAsync($$"""{ "heading": "{{marker}}", "phase": "draft", "copy": "{{marker}}", "unset": null, "marks": [] }""");
+        using var sam = fixture.CreateClient().SignedInAs("sam");
+        using var olga = fixture.CreateClient().SignedInAs("olga");
+
+        using var hiddenResponse = await GetAsync($"{TallyInstances}/{instance:D}", sam);
+        using var shownResponse = await GetAsync($"{TallyInstances}/{instance:D}", olga);
+
+        Assert.Equal(HttpStatusCode.OK, hiddenResponse.StatusCode);
+        using var hiddenBody = await ReadJsonAsync(hiddenResponse);
+        var hidden = VariablesByName(hiddenBody);
+        // The title is the source of heading, and of copy through heading. The status is readable.
+        foreach (var name in new[] { "heading", "copy" })
+        {
+            Assert.Equal(JsonValueKind.Null, hidden[name].GetProperty("value").ValueKind);
+            Assert.True(hidden[name].GetProperty("hidden").GetBoolean());
+        }
+
+        Assert.Equal("draft", hidden["phase"].GetProperty("value").GetString());
+        Assert.False(hidden["phase"].GetProperty("hidden").GetBoolean());
+        Assert.DoesNotContain(marker, hiddenBody.RootElement.ToString(), StringComparison.Ordinal);
+        using var shownBody = await ReadJsonAsync(shownResponse);
+        var shown = VariablesByName(shownBody);
+        Assert.Equal(marker, shown["heading"].GetProperty("value").GetString());
+        Assert.Equal(marker, shown["copy"].GetProperty("value").GetString());
+        Assert.Equal("draft", shown["phase"].GetProperty("value").GetString());
+        Assert.All(shown.Values, variable => Assert.False(variable.GetProperty("hidden").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task The_variables_come_in_declared_order_and_a_row_from_before_the_column_shows_the_start_values()
+    {
+        var instance = await InsertTallyAsync(null);
+        using var olga = fixture.CreateClient().SignedInAs("olga");
+
+        using var response = await GetAsync($"{TallyInstances}/{instance:D}", olga);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = await ReadJsonAsync(response);
+        var variables = body.RootElement.GetProperty("variables").EnumerateArray().ToList();
+        Assert.Equal(["heading", "phase", "copy", "unset", "marks"], variables.Select(variable => variable.GetProperty("name").GetString()));
+        Assert.All(variables, variable => Assert.Equal(["name", "type", "list", "value", "hidden"], variable.EnumerateObject().Select(property => property.Name)));
+        Assert.Equal("text", variables[0].GetProperty("type").GetString());
+        Assert.Equal("integer", variables[3].GetProperty("type").GetString());
+        Assert.Equal([false, false, false, false, true], variables.Select(variable => variable.GetProperty("list").GetBoolean()));
+        Assert.Equal(JsonValueKind.Array, variables[4].GetProperty("value").ValueKind);
+        Assert.Equal(0, variables[4].GetProperty("value").GetArrayLength());
+        Assert.All(variables.Take(4), variable => Assert.Equal(JsonValueKind.Null, variable.GetProperty("value").ValueKind));
+        Assert.All(variables, variable => Assert.False(variable.GetProperty("hidden").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task An_instance_without_a_subject_hides_each_set_variable_and_shows_the_start_value_of_the_others()
+    {
+        var instance = await fixture.InsertInstanceAsync(null, "TallyJob");
+        await fixture.SetInstanceVariablesAsync(instance, """{ "doubled": 6, "untouched": null }""");
+
+        using var response = await GetAsync($"{TallyJobInstances}/{instance:D}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = await ReadJsonAsync(response);
+        var variables = VariablesByName(body);
+        Assert.Equal(JsonValueKind.Null, variables["doubled"].GetProperty("value").ValueKind);
+        Assert.True(variables["doubled"].GetProperty("hidden").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, variables["untouched"].GetProperty("value").ValueKind);
+        Assert.False(variables["untouched"].GetProperty("hidden").GetBoolean());
+    }
+
+    private async Task<Guid> InsertTallyAsync(string? variables)
+    {
+        // The title does not start with "Request", so the instance stays out of the requester's list of Submit instances.
+        var subject = await fixture.InsertRequestAsync(status: "draft", title: "Tally");
+        var instance = await fixture.InsertInstanceAsync(subject, "Tally");
+        await fixture.SetInstanceVariablesAsync(instance, variables);
+        return instance;
+    }
+
+    private static Dictionary<string, JsonElement> VariablesByName(JsonDocument body) =>
+        body.RootElement.GetProperty("variables").EnumerateArray().ToDictionary(variable => variable.GetProperty("name").GetString()!, variable => variable.Clone());
 
     private async Task<(Guid Id, Guid SubjectId)> StartAsync()
     {

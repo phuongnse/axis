@@ -477,6 +477,7 @@ internal static class ProcessInspectionEndpoints
         var result = row.State == ProcessStarts.Completed
             ? await ResultAsync(connection, pinned, active, subject, viewer, row, cancellationToken)
             : null;
+        var variables = await VariablesAsync(connection, pinned, pinnedProcess, pinnedSubject, active, viewer, row, cancellationToken);
 
         // The operator commands do not serve an instance without a subject yet, so the detail
         // offers none of them and no call is resolvable.
@@ -513,6 +514,7 @@ internal static class ProcessInspectionEndpoints
             startedBy,
             input,
             result,
+            variables,
             parent,
             subProcesses,
             graph,
@@ -654,6 +656,40 @@ internal static class ProcessInspectionEndpoints
         }
 
         return sources;
+    }
+
+    // The process variables in the order the pinned release declares them. A value is shown only when the viewer may read every field
+    // that the set expressions of the variable read and none is sensitive in either release, as "Values and masking" says. A variable
+    // that no step sets reads no field, so its start value shows. A variable missing from the stored object, or no stored object at all
+    // for an instance from before the column, shows its start value: null, or an empty list.
+    private static async Task<IReadOnlyList<ProcessInstanceVariable>> VariablesAsync(
+        NpgsqlConnection connection,
+        ApplicationModel pinned,
+        ProcessModel pinnedProcess,
+        EntityModel? pinnedSubject,
+        ApplicationModel active,
+        InspectionViewer viewer,
+        ProcessInstanceRow row,
+        CancellationToken cancellationToken)
+    {
+        if (pinnedProcess.Variables.Count == 0)
+        {
+            return [];
+        }
+
+        var stored = (await InstanceQueries.ValuesAsync(connection, row.Id, cancellationToken)).Variables is { } text
+            ? JsonNode.Parse(text) as JsonObject
+            : null;
+        return pinnedProcess.Variables
+            .Select(variable =>
+            {
+                var fields = MappingFields.CollectVariable(pinned, pinnedProcess, pinnedSubject, variable.Name);
+                var hidden = !Readable(active, viewer, fields) || Sensitive(pinned, active, fields);
+                var value = stored?.FirstOrDefault(entry => string.Equals(entry.Key, variable.Name, StringComparison.OrdinalIgnoreCase)).Value;
+                value = value?.DeepClone() ?? (variable.List ? new JsonArray() : null);
+                return new ProcessInstanceVariable(variable.Name, FieldTypes.Name(variable.Type), variable.List, hidden ? null : value, hidden);
+            })
+            .ToList();
     }
 
     // The end step and the values the instance completed with, as the engine kept them, in the subject's field order. Each value is hidden when its field is
@@ -1090,6 +1126,7 @@ internal sealed record ProcessInstanceListItem(
 /// fires, or null when the instance is not waiting on a timer. The detail names the parent and the sub-processes whose process the user may
 /// inspect in the active release, with no subject id. <paramref name="Input"/> lists the parameters of an instance of a process without a subject,
 /// and is null for a process with one. <paramref name="Result"/> is the end step and the values of a completed instance, and null before.
+/// <paramref name="Variables"/> lists the process variables in declared order, each masked on its own.
 /// </summary>
 internal sealed record ProcessInstanceDetailResponse(
     Guid Id,
@@ -1108,6 +1145,7 @@ internal sealed record ProcessInstanceDetailResponse(
     ProcessInstanceStartedBy? StartedBy,
     IReadOnlyList<ProcessInstanceValue>? Input,
     ProcessInstanceResult? Result,
+    IReadOnlyList<ProcessInstanceVariable> Variables,
     ProcessInstanceParent? Parent,
     IReadOnlyList<ProcessSubProcess> SubProcesses,
     ProcessGraph Graph,
@@ -1122,6 +1160,13 @@ internal sealed record ProcessInstanceDetailResponse(
 /// see it, under <see href="docs/reference/process-inspection.md#values-and-masking">values and masking</see>.
 /// </summary>
 internal sealed record ProcessInstanceValue(string Name, JsonNode? Value, bool Hidden);
+
+/// <summary>
+/// A process variable of an instance, in the order the pinned release declares them. <paramref name="Value"/> is null with
+/// <paramref name="Hidden"/> true when the viewer may not see it, see <see href="docs/reference/process-inspection.md#instance-detail">instance detail</see>
+/// and <see href="docs/reference/process-inspection.md#values-and-masking">values and masking</see>.
+/// </summary>
+internal sealed record ProcessInstanceVariable(string Name, string Type, bool List, JsonNode? Value, bool Hidden);
 
 /// <summary>
 /// What a completed instance ended with: the end <paramref name="Step"/> it reached and the subject fields its steps write.

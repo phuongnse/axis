@@ -113,8 +113,10 @@ header, as the other session routes do. They are checked on the server whatever 
   hyphenated UUID, an id that names no release of the tenant and a release with no texts in the locale are one `404`.
   Texts are configuration, not tenant data, so the route gives the operator nothing that
   [what the console never shows](#what-the-console-never-shows) holds back.
-- **Paths and variables.** _(planned for M38)_ The detail also answers `paths`, `variables` and the `commands`
-  of each path and task, as for a holder of the grants, with the operator role standing in for them.
+- **Variables.** The detail also answers `variables`, as for a holder of the grants, with the operator role
+  standing in for them.
+- **Paths.** _(planned for M38)_ The detail also answers `paths` and the `commands` of each path and task, as for
+  a holder of the grants, with the operator role standing in for them.
 - **`POST /api/console/instances/{id}/paths/{pathId}/cancel` and `…/tasks/{taskId}/cancel`.** _(planned for M38)_
   These check what the other command routes check, then the `pathId` or the `taskId`, which answers `404`
   when it is not a hyphenated UUID or names no path or task of the instance. Then they run the

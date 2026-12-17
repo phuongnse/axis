@@ -422,11 +422,12 @@ public static class InstanceQueries
     }
 
     /// <summary>
-    /// Reads the JSON text of the parameter values that the instance <paramref name="instanceId"/> started with and of the
-    /// result it completed with. Either is <see langword="null"/> when it is not stored. They are not in the columns of
+    /// Reads the JSON text of the parameter values that the instance <paramref name="instanceId"/> started with, of the
+    /// result it completed with and of its process variables. Each is <see langword="null"/> when it is not stored, as the
+    /// variables of an instance that started before the column existed. They are not in the columns of
     /// <see cref="ProcessInstanceRow"/>'s other reads, because the list reads its own columns by position.
     /// </summary>
-    public static async Task<(string? Parameters, string? Result)> ValuesAsync(
+    public static async Task<(string? Parameters, string? Result, string? Variables)> ValuesAsync(
         NpgsqlConnection connection,
         Guid instanceId,
         CancellationToken cancellationToken = default)
@@ -434,13 +435,13 @@ public static class InstanceQueries
         ArgumentNullException.ThrowIfNull(connection);
 
         await using var command = new NpgsqlCommand(
-            "SELECT parameters::text, result::text FROM axis.process_instances WHERE id = @id",
+            "SELECT parameters::text, result::text, variables::text FROM axis.process_instances WHERE id = @id",
             connection);
         command.Parameters.AddWithValue("id", instanceId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1))
-            : (null, null);
+            ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2))
+            : (null, null, null);
     }
 
     /// <summary>
