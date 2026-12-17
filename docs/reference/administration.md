@@ -104,7 +104,12 @@ failed" from "nothing ran". Each command writes one line per tenant and step to 
 <tenant> <step> skipped: <reason>
 ```
 
-A `skipped` line says that a step did not run because its setting is not given. It counts as success.
+A `skipped` line says that a step, or a contract scenario of the publisher, did not run. It counts as
+success. A step is skipped when its setting is not given, as `migrate` skips the `realm` step without
+`IdentityProvider:Url`, see [migrate](#migrate). The `invitation` step of
+[cell operator invite](cell-operator-commands.md#cell-operator-invite) is skipped when the account
+already has a password: its line starts with the realm name and gives no reason. The publisher skips a
+contract scenario that covers a relaxed point, see [steps for each request](publisher.md#steps-for-each-request).
 
 Each command's section on this page, or the page that it links to, names that command's steps. An
 `audit` step prints only when it fails, see [platform audit records](tenant-setting-commands.md#platform-audit-records).
@@ -427,7 +432,9 @@ activation builds a missing index again.
 
 **Exit codes.** `0` when every tenant succeeded, also when none is `active`. `1` when at least one
 tenant failed. `2` for a folder that does not exist, an unknown `--tenant`, a `--tenant` that is
-`provisioning`, a bad option or a missing or bad setting.
+`provisioning`, a bad option, a missing or bad setting, or `platform` tables that do not exist. Start
+the server once under `Tenancy:Source=directory`, which creates them. Unlike [migrate](#migrate),
+which exits `0` without them, `activate` does not treat this as nothing to do.
 
 ## What else to back up
 
