@@ -28,7 +28,7 @@ never leaves an instance half moved.
   [Retry](process-operator-commands.md#retry).
 - **Error paths.** A step on the main line of steps that names an error path for its kind of failure
   takes it instead of failing its instance, see [When a step fails](#when-a-step-fails).
-- **Error paths inside a block.** _(planned for M38)_ A step on a path inside a block does the same,
+- **Error paths inside a block.** A step on a path inside a block does the same,
   see [Paths](#paths).
 - **Work item errors.** When a work item's handler throws, its writes roll back. A following
   transaction, still checked against the claim token, deletes the item and calls the handler's
@@ -311,7 +311,9 @@ for it as written. This section says what changes when paths run at once.
 - **No error path.** A path whose step names no entry for its kind becomes `failed`. Its block then
   cancels the paths that still run, as under Cancelling, and takes its own `onError` for the same kind
   of failure. When the block has none, the path that waits on the block fails in turn. The root path
-  fails the instance, as [When a step fails](#when-a-step-fails) says.
+  fails the instance, as [When a step fails](#when-a-step-fails) says. A path failed by a timer resume that
+  throws, or by a cancelled child, takes no error path, and neither does its block, as
+  [When a step fails](#when-a-step-fails) says of the main line.
 - **Limits.** Four limits keep an instance bounded, as [limits](process-blocks.md#limits) say. A limit
   at run time fails the step that would pass it with the error kind `limit`, so an `onError` entry can
   take it, and each has its [worker setting](#worker-settings):

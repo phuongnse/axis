@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
@@ -62,6 +63,65 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
               ]
             },
             { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    /// <summary>
+    /// The block <c>reviews</c> with the branches <c>fix</c>, listed first, and <c>legal</c>. The step <c>fixUpdate</c> of <c>fix</c> refuses its write
+    /// with the problem <c>record</c>, and <paramref name="branchOnError"/> and <paramref name="blockOnError"/> are the entries of its optional
+    /// <c>onError</c> list on <c>fixUpdate</c> and on the block. The block goes on to <c>done</c>. The ends <c>fixNoted</c> and <c>handled</c> exist only
+    /// when an entry goes to them, since the compiler refuses a step that nothing reaches.
+    /// </summary>
+    private static string BranchRefused(string id, string name, string? branchOnError, string? blockOnError) =>
+        $$"""
+        {
+          "id": "{{id}}",
+          "kind": "process",
+          "name": "{{name}}",
+          "title": { "textKey": "processes.review.title" },
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "reviews",
+          "steps": [
+            {
+              "name": "reviews",
+              "type": "parallel",
+              "next": "done",
+              {{(blockOnError is null ? "" : $"\"onError\": [{blockOnError}],")}}
+              "completion": { "rule": "all" },
+              "branches": [
+                {
+                  "name": "fix",
+                  "start": "fixUpdate",
+                  "steps": [
+                    {
+                      "name": "fixUpdate",
+                      "type": "operation",
+                      "operation": "updateRecord",
+                      "set": { "amount": "-1", "status": "'submitted'" },
+                      {{(branchOnError is null ? "" : $"\"onError\": [{branchOnError}],")}}
+                      "next": "fixDone"
+                    },
+                    { "name": "fixDone", "type": "end" }{{(branchOnError is null ? "" : ", { \"name\": \"fixNoted\", \"type\": \"end\" }")}}
+                  ]
+                },
+                {
+                  "name": "legal",
+                  "start": "legalCheck",
+                  "steps": [
+                    {
+                      "name": "legalCheck",
+                      "type": "decision",
+                      "branches": [{ "name": "large", "when": "amount > 0", "next": "legalDone" }],
+                      "otherwise": "legalDone"
+                    },
+                    { "name": "legalDone", "type": "end" }
+                  ]
+                }
+              ]
+            },
+            { "name": "done", "type": "end" }{{(blockOnError is null ? "" : ", { \"name\": \"handled\", \"type\": \"end\" }")}}
           ]
         }
         """;
@@ -1121,6 +1181,91 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
             ("action", AuditActions.ProcessFailed)));
     }
 
+    [Fact]
+    public async Task A_branch_step_with_its_own_entry_takes_it_and_its_path_goes_on_while_the_sibling_runs()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/parallel-refused-own.json",
+                BranchRefused("5b9d2e70-4c1a-4f38-8e6d-1a7c3b0f9d21", "ParallelRefusedOwn", """{ "error": "record", "next": "fixNoted" }""", null)));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelRefusedOwn", request, release, model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(("completed", "done"), await StateAndStepAsync(instanceId));
+        Assert.Equal(ProcessStarts.Completed, await fixture.ScalarAsync("SELECT state FROM axis.process_paths WHERE id = @id", ("id", await PathIdAsync(instanceId, "fix"))));
+        Assert.Equal(ProcessStarts.Completed, await fixture.ScalarAsync("SELECT state FROM axis.process_paths WHERE id = @id", ("id", await PathIdAsync(instanceId, "legal"))));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId), history => history.Step == "fixUpdate");
+        Assert.Equal("The record update was rejected: /values/amount: request.amountNegative", row.Error);
+        JsonAssert.Equal(new JsonObject { ["code"] = "writeRefused", ["values"] = new JsonObject() }, JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(new JsonObject { ["error"] = "record", ["next"] = "fixNoted" }, JsonNode.Parse(row.Output!));
+        Assert.Contains(await fixture.HistoryAsync(instanceId), history => history.Step == "fixNoted");
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), history => history.Step == "fixDone");
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+        JsonAssert.Equal(
+            new JsonObject { ["step"] = "fixUpdate", ["error"] = "record", ["next"] = "fixNoted" },
+            JsonNode.Parse((string)(await fixture.ScalarAsync(
+                "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessErrorPathTaken)))!));
+        Assert.Equal(0L, await ActionCountAsync(instanceId, AuditActions.ProcessFailed));
+        Assert.Equal(1L, (await fixture.RequestAsync(request)).Version);
+    }
+
+    [Fact]
+    public async Task A_refused_branch_step_with_no_entry_fails_its_path_and_the_block_takes_its_own_entry()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/parallel-refused-block.json",
+                BranchRefused("0c4f8a63-7e2d-4b19-9a5c-6d1e3f7b2a84", "ParallelRefusedBlock", null, """{ "error": "record", "next": "handled" }""")));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelRefusedBlock", request, release, model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(("completed", "handled"), await StateAndStepAsync(instanceId));
+        Assert.Equal(ProcessStarts.Failed, await fixture.ScalarAsync("SELECT state FROM axis.process_paths WHERE id = @id", ("id", await PathIdAsync(instanceId, "fix"))));
+        var legal = await PathIdAsync(instanceId, "legal");
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(legal));
+        Assert.Equal(["""{"block": "reviews", "state": "cancelled"}"""], await CancelRowsAsync(instanceId, legal));
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId), history => history.Step == "reviews" && history.Revision == 2);
+        Assert.Equal("The record update was rejected: /values/amount: request.amountNegative", row.Error);
+        JsonAssert.Equal(new JsonObject { ["code"] = "writeRefused", ["values"] = new JsonObject() }, JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(new JsonObject { ["error"] = "record", ["next"] = "handled" }, JsonNode.Parse(row.Output!));
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+        JsonAssert.Equal(
+            new JsonObject { ["step"] = "reviews", ["error"] = "record", ["next"] = "handled" },
+            JsonNode.Parse((string)(await fixture.ScalarAsync(
+                "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessErrorPathTaken)))!));
+        Assert.Equal(0L, await ActionCountAsync(instanceId, AuditActions.ProcessFailed));
+        Assert.Equal(0L, await CountItemsAsync(instanceId));
+        Assert.Equal(1L, (await fixture.RequestAsync(request)).Version);
+    }
+
+    [Fact]
+    public async Task A_refused_branch_step_with_no_entry_on_the_step_or_the_block_fails_the_instance()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/parallel-refused-none.json",
+                BranchRefused("9e3a6c15-2d8b-4f70-b4a1-5c0d7e1f8b36", "ParallelRefusedNone", null, null)));
+        var request = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("ParallelRefusedNone", request, release, model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal(ProcessStarts.Failed, await fixture.ScalarAsync("SELECT state FROM axis.process_paths WHERE id = @id", ("id", await PathIdAsync(instanceId, "fix"))));
+        Assert.Equal((ProcessStarts.Cancelled, true), await CancelledRowAsync(await PathIdAsync(instanceId, "legal")));
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessFailed));
+        Assert.Equal(0L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), history => history.Step == "reviews" && history.Revision > 1);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1639,6 +1784,12 @@ public sealed class ProcessParallelTests(ProcessStepFixture fixture) : IClassFix
 
     private Task<long> PathCountAsync(Guid instanceId, string state) =>
         fixture.CountAsync("SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @id AND state = @state", ("id", instanceId), ("state", state));
+
+    private Task<long> ActionCountAsync(Guid instanceId, string action) =>
+        fixture.CountAsync(
+            "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+            ("id", instanceId),
+            ("action", action));
 
     private Task<long> CountItemsAsync(Guid instanceId) =>
         fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id", ("id", instanceId));

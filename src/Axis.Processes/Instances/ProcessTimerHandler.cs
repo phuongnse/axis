@@ -196,6 +196,7 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
             error,
             null,
             instance.Now,
+            default,
             cancellationToken);
         if (outcome == PathFailureOutcome.Failed)
         {

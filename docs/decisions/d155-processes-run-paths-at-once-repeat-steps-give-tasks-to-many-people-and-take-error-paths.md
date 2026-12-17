@@ -64,7 +64,7 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
   ([D161](d161-connector-calls-run-on-bindings-and-secrets-and-process-inspection-keeps-what-a-run-sent-and-answered-with-step-errors-as-codes.md)) and a package operation
   ([D148](d148-packages-in-c-typescript-or-python-run-in-runners-that-axis-or-the-customer-hosts.md))
   take that policy from their step.
-- **A step may name an error path for a kind of failure,** _(planned for M38)_ and takes it instead of
+- **A step may name an error path for a kind of failure,** and takes it instead of
   failing when its retries run out. Without one, the failure ends its path, and a block whose path
   failed fails.
 - **An operator may cancel one branch or one task** _(planned for M38)_ with a reason, as for an instance.

@@ -92,9 +92,52 @@ internal static class ErrorPaths
     }
 
     /// <summary>
+    /// Finds the entries for a failure of the step <paramref name="step"/> of the branch that <paramref name="path"/> runs: its own entry for
+    /// <paramref name="kind"/>, and the entry of the block step for the same kind, see <c>docs/reference/process-execution.md#paths</c>. A step
+    /// or block the release does not hold gives <see langword="null"/>. When the release cannot be read, both are <see langword="null"/>, so the
+    /// path and the instance fail as they did before error paths.
+    /// </summary>
+    internal static async Task<(StepErrorModel? Step, StepErrorModel? Block)> FindOnPathAsync(
+        ReleaseModelCache models,
+        WorkItemContext context,
+        LoadedInstance instance,
+        LoadedPath path,
+        string step,
+        string? kind,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(models);
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(path);
+        ApplicationModel model;
+        try
+        {
+            model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // The release is gone or does not compile, so the failure takes no error path.
+            return (null, null);
+        }
+
+        var process = model.Processes.FirstOrDefault(candidate => candidate.Id == instance.ProcessId);
+        var block = process is null ? null : ProcessStepHandler.FindBlock(process, path);
+        if (block is null)
+        {
+            return (null, null);
+        }
+
+        var found = block.Branches
+            .FirstOrDefault(branch => string.Equals(branch.Name, path.Branch, StringComparison.OrdinalIgnoreCase))
+            ?.Steps.FirstOrDefault(candidate => string.Equals(candidate.Name, step, StringComparison.OrdinalIgnoreCase));
+        return (found is null ? null : Find(found, kind), Find(block, kind));
+    }
+
+    /// <summary>
     /// Writes the error path <paramref name="entry"/> that the failed step <paramref name="failed"/> takes: its history row with the error and its code
     /// and the output <c>{ error, next }</c>, the <c>system</c> audit record <c>process.errorPathTaken</c> and the <c>process.step</c> item for the
-    /// next step. The caller has moved the instance to <c>running</c> on <see cref="StepErrorModel.Next"/> and skips <c>process.failed</c>.
+    /// next step, on the path <see cref="StepOccurrence.PathId"/> names, or on the root path with none. The caller has moved the instance or the path
+    /// to <c>running</c> on <see cref="StepErrorModel.Next"/> and skips <c>process.failed</c>.
     /// </summary>
     internal static async Task WriteAsync(
         NpgsqlConnection connection,
@@ -130,6 +173,7 @@ internal static class ErrorPaths
             ProcessStarts.StepWorkItemKind,
             DateTimeOffset.UtcNow,
             cancellationToken,
-            processInstanceId: instance.Id);
+            processInstanceId: instance.Id,
+            pathId: failed.PathId);
     }
 }

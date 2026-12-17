@@ -153,11 +153,12 @@ internal static class ProcessPaths
     }
 
     /// <summary>
-    /// Fails the block of a path that has failed: the live paths of <paramref name="siblings"/> other than
-    /// <paramref name="failedPathId"/> are cancelled first, with their open tasks <c>closed</c>, then the instance that waits on the block
-    /// at <paramref name="rootRevision"/> fails. The caller holds the locks of <see cref="ProcessTasks.LockOpenAsync"/>,
-    /// <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/>, and has marked the path itself failed. Returns
-    /// <see langword="false"/> when the instance changed since, and the caller then writes nothing more.
+    /// Ends the block of a path that has failed: the live paths of <paramref name="siblings"/> other than
+    /// <paramref name="failedPathId"/> are cancelled first, with their open tasks <c>closed</c>. Then the instance that waits on the block
+    /// at <paramref name="rootRevision"/> fails, or, when the block's <c>onError</c> entry gives <paramref name="next"/>, goes on
+    /// <c>running</c> there, see <c>docs/reference/process-execution.md#paths</c>. The caller holds the locks of
+    /// <see cref="ProcessTasks.LockOpenAsync"/>, <see cref="LockInstanceAsync"/> and <see cref="LockBlockAsync"/>, and has marked the path itself
+    /// failed. Returns <see langword="false"/> when the instance changed since, and the caller then writes nothing more.
     /// </summary>
     public static async Task<bool> FailBlockAsync(
         NpgsqlTransaction transaction,
@@ -168,7 +169,8 @@ internal static class ProcessPaths
         long rootRevision,
         JsonObject input,
         DateTimeOffset startedAt,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? next = null)
     {
         // The failed branch fails its block, so the branches still running stop first, before the instance fails.
         var live = siblings
@@ -176,7 +178,9 @@ internal static class ProcessPaths
             .Select(sibling => sibling.Id)
             .ToList();
         await CancelAsync(transaction, instanceId, live, ProcessTasks.Closed, input, startedAt, cancellationToken);
-        return await ProcessSteps.TryFailWaitingAsync(transaction, instanceId, rootStep, rootRevision, cancellationToken);
+        return next is null
+            ? await ProcessSteps.TryFailWaitingAsync(transaction, instanceId, rootStep, rootRevision, cancellationToken)
+            : await ProcessSteps.TryResumeCallAsync(transaction, instanceId, rootStep, rootRevision, next, cancellationToken);
     }
 
     /// <summary>
