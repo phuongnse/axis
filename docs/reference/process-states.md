@@ -46,7 +46,7 @@ the instance's state, and the states below are those of a path that a block star
 | `waiting`   | The path waits for one of the things an instance waits for, for the block it started, or, in a repeat, for its turn to start.                         |
 | `completed` | The path reached an `end` step. A pass that a skipping `end` ended is `completed` too, and it leaves its item out of the repeat's `gather`.                  |
 | `failed`    | A step of the path failed and named no error path for it. The error is in the history.                                                                        |
-| `cancelled` | The block that started the path cancelled it, or an operator cancelled the instance. It is an end state, and its open tasks are `closed`. _(planned for M38)_ An operator who cancels only the path leaves its open tasks `cancelled`, see [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).                    |
+| `cancelled` | The block that started the path cancelled it, or an operator cancelled the instance. It is an end state. When its block cancelled it, its open tasks are `closed`, and when an operator cancelled the instance, they are `cancelled`. _(planned for M38)_ An operator who cancels only the path leaves its open tasks `cancelled` too, see [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).                    |
 
 The instance is `waiting` while its root path waits on a block. A `completed`, `failed` or `cancelled`
 path never runs again.

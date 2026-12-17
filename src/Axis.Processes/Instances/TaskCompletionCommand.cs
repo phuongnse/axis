@@ -262,6 +262,9 @@ public static class TaskCompletionCommand
         var next = step.Outcomes.FirstOrDefault(candidate => string.Equals(candidate.Name, decided, StringComparison.Ordinal))?.Next
             ?? throw new InvalidOperationException($"The outcome '{decided}' of task '{task.Id}' is not in its step.");
         await ProcessTasks.DeleteGroupPendingItemsAsync(transaction, groupId, cancellationToken);
+
+        // Only the deciding answer replaces the deciding task and the accountable user.
+        // See docs/reference/module-contracts.md#the-deciding-task.
         await ProcessTasks.ResumeAsync(transaction, task, completion with { Next = next, Decided = decided }, tenantId, cancellationToken);
         foreach (var closedId in await ProcessTasks.CloseOpenAsync(transaction, groupId, cancellationToken))
         {

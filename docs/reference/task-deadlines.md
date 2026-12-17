@@ -175,7 +175,7 @@ it.
 | ------------------------------------------ | --------------------------------------------------------------- |
 | `POST /api/apps/{app}/tasks/{id}/reassign` | Gives a task to another user or role, see [reassign](#reassign) |
 | `GET /api/apps/{app}/users`                | Lists the users to pick from, see [reassign](#reassign)         |
-| `POST /api/apps/{app}/tasks/{id}/add-person` _(planned for M38)_ | Adds a person to an open task for several people, see [add a person](#add-a-person) |
+| `POST /api/apps/{app}/tasks/{id}/add-person` | Adds a person to an open task for several people, see [add a person](#add-a-person) |
 
 A user with the `reassign` grant may give a task to another user or role, with a reason:
 
@@ -221,8 +221,6 @@ Content-Type: application/json
 
 ### Add a person
 
-_(planned for M38)_
-
 A user with the `reassign` grant may add a person to an open
 [task for several people](task-api.md#a-task-for-several-people), with a reason, such as when a
 reviewer joins a request that is in progress:
@@ -245,7 +243,7 @@ Content-Type: application/json
   [user profile](notifications.md#user-profiles), as for a reassign, otherwise it is a `400` keyed
   `/user`. A person who already has a task in the group is a `409` titled "This person already has this
   task.".
-- **Effect.** The route locks the group's tasks, the instance and the path in the order of the task API.
+- **Effect.** The route locks the group's tasks, then the instance, in the order of the task API. It does not lock the path, because tasks do not record their path yet.
   It inserts an `open` task for the user with the group's `group_id`, step, form, path, pass and
   `due_at`, and the rule of completion then counts one more person. The task is not decided by being
   added to. The added task gets no escalation items. The group's deadline item covers it.

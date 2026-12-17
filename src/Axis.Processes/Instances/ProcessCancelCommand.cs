@@ -53,12 +53,14 @@ public sealed record ProcessCancelResult(
 /// before the instance is found.
 /// The statements run in one order. An instance that has a parent locks the parent row first, so a
 /// cancel of a child and a cancel of its parent meet on the parent. Then come the instance's open
-/// tasks, the instance, and its connector and package calls. A task completion locks its task before
+/// tasks, the instance, its live paths and its connector and package calls. A task completion locks its task before
 /// the instance, so locking the instance first would deadlock with it. The cancel repeats tasks, instance
 /// and calls for each running or waiting child, depth first, before it writes anything. A call that is
 /// <c>sending</c> or <c>unknown</c> in the instance or in any child may have reached the other system, and
 /// stops the cancel. Otherwise each instance becomes <c>cancelled</c> at the next revision, which
-/// fences a step a worker already loaded. Its open tasks become <c>cancelled</c> with no outcome.
+/// fences a step a worker already loaded. Its live paths, those of a <c>parallel</c> block, are locked parents before
+/// children and cancelled through <c>ProcessPaths.CancelAsync</c>, see <c>docs/reference/process-execution.md#paths</c>.
+/// Its open tasks become <c>cancelled</c> with no outcome.
 /// Its <c>pending</c> calls become <c>cancelled</c> and their stored input is cleared. Its work
 /// items are deleted. A history row and the audit record <c>process.cancelled</c> are written, with
 /// the same user and reason for every instance of the tree. When the cancelled instance is a child and
@@ -185,7 +187,8 @@ public static class ProcessCancelCommand
             return;
         }
 
-        tree.Instances.Add(instance);
+        // The live paths come after the instance and before the calls, parents before children.
+        tree.Instances.Add(instance with { LivePaths = await ProcessPaths.LockLiveAsync(transaction, instanceId, cancellationToken) });
         if (await FindCallInFlightAsync(transaction, instanceId, cancellationToken) is { } inFlight)
         {
             tree.InFlight ??= inFlight;
@@ -207,8 +210,15 @@ public static class ProcessCancelCommand
     {
         var revision = await CancelInstanceAsync(transaction, instance.Id, cancellationToken)
             ?? throw new InvalidOperationException($"The locked instance '{instance.Id}' could not be cancelled.");
-        var taskIds = await CancelTasksAsync(transaction, instance.Id, cancellationToken);
-        var operationIds = await CancelCallsAsync(transaction, "axis.connector_calls", instance.Id, cancellationToken);
+        var input = new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null };
+
+        // The live paths go first, through the helper that a block's own cancel uses. The statements below then find only the
+        // instance's own tasks and calls.
+        var paths = await ProcessPaths.CancelAsync(transaction, instance.Id, instance.LivePaths, ProcessTasks.Cancelled, input, startedAt, cancellationToken);
+        var taskIds = paths.TaskIds.ToList();
+        taskIds.AddRange(await CancelTasksAsync(transaction, instance.Id, cancellationToken));
+        var operationIds = paths.CallIds.ToList();
+        operationIds.AddRange(await CancelCallsAsync(transaction, "axis.connector_calls", instance.Id, cancellationToken));
         operationIds.AddRange(await CancelCallsAsync(transaction, "axis.package_calls", instance.Id, cancellationToken));
         await DeleteWorkItemsAsync(transaction, instance.Id, cancellationToken);
 
@@ -218,7 +228,7 @@ public static class ProcessCancelCommand
                 instance.Id,
                 instance.Step,
                 revision,
-                new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
+                input,
                 new JsonObject { ["command"] = "cancel" },
                 Decision: null,
                 Error: null,
@@ -490,7 +500,11 @@ public static class ProcessCancelCommand
         Guid ReleaseId,
         string State,
         string Step,
-        string? ParentStep);
+        string? ParentStep)
+    {
+        // The ids of the live paths, locked after the instance.
+        public IReadOnlyList<Guid> LivePaths { get; init; } = [];
+    }
 
     private sealed record LockedParent(
         string State,

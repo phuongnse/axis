@@ -1,0 +1,9 @@
+{
+  "id": "a1f64c3e-0b7d-4e92-8c15-d3e9b7a20f46",
+  "kind": "entity",
+  "name": "TicketReviewer",
+  "formatVersion": 1,
+  "fields": [
+    { "name": "user", "type": "text", "maxLength": 100 }
+  ]
+}

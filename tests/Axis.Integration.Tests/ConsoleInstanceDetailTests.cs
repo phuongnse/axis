@@ -122,7 +122,13 @@ public sealed class ConsoleInstanceDetailTests(TaskApiFixture fixture) : IClassF
             ("process", shipLines.Id), ("entity", shipment.Id), ("subject", Guid.NewGuid()), ("id", instance));
         await fixture.ActivateEditedAsync(
             TenantA,
-            (path, content) => path is "entities/shipment.json" or "entities/shipment-line.json" or "processes/ship-lines.json" or "processes/review-lines.json" or "processes/review-departments.json" or "forms/shipment-review.json" ? null : content,
+            (path, content) => path switch
+            {
+                "entities/shipment.json" or "entities/shipment-line.json" or "processes/ship-lines.json" or "processes/review-lines.json" or "processes/review-departments.json" or "forms/shipment-review.json" => null,
+                "policies/inspector-access.json" => content.Replace(
+                    "    { \"name\": \"reviewLinesReassign\", \"process\": \"ReviewLines\", \"actions\": [\"reassign\"] },\n", "", StringComparison.Ordinal),
+                _ => content,
+            },
             added: new Dictionary<string, string>
             {
                 ["migrations/0001-drop-shipment.json"] =
