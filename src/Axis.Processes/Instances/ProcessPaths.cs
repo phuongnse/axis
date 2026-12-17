@@ -306,8 +306,9 @@ internal static class ProcessPaths
     /// path, that ended at <paramref name="endedAt"/>, the end time of the failed instance: the transaction that failed the path cancelled its siblings
     /// and failed the instance with one <c>now()</c>. A path of an earlier run of the block, and a path that the block's rule cancelled, ended
     /// at another time and stays as it is, as does every <c>completed</c> path. Each path gets the next revision, no end time and keeps the step
-    /// it was at. A waiting pass that never started has no step and stays <c>cancelled</c>. Locks the block's paths as <see cref="LockBlockAsync"/> does.
-    /// Returns the paths with the revision each had before.
+    /// it was at. A pass of a <c>repeat</c> that the failure cancelled before its turn has no step: it becomes <c>waiting</c> again and takes
+    /// its turn when a pass ends, so no item is skipped. Locks the block's paths as <see cref="LockBlockAsync"/> does.
+    /// Returns the paths that run again, with the revision each had before, and not the passes that wait for their turn.
     /// </summary>
     public static async Task<IReadOnlyList<(Guid Id, string Step, long Revision)>> ReopenFailedBlockAsync(
         NpgsqlTransaction transaction,
@@ -320,9 +321,9 @@ internal static class ProcessPaths
         await using var command = new NpgsqlCommand(
             """
             UPDATE axis.process_paths
-            SET state = @running, revision = revision + 1, ended_at = NULL
+            SET state = CASE WHEN step IS NULL THEN @waiting ELSE @running END, revision = revision + 1, ended_at = NULL
             WHERE process_instance_id = @instance AND parent_path_id IS NULL AND block = @block
-                AND state IN (@failed, @cancelled) AND ended_at = @endedAt AND step IS NOT NULL
+                AND state IN (@failed, @cancelled) AND ended_at = @endedAt
             RETURNING id, step, revision - 1
             """,
             Connection(transaction),
@@ -330,6 +331,7 @@ internal static class ProcessPaths
         command.Parameters.AddWithValue("instance", instanceId);
         command.Parameters.AddWithValue("block", block);
         command.Parameters.AddWithValue("running", ProcessStarts.Running);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
         command.Parameters.AddWithValue("failed", ProcessStarts.Failed);
         command.Parameters.AddWithValue("cancelled", ProcessStarts.Cancelled);
         command.Parameters.AddWithValue("endedAt", endedAt.ToUniversalTime());
@@ -337,7 +339,11 @@ internal static class ProcessPaths
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            paths.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+            // A pass that goes back to waiting has no step and gets no item: TryStartNextPassAsync starts it.
+            if (!reader.IsDBNull(1))
+            {
+                paths.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+            }
         }
 
         return paths;

@@ -143,8 +143,10 @@ earlier run of the block ended at another time and stays as it was. Then:
 - A path that was cancelled while a task step was open runs that step again, so
   the step creates a new task. The task that the cancel closed stays `closed`.
   A path that was cancelled on a timer starts the whole wait again from the time
-  of the retry. A pass of a `repeat` that never started has no step and stays
-  `cancelled`.
+  of the retry. A pass of a `repeat` that the failure cancelled before its turn
+  has no step. It becomes `waiting` again with no step and no `ended_at`, gets no
+  item and no history row, and starts when a running pass ends, so the repeat
+  still runs every item.
 - Step 7 also writes a history row `{ "command": "retry" }` for each of these
   paths, at the revision the path had when it ended, on the step it was at.
 - Step 8 adds `pathIds` to the details, the paths that ran again. Without paths
