@@ -303,9 +303,11 @@ public static class ExpressionScopes
     internal sealed record RepeatPass(string Name, string? ItemEntity);
 
     /// <summary>
-    /// The target a pass's name refers to. It has a space, so no entity, whose name has none, can have it.
+    /// The target a pass's name refers to. It has a space, so no entity, whose name has none, can have it. The type
+    /// checker records this string as the path target of the pass's name, so an evaluator finds a pass by it.
+    /// See <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
-    private static string PassTarget(string name) => $"{name} pass";
+    public static string PassTarget(string name) => $"{name} pass";
 
     private static IEnumerable<(string Name, ExpressionType? Type)> PassNames(IReadOnlyList<RepeatPass>? passes) =>
         (passes ?? []).Select(pass => (pass.Name, (ExpressionType?)ExpressionType.Reference(PassTarget(pass.Name))));
