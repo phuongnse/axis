@@ -330,18 +330,18 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   exclamation mark of waiting for a person stays on the human task steps inside its branches, so a reader sees where a
   person must act. A cancelled step or block is muted, its icon and title in `textMuted` and a grey minus on its badge,
   like a step the instance never reached, so a cancelled branch never looks done.
-- **A `repeat` block's frame.** _(planned for M38, #6114)_ A `repeat` block is a compound frame like a `parallel`
+- **A `repeat` block's frame.** A `repeat` block is a compound frame like a `parallel`
   block's, with the steps of its body directly inside it and no lanes. Its header has the icon tile of the `repeat`
   step type, the block's label in bold on the left, its pass progress on the right in `textMuted` and, when it has
   more than one pass, the pass switcher. The state badge sits at the top-right corner. A block's frame is never
   narrower than its header needs.
-- **A `repeat` block's pass progress.** _(planned for M38, #6114)_ When the repeat's history entry records
+- **A `repeat` block's pass progress.** When the repeat's history entry records
   `totalPasses`, as `forEach` and `times` do, the header shows "{done} of {total} done", or "{done} of {total} done,
   {active} active" while passes run or wait, and "0 passes" when the total is 0 and no pass ran. Without a total, as
   for `while` and `until`, it never implies one: "{done} done, {active} active" while passes are open, "{done} done"
   while the block waits, such as between passes, "{count} passes done" or "1 pass done" once it completed, and "0
   passes" when it ran no pass. The total is the `totalPasses` of the [history output](process-tables.md#history-output).
-- **The pass switcher.** _(planned for M38, #6114)_ A `repeat` block with more than one pass has a searchable choice in
+- **The pass switcher.** A `repeat` block with more than one pass has a searchable choice in
   its header. It offers "All {count} passes", the default, and each pass as "Pass {pass} ({state})", and its list
   scrolls for a block of many passes. An image that Download makes leaves the switcher out.
   - **All passes.** Each step inside shows its most severe state across the passes, in the order failed, waiting for a
@@ -488,7 +488,7 @@ The widget shows a failure where it happens, and its words come from the platfor
   command buttons, the dialog's labels, the reason errors, the retry warning and the resolve labels and
   errors.
 - **New texts of the run panel.** _(planned for M38, #6115)_ The platform texts under `shell.inspector.*` gain
-  `run.passOf`, `run.pathOption`, `run.runPathOption`, `run.error`, `run.branches`,
+  `run.passOf`, `run.runPathOption`, `run.error`, `run.branches`,
   `run.passes`, `run.branch` and `run.pass`. The cancel buttons of a branch and a pass are
   `shell.inspector.commands.cancelBranch` and `cancelPass`. The tabs stay Diagram, History and Data, and a path's
   `revision` shows nowhere.
@@ -497,4 +497,6 @@ The widget shows a failure where it happens, and its words come from the platfor
 - **New texts of Cancel task.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.commands.cancelTask`,
   for Cancel task.
 - **Page texts**. The tabs, the facts, the Data texts, the timeline's columns and sentences, and the step
-  run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run duration and the timeout's label.
+  run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run
+  duration and the timeout's label. The pass switcher's and a repeat's progress words are platform texts under
+  `shell.inspector.graph.*`, and a pass as a choice is `shell.inspector.run.pathOption`.
