@@ -13,7 +13,7 @@ A check passes only when the card behaves as it will in the artifact.
   changed region alone. Check the card against every rule of the sections that
   [the rules for every screen](#the-rules-for-every-screen) links.
 - Measure the contrast as [design tokens and previews](../../../docs/reference/frontend.md#design-tokens-and-previews)
-  says: text at 4.5:1 or more and controls and borders at 3:1 or more, on `surface` and `canvas`, in both modes.
+  says.
 - Measure the card's content height at 992 px and set its marker's height to
   it, so nothing is cut off and no empty band is left.
 
