@@ -261,7 +261,8 @@ wrong form show the not-found page, and the instance is not requested.
 A process is drawn as one graph, with the same layout, cards and controls wherever it shows.
 
 - **One graph**. `ProcessGraphCanvas` draws a process on an instance's Diagram tab and in the process
-  designer. React Flow draws the graph, and ELK lays it out.
+  designer. React Flow draws the graph, and ELK lays it out. The canvas takes optional block frames and the lanes of a
+  block's branches, which hold their steps, and the designer passes none.
 - **Layout.** ELK's layered layout, `elkjs`, places the steps in the process's order from left to right. Every
   transition is routed in right angles with rounded corners, and no route crosses or runs through a step. A
   transition back to an earlier step goes round the other steps. No part of a route is shorter than 16 px. The graph
@@ -357,7 +358,7 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   that leads to the same step. A transition's label sits on the middle of the longest straight stretch of its route,
   so a bent route never puts its label on a corner's badge, and it cuts the line on `surface` between steps inside a
   block's frame.
-- **Block icons and nested frames.** _(planned for M38, #6114)_ A block's header takes the same icon tile as a step's
+- **Block icons and nested frames.** A block's header takes the same icon tile as a step's
   card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
   above its branch's lane. Only a `parallel` block stacks lanes.
 - **Multiple active steps.** _(planned for M38, #6114)_ Every active path marks its step, so an instance inside a block
