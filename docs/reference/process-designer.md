@@ -82,7 +82,7 @@ more.
 
 The palette sits at the top of the panel beside the canvas and lists every step type and built-in
 operation that `process.schema.json` defines: `decision`, `task`, the operations `updateRecord`,
-`callConnector`, `raiseEvent`, `createRecord` and `notify`, one Package operation entry, `subProcess`,
+`setVariables`, `callConnector`, `raiseEvent`, `createRecord` and `notify`, one Package operation entry, `subProcess`,
 `timer`, `waitEvent`, `parallel`, `repeat` and `end`. A Vitest test reads the schema and fails when a step type or a built-in
 operation is missing from the palette.
 
@@ -108,8 +108,7 @@ operation is missing from the palette.
   selected edge, else after the selected step's `next`, else unconnected. A `decision`, `task` or `end`
   step has no `next`, so a step added while one is selected is unconnected. Enter on an edge selects it,
   so the keyboard reaches every transition.
-- **Variables.** _(planned for M38)_ The palette also lists `setVariables`. A new `setVariables` step
-  starts with an empty `set` and `next`.
+- **Variables.** A new `setVariables` step starts with an empty `set` and `next`.
 - **Into a frame.** _(planned for M38)_ Dropping on a lane, or on a repeat's area, adds an unconnected step to
   that list. The step becomes the list's `start` when the list is empty. Dropping on an edge inside a frame inserts
   the step into that list's transition.
@@ -325,11 +324,12 @@ A `repeat` panel has a Kind choice, with one field under it for that kind. The k
 
 ### Set variables
 
-_(planned for M38)_
-
-A `setVariables` panel has one row for each process variable, under Field values, as the updateRecord panel has one
-row for each field. A row shows the variable's name and type, and an expression for its value, which must fit that type. A Next
-step picker follows the rows.
+A `setVariables` panel has one row for each process variable that is not a list, under the group Values, as the
+updateRecord panel has one row for each field. A step cannot set a list variable, so it has no row. A row shows the
+variable's name and type, and an expression for its value, which must fit that type, and the check shows its
+diagnostic under the row, as it does under any expression. Typing an expression writes it into `set` under the
+variable's name, and clearing it removes the key. A `set` key that names no such variable, or names a list variable,
+shows as a row with its key and no type, and the compiler marks it. A Next step picker follows the rows.
 
 ### Error paths
 

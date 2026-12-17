@@ -10,7 +10,7 @@ import { EmptyState } from '../platform/EmptyState'
 import { PaneHeader } from '../platform/PaneHeader'
 import { StudioNamesContext } from '../platform/studioNames'
 import type { StudioNames } from '../platform/studio'
-import type { JsonSchema } from '../platform/studioSchemas'
+import { resolveSchema, type JsonSchema } from '../platform/studioSchemas'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFieldTexts } from './fieldTexts'
@@ -106,7 +106,7 @@ export function ProcessEditor({
     <div data-testid="studio-process-editor">
       <SectionParts>
         {/* The form draws the General section: the name, the title, the description and the start condition. */}
-        <SchemaForm schema={withoutSubject(schema)} value={value} onChange={onChange} />
+        <SchemaForm schema={formSchema(schema)} value={value} onChange={onChange} />
         <SectionPart testName="subject" heading={heading('subject')}>
           <Subject value={value} onChange={onChange} />
         </SectionPart>
@@ -134,6 +134,7 @@ export function ProcessEditor({
                         index={index}
                         step={isContent(step) ? step : {}}
                         entity={text(value.entity)}
+                        variables={value.variables}
                         names={names}
                         last={index === steps.length - 1}
                         onMove={(offset) => onChange('/steps', moved(steps, index, offset))}
@@ -171,15 +172,23 @@ export function ProcessEditor({
 }
 
 /**
- * The schema without `entity` and `parameters`, which the Subject choice edits, and without `variables`, which the Form
- * tab has no part for yet. The JSON view edits `variables`, see docs/reference/process-designer.md#set-variables (planned).
+ * The schema the Form tab draws: without `entity` and `parameters`, which the Subject choice edits, and with the `type`
+ * of a variable a choice of the scalar types. The file schema keeps that `type` a plain string, so that the compiler
+ * reports an unknown type, see docs/reference/processes.md#variables.
  */
-function withoutSubject(schema: JsonSchema): JsonSchema {
-  const { entity: _entity, parameters: _parameters, variables: _variables, ...properties } = schema.properties ?? {}
+function formSchema(schema: JsonSchema): JsonSchema {
+  const { entity: _entity, parameters: _parameters, ...properties } = schema.properties ?? {}
+  const variable = schema.$defs?.variable === undefined ? undefined : resolveSchema(schema.$defs.variable, schema)
+  if (variable !== undefined && properties.variables !== undefined) {
+    properties.variables = {
+      type: 'array',
+      items: { ...variable, properties: { ...variable.properties, type: { $ref: '#/$defs/type' } } },
+    }
+  }
   return {
     ...schema,
     properties,
-    required: schema.required?.filter((name) => name !== 'entity' && name !== 'parameters' && name !== 'variables'),
+    required: schema.required?.filter((name) => name !== 'entity' && name !== 'parameters'),
   }
 }
 
@@ -317,6 +326,7 @@ export function ProcessStepPanel({
       index={index}
       step={isContent(step) ? step : {}}
       entity={text(value.entity)}
+      variables={value.variables}
       names={stepNames(steps)}
       last={index === steps.length - 1}
       onMove={onMove}
@@ -332,6 +342,7 @@ function Step({
   index,
   step,
   entity,
+  variables,
   names,
   last,
   onMove,
@@ -343,6 +354,7 @@ function Step({
   index: number
   step: Content
   entity: string
+  variables: unknown
   names: string[]
   last: boolean
   onMove: (offset: number) => void
@@ -415,7 +427,13 @@ function Step({
             {type === 'decision' && <Decision pointer={pointer} step={step} names={names} onChange={onChange} />}
             {type === 'operation' && (
               <>
-                <OperationPanel pointer={pointer} step={step} entity={entity} onChange={onChange} />
+                <OperationPanel
+                  pointer={pointer}
+                  step={step}
+                  entity={entity}
+                  variables={variables}
+                  onChange={onChange}
+                />
                 <Transition
                   pointer={`${pointer}/next`}
                   path="steps.next"

@@ -65,7 +65,7 @@ const labelContext = {
 /**
  * The kinds that SchemaForm draws, with the root properties that the field-text tests leave out because a dedicated
  * editor draws them with texts of its own, such as StudioEditor's processSchema, siteSchema, endpointSchema and
- * formSchema memos and ProcessEditor's withoutSubject. The list does not name every property a dedicated editor draws.
+ * formSchema memos and ProcessEditor's formSchema. The list does not name every property a dedicated editor draws.
  */
 const formKinds: Record<string, string[]> = {
   application: [],
@@ -82,7 +82,7 @@ const formKinds: Record<string, string[]> = {
   site: ['signIn'],
   endpoint: ['event'],
   form: ['steps'],
-  process: ['entity', 'parameters', 'variables', 'start', 'steps'],
+  process: ['entity', 'parameters', 'start', 'steps'],
 }
 const hiddenRootProperties = ['id', 'kind', 'formatVersion']
 
