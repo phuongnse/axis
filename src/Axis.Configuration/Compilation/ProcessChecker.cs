@@ -1064,7 +1064,7 @@ internal static class ProcessChecker
                 step.Until is { } until ? Compile(until, scope) : null,
                 step.AtOnce is { } atOnce ? (int)atOnce : null,
                 Resolve(step.Start!),
-                [.. step.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })],
+                [.. step.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label, OnError = ErrorPaths(nested) })],
                 step.StopWhen is { } stopWhen ? Compile(stopWhen, scope) : null,
                 step.WaitBetween is { } waitBetween ? Duration(waitBetween) : null,
                 step.MaxPasses is { } maxPasses ? (int)maxPasses : null,
@@ -1110,9 +1110,14 @@ internal static class ProcessChecker
                 : null,
             Start = Resolve(process.Start),
             Steps = process.Steps
-                .Select<ProcessStepDefinition, ProcessStepModel>(step => BuildStep(step) with { Label = step.Label })
+                .Select<ProcessStepDefinition, ProcessStepModel>(step => BuildStep(step) with { Label = step.Label, OnError = ErrorPaths(step) })
                 .ToList(),
         };
+
+        IReadOnlyList<StepErrorModel> ErrorPaths(ProcessStepDefinition step) =>
+            step.OnError is { Count: > 0 } entries
+                ? [.. entries.Select(entry => new StepErrorModel(entry.Error, Resolve(entry.Next)))]
+                : Array.Empty<StepErrorModel>();
 
         ProcessStepModel BuildStep(ProcessStepDefinition step)
         {
@@ -1130,7 +1135,7 @@ internal static class ProcessChecker
                                 branch.Name,
                                 branch.When is { } when ? Compile(when, scope) : null,
                                 Resolve(branch.Start!),
-                                [.. branch.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label })])
+                                [.. branch.Steps!.Select<ProcessStepDefinition, ProcessStepModel>(nested => BuildStep(nested) with { Label = nested.Label, OnError = ErrorPaths(nested) })])
                             { Label = branch.Label }),
                     ],
                     step.Completion is { } completion
@@ -1167,9 +1172,54 @@ internal static class ProcessChecker
         var lists = ListsOf(process).ToList();
         var (names, duplicates) = RegisterStepNames(lists, report);
         CheckBlocks(lists, report);
+        CheckErrorPaths(lists, report);
         for (var list = 0; list < lists.Count; list++)
         {
             CheckList(lists, list, names, duplicates[list], report);
+        }
+    }
+
+    /// <summary>
+    /// Checks the <c>onError</c> entries of each step, as <c>docs/reference/processes.md#error-paths</c> says. Each entry of an <c>end</c> step is
+    /// <see cref="DiagnosticCodes.InvalidErrorPath"/> at <c>{path}/onError/{j}</c>, because an end step does not fail. In any other step, an entry whose kind
+    /// is not one of <see cref="StepErrorDefinition.Kinds"/>, matched exactly, and an entry whose kind an earlier entry of the same step has,
+    /// are that code at the entry. An entry is reported at most once. The <c>next</c> of an entry is checked as a transition by <see cref="CheckList"/>.
+    /// </summary>
+    private static void CheckErrorPaths(IReadOnlyList<StepList> lists, Action<string, string, string> report)
+    {
+        foreach (var list in lists)
+        {
+            for (var index = 0; index < list.Steps.Count; index++)
+            {
+                var step = list.Steps[index];
+                var path = $"{list.Path}/{index}";
+                var firstByKind = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (var entry = 0; entry < (step.OnError?.Count ?? 0); entry++)
+                {
+                    var kind = step.OnError![entry].Error;
+                    if (step.Type == ProcessStepDefinition.End)
+                    {
+                        report(
+                            DiagnosticCodes.InvalidErrorPath,
+                            $"The end step '{step.Name}' cannot have 'onError'. An end step does not fail.",
+                            $"{path}/onError/{entry}");
+                    }
+                    else if (!StepErrorDefinition.Kinds.Contains(kind))
+                    {
+                        report(
+                            DiagnosticCodes.InvalidErrorPath,
+                            $"The error kind '{kind}' is not known. It is one of 'call', 'record', 'expression', 'limit' and 'any'.",
+                            $"{path}/onError/{entry}");
+                    }
+                    else if (!firstByKind.TryAdd(kind, entry))
+                    {
+                        report(
+                            DiagnosticCodes.InvalidErrorPath,
+                            $"The error kind '{kind}' is already handled by the entry at '{path}/onError/{firstByKind[kind]}'.",
+                            $"{path}/onError/{entry}");
+                    }
+                }
+            }
         }
     }
 
@@ -1669,6 +1719,12 @@ internal static class ProcessChecker
                 var timeoutPath = $"{path}/timeout/next";
                 transitions[index].Add(new Transition(Resolve(timeout.Next, timeoutPath), timeoutPath));
             }
+
+            for (var entry = 0; entry < (step.OnError?.Count ?? 0); entry++)
+            {
+                var errorPath = $"{path}/onError/{entry}/next";
+                transitions[index].Add(new Transition(Resolve(step.OnError![entry].Next, errorPath), errorPath));
+            }
         }
 
         // Every step would be unreachable from an unknown start, which is already reported.
@@ -1755,7 +1811,7 @@ internal static class ProcessChecker
     /// the steps in the cycle. A <c>task</c> step waits for a person, a <c>timer</c> step waits for
     /// a time and a <c>waitEvent</c> step waits for an event, so their transitions are not followed and a loop through one is allowed. The steps are walked depth-first in file order,
     /// each step's transitions in order: the branches, then <c>otherwise</c>, then <c>next</c>, then
-    /// the outcomes. A step with two transitions to the same step is reported once. In the body of a repeat step, <paramref name="bodyStart"/>
+    /// the outcomes, then the events, then the deadline and timeout, then each <c>onError</c> entry (see <c>docs/reference/processes.md#error-paths</c>). A step with two transitions to the same step is reported once. In the body of a repeat step, <paramref name="bodyStart"/>
     /// is the index of the body's start step, and a transition to it is not followed: it begins the next pass,
     /// which the repeat's own limits end. See <c>docs/reference/process-blocks.md#structure</c>.
     /// </summary>

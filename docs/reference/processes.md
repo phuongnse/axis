@@ -192,7 +192,7 @@ payment reference from the sample extension package, see
   that the steps read and set. See [Variables](#variables).
 - Transitions name the next step by its name: `next`, `branches[].next`, `otherwise` and a task's
   `outcomes[].next`.
-- **Blocks and error paths.** _(planned for M38)_ A `parallel` branch's `start`, a `repeat` body's `start`
+- **Blocks and error paths.** A `parallel` branch's `start`, a `repeat` body's `start`
   and an `onError` entry's `next` are transitions too. See [Process blocks](process-blocks.md#structure)
   and [Error paths](#error-paths).
 - `kind` is the resource kind. Steps use `type`, as fields and widgets do.
@@ -315,8 +315,6 @@ call's input follows.
 
 ## Error paths
 
-_(planned for M38)_
-
 An error path lets a process take another route when a step fails for good. A step that still fails after
 its own retries takes the path for its kind of failure, instead of ending its path. A call to an ERP
 system that cannot take an order is one case.
@@ -334,11 +332,11 @@ system that cannot take an order is one case.
   - `expression`: an expression failed at run time.
   - `limit`: a limit was reached, such as the `maxPasses` of a repeat.
   - `any`: any failure that the other entries of the step do not name.
-- **Retries first.** An error path is taken only after the step's own retry policy runs out. See
+- **Retries first.** _(planned for M38)_ An error path is taken only after the step's own retry policy runs out. See
   [connector calls](connector-and-package-calls.md#connector-calls).
-- **Next step.** `next` names a step of the same list, see [structure](process-blocks.md#structure). The
-  history keeps the error that was taken.
-- **No error path.** When no entry matches, the path fails. Its block then fails, and the instance fails.
+- **Next step.** `next` names a step of the same list, see [structure](process-blocks.md#structure).
+- **History.** _(planned for M38)_ The history keeps the error that was taken.
+- **No error path.** _(planned for M38)_ When no entry matches, the path fails. Its block then fails, and the instance fails.
   Only an operator can retry it, see [retry](process-operator-commands.md#retry).
 - **Checks.** `AXC0389` reports an unknown kind, a kind that the step already has, and an `onError` on an
   `end` step.
@@ -358,7 +356,7 @@ codes that a process reports are on the page of their topic.
   [Processes without a subject](process-flow.md#processes-without-a-subject).
 - Step names are unique within the process, ignoring letter case: a later step with a name already
   used is `AXC0069` at `/steps/{i}/name`, naming the first step.
-- `start`, every `next`, `otherwise`, outcome `next`, `deadline.next` and `timeout.next` name a step
+- `start`, every `next`, `otherwise`, outcome `next`, `deadline.next`, `timeout.next` and `onError[].next` name a step
   of the process, ignoring letter case (`AXC0070` at that property). A transition goes to the first
   step with its name.
 - Every step is reachable from `start` (`AXC0071` at `/steps/{i}`), which is not checked when `start`
@@ -369,7 +367,7 @@ codes that a process reports are on the page of their topic.
   transitions out of a `task`, a `timer` or a `waitEvent` step are not followed, so a cycle through
   one is allowed, see [Loops](process-flow.md#loops). The steps are walked in file order, with the
   branches, then `otherwise`, then `next`, then the outcomes, then the `deadline` and `timeout`
-  `next`.
+  `next`, then each `onError` entry's `next`.
 - A step whose name is already `AXC0069` is left out of `AXC0071`, `AXC0072` and `AXC0073`.
 - A decision has at least one branch (`AXC0004`). Each branch has a `name` (`AXC0004` when it is
   missing), and a later branch with a name already used in the decision, ignoring letter case, is
@@ -449,7 +447,7 @@ codes that a process reports are on the page of their topic.
     `/steps/{i}/assignee/users/user` with its expression code, such as `AXC0048` for a number.
 - **Variables.** _(planned for M38)_ A variable's declaration is checked with `AXC0387`, and a `setVariables`
   key with `AXC0388`, see [Variables](#variables).
-- **Error paths.** _(planned for M38)_ An `onError` entry is checked with `AXC0389`, see
+- **Error paths.** An `onError` entry is checked with `AXC0389`, see
   [Error paths](#error-paths).
 - **Waits for several events.** A `waitEvent` step with `events` is checked with `AXC0391`, and each entry's
   `event`, `when` and `next` as a single event's, at `/steps/{i}/events/{j}/...`, see
@@ -481,7 +479,7 @@ codes that a process reports are on the page of their topic.
 | _(planned for M38)_ `operation` with `setVariables` | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `subProcess`                | `process` and `next`                             | Any property but `label`, `subject` and `parameters`                                                                                     |
 
-- **Error paths and skip.** _(planned for M38)_ Every step but `end` may have `onError`, see
+- **Error paths and skip.** Every step but `end` may have `onError`, see
   [Error paths](#error-paths). An `end` in a repeat body may have `skip`, see
   [Repeat step](process-blocks.md#repeat-step).
 
