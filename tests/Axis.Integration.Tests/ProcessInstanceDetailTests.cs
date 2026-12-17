@@ -975,7 +975,8 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         var root = body.RootElement;
         var revision = (long)(await fixture.ScalarAsync(TenantB, "SELECT revision FROM axis.process_instances WHERE id = @id", ("id", instance)))!;
         Assert.Equal(revision, root.GetProperty("revision").GetInt64());
-        var passes = root.GetProperty("paths").EnumerateArray().ToList();
+        // The engine inserts both passes in one statement, so they share a time and their ids sort at random: the test orders them by pass.
+        var passes = root.GetProperty("paths").EnumerateArray().OrderBy(pass => pass.GetProperty("pass").GetInt32()).ToList();
         Assert.Equal([1, 2], passes.Select(pass => pass.GetProperty("pass").GetInt32()));
         Assert.All(
             passes,
@@ -1088,8 +1089,9 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
 
         // The engine does not run a block inside a block yet, so the paths and the rows on them are written as it would write them.
         // The finance branch and the legal branch share a time, and the passes follow one second apart, so the ids break the first tie.
-        var legal = Guid.CreateVersion7();
-        var finance = Guid.CreateVersion7();
+        // Both branch ids are fixed, because two version 7 ids made in one millisecond sort at random.
+        var legal = new Guid("01a28445-0000-7000-8000-000000000001");
+        var finance = new Guid("01a28445-0000-7000-8000-000000000002");
         var passOne = Guid.CreateVersion7();
         var passTwo = Guid.CreateVersion7();
         var started = new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc);
