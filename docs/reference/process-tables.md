@@ -123,7 +123,7 @@ The `output` column holds what each step or event wrote:
 | `parallel` step that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
-| Step that took an error path _(planned for M38)_ | `{ "error", "next" }` |
+| Step that took an error path | `{ "error", "next" }` |
 | `setVariables` operation _(planned for M38)_ | `{ "next", "variables" }`, with the names of the variables it set and no value |
 | Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
 | Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |

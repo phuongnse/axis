@@ -48,7 +48,9 @@ namespace Axis.Processes.Instances;
 /// after the parent's move to <c>waiting</c>, and writes no audit record of its own: the child's
 /// <c>process.started</c> record names the parent. The end step of a child queues the
 /// <c>process.resume</c> item that moves the parent on. On a path of a <c>parallel</c> block the child's row names that path, and the item moves only that path on. A step that throws is rolled back, and the
-/// failure callback then records the error in the history and marks the instance <c>failed</c>.
+/// failure callback then records the error in the history and marks the instance <c>failed</c>, or, when the step has an <c>onError</c> entry
+/// for the failure, sets it <c>running</c> on the entry's <c>next</c> with the audit record <c>process.errorPathTaken</c> instead, see
+/// <c>docs/reference/process-execution.md#when-a-step-fails</c>. A step on a path inside a block takes no error path yet.
 /// A <c>timer</c> or <c>waitEvent</c> step on a path waits on its own path instead, and its <c>process.timer</c> item names the path.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
 /// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c> or <c>end</c> step of the branch on that path's own step and revision, and the
@@ -128,6 +130,24 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         var failure = exception as ProcessStepException;
         var revision = failure?.Revision ?? instance.Revision;
         var step = failure?.Step ?? instance.Step;
+        var problem = failure is null ? StepProblem.Exception : failure.Problem;
+        var occurrence = new StepOccurrence(instanceId, step, revision, failure?.Input ?? new JsonObject(), null, null, failure?.Message ?? TypeName(exception), failure?.StartedAt ?? instance.Now, problem);
+
+        // A step that fails for good goes on at its error path, see docs/reference/process-execution.md#when-a-step-fails.
+        var entry = await ErrorPaths.FindAsync(models, context, instance.ReleaseId, instance.ProcessId, step, ErrorPaths.KindOf(problem), cancellationToken);
+        if (entry is not null)
+        {
+            if (!await ProcessSteps.TryAdvanceAsync(context.Transaction, instanceId, revision, ProcessStarts.Running, entry.Next, null, cancellationToken))
+            {
+                LogStaleRevision(instanceId, step, revision);
+                return;
+            }
+
+            await ErrorPaths.WriteAsync(context.Connection, context.Transaction, context.Item.TenantId, instance, occurrence, entry, cancellationToken);
+            LogErrorPathTaken(instanceId, step, entry.Error, entry.Next);
+            return;
+        }
+
         if (!await ProcessSteps.TryFailAsync(context.Transaction, instanceId, revision, cancellationToken))
         {
             LogStaleRevision(instanceId, step, revision);
@@ -135,10 +155,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         }
 
         await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
-        await ProcessSteps.InsertHistoryAsync(
-            context.Transaction,
-            new StepOccurrence(instanceId, step, revision, failure?.Input ?? new JsonObject(), null, null, failure?.Message ?? TypeName(exception), failure?.StartedAt ?? instance.Now, failure is null ? StepProblem.Exception : failure.Problem),
-            cancellationToken);
+        await ProcessSteps.InsertHistoryAsync(context.Transaction, occurrence, cancellationToken);
 
         // The same fixed text the history row stores. It holds names and the error kind, never a value.
         LogStepFailed(instanceId, step, failure?.Message ?? TypeName(exception));
@@ -461,7 +478,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 var (connector, operation) = FindOperation(model, callStep, instance, input);
 
                 // An operator retry leaves the failed call of this step. It is staged again under its id.
-                var failedCallId = await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                // A pass that an error path or a loop reached stages a new call, see process-flow.md#loops.
+                var failedCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                    ? await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                    : null;
                 restagesCall = failedCallId is not null;
                 call = new NewConnectorCall(
                     failedCallId ?? Guid.CreateVersion7(),
@@ -544,7 +564,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                     throw Failure($"The process '{process.Name}' has no step '{packageStep.Next}'.", instance, input);
                 }
 
-                var failedPackageCallId = await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                var failedPackageCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                    ? await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                    : null;
                 restagesPackageCall = failedPackageCallId is not null;
                 packageCallQueued = !packageStep.CustomerHosted;
                 packageCall = new NewPackageCall(
@@ -1615,6 +1637,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
 
     [LoggerMessage(LogLevel.Warning, "Step {Step} of process instance {InstanceId} failed: {Error}")]
     private partial void LogStepFailed(Guid instanceId, string step, string error);
+
+    [LoggerMessage(LogLevel.Information, "Step {Step} of process instance {InstanceId} failed and took its {Error} error path to {Next}.")]
+    private partial void LogErrorPathTaken(Guid instanceId, string step, string error, string next);
 
     [LoggerMessage(LogLevel.Warning, "Step {Step} of process instance {InstanceId} ran at revision {Revision}, but the instance changed since, so the step wrote nothing.")]
     private partial void LogStaleRevision(Guid instanceId, string step, long revision);

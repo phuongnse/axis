@@ -1127,6 +1127,7 @@
   "shell.history.action.process.stepCompleted": "Đã hoàn thành bước",
   "shell.history.action.process.completed": "Đã hoàn thành quy trình",
   "shell.history.action.process.failed": "Quy trình gặp lỗi",
+  "shell.history.action.process.errorPathTaken": "Đã chuyển sang hướng xử lý lỗi",
   "shell.history.action.task.created": "Đã tạo công việc",
   "shell.history.action.task.completed": "Đã ra quyết định",
   "shell.studio.title": "Studio",

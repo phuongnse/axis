@@ -335,7 +335,9 @@ internal static class PackageCallRecords
 
     /// <summary>
     /// Settles the call <c>failed</c> with <paramref name="error"/> and fails its instance, with a
-    /// history row and the audit records <c>operation.called</c> and <c>process.failed</c>. It writes
+    /// history row and the audit records <c>operation.called</c> and <c>process.failed</c>. With <paramref name="errorPath"/>, the step's
+    /// <c>call</c> or <c>any</c> entry, the instance goes on at its <c>next</c> instead, and <c>process.errorPathTaken</c> replaces
+    /// <c>process.failed</c>, see <c>docs/reference/process-execution.md#when-a-step-fails</c>. It writes
     /// <paramref name="row"/> unless it is <see langword="null"/>, which means that no attempt was made. Returns
     /// <see langword="false"/> and writes nothing when the instance changed since the attempt.
     /// </summary>
@@ -346,29 +348,38 @@ internal static class PackageCallRecords
         PackageCallAttempt attempt,
         string error,
         CallAttempt? row,
+        StepErrorModel? errorPath,
         CancellationToken cancellationToken)
     {
         var call = attempt.Call;
-        if (!await ProcessSteps.TryFailWaitingAsync(transaction, instance.Id, call.Step, attempt.Revision, cancellationToken))
+        var moved = errorPath is null
+            ? await ProcessSteps.TryFailWaitingAsync(transaction, instance.Id, call.Step, attempt.Revision, cancellationToken)
+            : await ProcessSteps.TryResumeCallAsync(transaction, instance.Id, call.Step, attempt.Revision, errorPath.Next, cancellationToken);
+        if (!moved)
         {
             return false;
         }
 
         await PackageCalls.SettleAsync(transaction, call.Id, PackageCalls.Failed, error, null, cancellationToken);
         await InsertAttemptAsync(transaction, Tags(tenantId, attempt), call, row, cancellationToken);
-        await ProcessSteps.InsertHistoryAsync(
-            transaction,
-            new StepOccurrence(
-                instance.Id,
-                call.Step,
-                attempt.Revision,
-                new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
-                new JsonObject { ["operationId"] = call.Id, ["outcome"] = PackageCalls.Failed },
-                null,
-                error,
-                attempt.StartedAt,
-                row?.Problem),
-            cancellationToken);
+        var occurrence = new StepOccurrence(
+            instance.Id,
+            call.Step,
+            attempt.Revision,
+            new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
+            new JsonObject { ["operationId"] = call.Id, ["outcome"] = PackageCalls.Failed },
+            null,
+            error,
+            attempt.StartedAt,
+            row?.Problem);
+        if (errorPath is not null)
+        {
+            await AuditRecords.AppendAsync(transaction, Called(instance, attempt, PackageCalls.Failed), cancellationToken);
+            await ErrorPaths.WriteAsync(transaction.Connection!, transaction, tenantId, instance, occurrence, errorPath, cancellationToken);
+            return true;
+        }
+
+        await ProcessSteps.InsertHistoryAsync(transaction, occurrence, cancellationToken);
         await AuditRecords.AppendAsync(transaction, Called(instance, attempt, PackageCalls.Failed), cancellationToken);
         await AuditRecords.AppendAsync(
             transaction,

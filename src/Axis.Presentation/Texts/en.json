@@ -1127,6 +1127,7 @@
   "shell.history.action.process.stepCompleted": "Step completed",
   "shell.history.action.process.completed": "Process completed",
   "shell.history.action.process.failed": "Process failed",
+  "shell.history.action.process.errorPathTaken": "Error path taken",
   "shell.history.action.task.created": "Task created",
   "shell.history.action.task.completed": "Task decided",
   "shell.studio.title": "Studio",
