@@ -52,8 +52,9 @@ namespace Axis.Processes.Instances;
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
 /// path runs a <c>decision</c>, <c>updateRecord</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
+/// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// </summary>
-internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
+internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathLimits limits, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
 {
     private RecordCipher? Cipher(WorkItemContext context) => sensitive is null ? null : new(sensitive, context.Item.TenantId);
 
@@ -669,6 +670,21 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
 
                 startedBranches = await BranchesToRunAsync(evaluate, block, instance, input);
                 decision = null;
+                if (startedBranches.Count > 0)
+                {
+                    // The root path has no row, so the live paths plus the new branches are the paths that would run at once,
+                    // see docs/reference/process-execution.md#paths. The step fails before it writes a path.
+                    var live = await ProcessPaths.CountLiveAsync(context.Transaction, instance.Id, cancellationToken);
+                    if (live + startedBranches.Count > limits.MaxPathsAtOnce)
+                    {
+                        throw Failure(
+                            $"The block '{block.Name}' would pass the limit Worker:MaxPathsAtOnce of {limits.MaxPathsAtOnce} paths at once.",
+                            instance,
+                            input,
+                            StepProblem.Limit);
+                    }
+                }
+
                 if (startedBranches.Count == 0)
                 {
                     // With no branch to run the block goes on at once, as a decision does.

@@ -32,6 +32,9 @@ internal sealed record StepProblem(string Code, double? Seconds = null)
     /// <summary>A write to a record was refused.</summary>
     public static readonly StepProblem WriteRefused = new("writeRefused");
 
+    /// <summary>A run-time limit, such as Worker:MaxPathsAtOnce, would be passed.</summary>
+    public static readonly StepProblem Limit = new("limit");
+
     /// <summary>The wait of <paramref name="wait"/> ran out without an answer.</summary>
     public static StepProblem Timeout(TimeSpan wait) => new("timeout", wait.TotalSeconds);
 

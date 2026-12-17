@@ -676,6 +676,7 @@ its stored `error`. The codes are:
 - `exception`: any other failure, among them a package operation that threw. The stored error is the exception type.
 - `expressionFailed`: an expression of the step failed. The stored error is the fixed text that names the step, the part and the kind of expression error.
 - `writeRefused`: a write to a record was refused. The stored error is the refused-write text.
+- `limit`: a run-time limit would be passed, such as `Worker:MaxPathsAtOnce`. The stored error is the fixed text that names the limit.
 
 Only `timeout` has a value, `seconds`. Every other code has empty `values`, and no `problem` holds an exception
 message. A failure with any other fixed text, such as an operator resolving a call as failed or a step that the

@@ -244,6 +244,7 @@ export const stepProblems = [
   'exception',
   'expressionFailed',
   'writeRefused',
+  'limit',
 ] as const
 
 /**
