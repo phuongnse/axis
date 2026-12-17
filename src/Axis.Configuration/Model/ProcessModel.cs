@@ -48,6 +48,25 @@ public sealed record ProcessModel
         step = Steps.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         return step is not null;
     }
+
+    /// <summary>
+    /// Finds a step by name, ignoring letter case, among the steps of the process and then among the steps of the branches of its
+    /// <c>parallel</c> blocks. Step names are unique across the process, see <c>docs/reference/process-blocks.md</c>.
+    /// </summary>
+    public bool TryFindStep(string name, [NotNullWhen(true)] out ProcessStepModel? step)
+    {
+        if (TryGetStep(name, out step))
+        {
+            return true;
+        }
+
+        step = Steps
+            .OfType<ParallelStepModel>()
+            .SelectMany(block => block.Branches)
+            .SelectMany(branch => branch.Steps)
+            .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        return step is not null;
+    }
 }
 
 /// <summary>A parameter of a process without a subject: its name and scalar type.</summary>

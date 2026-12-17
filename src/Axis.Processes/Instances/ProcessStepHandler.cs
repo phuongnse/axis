@@ -50,7 +50,7 @@ namespace Axis.Processes.Instances;
 /// <c>process.resume</c> item that moves the parent on. A step that throws is rolled back, and the
 /// failure callback then records the error in the history and marks the instance <c>failed</c>.
 /// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
-/// path runs a <c>decision</c>, <c>updateRecord</c> or <c>end</c> step of the branch on that path's own step and revision, and the
+/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c> or <c>end</c> step of the branch on that path's own step and revision, and the
 /// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
 /// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
 /// </summary>
@@ -207,7 +207,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
             RequirePathStep(step, instance, input);
             if (step is EndStepModel)
             {
+                // The open tasks come first, as an operator's cancel takes them, since a task completion locks its task and then the instance.
                 // The instance lock comes before the record read below, so the block's condition sees what every sibling committed.
+                await ProcessTasks.LockOpenAsync(context.Transaction, instance.Id, cancellationToken);
                 pathRoot = await ProcessPaths.LockInstanceAsync(context.Transaction, instance.Id, cancellationToken);
                 if (pathRoot is not { State: ProcessStarts.Waiting } || !string.Equals(pathRoot.Value.Step, path.Block, StringComparison.OrdinalIgnoreCase))
                 {
@@ -410,6 +412,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                     dueAt)
                 {
                     GroupId = groupId,
+                    PathId = path?.Id,
                 };
 
                 state = ProcessStarts.Waiting;
@@ -710,7 +713,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         // A step of a path writes the path's row and never the instance's, so two paths never fight over one revision.
         var advanced = path is null
             ? await ProcessSteps.TryAdvanceAsync(context.Transaction, instance.Id, instance.Revision, state, nextStep, endResult, cancellationToken)
-            : await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, ProcessStarts.Running, nextStep, cancellationToken);
+            : await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, state, nextStep, cancellationToken);
         if (!advanced)
         {
             // The newer revision owns the instance now, so this item is discarded with no other write.

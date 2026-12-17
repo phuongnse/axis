@@ -108,7 +108,7 @@ public static class ProcessCancelCommand
         var parent = parentId is { } id ? await LockParentAsync(transaction, id, cancellationToken) : null;
 
         // The open tasks come next, because a task completion locks its task and then the instance.
-        await LockOpenTasksAsync(transaction, instanceId, cancellationToken);
+        await ProcessTasks.LockOpenAsync(transaction, instanceId, cancellationToken);
 
         var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
 
@@ -210,7 +210,7 @@ public static class ProcessCancelCommand
     // Locks the open tasks, the instance and its calls, then goes on with its running or waiting children.
     private static async Task LockTreeAsync(NpgsqlTransaction transaction, Guid instanceId, LockedTree tree, CancellationToken cancellationToken)
     {
-        await LockOpenTasksAsync(transaction, instanceId, cancellationToken);
+        await ProcessTasks.LockOpenAsync(transaction, instanceId, cancellationToken);
         var instance = await LockInstanceAsync(transaction, instanceId, cancellationToken);
         if (instance is not { State: ProcessStarts.Running or ProcessStarts.Waiting })
         {
@@ -383,20 +383,6 @@ public static class ProcessCancelCommand
         command.Parameters.AddWithValue("running", ProcessStarts.Running);
         command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
         return await ReadIdsAsync(command, cancellationToken);
-    }
-
-    private static async Task LockOpenTasksAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            "SELECT id FROM axis.process_tasks WHERE process_instance_id = @instance AND state = @open ORDER BY id FOR UPDATE",
-            Connection(transaction),
-            transaction);
-        command.Parameters.AddWithValue("instance", instanceId);
-        command.Parameters.AddWithValue("open", ProcessTasks.Open);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-        }
     }
 
     internal static async Task<LockedInstance?> LockInstanceAsync(NpgsqlTransaction transaction, Guid instanceId, CancellationToken cancellationToken)
