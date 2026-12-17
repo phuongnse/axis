@@ -429,6 +429,10 @@ function Step({
             {type === 'waitEvent' && (
               <WaitEvent pointer={pointer} step={step} entity={entity} names={names} onChange={onChange} />
             )}
+            {type !== undefined && panelTypes.has(type) && type !== 'end' && step.onError !== undefined && (
+              // The Error paths list is planned, see docs/reference/process-designer.md#error-paths.
+              <JsonOnlyKeys pointer={pointer} keys={['onError']} />
+            )}
             {type !== undefined && !panelTypes.has(type) && (
               <JsonOnlyKeys
                 pointer={pointer}

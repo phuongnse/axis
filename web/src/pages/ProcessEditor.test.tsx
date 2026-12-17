@@ -746,6 +746,20 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(within(card).getAllByTestId('studio-json-only')).toHaveLength(2)
   })
 
+  it('marks the onError of a step with a panel for the JSON view, and has none for a step without one', async () => {
+    renderEditor({
+      ...process,
+      steps: [
+        { name: 'wait', type: 'timer', wait: 'P1D', next: 'wait', onError: [{ error: 'any', next: 'wait' }] },
+        { name: 'plain', type: 'timer', wait: 'P1D', next: 'wait' },
+      ],
+    })
+
+    expect(within(screen.getByTestId('studio-step-0')).getByTestId('studio-field-/steps/0/onError')).toBeVisible()
+    expect(within(screen.getByTestId('studio-step-0')).getByTestId('studio-json-only')).toBeVisible()
+    expect(screen.queryByTestId('studio-field-/steps/1/onError')).toBeNull()
+  })
+
   it('lists only the events about the subject entity in the event picker of a wait for event step', async () => {
     renderEditor({ ...process, steps: [{ name: 'wait', type: 'waitEvent', event: '', next: 'wait' }] })
 
