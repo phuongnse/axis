@@ -189,7 +189,9 @@ Authorization in configured applications fails open in a few typical ways, which
 - **Server enforcement.** Client-side conditions only shape the UI. The server
   re-checks every read, write, action, export and inspection.
 - **Practical field security.** Field-level policies are simple to declare.
-  Sensitive field flags (masked, encrypted) are part of the entity definition.
+  A field's `sensitive` flag, part of the entity definition, encrypts its
+  value at rest and hides it in process inspection, see
+  [sensitive fields](../reference/roles-and-policies.md#sensitive-fields).
 
 ## Authoring and packaging
 
