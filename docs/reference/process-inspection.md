@@ -209,14 +209,14 @@ in any state. The body has these parts:
   `{ "id", "step", "assigneeKind", "assignee", "state", "outcome", "completedBy", "createdAt", "completedAt", "commands", "pathId", "pass" }`.
   `assigneeKind` is `user` or `role`. `outcome`, `completedBy` and
   `completedAt` are `null` while the task is `open`. A task row holds no field
-  values. `commands` follows "Commands of paths and tasks" below.
+  values. `commands` follows "Commands of tasks" below.
 - `calls` are the connector and package calls of the instance, ordered by
   `createdAt`, then by `id`. Each is
   `{ "id", "kind", "step", "connector" or "package" with "version" and "idempotent", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable", "pathId", "pass", "outputs" }`.
   - `kind` is `connector` or `package`. A connector call has `connector`. A
     package call has `package` and `version`, the version its release pins.
   - `state` is the call's state: `pending`, `sending`, `unknown`,
-    `succeeded` or `failed`.
+    `succeeded`, `failed` or `cancelled`.
   - `attempts` lists the rows of [Attempts](#attempts) for the call, ordered
     by `startedAt`, then by `id`. Each is
     `{ "kind", "number", "startedAt", "finishedAt", "outcome", "httpStatus", "error", "problem", "traceId", "response" }`,
@@ -345,10 +345,13 @@ in any state. The body has these parts:
 - **Path, task and call rows.** Each `path` row, task and call has `pathId` and
   `pass`. They name the path that the row belongs to and the pass of a repeat it ran on. Both are `null`
   for the root path.
-- **Commands of paths and tasks.** _(planned for M38)_ A path's `commands` holds `cancel` when the path is
+- **Commands of tasks.** A task's `commands` holds `cancel` when the task is `open`, it has a group, another
+  task of the group is `open` or `completed`, so the engine does not refuse the cancel, and the user holds the
+  `cancel` grant. An instance without a subject offers no commands. See
+  [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).
+- **Commands of paths.** _(planned for M38, #6353)_ A path's `commands` holds `cancel` when the path is
   `running` or `waiting`, the user holds the `cancel` grant, and no call of the path, of a path inside it
-  or of their child instances is `sending` or `unknown`. A task's `commands` holds `cancel` when the task
-  is `open`, it has a group, the cancel would not be refused, and the user holds the `cancel` grant. See
+  or of their child instances is `sending` or `unknown`. See
   [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).
 - **Variables.** `variables` lists the instance's variables in the order that the
   pinned release declares them. Each is `{ "name", "type", "list", "value", "hidden" }`, and its `value`
@@ -476,7 +479,7 @@ in any state. The body has these parts:
 }
 ```
 
-The example shortens the lists. The graph, the steps of the path, the tasks, `subjectEntity`, `releaseNumber` and `timerDueAt` are the
+The example shortens the lists. The graph, the steps of the path, the tasks apart from their `commands`, `subjectEntity`, `releaseNumber` and `timerDueAt` are the
 same for every user who may inspect the instance. `subjectLabel`, `studio`, a call's `input`, the hidden values of `input`,
 `result`, and of the `read` and `made` of each path entry, `commands`, `parent` and `subProcesses`, and each call's `resolvable` and `outputs` differ between users.
 
@@ -488,8 +491,9 @@ rule hides them.
 **Variables by user.** The `variables` differ between users too, each value hidden by the rule in
 [values and masking](#values-and-masking).
 
-**Paths.** _(planned for M38)_ The `commands` of each path and task differ between users too. The rest of
-`paths` and `tasks` is the same for every user.
+**Tasks.** The `commands` of each task differ between users too.
+
+**Path commands.** _(planned for M38, #6353)_ The `commands` of each path differ between users too.
 
 ### Values and masking
 
@@ -581,14 +585,17 @@ evaluated input that the call sent, so it holds field values.
   sensitive field gives is stored with no value, so it is hidden for everyone, and so is an address that the
   engine could not check when it ran, such as one in a process without a subject. A user's id and a role's name are
   shown, as a task's assignee is.
-- **Variables.** _(planned for M38)_ A variable's `value` is shown only when the user may read every field
+- **Variables.** A variable's `value` is shown only when the user may read every field
   that each expression setting the variable reads. Those expressions are the `set` entries of each
-  `setVariables` step that sets it, and the `gather.value` of each repeat that gathers into it, both from
-  the pinned release. The rules above apply to them, and the rule fails closed, as a call's input does.
+  `setVariables` step that sets it, from the pinned release. The rules above apply to them, and the
+  rule fails closed, as a call's input does.
   - The rule follows the expressions through the other variables that they read, as it follows named
-    rules above. A pass item counts the fields that an expression reaches through it.
+    rules above.
+  - A variable that no `set` entry sets, and no repeat gathers into, reads no field, so its start value is shown.
   - An expression that reads a data source row hides the value. So does an instance without a subject,
     and a sensitive field in either release, as for a call's input.
+  - **Gathered lists.** _(planned for M38)_ The `gather.value` of each repeat that gathers into the variable
+    counts too. A pass item counts the fields that an expression reaches through it.
   - A hidden value is `null` with `hidden` `true`. `hidden` is `false` otherwise.
   - A value is never copied to history, audit records or logs, see
     [process instances](process-tables.md#process-instances).
