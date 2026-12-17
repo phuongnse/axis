@@ -114,7 +114,9 @@ internal sealed partial class ProcessStepHandler
     /// Runs an <c>end</c> step on a path: the path becomes <c>completed</c>. The instance goes on to the block's <c>next</c> when no
     /// path of the block still runs, or, for a <c>parallel</c> block, when its rule (<c>any</c>, <c>count</c> or <c>condition</c>) holds, and the same
     /// transaction then cancels the block's live paths. The end of a pass of a <c>repeat</c> step starts the waiting pass with the lowest
-    /// number first, and the repeat goes on when its last pass ends. The caller has locked the instance, and this locks the block's paths before it
+    /// number first, and the repeat goes on when its last pass ends. A pass of a <c>repeat</c> with <c>gather</c> stores its gathered value
+    /// on its path row, an <c>end</c> with <c>skip</c> stores none, and the repeat's last pass writes the stored values as the list variable
+    /// in the move that resumes the instance. The caller has locked the instance, and this locks the block's paths before it
     /// writes, so two paths that end at once queue and exactly one sees the block end. The path's end writes no audit record. The
     /// block's resume writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next
     /// item. See <c>docs/reference/process-execution.md#paths</c> and <c>docs/reference/process-blocks.md#repeat-step</c>.
@@ -139,15 +141,49 @@ internal sealed partial class ProcessStepHandler
         }
 
         await ProcessPaths.LockBlockAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
-        if (!await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, ProcessStarts.Completed, null, cancellationToken))
+
+        // A pass that ends without a skip stores its gathered value, null as JSON null. A skipping end stores none, so the list leaves its pass out.
+        var skipped = step is EndStepModel { Skip: true };
+        var gathering = block is RepeatStepModel { Gather: not null } ? (RepeatStepModel)block : null;
+        var gatherVariable = gathering is null ? null : GatherVariable(process, gathering, instance, input);
+        string? gathered = null;
+        if (gathering is not null && !skipped)
+        {
+            var result = await evaluate(gathering.Gather!.Value);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure($"gather value of the repeat '{gathering.Name}'", step, error, instance, input);
+            }
+
+            if (result.Value is null)
+            {
+                gathered = "null";
+            }
+            else if (ProcessValues.TryToStored(gatherVariable!.Type, result.Value, out var node))
+            {
+                gathered = node!.ToJsonString();
+            }
+            else
+            {
+                throw Failure($"The gathered value of the repeat '{gathering.Name}' does not fit its variable '{gatherVariable.Name}'.", instance, input);
+            }
+        }
+
+        if (!await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, ProcessStarts.Completed, null, cancellationToken, gathered))
         {
             LogStaleRevision(instance.Id, step.Name, path.Revision);
             return;
         }
 
+        var ended = new JsonObject { ["state"] = ProcessStarts.Completed };
+        if (skipped)
+        {
+            ended["skipped"] = true;
+        }
+
         await ProcessSteps.InsertHistoryAsync(
             context.Transaction,
-            new StepOccurrence(instance.Id, step.Name, path.Revision, input, new JsonObject { ["state"] = ProcessStarts.Completed }, null, null, instance.Now, PathId: path.Id),
+            new StepOccurrence(instance.Id, step.Name, path.Revision, input, ended, null, null, instance.Now, PathId: path.Id),
             cancellationToken);
 
         if (block is RepeatStepModel repeat && await ProcessPaths.TryStartNextPassAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, repeat.Start, cancellationToken) is { } started)
@@ -190,12 +226,21 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
-        await ResumeBlockAsync(context, instance, root, block.Name, next, input, cancellationToken);
+        // The list is written in the move that resumes the instance. It goes to no history row, audit record or log.
+        string? variables = null;
+        if (gatherVariable is not null)
+        {
+            var values = await ProcessPaths.ReadGatheredAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken);
+            variables = InstanceVariables.WithList(process, instance.Variables, gatherVariable, values).ToJsonString();
+        }
+
+        await ResumeBlockAsync(context, instance, root, block.Name, next, input, cancellationToken, variables);
     }
 
     /// <summary>
     /// Goes on from a block that has ended: the instance that waits on <paramref name="blockName"/> becomes <c>running</c> on <paramref name="next"/>,
     /// and the transaction writes the block step's history row <c>{ next }</c>, the audit record <c>process.stepCompleted</c> and the next item.
+    /// The <paramref name="variables"/> JSON, when given, is written to the instance in the same move and to nothing else.
     /// </summary>
     private async Task ResumeBlockAsync(
         WorkItemContext context,
@@ -204,9 +249,10 @@ internal sealed partial class ProcessStepHandler
         string blockName,
         string next,
         JsonObject input,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? variables = null)
     {
-        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, next, cancellationToken))
+        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, root.Step, root.Revision, next, cancellationToken, variables))
         {
             LogStaleRevision(instance.Id, blockName, root.Revision);
             return;

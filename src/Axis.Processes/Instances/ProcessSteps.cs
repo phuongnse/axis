@@ -178,7 +178,8 @@ internal static class ProcessSteps
     /// <summary>
     /// Moves an instance that is <c>waiting</c> on the <c>callConnector</c> step <paramref name="step"/>
     /// at <paramref name="revision"/> back to <c>running</c> on <paramref name="next"/>, with the next
-    /// revision. Returns <see langword="false"/> when the instance changed since.
+    /// revision. The <paramref name="variables"/> JSON, when given, replaces the instance's stored variables in the same move.
+    /// Returns <see langword="false"/> when the instance changed since.
     /// </summary>
     public static async Task<bool> TryResumeCallAsync(
         NpgsqlTransaction transaction,
@@ -186,12 +187,14 @@ internal static class ProcessSteps
         string step,
         long revision,
         string next,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? variables = null)
     {
         await using var command = new NpgsqlCommand(
             """
             UPDATE axis.process_instances
-            SET state = @running, step = @next, revision = revision + 1
+            SET state = @running, step = @next, revision = revision + 1,
+                variables = COALESCE(@variables::jsonb, variables)
             WHERE id = @id AND state = @waiting AND step = @step AND revision = @revision
             """,
             Connection(transaction),
@@ -200,6 +203,7 @@ internal static class ProcessSteps
         command.Parameters.AddWithValue("step", step);
         command.Parameters.AddWithValue("revision", revision);
         command.Parameters.AddWithValue("next", next);
+        command.Parameters.Add(new NpgsqlParameter("variables", NpgsqlDbType.Text) { Value = (object?)variables ?? DBNull.Value });
         command.Parameters.AddWithValue("running", ProcessStarts.Running);
         command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;

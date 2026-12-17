@@ -28,11 +28,11 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
 
     /// <summary>
     /// The repeat <c>checkLines</c> over the lines of a shipment, named <c>line</c> in its body, with <paramref name="properties"/> in its
-    /// object. Its body is the decision <c>check</c>, which takes the branch of the line that has the sku and the number of its own pass
+    /// object and the process variables <paramref name="variables"/>, a JSON list, when it is given. Its body is the decision <c>check</c>, which takes the branch of the line that has the sku and the number of its own pass
     /// (branch 0 for A and 1, 1 for B and 2, 2 for C and 3) and ends on <c>matched</c>, or on <c>unmatched</c> for any other line.
     /// The repeat goes on to <c>done</c>.
     /// </summary>
-    private static string Lines(string id, string name, string properties = "\"forEach\": \"lines\", \"as\": \"line\"", string? body = null, string start = "check") =>
+    private static string Lines(string id, string name, string properties = "\"forEach\": \"lines\", \"as\": \"line\"", string? body = null, string start = "check", string? variables = null) =>
         $$"""
         {
           "id": "{{id}}",
@@ -41,6 +41,7 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
           "title": { "textKey": "processes.reviewLines.title" },
           "formatVersion": 1,
           "entity": "Shipment",
+          {{(variables is null ? "" : $"\"variables\": {variables},")}}
           "start": "checkLines",
           "steps": [
             {
@@ -54,6 +55,20 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
             { "name": "done", "type": "end" }
           ]
         }
+        """;
+
+    /// <summary>A body that ends a pass with a skipping end for a line of quantity 0 and with a plain end for any other.</summary>
+    private const string SkipEmptyLines = """
+        [
+          {
+            "name": "check",
+            "type": "decision",
+            "branches": [{ "name": "empty", "when": "line.item.quantity == 0", "next": "skipLine" }],
+            "otherwise": "keep"
+          },
+          { "name": "skipLine", "type": "end", "skip": true },
+          { "name": "keep", "type": "end" }
+        ]
         """;
 
     private const string Check = """
@@ -263,6 +278,108 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         await fixture.RunUntilIdleAsync(CancellationToken);
 
         Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task A_repeat_gathers_the_value_of_each_pass_that_did_not_skip_into_its_list_variable_in_pass_order()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-gather.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e34",
+                    "RepeatGather",
+                    """
+                    "forEach": "lines", "as": "line", "gather": { "into": "checkedSkus", "value": "line.item.sku" }
+                    """,
+                    SkipEmptyLines,
+                    variables: """[{ "name": "checkedSkus", "type": "text", "list": true }]""")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 0), (null, 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatGather", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        JsonAssert.Equal(new JsonObject { ["checkedSkus"] = new JsonArray("A", null, "C") }, await VariablesAsync(instanceId));
+
+        // The skipping end completes pass 2 with skipped, and its path gathers nothing, while a null value is stored as JSON null.
+        var skip = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "skipLine");
+        JsonAssert.Equal(new JsonObject { ["state"] = ProcessStarts.Completed, ["skipped"] = true }, JsonNode.Parse(skip.Output!));
+        Assert.Equal(1L, await fixture.CountAsync("SELECT count(*) FROM axis.process_step_history WHERE process_instance_id = @id AND step = 'skipLine' AND pass = 2", ("id", instanceId)));
+        Assert.Equal([(1, "string"), (2, null), (3, "null"), (4, "string")], await GatheredTypesAsync(instanceId));
+
+        // The list reaches no history row and no audit record: the repeat's record holds only its step and its next.
+        JsonAssert.Equal(
+            new JsonObject { ["step"] = "checkLines", ["next"] = "done" },
+            JsonNode.Parse((string)(await fixture.ScalarAsync(
+                "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND details->>'step' = 'checkLines'",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessStepCompleted)))!));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), row => row.Output?.Contains("checkedSkus", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task A_gather_value_that_fails_at_run_time_fails_the_end_of_its_pass_and_takes_the_repeats_expression_entry()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-gather-failure.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e35",
+                    "RepeatGatherFailure",
+                    """
+                    "forEach": "lines", "as": "line", "gather": { "into": "ratios", "value": "100 / line.item.quantity" },
+                    "onError": [{ "error": "expression", "next": "done" }]
+                    """,
+                    """[{ "name": "keep", "type": "end" }]""",
+                    "keep",
+                    """[{ "name": "ratios", "type": "decimal", "list": true }]""")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 0));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatGatherFailure", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Failed)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "keep" && row.Error is not null);
+        Assert.StartsWith("The gather value of the repeat 'checkLines'", failed.Error, StringComparison.Ordinal);
+        Assert.Contains("expressionFailed", failed.Problem, StringComparison.Ordinal);
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+        Assert.Equal(
+            "expression",
+            await fixture.ScalarAsync(
+                "SELECT details->>'error' FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessErrorPathTaken)));
+    }
+
+    [Fact]
+    public async Task A_times_repeat_with_no_pass_writes_an_empty_list_to_its_gather_variable_as_it_goes_on()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-none-gather.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e36",
+                    "RepeatNoneGather",
+                    "\"times\": \"0\", \"gather\": { \"into\": \"checkedSkus\", \"value\": \"'x'\" }",
+                    EndOnly,
+                    variables: """[{ "name": "checkedSkus", "type": "text", "list": true }]""")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatNoneGather", shipment, release, applicationModel: model);
+
+        // The instance has no stored variables, so the empty list is what the repeat writes.
+        await using (var clear = fixture.DataSource.CreateCommand("UPDATE axis.process_instances SET variables = NULL WHERE id = @id"))
+        {
+            clear.Parameters.AddWithValue("id", instanceId);
+            Assert.Equal(1, await clear.ExecuteNonQueryAsync(CancellationToken));
+        }
+
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+
+        Assert.Equal((ProcessStarts.Running, 2L, "done", false), await fixture.InstanceAsync(instanceId));
+        Assert.Equal(0L, await PathCountAsync(instanceId));
+        JsonAssert.Equal(new JsonObject { ["checkedSkus"] = new JsonArray() }, await VariablesAsync(instanceId));
     }
 
     [Fact]
@@ -497,6 +614,24 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         while (await reader.ReadAsync(CancellationToken))
         {
             rows.Add(reader.IsDBNull(0) ? null : reader.GetInt32(0));
+        }
+
+        return rows;
+    }
+
+    private async Task<JsonNode?> VariablesAsync(Guid instanceId) =>
+        JsonNode.Parse((string)(await fixture.ScalarAsync("SELECT variables::text FROM axis.process_instances WHERE id = @id", ("id", instanceId)))!);
+
+    /// <summary>The pass and the JSON type of the <c>gathered</c> value of each path, in pass order, null for a SQL null.</summary>
+    private async Task<IReadOnlyList<(int Pass, string? Type)>> GatheredTypesAsync(Guid instanceId)
+    {
+        await using var command = fixture.DataSource.CreateCommand("SELECT pass, jsonb_typeof(gathered) FROM axis.process_paths WHERE process_instance_id = @id ORDER BY pass");
+        command.Parameters.AddWithValue("id", instanceId);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken);
+        var rows = new List<(int, string?)>();
+        while (await reader.ReadAsync(CancellationToken))
+        {
+            rows.Add((reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
         }
 
         return rows;
