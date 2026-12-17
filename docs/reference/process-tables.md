@@ -40,9 +40,11 @@ and revision, and `step`, the step it runs next.
   starts with null, and a sub-process's with its parent's values. An instance that a data change
   trigger or an event trigger starts holds the accountable user of the write or event that fired it,
   and no deciding task.
-- **Variables.** _(planned for M38)_ A `variables` `jsonb` column holds the values of the instance's
+- **Variables.** A `variables` `jsonb` column holds the values of the instance's
   [variables](processes.md#variables) by name. A variable starts as `null`, or as an empty list for a
-  list variable. The column is never copied to history, audit records or logs, and inspection shows it
+  list variable, and the object is `{}` when the process declares none. An instance that started before the
+  column holds null, each variable reads as its start value, and its first `setVariables` run writes every
+  variable. The column is never copied to history, audit records or logs, and inspection shows it
   only under the [masking rule](process-inspection.md#values-and-masking).
 - A `result` `jsonb` column, null until the instance completes, holds the subject fields that the process's steps
   write, by declared name, as they were when the instance completed, see
@@ -124,7 +126,7 @@ The `output` column holds what each step or event wrote:
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
 | Step that took an error path | `{ "error", "next" }` |
-| `setVariables` operation _(planned for M38)_ | `{ "next", "variables" }`, with the names of the variables it set and no value |
+| `setVariables` operation | `{ "next", "variables" }`, with the names of the variables it set and no value |
 | Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
 | Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |
 | `callConnector` or package operation step that staged its call | `{ "state": "waiting", "operationId" }` |

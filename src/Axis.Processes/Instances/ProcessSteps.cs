@@ -22,7 +22,7 @@ internal static class ProcessSteps
         await using var command = new NpgsqlCommand(
             $"""
             SELECT application_id, process_id, subject_entity_id, subject_id, release_id, state, revision, step, {SqlTranslator.NowSql}, parameters::text,
-                   parent_instance_id, parent_step, accountable_user, decision_task, parent_path_id
+                   parent_instance_id, parent_step, accountable_user, decision_task, parent_path_id, variables::text
             FROM axis.process_instances WHERE id = @id
             """,
             Connection(transaction),
@@ -50,7 +50,8 @@ internal static class ProcessSteps
             reader.IsDBNull(11) ? null : reader.GetString(11),
             reader.IsDBNull(12) ? null : reader.GetString(12),
             reader.IsDBNull(13) ? null : reader.GetGuid(13),
-            reader.IsDBNull(14) ? null : reader.GetGuid(14));
+            reader.IsDBNull(14) ? null : reader.GetGuid(14),
+            reader.IsDBNull(15) ? null : JsonNode.Parse(reader.GetString(15))!.AsObject());
     }
 
     /// <summary>
@@ -78,7 +79,9 @@ internal static class ProcessSteps
     /// <summary>
     /// Moves a <c>running</c> instance at <paramref name="revision"/> to <paramref name="state"/> and
     /// <paramref name="step"/>, with the next revision. A <c>completed</c> instance gets its end time and, when
-    /// <paramref name="result"/> is given, its JSON text as the values it ended with.
+    /// <paramref name="result"/> is given, its JSON text as the values it ended with. With <paramref name="variables"/> the instance's
+    /// variables become that JSON text, see <see href="docs/reference/process-tables.md#process-instances">process tables</see>, and with
+    /// <see langword="null"/> they stay as they are.
     /// Returns <see langword="false"/> when the instance changed since it was loaded. A concurrent
     /// change waits for the other transaction, then finds the newer revision.
     /// </summary>
@@ -89,6 +92,7 @@ internal static class ProcessSteps
         string state,
         string step,
         string? result,
+        string? variables,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
@@ -96,7 +100,8 @@ internal static class ProcessSteps
             UPDATE axis.process_instances
             SET state = @state, step = @step, revision = revision + 1,
                 ended_at = CASE WHEN @state = @completed THEN now() END,
-                result = CASE WHEN @state = @completed THEN @result::jsonb END
+                result = CASE WHEN @state = @completed THEN @result::jsonb END,
+                variables = COALESCE(@variables::jsonb, variables)
             WHERE id = @id AND revision = @revision AND state = @running
             """,
             Connection(transaction),
@@ -106,6 +111,7 @@ internal static class ProcessSteps
         command.Parameters.AddWithValue("state", state);
         command.Parameters.AddWithValue("step", step);
         command.Parameters.Add(new NpgsqlParameter("result", NpgsqlDbType.Jsonb) { Value = (object?)result ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("variables", NpgsqlDbType.Jsonb) { Value = (object?)variables ?? DBNull.Value });
         command.Parameters.AddWithValue("completed", ProcessStarts.Completed);
         command.Parameters.AddWithValue("running", ProcessStarts.Running);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -288,7 +294,8 @@ internal static class ProcessSteps
 /// The parent fields name the instance and the sub-process step that started it, and are <see langword="null"/>
 /// for an instance that has no parent. <see cref="ParentPathId"/> names the parent's path when the step ran on a path
 /// of a <c>parallel</c> block, and is <see langword="null"/> for any other instance. <see cref="AccountableUser"/> and <see cref="DecisionTask"/> are the
-/// instance's accountable user and deciding task, <see langword="null"/> when it has none.
+/// instance's accountable user and deciding task, <see langword="null"/> when it has none. <see cref="Variables"/> holds the
+/// stored values of its process variables, and is <see langword="null"/> for an instance that started before the engine kept them.
 /// </summary>
 internal sealed record LoadedInstance(
     Guid Id,
@@ -306,7 +313,8 @@ internal sealed record LoadedInstance(
     string? ParentStep,
     string? AccountableUser,
     Guid? DecisionTask,
-    Guid? ParentPathId);
+    Guid? ParentPathId,
+    JsonObject? Variables);
 
 /// <summary>One occurrence of a step, as its history row records it.</summary>
 /// <param name="Revision">The instance revision the step ran at, or the path's revision when <paramref name="PathId"/> is set.</param>
