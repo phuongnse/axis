@@ -3,11 +3,15 @@ import { useMemo, useState } from 'react'
 import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
+  completionText,
   eventText,
+  parallelBranches,
   passesOf,
   pathOptionText,
   repeatProgress,
   runStatesForRuns,
+  stateText,
+  stateTone,
   takenForRuns,
   transitionEvent,
   transitionId,
@@ -41,7 +45,9 @@ interface InstanceDiagramProps {
  * docs/reference/process-inspector-widget.md#process-graph. A card shows the duration of its step's last run, and the
  * count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run has no duration. The page
  * chooses the step, so it can open that step's run in the side panel. The step the instance is at is in view when the page
- * opens. It fills the frame that holds it, and the page loads it in its own chunk, so React Flow stays out of the first load.
+ * opens. A `parallel` block is a frame that holds its branches, each a lane with its path state, see
+ * docs/reference/process-blocks.md#parallel-step. It fills the frame that holds it, and the page loads it in its own
+ * chunk, so React Flow stays out of the first load.
  *
  * A `repeat` block is a frame that holds its body steps. Its header shows the pass progress, with a total only where the
  * repeat recorded one. A block of more than one pass has a switcher: All passes shows each step's most severe state across
@@ -101,6 +107,11 @@ export default function InstanceDiagram({
     () => (filtering ? takenForRuns(instance, shown) : taken),
     [filtering, instance, shown, taken],
   )
+  // The instance as the chosen passes leave it: a parallel block inside a hidden pass shows no branch of it.
+  const shownInstance = useMemo(
+    () => (filtering ? { ...instance, paths: (paths ?? []).filter((path) => !hidden.has(path.id)) } : instance),
+    [filtering, instance, paths, hidden],
+  )
 
   const steps = useMemo(
     () =>
@@ -123,38 +134,66 @@ export default function InstanceDiagram({
     [instance.graph.steps, shown, stepLabel, locale, t, parentOf],
   )
 
+  // A parallel block is a frame with a lane for each branch: the lane's tag is its path's state, or Skipped, and a lane
+  // that was cancelled, skipped or never reached is muted. A repeat block is a frame with its pass progress and, where it
+  // has more than one pass, the pass switcher, see docs/reference/process-inspector-widget.md#process-graph.
   const frames = useMemo(
     () =>
       instance.graph.steps
         .filter((step) => framed.has(step.name))
-        .map((step): GraphFrame => {
+        .flatMap((step): GraphFrame[] => {
+          if (step.type === 'parallel') {
+            const branches = parallelBranches(shownInstance, step.name, shownStates.has(step.name))
+            return [
+              {
+                id: step.name,
+                kind: 'block',
+                parent: parentOf(step),
+                note: completionText(t, step.completion, branches),
+              },
+              ...branches.map((branch): GraphFrame => ({
+                id: `${step.name}/${branch.name}`,
+                kind: 'lane',
+                parent: step.name,
+                label: branch.name,
+                tag: branch.path
+                  ? { text: stateText(t, branch.path.state), tone: stateTone(branch.path.state) }
+                  : branch.skipped
+                    ? { text: t('shell.inspector.graph.branchSkipped'), tone: 'muted' }
+                    : undefined,
+                muted: !branch.path || branch.path.state === 'cancelled',
+              })),
+            ]
+          }
           const blockRun = shown.findLast((run) => run.step === step.name)
           // A block lists all its own passes, and only those that the choices of the other blocks leave.
           const left = hiddenPaths(hiddenBy, step.name)
           const passes = passesOf({ paths: (paths ?? []).filter((path) => !left.has(path.id)) }, step.name, blockRun)
           const chosenId = passes.some((pass) => pass.id === chosenPass[step.name]) ? chosenPass[step.name] : 'all'
-          return {
-            id: step.name,
-            kind: 'block',
-            parent: parentOf(step),
-            note: repeatProgress(t, blockRun, passes),
-            headerControl:
-              passes.length > 1 ? (
-                <PassSwitcher
-                  t={t}
-                  passes={passes}
-                  value={chosenId}
-                  onChange={(value) =>
-                    setChosenPass((before) => {
-                      const { [step.name]: _gone, ...rest } = before
-                      return value === 'all' ? rest : { ...rest, [step.name]: value }
-                    })
-                  }
-                />
-              ) : undefined,
-          }
+          return [
+            {
+              id: step.name,
+              kind: 'block',
+              parent: parentOf(step),
+              note: repeatProgress(t, blockRun, passes),
+              headerControl:
+                passes.length > 1 ? (
+                  <PassSwitcher
+                    t={t}
+                    passes={passes}
+                    value={chosenId}
+                    onChange={(value) =>
+                      setChosenPass((before) => {
+                        const { [step.name]: _gone, ...rest } = before
+                        return value === 'all' ? rest : { ...rest, [step.name]: value }
+                      })
+                    }
+                  />
+                ) : undefined,
+            },
+          ]
         }),
-    [instance.graph.steps, framed, parentOf, shown, paths, hiddenBy, chosenPass, t],
+    [instance.graph.steps, framed, parentOf, shown, shownInstance, shownStates, paths, hiddenBy, chosenPass, t],
   )
 
   const edgeText = t('shell.studio.processGraph.to')
@@ -189,23 +228,32 @@ export default function InstanceDiagram({
 }
 
 /**
- * The frames of the Diagram: each `repeat` step is a block frame. `parentOf` is the nearest enclosing block that has a
- * frame, found by walking `block` up the graph, so a step inside a block with no frame stays in the frame around it.
- * Parallel blocks and their lanes join here, see docs/reference/process-inspector-widget.md#process-graph.
+ * The frames of the Diagram: each `parallel` and `repeat` step is a block frame, and a `parallel` block has a lane for each
+ * branch. `parentOf` is the frame that holds a step: the lane of its branch when the nearest enclosing block that has a
+ * frame is a `parallel` one, else that block. It is found by walking `block` up the graph, so a step inside a block with no
+ * frame stays in the frame around it. See docs/reference/process-inspector-widget.md#process-graph.
  */
 function diagramFrames(steps: InstanceStep[]): {
   framed: Set<string>
   parentOf: (step: InstanceStep) => string | undefined
 } {
-  const framed = new Set(steps.filter((step) => step.type === 'repeat').map((step) => step.name))
-  const blockOf = new Map(steps.map((step) => [step.name, step.block ?? null]))
+  const framed = new Set(
+    steps.filter((step) => step.type === 'repeat' || step.type === 'parallel').map((step) => step.name),
+  )
+  const parallel = new Set(steps.filter((step) => step.type === 'parallel').map((step) => step.name))
+  const byName = new Map(steps.map((step) => [step.name, step]))
   const parentOf = (step: InstanceStep): string | undefined => {
     const seen = new Set<string>()
-    for (let block = step.block ?? null; block !== null && !seen.has(block); block = blockOf.get(block) ?? null) {
+    let block = step.block ?? null
+    let branch = step.branch ?? null
+    while (block !== null && !seen.has(block)) {
       if (framed.has(block)) {
-        return block
+        return parallel.has(block) && branch !== null ? `${block}/${branch}` : block
       }
       seen.add(block)
+      const up = byName.get(block)
+      block = up?.block ?? null
+      branch = up?.branch ?? null
     }
     return undefined
   }

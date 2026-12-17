@@ -301,14 +301,14 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   {duration}". The run panel's Waits for lists every event of the wait, joined by the locale's "or" through
   `Intl.ListFormat`, as the waiting and timeout words do. The run words say which event arrived, from the `event` of
   the history output, by its label or its name.
-- **A `parallel` block's frame.** _(planned for M38, #6114)_ A `parallel` block is a compound frame on `surface` with a
+- **A `parallel` block's frame.** A `parallel` block is a compound frame on `surface` with a
   `borderSubtle` border and `radius-base` corners. ELK lays it out with its children inside it, so a transition into
   or out of the block connects to the block as a whole and never crosses its boundary. Its header sits at the top of
   the frame: the icon tile of the `parallel` step type, the block's label in bold on the left, and its completion rule
   with its progress on the right in `textMuted`, clear of the state badge at the top-right corner. A click on the
   header chooses the block and opens its run in the side panel. The frame's body takes no click, so the cards inside
   stay clickable.
-- **A `parallel` block's completion progress.** _(planned for M38, #6114)_ Before any branch runs, the header words the
+- **A `parallel` block's completion progress.** Before any branch runs, the header words the
   rule alone: "Needs all branches" ("Cần mọi nhánh"), "Needs any branch" ("Cần 1 nhánh bất kỳ"), "Needs 1 branch"
   ("Cần 1 nhánh") or "Needs {count} branches" ("Cần {count} nhánh"), or "Until condition" ("Khi đạt điều kiện"). Once
   branches run, it adds the progress: "Needs all branches, {done} of {total} done" ("Cần mọi nhánh, xong
@@ -318,14 +318,14 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   is left out of `total`, and `count` is at most `total`, as [the parallel step](process-blocks.md#parallel-step)
   says. Peers join with a comma, see [text](actions-and-controls.md#text). The rule is the step's `completion`, see
   [instance detail](process-inspection.md#instance-detail).
-- **Branch lanes.** _(planned for M38, #6114)_ Each branch of a `parallel` block is a lane inside the frame, full width,
+- **Branch lanes.** Each branch of a `parallel` block is a lane inside the frame, full width,
   on `fillSubtle` with a dashed `borderSubtle` border and `radius-base` corners, stacked top to bottom in the order the
   process declares the branches. A lane's header shows the branch's name, in `text` when the branch ran and in
   `textMuted` when it was cancelled or never reached, beside its state as a `StatusTag`: Waiting, Running, Completed,
   Failed or Cancelled in the tones that `stateTone` gives, or Skipped ("Đã bỏ qua") in the `muted` tone when the block
   ran and the branch has no path because its `when` was false. The steps in a lane keep room between their layers, so
   a transition's label shows whole.
-- **A block's state and a cancelled step.** _(planned for M38, #6114)_ A `parallel` or `repeat` block that waits on its
+- **A block's state and a cancelled step.** A `parallel` or `repeat` block that waits on its
   paths takes the `waiting` run state: Waiting ("Đang chờ"), the tone that `runStateTone` gives and a clock in `infoText`. The amber
   exclamation mark of waiting for a person stays on the human task steps inside its branches, so a reader sees where a
   person must act. A cancelled step or block is muted, its icon and title in `textMuted` and a grey minus on its badge,

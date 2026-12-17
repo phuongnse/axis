@@ -59,6 +59,7 @@ import {
   useGraphLayout,
 } from './processLayout'
 import { StateBadge } from './StateBadge'
+import { StatusTag, type StatusTone } from './StatusTag'
 import { useText } from './texts'
 import { ThemeModeContext, useDesignTokens, useThemeMode } from './themeMode'
 import { useGraphMoves } from './useGraphMoves'
@@ -107,6 +108,8 @@ export interface GraphStep {
  * stands for a block step: its `id` is that step's id, the canvas draws the step as the frame and not as a card, and the
  * label and type icon are the step's. A `lane` frame holds one branch's steps inside a block, and has its own `id` and
  * `label`. `note` is on the right of a block's header, and `headerControl` after it. A download leaves the control out.
+ * A lane's `tag` is its state, a `StatusTag` after its name, and `muted` draws the name in `textMuted`, for a branch that
+ * was cancelled or never reached. The caller works both out, as a lane's state is a path's and not a run's.
  */
 export interface GraphFrame {
   id: string
@@ -115,6 +118,8 @@ export interface GraphFrame {
   label?: string
   note?: string
   headerControl?: ReactNode
+  tag?: { text: string; tone: StatusTone }
+  muted?: boolean
 }
 
 /** A transition from one step to another. Its name is the accessible name of its route, and `label` is drawn on it. */
@@ -188,6 +193,25 @@ function CornerStateBadge({ state }: { state: RunState | undefined }) {
 }
 
 /**
+ * The colours of a card's or a block header's icon and title, see docs/reference/process-inspector-widget.md#process-graph.
+ * On an instance, a step or block that was not reached or was cancelled is muted, so a cancelled branch never looks
+ * done, and any other one has its icon in `successText`. Off an instance, both are `text`.
+ */
+function stateColours(
+  colour: DesignTokens['colour'],
+  instance: boolean,
+  runState: RunState | undefined,
+): { icon: string; text: string } {
+  if (!instance) {
+    return { icon: colour.text, text: colour.text }
+  }
+  if (runState === undefined || runState === 'cancelled') {
+    return { icon: colour.textMuted, text: colour.textMuted }
+  }
+  return { icon: colour.successText, text: colour.text }
+}
+
+/**
  * A step as a card, see docs/reference/process-inspector-widget.md#process-graph. It is a button when the graph
  * chooses a step, and a group otherwise. The state badge is a sibling of the card, not inside the button, so the
  * button's name stays the step's label.
@@ -195,8 +219,7 @@ function CornerStateBadge({ state }: { state: RunState | undefined }) {
 function StepCard({ data }: NodeProps<StepNode>) {
   const { colour, radius, spacing } = useDesignTokens()
   const { step, chosen, connectable, testIdPrefix, onChoose, runState, instance } = data
-  const reached = runState !== undefined
-  const muted = instance && !reached
+  const colours = stateColours(colour, instance, runState)
   const style: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -207,7 +230,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
     padding: `0 ${spacing.sm}px`,
     textAlign: 'start',
     font: 'inherit',
-    color: muted ? colour.textMuted : colour.text,
+    color: colours.text,
     background: colour.surface,
     border: `1px solid ${step.marked ? colour.danger : colour.borderSubtle}`,
     borderRadius: radius.base,
@@ -215,10 +238,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
   }
   const content = (
     <>
-      <StepTypeIcon
-        type={step.type}
-        iconColour={instance ? (reached ? colour.successText : colour.textMuted) : colour.text}
-      />
+      <StepTypeIcon type={step.type} iconColour={colours.icon} />
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <Tooltip title={step.label}>
           <strong
@@ -333,6 +353,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
   const { colour, radius, spacing } = useDesignTokens()
   const { frame, label, type, width, height, chosen, testIdPrefix, onChoose, runState, instance } = data
   const testId = `${testIdPrefix}-frame-${frame.id}`
+  const colours = stateColours(colour, instance, runState)
   const outer: CSSProperties = {
     position: 'relative',
     width,
@@ -359,16 +380,19 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
           data-testid={testId}
           aria-label={label}
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: spacing.sm,
             padding: `${spacing.xs}px ${spacing.md}px`,
-            color: colour.text,
+            color: frame.muted ? colour.textMuted : colour.text,
             fontSize: 12,
             fontWeight: 600,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
           }}
         >
-          {label}
+          <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {label}
+          </span>
+          {frame.tag !== undefined && <StatusTag tone={frame.tag.tone}>{frame.tag.text}</StatusTag>}
         </div>
       </div>
     )
@@ -387,13 +411,13 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
     background: 'transparent',
     textAlign: 'start',
     font: 'inherit',
-    color: colour.text,
+    color: colours.text,
     pointerEvents: 'all',
     boxShadow: chosen ? `inset 0 0 0 2px ${colour.primary}` : undefined,
   }
   const content = (
     <>
-      <StepTypeIcon type={type} iconColour={colour.text} />
+      <StepTypeIcon type={type} iconColour={colours.icon} />
       <strong
         style={{
           fontSize: 14,

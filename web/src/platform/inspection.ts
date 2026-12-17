@@ -915,6 +915,68 @@ export function repeatProgress(
     : fillText(t('shell.inspector.graph.passesCompleted'), { count: done })
 }
 
+/** A branch of a `parallel` block: its name, its latest path, and whether the block skipped it. */
+export interface BlockBranch {
+  name: string
+  path: InstancePath | undefined
+  skipped: boolean
+}
+
+/**
+ * The branches of a `parallel` block, see docs/reference/process-inspector-widget.md#process-graph and
+ * docs/reference/process-blocks.md#parallel-step. A branch's name is a distinct `branch` of the graph steps whose `block`
+ * is `block`, in graph order, which is the order the process declares them. Its `path` is the last entry of
+ * `instance.paths` with that block and branch. It is `skipped` when the block was reached and no path began, which is
+ * what a false `when` leaves.
+ */
+export function parallelBranches(instance: InstanceDetail, block: string, reached: boolean): BlockBranch[] {
+  const names = new Set<string>()
+  for (const step of instance.graph.steps) {
+    if (step.block === block && step.branch !== null && step.branch !== undefined) {
+      names.add(step.branch)
+    }
+  }
+  const paths = instance.paths ?? []
+  return [...names].map((name) => {
+    const path = paths.findLast((candidate) => candidate.block === block && candidate.branch === name)
+    return { name, path, skipped: reached && path === undefined }
+  })
+}
+
+/**
+ * The words of a `parallel` block's completion rule and, once a branch has run, its progress, see
+ * docs/reference/process-inspector-widget.md#process-graph. A skipped branch is left out of `total`, and a `count` is at
+ * most `total`, as docs/reference/process-blocks.md#parallel-step says. Only a completed branch is done. A `null`
+ * completion is `all`. `undefined` for a rule this build does not know.
+ */
+export function completionText(
+  t: (key: string) => string,
+  completion: GraphStep['completion'],
+  branches: readonly BlockBranch[],
+): string | undefined {
+  const started = branches.some((branch) => branch.path !== undefined)
+  // Before any branch has run, no branch is known to be skipped, so the total is every declared branch.
+  const total = started ? branches.filter((branch) => !branch.skipped).length : branches.length
+  const done = branches.filter((branch) => branch.path?.state === 'completed').length
+  const values = { done, total }
+  const word = (key: string, extra: Record<string, number> = {}) =>
+    fillText(t(`shell.inspector.graph.${key}${started ? 'Progress' : ''}`), { ...values, ...extra })
+  switch (completion?.rule ?? 'all') {
+    case 'all':
+      return word('needsAll')
+    case 'any':
+      return word('needsAny')
+    case 'count': {
+      const count = Math.min(completion?.count ?? 1, total)
+      return count === 1 ? word('needsOne') : word('needsCount', { count })
+    }
+    case 'condition':
+      return word('untilCondition')
+    default:
+      return undefined
+  }
+}
+
 /**
  * What a wait's last history row says it matched: the `event` of an entry, or `timeout` when the wait timed out. Only a
  * string `event` and a `true` `timeout` are kept. `undefined` when the row holds no output or no object.
