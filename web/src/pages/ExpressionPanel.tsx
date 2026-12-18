@@ -309,10 +309,15 @@ function groupEntries(kind: EntryKind, entries: readonly PanelEntry[], locale: s
     const distinctSources = [
       ...new Set(grouped.map((entry) => entry.source).filter((source): source is string => Boolean(source))),
     ]
+    const singleSource = distinctSources.length === 1 ? distinctSources[0] : undefined
+    const defaultLabel = texts[key] ? (textIn(texts[key], locale) ?? key) : key
+    const label =
+      kind === 'data' && (key === 'field' || key === 'payload') && singleSource ? singleSource : defaultLabel
     return {
       key,
-      label: texts[key] ? (textIn(texts[key], locale) ?? key) : key,
-      source: distinctSources.length === 1 ? distinctSources[0] : undefined,
+      label,
+      source: singleSource && label !== singleSource ? singleSource : undefined,
+      mixedSource: distinctSources.length > 1,
       entries: grouped,
     }
   })
@@ -326,7 +331,7 @@ function GroupedEntryList({
   onPick,
 }: {
   label: string
-  groups: { key: string; label: string; source?: string; entries: PanelEntry[] }[]
+  groups: { key: string; label: string; source?: string; mixedSource: boolean; entries: PanelEntry[] }[]
   locale: string
   inset: number
   onPick: (text: string, cursorInside: boolean) => void
@@ -368,7 +373,7 @@ function GroupedEntryList({
             entries={group.entries}
             locale={locale}
             inset={inset}
-            showRowSource={group.source === undefined}
+            showRowSource={group.mixedSource}
             onPick={onPick}
           />
         </li>
