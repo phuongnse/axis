@@ -184,11 +184,10 @@ application lives as configuration in `samples/apps/purchase-requests/` and is n
 - **Department** and **supplier**: reference data. A department has a manager, who decides on its
   requests. Departments come from the built-in `organization` module, with the same employees and
   departments as the leave request sample.
-- **Attachments**: supporting documents on a request.
 
 ### Flow
 
-1. An employee creates a draft with line items and attachments and saves it.
+1. An employee creates a draft with line items and saves it.
 2. Submitting validates the request and starts the approval process. A given submission starts the
    process only once.
 3. The department manager gets a task. They approve, return for correction or reject it.
