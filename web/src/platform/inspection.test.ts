@@ -15,8 +15,14 @@ import {
   isActivePathState,
   isOpenRunState,
   parallelBranches,
+  passesOf,
+  pathName,
+  pathOptionText,
   problemText,
   processTitle,
+  repeatProgress,
+  takenForRuns,
+  totalPasses,
   runAfter,
   runBefore,
   runStateRank,
@@ -708,6 +714,129 @@ describe('stepRuns', () => {
     ])
     expect(runStates.get('work')).toBe('waitingForEvent')
     expect(currents).toEqual([{ step: 'work', pathId: 'p2' }])
+  })
+
+  // A `repeat` whose passes each take a decision: pass 1 goes to `yes`, pass 2 to `no`.
+  const decidedPasses = () =>
+    instance({
+      state: 'waiting',
+      step: 'loop',
+      graph: {
+        start: 'loop',
+        steps: [
+          step('loop', 'repeat', [move('done')]),
+          step('check', 'decision', [move('yes', 'accept'), move('no', 'reject')], inBlock('loop')),
+          step('yes', 'operation', [], inBlock('loop')),
+          step('no', 'operation', [], inBlock('loop')),
+          step('done', 'end', []),
+        ],
+      },
+      paths: [
+        aPath({ id: 'p1', block: 'loop', pass: 1, state: 'completed', step: 'yes' }),
+        aPath({ id: 'p2', block: 'loop', pass: 2, state: 'completed', step: 'no' }),
+      ],
+      path: [
+        row('loop', 0, { output: { state: 'waiting', totalPasses: '2' } }),
+        row('check', 1, { pathId: 'p1', pass: 1, decision: 'accept' }),
+        row('yes', 3, { pathId: 'p1', pass: 1 }),
+        row('check', 5, { pathId: 'p2', pass: 2, decision: 'reject' }),
+        row('no', 7, { pathId: 'p2', pass: 2 }),
+      ],
+    })
+
+  it("works out the transitions taken over one pass's runs and drops those of another pass", () => {
+    const detail = decidedPasses()
+    const { runs, taken } = stepRuns(detail)
+
+    expect([...taken].sort()).toEqual([transitionId('check', 0), transitionId('check', 1)])
+    expect([
+      ...takenForRuns(
+        detail,
+        runs.filter((run) => run.pathId === 'p1'),
+      ),
+    ]).toEqual([transitionId('check', 0)])
+    expect([
+      ...takenForRuns(
+        detail,
+        runs.filter((run) => run.pathId === 'p2'),
+      ),
+    ]).toEqual([transitionId('check', 1)])
+  })
+
+  it('gives the passes of a block in order, and the words of a pass and of its choice', () => {
+    const detail = decidedPasses()
+    const { runs } = stepRuns(detail)
+    const t = (key: string) => (platformEnglish as Record<string, string>)[key] ?? key
+    const passes = passesOf(detail, 'loop', runs[0])
+
+    expect(passes.map((path) => path.id)).toEqual(['p1', 'p2'])
+    expect(passesOf(detail, 'loop', runs[1])).toEqual([])
+    expect(pathName(t, passes[0]!)).toBe('Pass 1')
+    expect(pathOptionText(t, { ...passes[1]!, state: 'failed' })).toBe('Pass 2 (Failed)')
+    expect(pathName(t, aPath({ id: 'b', block: 'review', branch: 'legal', state: 'waiting', step: 's' }))).toBe('legal')
+  })
+
+  it("reads a repeat's total from the last row that records it, as a number or as the text the record reader keeps", () => {
+    const totalOf = (...outputs: unknown[]) =>
+      totalPasses(
+        stepRuns(
+          instance({
+            state: 'waiting',
+            step: 'approve',
+            path: outputs.map((output, index) => row('approve', index, { output })),
+          }),
+        ).runs[0],
+      )
+
+    expect(totalOf({ state: 'waiting', totalPasses: '5' })).toBe(5)
+    expect(totalOf({ state: 'waiting', totalPasses: 0 })).toBe(0)
+    expect(totalOf({ totalPasses: '3' }, { next: 'x' })).toBe(3)
+    expect(totalOf({ state: 'waiting', totalPasses: null })).toBeNull()
+    expect(totalOf({ state: 'waiting' })).toBeNull()
+    expect(totalOf(null)).toBeNull()
+    expect(totalPasses(undefined)).toBeNull()
+  })
+
+  describe('the pass progress of a repeat', () => {
+    const t = (key: string) => (platformEnglish as Record<string, string>)[key] ?? key
+    const progress = (
+      output: unknown,
+      states: string[],
+      state: InstanceDetail['state'] = 'waiting',
+    ): string | undefined => {
+      const paths = states.map((passState, index) =>
+        aPath({ id: `p${index + 1}`, block: 'loop', pass: index + 1, state: passState, step: 'work' }),
+      )
+      const { runs } = stepRuns(
+        instance({
+          state,
+          step: 'loop',
+          graph: { start: 'loop', steps: [step('loop', 'repeat', [move('done')]), step('done', 'end', [])] },
+          paths,
+          path: [row('loop', 0, { output })],
+        }),
+      )
+      return repeatProgress(t, runs[0], paths)
+    }
+
+    it('shows a total only where the repeat recorded one', () => {
+      expect(progress({ totalPasses: '5' }, ['completed', 'completed', 'running'])).toBe('2 of 5 done, 1 active')
+      expect(progress({ totalPasses: '5' }, ['completed'], 'completed')).toBe('1 of 5 done')
+      expect(progress({ totalPasses: '0' }, [])).toBe('0 passes')
+    })
+
+    it('never implies a total for a repeat without one', () => {
+      expect(progress({ state: 'waiting' }, ['completed', 'completed', 'running'])).toBe('2 done, 1 active')
+      expect(progress({ state: 'waiting' }, ['completed', 'completed'])).toBe('2 done')
+      expect(progress({ state: 'waiting' }, ['completed', 'completed', 'completed'], 'completed')).toBe('3 passes done')
+      expect(progress({ state: 'waiting' }, ['completed'], 'completed')).toBe('1 pass done')
+      expect(progress({ state: 'waiting' }, [])).toBe('0 passes')
+    })
+
+    it('counts a failed or cancelled pass as neither done nor active, and has no note for a block never reached', () => {
+      expect(progress({ totalPasses: '3' }, ['completed', 'failed', 'cancelled'])).toBe('1 of 3 done')
+      expect(repeatProgress(t, undefined, [])).toBeUndefined()
+    })
   })
 
   it('gives a path that is at a step with no row an open run of its own', () => {
