@@ -2,8 +2,8 @@ import { autocompletion, type CompletionContext } from '@codemirror/autocomplete
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
-import { CloseOutlined, DoubleLeftOutlined, DoubleRightOutlined, ExpandAltOutlined } from '@ant-design/icons'
-import { Flex, Modal, Tooltip, Typography } from 'antd'
+import { CloseOutlined, ExpandAltOutlined } from '@ant-design/icons'
+import { Flex, Modal, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
@@ -35,9 +35,6 @@ import type { ScopeOption } from './expressionScope'
 
 /** How long the author must stop typing before the expression is checked. */
 const checkDelay = 300
-/* Proposed (#5032): give the expanded editor dialog more horizontal and vertical breathing room while fitting inside 992px desktop viewports with the drawer open. */
-const dialogEditorWidth = 600
-const dialogDrawerWidth = 340
 
 /** Marks a change that came from the value, not from the author, so it is not reported as an edit. */
 const external = Annotation.define<boolean>()
@@ -124,7 +121,8 @@ export default function ExpressionEditor({
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
   const narrow = useNarrowWidth()
-  const keepsEditorInPlace = useFitsRightDrawer(dialogEditorWidth + dialogDrawerWidth * 2 + tokens.spacing.xl * 2)
+  const fitsLargeAndDrawer = useMinWidth(tokens.size.dialog.large + tokens.size.sidePanel + tokens.spacing.xl * 2)
+  const keepsEditorInPlace = useMinWidth(tokens.size.dialog.large + tokens.size.sidePanel * 2 + tokens.spacing.xl * 2)
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   /** The texts the editor reported as edits and the value has not yet come back with, oldest first. */
@@ -183,7 +181,7 @@ export default function ExpressionEditor({
       t,
       draft,
       value,
-      theme: (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
+      theme: (inDialog ? dialogTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
       themeCompartment,
       attributes: editorAttributes(name, invalid, id, describedBy, ariaRequired),
       attributesCompartment,
@@ -295,9 +293,7 @@ export default function ExpressionEditor({
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: [
-        themeCompartment.reconfigure(
-          (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
-        ),
+        themeCompartment.reconfigure((inDialog ? dialogTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined)),
         attributesCompartment.reconfigure(editorAttributes(name, invalid, id, describedBy, ariaRequired)),
       ],
     })
@@ -403,34 +399,25 @@ export default function ExpressionEditor({
             ? textIn({ en: 'Hide data and functions', vi: 'Ẩn dữ liệu và hàm' }, locale)!
             : textIn({ en: 'Show data and functions', vi: 'Hiện dữ liệu và hàm' }, locale)!
           const sideBySide = directoryOpen && !narrow
+          const leftPaneWidth = sideBySide && !fitsLargeAndDrawer ? tokens.size.dialog.medium : tokens.size.dialog.large
           const headerHeight = 52
-          const modalMinHeight = `min(520px, calc(100vh - ${2 * tokens.spacing.xl}px))`
           return (
             <Modal
               open
-              width={sideBySide ? dialogEditorWidth + dialogDrawerWidth : dialogEditorWidth}
+              width={sideBySide ? leftPaneWidth + tokens.size.sidePanel : tokens.size.dialog.large}
               title={null}
               footer={null}
               closable={false}
               aria-label={modalTitle}
-              /* Proposed (#5032): keep the 600px dialog stationary on wide viewports when opening the 340px right Data and functions drawer. */
+              /* Proposed (#5032): keep the large dialog stationary on wide viewports when opening the sidePanel-wide right Data and functions drawer. */
               style={
-                sideBySide && keepsEditorInPlace ? { transform: `translateX(${dialogDrawerWidth / 2}px)` } : undefined
+                sideBySide && fitsLargeAndDrawer && keepsEditorInPlace
+                  ? { transform: `translateX(${tokens.size.sidePanel / 2}px)` }
+                  : undefined
               }
               styles={{
-                container: {
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  minHeight: modalMinHeight,
-                },
-                body: {
-                  padding: 0,
-                  flex: '1 1 auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  overflow: narrow ? 'auto' : 'visible',
-                },
+                container: { overflow: 'hidden' },
+                body: { padding: 0, overflow: narrow ? 'auto' : 'visible' },
               }}
               onCancel={() => setExpanded(false)}
               afterOpenChange={(isOpen) => {
@@ -442,9 +429,8 @@ export default function ExpressionEditor({
             >
               <div
                 style={{
-                  flex: '1 1 auto',
                   display: 'grid',
-                  gridTemplateColumns: sideBySide ? `${dialogEditorWidth}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
+                  gridTemplateColumns: sideBySide ? `${leftPaneWidth}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
                 }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -464,29 +450,13 @@ export default function ExpressionEditor({
                     >
                       {modalTitle}
                     </Typography.Title>
-                    <Flex align="center" gap={tokens.spacing.xs}>
-                      <Tooltip title={toggleDirectoryLabel} trigger={['hover', 'focus']}>
-                        <AxisButton
-                          role="subtle"
-                          size="small"
-                          data-testid="studio-expression-directory-toggle"
-                          aria-label={toggleDirectoryLabel}
-                          aria-expanded={directoryOpen}
-                          onClick={() => setDirectoryOpen((was) => !was)}
-                        >
-                          {directoryOpen ? <DoubleLeftOutlined aria-hidden /> : <DoubleRightOutlined aria-hidden />}
-                        </AxisButton>
-                      </Tooltip>
-                      {!sideBySide && (
-                        <AxisButton
-                          role="subtle"
-                          size="small"
-                          nameKey="shell.studio.close"
-                          icon={<CloseOutlined />}
-                          onClick={() => setExpanded(false)}
-                        />
-                      )}
-                    </Flex>
+                    <AxisButton
+                      role="subtle"
+                      size="small"
+                      nameKey="shell.studio.close"
+                      icon={<CloseOutlined />}
+                      onClick={() => setExpanded(false)}
+                    />
                   </Flex>
                   <div style={{ flex: '1 1 auto', padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px` }}>
                     {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
@@ -508,6 +478,17 @@ export default function ExpressionEditor({
                     </AxisField>
                     <div style={{ marginTop: tokens.spacing.md }}>
                       <ExpressionOperatorStrip onPick={insertIntoDialog} />
+                    </div>
+                    <div style={{ marginTop: tokens.spacing.sm }}>
+                      <AxisButton
+                        role="subtle"
+                        size="small"
+                        aria-expanded={directoryOpen}
+                        data-testid="studio-expression-directory-toggle"
+                        onClick={() => setDirectoryOpen((was) => !was)}
+                      >
+                        {toggleDirectoryLabel}
+                      </AxisButton>
                     </div>
                   </div>
                   <div
@@ -567,15 +548,13 @@ export default function ExpressionEditor({
                         >
                           {directoryTitle}
                         </Typography.Title>
-                        {!narrow && (
-                          <AxisButton
-                            role="subtle"
-                            size="small"
-                            nameKey="shell.studio.close"
-                            icon={<CloseOutlined />}
-                            onClick={() => setExpanded(false)}
-                          />
-                        )}
+                        <AxisButton
+                          role="subtle"
+                          size="small"
+                          nameKey="shell.studio.close"
+                          icon={<CloseOutlined />}
+                          onClick={() => setDirectoryOpen(false)}
+                        />
                       </Flex>
                       <ContentInsetContext.Provider value={tokens.spacing.md}>
                         <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
@@ -621,8 +600,8 @@ export default function ExpressionEditor({
   }
 }
 
-/** Whether the viewport has room to extend the medium dialog by the sidePanel width on its right without shifting it. */
-function useFitsRightDrawer(minWidth: number): boolean {
+/** Whether the viewport is at least `minWidth` pixels wide. */
+function useMinWidth(minWidth: number): boolean {
   const query = `(min-width: ${minWidth}px)`
   return useSyncExternalStore(
     (onChange) => {
@@ -655,8 +634,13 @@ const expressionTheme = sharedTheme((tokens, mode, state?: 'error') => [
   EditorView.theme({ '.cm-content': { padding: '4px 0' } }),
 ])
 
-// The box in a form leaves room at the end of each line for Expand. In the dialog, it keeps the same 1-line height
-// and grows with its text, see docs/reference/studio.md#expression-editor.
+// In the dialog, the box starts eight lines high, see docs/reference/studio.md#expression-editor.
+const dialogTheme = sharedTheme((tokens, mode, state?: 'error') => [
+  expressionTheme(tokens, mode, state),
+  EditorView.theme({ '.cm-content': { minHeight: '12em' } }),
+])
+
+// The box in a form leaves room at the end of each line for Expand, see docs/reference/studio.md#expression-editor.
 const boxTheme = sharedTheme((tokens, mode, state?: 'error') => [
   expressionTheme(tokens, mode, state),
   EditorView.theme({ '.cm-line': { paddingRight: `${tokens.size.smallControl + 6}px` } }),

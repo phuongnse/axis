@@ -10,7 +10,6 @@ import { labelText } from '../platform/studioNames'
 import { focusFollowsTab } from '../platform/tabFocus'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { useNarrowWidth } from '../platform/useNarrowWidth'
 import { workspaceTabRow } from '../platform/workspaceTabRow'
 import { PlatformContext } from './context'
 import { expressionOperators } from './expressionOperators'
@@ -70,7 +69,6 @@ function entryKey(entry: PanelEntry): string {
  */
 export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cursorInside: boolean) => void }) {
   const t = useText()
-  const narrow = useNarrowWidth()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const entries = useMemo(
     () =>
@@ -88,13 +86,7 @@ export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cur
   return (
     <>
       <FocusRingStyle selector="[data-expression-chip]:focus-visible" />
-      <OperatorStrip
-        label={kindLabel('operator', locale, t)}
-        entries={entries}
-        locale={locale}
-        narrow={narrow}
-        onPick={onPick}
-      />
+      <OperatorStrip label={kindLabel('operator', locale, t)} entries={entries} locale={locale} onPick={onPick} />
     </>
   )
 }
@@ -227,13 +219,11 @@ function OperatorStrip({
   label,
   entries,
   locale,
-  narrow,
   onPick,
 }: {
   label: string
   entries: readonly PanelEntry[]
   locale: string
-  narrow: boolean
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const { colour, radius, spacing, type } = useDesignTokens()
@@ -243,66 +233,46 @@ function OperatorStrip({
   }
 
   const groups = groupEntries('operator', entries, locale)
-  const rows = [
-    groups.filter((group) => group.key === 'compare' || group.key === 'math'),
-    groups.filter((group) => group.key === 'logic' || group.key === 'value'),
-  ].filter((row) => row.length > 0)
 
   return (
-    /* Proposed (#5032): compact 2-line Operator & Value link strip with inline group labels and hairline dividers. */
+    /* Proposed (#5032): flowing Operator & Value link strip with inline group labels separated by spacing rather than hairline dividers. */
     <div role="region" aria-label={label}>
-      <Flex vertical gap={spacing.xs}>
-        {rows.map((row, rowIndex) => (
-          <Flex key={rowIndex} wrap style={{ columnGap: spacing.md, rowGap: spacing.xs }} align="center">
-            {row.map((group, groupIndex) => (
-              <Flex
-                key={group.key}
-                wrap
-                gap={4}
-                align="center"
-                role="group"
-                aria-label={group.label}
-                style={
-                  !narrow && groupIndex > 0
-                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.md }
-                    : undefined
-                }
+      <Flex wrap style={{ columnGap: spacing.lg, rowGap: spacing.xs }} align="center">
+        {groups.map((group) => (
+          <Flex key={group.key} wrap gap={4} align="center" role="group" aria-label={group.label}>
+            <span
+              style={{
+                fontSize: 12,
+                lineHeight: '20px',
+                fontWeight: 500,
+                color: colour.textMuted,
+                marginRight: 2,
+              }}
+            >
+              {group.label}
+            </span>
+            {group.entries.map((entry) => (
+              <EntryPickButton
+                key={entryKey(entry)}
+                entry={entry}
+                locale={locale}
+                ringAttribute="data-expression-chip"
+                style={(hovered) => ({
+                  padding: '1px 5px',
+                  border: 0,
+                  borderRadius: radius.base,
+                  backgroundColor: hovered ? colour.fillSubtle : 'transparent',
+                  color: colour.primaryText,
+                  fontFamily: type.codeFontFamily,
+                  fontSize: 13,
+                  lineHeight: '20px',
+                  textDecoration: hovered ? 'underline' : 'none',
+                  cursor: 'pointer',
+                })}
+                onPick={onPick}
               >
-                <span
-                  style={{
-                    fontSize: 12,
-                    lineHeight: '20px',
-                    fontWeight: 500,
-                    color: colour.textMuted,
-                    marginRight: 2,
-                  }}
-                >
-                  {group.label}
-                </span>
-                {group.entries.map((entry) => (
-                  <EntryPickButton
-                    key={entryKey(entry)}
-                    entry={entry}
-                    locale={locale}
-                    ringAttribute="data-expression-chip"
-                    style={(hovered) => ({
-                      padding: '1px 5px',
-                      border: 0,
-                      borderRadius: radius.base,
-                      backgroundColor: hovered ? colour.fillSubtle : 'transparent',
-                      color: colour.primaryText,
-                      fontFamily: type.codeFontFamily,
-                      fontSize: 13,
-                      lineHeight: '20px',
-                      textDecoration: hovered ? 'underline' : 'none',
-                      cursor: 'pointer',
-                    })}
-                    onPick={onPick}
-                  >
-                    {entry.name}
-                  </EntryPickButton>
-                ))}
-              </Flex>
+                {entry.name}
+              </EntryPickButton>
             ))}
           </Flex>
         ))}
