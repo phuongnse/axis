@@ -53,6 +53,5 @@ export const expressionOperators: readonly ExpressionOperator[] = [
   operator('true', 'value', 'true', 'true', 'urgent == true'),
   operator('false', 'value', 'false', 'false', 'urgent == false'),
   operator('null', 'value', 'null', 'null', 'dueDate == null'),
-  operator('text', 'value', "'text'", "''", "'Open'", true),
-  operator('date', 'value', "date('yyyy-MM-dd')", "date('')", "date('2026-01-31')", true),
+  operator('date', 'value', 'date()', 'date()', "date('2026-01-31')", true),
 ]

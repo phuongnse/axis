@@ -35,14 +35,13 @@ const arithmeticSymbols = new Set(['+', '-', '*', '/'])
 const comparisonIds = ['equal', 'not-equal', 'less', 'less-or-equal', 'greater', 'greater-or-equal']
 const nullIds = ['is-null', 'is-not-null']
 const arithmeticIds = ['add', 'subtract', 'multiply', 'divide']
-const valueIds = ['true', 'false', 'null', 'text', 'date']
+const valueIds = ['true', 'false', 'null', 'date']
 
 /** The type an operator or value gives, for the places that need one. `null` when it gives no type to match. */
 const valueIdTypes: Record<string, string | null> = {
   true: 'boolean',
   false: 'boolean',
   null: null,
-  text: 'text',
   date: 'date',
   not: 'boolean',
 }
