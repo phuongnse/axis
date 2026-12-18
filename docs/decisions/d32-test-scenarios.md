@@ -43,6 +43,6 @@ The resource, its steps, the runner and its command are in
 - A failed run leaves no data behind and never touches a real tenant, and a looping process cannot
   hang CI.
 - A scenario tests the folder, never a stored release.
-- The runner uses one connection for every step, so scenarios do not test the separate database
-  roles of [D31](d31-separate-database-roles.md).
+- The runner connects with one login, the `--server` connection string, for every step, so
+  scenarios do not test the separate database roles of [D31](d31-separate-database-roles.md).
 - Package operations need unit tests in their own project.
