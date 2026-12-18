@@ -116,7 +116,7 @@ Axis encrypts only the secrets, the values of `sensitive` fields and tenant back
 - **Retention.** A secret is kept until an operator replaces or removes it. A session id hash is kept until its session ends. Test: `WorkerSessionCleanupTests`.
 - **Logging.** A secret never appears in a log, a span, an API answer, problem details or a backup. Test: `TraceCorrelationTests`, `SecretValueTests` and `AdminTenantBackupTests`.
 - **Access to logs.** No log holds a secret, so reading a log reveals none. Test: `TraceCorrelationTests`.
-- **Access control.** Only the server, the worker, the admin tool and the agent host read secrets, each under its own database role. The worker has no schema connection. Test: `DatabaseRoleTests`.
+- **Access control.** Only the server, the worker, the agent host, the admin tool and the publisher hold the installation key and read secrets. They share three platform database roles, see [database roles](installation-on-premises.md#database-roles). The server, the worker, the agent host and the publisher hold the platform role of `ConnectionStrings:Platform`. The server, the admin tool and the publisher hold the platform schema role of `ConnectionStrings:PlatformSchema`. The admin tool, and the publisher in a cell, hold the admin role of `Admin:ConnectionString`. The worker and the agent host never get `ConnectionStrings:PlatformSchema`. On a tenant database the server and the worker use only the tenant's runtime role, see [database roles](storage.md#database-roles). Test: `DatabaseRoleTests` and `worker-roles.spec.ts`.
 - **Privacy.** A secret holds no personal data. Test: none.
 - **Sealed secrets.** A secret that a person gives follows [which host opens which secret](#which-host-opens-which-secret).
 
