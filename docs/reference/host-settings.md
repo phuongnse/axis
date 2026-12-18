@@ -420,9 +420,10 @@ As environment variables they are `Data__QueryTimeout`, `Files__MaxSize` and so 
   one millisecond, and a `Files:MaxSize` that is not a whole number of bytes of at least 1, stop the
   start. `admin activate` and the publisher exit with a settings error for a bad
   `Data:ActivationTimeout`, before any tenant step runs.
-- **Safety net.** Each default is about 30 times the p95 objective of its group in
+- **Safety net.** The read and write defaults are about 30 times the p95 objective of their groups in
   [objectives](performance.md#objectives): 300 ms gives 10 s for reads, and 500 ms gives 15 s for
-  writes. A timeout stops only a runaway statement and is no budget.
+  writes. The export, worker and activation defaults are generous safety limits with no objective
+  behind them. A timeout stops only a runaway statement and is no budget.
 
 ## Forwarded headers
 

@@ -21,9 +21,11 @@ user needs.
   [application time zone](d156-working-time-calendars-durations-in-working-hours-and-slas.md).
   Expressions add `avg(list, item)`.
 - **Heavy statements run under a timeout.** Interactive reads, exports, writes, worker items and
-  activation each run with `SET LOCAL statement_timeout` from a setting of their own. Each default
-  is about 30 times the p95 objective of its group in the [SLOs](d82-performance-slos-and-load-tests.md),
-  so it stops only a runaway statement. Some reads have no timeout: form state, task, process
+  activation each run with `SET LOCAL statement_timeout` from a setting of their own. The defaults of
+  interactive reads and writes are about 30 times the p95 objectives for reads and writes in the
+  [SLOs](d82-performance-slos-and-load-tests.md). Exports, worker items and activation have no
+  objective for statement time, so their defaults are only generous safety limits. Each timeout stops
+  only a runaway statement. Some reads have no timeout: form state, task, process
   inspection and site list reads, and the bytes of a [file download](../reference/file-fields.md#download),
   which streams with no statement limit. See [data settings](../reference/host-settings.md#data-settings).
 - **A timeout is a fixed `503`.** Its title tells the client to try again and names no query, and a
