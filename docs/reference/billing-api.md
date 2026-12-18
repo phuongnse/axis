@@ -250,9 +250,10 @@ is final.
 
 - **The address.** The setting `ControlPlane:BillingEvents:Url` is an absolute `https` URL. Without it, no event
   is written and the control plane starts normally.
-- **The secret.** The setting `ControlPlane:BillingEvents:Secret` comes only from the file
-  `/run/secrets/ControlPlane__BillingEvents__Secret`. It may hold two secrets, separated by a space, so the
-  operator can rotate it.
+- **The secret.** The setting `ControlPlane:BillingEvents:Secret` signs the events. It may also come from the
+  key-per-file secret `/run/secrets/ControlPlane__BillingEvents__Secret`, as
+  [the control plane's settings](control-plane.md#settings) say. It may hold two secrets, separated by a space,
+  so the operator can rotate it.
 - **The body.** A `POST` with a JSON body `{ type, id, timestamp, apiVersion, data }`, shaped as in
   [webhook delivery](outbound-webhooks.md#webhook-delivery). `id` is a UUID made when the event is written.
   `timestamp` is the time of the change, in UTC, and is the same on every attempt. `apiVersion` is `"v1"`.
