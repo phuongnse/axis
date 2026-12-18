@@ -61,7 +61,11 @@ function buildCodeEditorTheme(
           fontFamily: type.codeFontFamily,
           fontSize: `${type.fontSize}px`,
         },
-        '&.cm-focused': { outline: `2px solid ${colour.focusRing}` },
+        /* Proposed (#5032): thicken the error border instead of layering a primary focusRing outline over dangerText. */
+        '&.cm-focused':
+          state === 'error'
+            ? { outline: `1px solid ${colour.dangerText}` }
+            : { outline: `2px solid ${colour.focusRing}` },
         '.cm-content': { caretColor: colour.text },
         '.cm-scroller': { fontFamily: 'inherit' },
         /* Proposed (#5032): style CodeMirror tooltips and autocomplete popups with Axis surface, border, shadow and font tokens, above Ant Design modals (z-index 1000) when mounted on document.body. */
