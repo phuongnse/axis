@@ -74,8 +74,8 @@ The rules, the helpers and the cause classes with their guards are in
   second run. It is recorded as flaky and fixed from its issue, and CI on `main` keeps running every
   test.
 - A failed check is mostly fixed in one round, because its output shows the cause.
-- Existing tests move to the helpers in steps. A lint baseline lists the tests not moved yet, and it
-  only shrinks.
+- The lint check holds every test to these rules, with no baseline. A test that breaks a rule fails
+  the check, unless the check names it as a deliberate exception, such as a wording check.
 - The SPA must look right without motion, for people who ask their browser for reduced motion too.
 
 ## Alternatives
