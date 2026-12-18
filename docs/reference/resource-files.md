@@ -9,8 +9,9 @@ files, and the code of each problem, are in [the configuration pipeline](configu
 
 ## Resource file shape
 
-Every resource has an `id`, a `kind`, a `name` and a `formatVersion`, and the rest of its properties
-depend on its kind. An entity looks like this:
+Every resource has an `id`, a `kind` and a `formatVersion`, and every kind but `layer` has a `name`. The
+rest of its properties depend on its kind. A [customization layer](customization-layers.md#the-layer-resource)
+is named by its `target` and file path instead. An entity looks like this:
 
 ```json
 {
