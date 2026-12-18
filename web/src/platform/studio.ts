@@ -136,8 +136,14 @@ export interface ExpressionScopeFunction {
  */
 export interface ExpressionScope {
   type: string | null
-  /** Proposed (#5032): optional `group` (`'field' | 'parameter' | 'payload'`) so the panel can group parameters apart from entity fields. */
-  fields: { name: string; labelKey: string | null; type: string | null; group?: 'field' | 'parameter' | 'payload' }[]
+  /** Proposed (#5032): optional `group` (`'field' | 'parameter' | 'payload'`) and `source` so the panel shows where each Data item comes from. */
+  fields: {
+    name: string
+    labelKey: string | null
+    type: string | null
+    group?: 'field' | 'parameter' | 'payload'
+    source?: string
+  }[]
   functions: ExpressionScopeFunction[]
 }
 

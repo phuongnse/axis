@@ -23,6 +23,7 @@ import {
   type ExpressionScopeFunction,
   type StudioNames,
 } from '../platform/studio'
+import { labelText } from '../platform/studioNames'
 import { useText } from '../platform/texts'
 import { useDesignTokens, useThemeMode } from '../platform/themeMode'
 import { codeEditorTheme, sharedTheme } from './codeEditorTheme'
@@ -122,9 +123,14 @@ export default function ExpressionEditor({
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
   const narrow = useNarrowWidth()
-  const fitsLargeAndDrawer = useMinWidth(tokens.size.dialog.large + tokens.size.dialog.small + tokens.spacing.xl * 2)
+  const fitsLargeAndMediumDrawer = useMinWidth(
+    tokens.size.dialog.large + tokens.size.dialog.medium + tokens.spacing.xl * 2,
+  )
+  const fitsLargeAndSmallDrawer = useMinWidth(
+    tokens.size.dialog.large + tokens.size.dialog.small + tokens.spacing.xl * 2,
+  )
   const keepsEditorInPlace = useMinWidth(
-    tokens.size.dialog.large + tokens.size.dialog.small * 2 + tokens.spacing.xl * 2,
+    tokens.size.dialog.large + tokens.size.dialog.medium * 2 + tokens.spacing.xl * 2,
   )
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
@@ -395,15 +401,25 @@ export default function ExpressionEditor({
       )}
       {expanded &&
         (() => {
-          const rules = options().filter((option) => option.type === 'rule')
+          const allOptions = options()
+          const rules = allOptions.filter((option) => option.type === 'rule')
+          const parameterNames = allOptions
+            .filter((option) => option.type === 'parameter')
+            .map((option) => option.label)
+          const dataSources = resolveDataSources(draft(), path, names, locale)
           const modalTitle = textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)!
           const directoryTitle = textIn({ en: 'Data and functions', vi: 'Dữ liệu và hàm' }, locale)!
           const toggleDirectoryLabel = directoryOpen
             ? textIn({ en: 'Hide data and functions', vi: 'Ẩn dữ liệu và hàm' }, locale)!
             : textIn({ en: 'Show data and functions', vi: 'Hiện dữ liệu và hàm' }, locale)!
           const sideBySide = directoryOpen && !narrow
-          const leftPaneWidth = sideBySide && !fitsLargeAndDrawer ? tokens.size.dialog.medium : tokens.size.dialog.large
-          const drawerWidth = fitsLargeAndDrawer ? tokens.size.dialog.small : tokens.size.sidePanel
+          const leftPaneWidth =
+            sideBySide && !fitsLargeAndSmallDrawer ? tokens.size.dialog.medium : tokens.size.dialog.large
+          const drawerWidth = fitsLargeAndMediumDrawer
+            ? tokens.size.dialog.medium
+            : fitsLargeAndSmallDrawer
+              ? tokens.size.dialog.small
+              : tokens.size.sidePanel
           const headerHeight = 52
           return (
             <Modal
@@ -413,9 +429,9 @@ export default function ExpressionEditor({
               footer={null}
               closable={false}
               aria-label={modalTitle}
-              /* Proposed (#5032): keep the large dialog stationary on wide viewports when opening the dialog.small-wide right Data and functions drawer. */
+              /* Proposed (#5032): keep the large dialog stationary on wide viewports when opening the right Data and functions drawer. */
               style={
-                sideBySide && fitsLargeAndDrawer && keepsEditorInPlace
+                sideBySide && fitsLargeAndMediumDrawer && keepsEditorInPlace
                   ? { transform: `translateX(${drawerWidth / 2}px)` }
                   : undefined
               }
@@ -558,7 +574,14 @@ export default function ExpressionEditor({
                         />
                       </Flex>
                       <ContentInsetContext.Provider value={tokens.spacing.md}>
-                        <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
+                        <ExpressionPanel
+                          scope={scope}
+                          rules={rules}
+                          names={names}
+                          dataSources={dataSources}
+                          parameterNames={parameterNames}
+                          onPick={insertIntoDialog}
+                        />
                       </ContentInsetContext.Provider>
                     </div>
                   </div>
@@ -599,6 +622,76 @@ export default function ExpressionEditor({
     view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
+}
+
+/** Resolves human-readable source names for Fields, Parameters and Event sections from the current draft and names. */
+function resolveDataSources(
+  draft: Record<string, unknown>,
+  path: string,
+  names: StudioNames | null | undefined,
+  locale: string,
+): Partial<Record<'field' | 'parameter' | 'payload', string>> {
+  const sources: Partial<Record<'field' | 'parameter' | 'payload', string>> = {}
+  const resourceLabel = draftLabel(draft, names, locale)
+
+  const grantMatch = /^\/grants\/(\d+)\//.exec(path)
+  const grantEntity =
+    grantMatch && Array.isArray(draft.grants)
+      ? (draft.grants[Number(grantMatch[1])] as Record<string, unknown> | undefined)?.entity
+      : undefined
+  const entityName =
+    typeof grantEntity === 'string' && grantEntity !== ''
+      ? grantEntity
+      : typeof draft.entity === 'string' && draft.entity !== ''
+        ? draft.entity
+        : undefined
+  if (entityName) {
+    const entity = names?.entities.find((item) => item.name.toLowerCase() === entityName.toLowerCase())
+    sources.field =
+      (entity && names ? labelText(names, entity.labelKey, locale) : undefined) ?? entity?.name ?? entityName
+  } else if (Array.isArray(draft.fields) && resourceLabel) {
+    sources.field = resourceLabel
+  }
+
+  if (Array.isArray(draft.parameters) && resourceLabel) {
+    sources.parameter = resourceLabel
+  }
+
+  const eventMatch = /^\/steps\/(\d+)\/when$/.exec(path)
+  const stepEvent =
+    eventMatch && Array.isArray(draft.steps)
+      ? (draft.steps[Number(eventMatch[1])] as Record<string, unknown> | undefined)?.event
+      : undefined
+  const eventName =
+    typeof stepEvent === 'string' && stepEvent !== ''
+      ? stepEvent
+      : typeof draft.event === 'string' && draft.event !== ''
+        ? draft.event
+        : undefined
+  if (eventName) {
+    const foundEvent = names?.events.find((item) => item.name.toLowerCase() === eventName.toLowerCase())
+    sources.payload =
+      (foundEvent && names ? labelText(names, foundEvent.labelKey, locale) : undefined) ?? foundEvent?.name ?? eventName
+  }
+
+  return sources
+}
+
+function draftLabel(
+  draft: Record<string, unknown>,
+  names: StudioNames | null | undefined,
+  locale: string,
+): string | undefined {
+  const label = draft.label
+  const textKey =
+    typeof label === 'object' && label !== null && typeof (label as { textKey?: unknown }).textKey === 'string'
+      ? (label as { textKey: string }).textKey
+      : undefined
+  const resolved = textKey && names ? labelText(names, textKey, locale) : undefined
+  if (resolved) {
+    return resolved
+  }
+  return typeof draft.name === 'string' && draft.name !== '' ? draft.name : undefined
 }
 
 /** Inline link-styled action in the dialog body that opens or closes the Data and functions drawer. */

@@ -99,11 +99,15 @@ export function ExpressionPanel({
   scope,
   rules,
   names,
+  dataSources,
+  parameterNames,
   onPick,
 }: {
   scope: ExpressionScope | null
   rules: ScopeOption[]
   names: StudioNames | null | undefined
+  dataSources?: Partial<Record<'field' | 'parameter' | 'payload', string>>
+  parameterNames?: readonly string[]
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
@@ -114,10 +118,12 @@ export function ExpressionPanel({
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'data' | 'function'>('data')
 
-  const entries: PanelEntry[] = useMemo(
-    () => [
+  const entries: PanelEntry[] = useMemo(() => {
+    const parameters = new Set((parameterNames ?? []).map((item) => item.toLowerCase()))
+    return [
       ...(scope?.fields ?? []).map((field): PanelEntry => {
         const description = (names ? labelText(names, field.labelKey, locale) : undefined) ?? ''
+        const group = field.group ?? (parameters.has(field.name.toLowerCase()) ? 'parameter' : 'field')
         return {
           kind: 'data',
           name: field.name,
@@ -125,7 +131,8 @@ export function ExpressionPanel({
           cursorInside: false,
           valueType: field.type,
           description,
-          group: field.group ?? 'field',
+          group,
+          source: field.source ?? dataSources?.[group],
         }
       }),
       ...(scope?.functions ?? []).map((item): PanelEntry => ({
@@ -149,9 +156,8 @@ export function ExpressionPanel({
         description: '',
         group: 'rule',
       })),
-    ],
-    [scope, rules, names, locale],
-  )
+    ]
+  }, [scope, rules, names, dataSources, parameterNames, locale])
 
   const searching = search.trim() !== ''
   const columnEntries = useMemo(() => {
@@ -171,7 +177,7 @@ export function ExpressionPanel({
   const activeList = columnEntries[tab]
   const activeTitle = kindLabel(tab, locale, t)
   const activeGroups = groupEntries(tab, activeList, locale)
-  const showSubGroups = !searching && (tab === 'function' || activeGroups.length > 1)
+  const showSubGroups = !searching
   const { size, tabBarStyle } = workspaceTabRow(tokens, { bleed: inset })
 
   return (
@@ -298,11 +304,18 @@ function groupEntries(kind: EntryKind, entries: readonly PanelEntry[], locale: s
     ...[...buckets.keys()].filter((key) => !order.includes(key)),
   ]
   const texts = subGroupTexts[kind]
-  return orderedKeys.map((key) => ({
-    key,
-    label: texts[key] ? (textIn(texts[key], locale) ?? key) : key,
-    entries: buckets.get(key)!,
-  }))
+  return orderedKeys.map((key) => {
+    const grouped = buckets.get(key)!
+    const distinctSources = [
+      ...new Set(grouped.map((entry) => entry.source).filter((source): source is string => Boolean(source))),
+    ]
+    return {
+      key,
+      label: texts[key] ? (textIn(texts[key], locale) ?? key) : key,
+      source: distinctSources.length === 1 ? distinctSources[0] : undefined,
+      entries: grouped,
+    }
+  })
 }
 
 function GroupedEntryList({
@@ -313,7 +326,7 @@ function GroupedEntryList({
   onPick,
 }: {
   label: string
-  groups: { key: string; label: string; entries: PanelEntry[] }[]
+  groups: { key: string; label: string; source?: string; entries: PanelEntry[] }[]
   locale: string
   inset: number
   onPick: (text: string, cursorInside: boolean) => void
@@ -322,9 +335,23 @@ function GroupedEntryList({
   return (
     <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: `${spacing.xs}px 0` }}>
       {groups.map((group, index) => (
-        <li key={group.key} style={{ marginTop: index > 0 ? spacing.sm : 0 }}>
-          {/* Proposed (#5032): quiet sub-group label directly above its items without separating lines inside the same section. */}
-          <div
+        <li
+          key={group.key}
+          style={
+            index > 0
+              ? {
+                  marginTop: spacing.xs,
+                  paddingTop: spacing.xs,
+                  borderTop: `1px solid ${colour.borderSubtle}`,
+                }
+              : undefined
+          }
+        >
+          {/* Proposed (#5032): section divider lines sit between sections, while the section label stays directly above its items. */}
+          <Flex
+            align="baseline"
+            justify="space-between"
+            gap={spacing.xs}
             style={{
               fontSize: 12,
               lineHeight: '18px',
@@ -333,9 +360,17 @@ function GroupedEntryList({
               padding: `${spacing.xs}px ${inset}px 2px`,
             }}
           >
-            {group.label}
-          </div>
-          <EntryList label={group.label} entries={group.entries} locale={locale} inset={inset} onPick={onPick} />
+            <span>{group.label}</span>
+            {group.source && <span style={{ fontWeight: 400 }}>{group.source}</span>}
+          </Flex>
+          <EntryList
+            label={group.label}
+            entries={group.entries}
+            locale={locale}
+            inset={inset}
+            showRowSource={group.source === undefined}
+            onPick={onPick}
+          />
         </li>
       ))}
     </ul>
@@ -347,12 +382,14 @@ function EntryList({
   entries,
   locale,
   inset,
+  showRowSource = false,
   onPick,
 }: {
   label: string
   entries: PanelEntry[]
   locale: string
   inset: number
+  showRowSource?: boolean
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
@@ -373,7 +410,12 @@ function EntryList({
     >
       {entries.map((entry, index) => {
         const key = entryKey(entry)
-        const subtitle = entry.description
+        const subtitle =
+          showRowSource && entry.source
+            ? entry.description
+              ? `${entry.description} (${entry.source})`
+              : entry.source
+            : entry.description
         /* Proposed (#5032): show the clean expression type right-aligned without a leading arrow on the row. */
         const typeText = displayType(entry.valueType)
 

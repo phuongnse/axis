@@ -9,10 +9,11 @@ export interface PanelEntry {
   cursorInside: boolean
   description: string
   example?: string
-  /** Proposed (#5032): expression type or function return type, and call signature for tooltips. */
+  /** Proposed (#5032): expression type or function return type, call signature for tooltips, and Data item origin. */
   valueType?: string | null
   signature?: string
   group?: string
+  source?: string
 }
 
 const concreteTypes = new Set([
