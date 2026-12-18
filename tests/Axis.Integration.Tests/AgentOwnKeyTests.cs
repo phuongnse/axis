@@ -23,7 +23,8 @@ namespace Axis.Integration.Tests;
 /// <c>docs/reference/user-administration.md#a-persons-secrets-and-ai-connections</c>. They run NexKit's engine turn on a binding that has a <c>KeyFile</c> and find the
 /// key sent only to the host of the author's connection, and in no MCP call and no log (threat I33). A request whose author lost the secret ends the step
 /// <c>noKey</c> and the request <c>failed</c>. A provider that refuses the key ends the step <c>keyRefused</c> and the request <c>failed</c>, and the request keeps its draft, see
-/// <c>docs/reference/authoring-requests.md#states</c>.
+/// <c>docs/reference/authoring-requests.md#states</c>. A request that reads the connection records <c>last_used_at</c> on it and on its secret, over the platform role,
+/// see <c>docs/reference/platform-pages.md</c>.
 /// </summary>
 public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
@@ -58,8 +59,14 @@ public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFix
         var first = await AddRequestAsync(tenantDatabase);
         var refreshToken = await StartPlanAsync(host, http, engineAddress, Tenant, tenantDatabase, first, CancellationToken);
         var turn = host.Services.GetRequiredService<EngineTurn>();
+        Assert.True(await LastUsedIsNullAsync(platform, "person_secrets"));
+        Assert.True(await LastUsedIsNullAsync(platform, "person_ai_connections"));
 
         await AgentPlanningTests.RunTurnsAsync(turn, tenant: Tenant);
+
+        // The read for the request recorded the use on the connection and on its secret, over the platform role that may update that column alone.
+        Assert.False(await LastUsedIsNullAsync(platform, "person_secrets"));
+        Assert.False(await LastUsedIsNullAsync(platform, "person_ai_connections"));
 
         // The key reached only the host of the author's connection, and neither the binding's endpoint nor its key file was used.
         Assert.Equal("awaitingApproval", await StateAsync(tenantDatabase, first));
@@ -214,6 +221,10 @@ public sealed class AgentOwnKeyTests(PostgreSqlFixture database, NexKitEngineFix
             Assert.DoesNotContain(logs.Entries, entry => entry.Contains(value, StringComparison.Ordinal));
         }
     }
+
+    private static async Task<bool> LastUsedIsNullAsync(string platform, string table) =>
+        Convert.ToBoolean(await PostgreSqlServer.AdminScalarAsync(
+            platform, $"SELECT last_used_at IS NULL FROM platform.{table} WHERE tenant_id = '{Tenant}' AND user_id = '{UserId}'", CancellationToken));
 
     private static async Task<Guid> AddRequestAsync(string tenantDatabase)
     {

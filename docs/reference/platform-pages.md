@@ -134,8 +134,8 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
 - **Heading.** "Add secret…" is the main action, on the right of the Secrets heading row. The table
   has no view controls, so it has no Filter and no paging, see [tables](tables.md#tables).
 - **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
-  its value. Last used shows `EventTime` when the secret was used, so a person can spot unused or unexpected use, and
-  `EmptyDash` when it never was. It does not say by which request.
+  its value. Last used shows `EventTime` of the last time the agent host read the secret to run one of the person's
+  requests, so a person can spot unused or unexpected use, and `EmptyDash` when it never did. It does not say by which request.
 - **Updated**. Updated shows through `updatedColumns` and `EventTime`, last before the row
   actions. There is no Updated by, because only the signed-in person edits these rows, as [tables](tables.md#tables)
   says.
@@ -183,8 +183,8 @@ that talks to a person's AI, so there is one connection system. A connection nam
   provider's own API is used. Secret shows the name of the secret, or `EmptyDash` when the endpoint needs no key. When
   the secret no longer exists in [Secrets](#secrets), a "Missing" `StatusTag` in `attention` sits beside its name. The
   page loads the secrets with the connections, and when they fail to load, no row shows the tag.
-  Last used reads as it does in Secrets. Nothing sets Last used yet, so it stays empty until the agent host uses
-  connections.
+  Last used reads as it does in Secrets: the last time the agent host read the connection to run one of the person's
+  requests.
 - **Updated**. Updated shows as it does in Secrets, through `updatedColumns` and `EventTime`, last
   before the row actions, with no Updated by.
 - **Row action.** "Remove" with the `remove` meaning is the only one. There is no Edit icon, because the Name link opens

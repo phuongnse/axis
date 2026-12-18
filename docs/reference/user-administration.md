@@ -492,7 +492,7 @@ provider, the endpoint and the secret that a person's AI requests run on, see
   because the rows are stored against the directory row and a preview tenant is a short-lived copy that keeps none. A
   tenant's secrets and connections go with its directory row.
 - **List secrets.** `GET /api/me/secrets` answers `{ "secrets": [{ "name", "updatedAt", "lastUsedAt" }] }`, sorted by
-  `name`. `lastUsedAt` is `null` when the secret was never used. No route answers any part of a value, see
+  `name`. `lastUsedAt` is the last time the agent host read the secret for a request, and `null` when it never did. No route answers any part of a value, see
   [key policy](keys-and-data-protection.md#key-policy).
 - **Names.** A name matches `/^[A-Za-z][A-Za-z0-9_]*$/` and is kept in upper case, so names are unique without regard
   to case. A name that does not match answers `400`.
@@ -516,7 +516,7 @@ provider, the endpoint and the secret that a person's AI requests run on, see
   holds the name and no value.
 - **List connections.** `GET /api/me/ai-connections` answers `{ "connections": [{ "id", "name", "provider",
   "endpoint", "secretName", "updatedAt", "lastUsedAt" }] }`, sorted by `name` without regard to case. `endpoint`,
-  `secretName` and `lastUsedAt` are `null` when unset or never used.
+  `secretName` are `null` when unset. `lastUsedAt` is the last time the agent host read the connection for a request, and `null` when it never did.
 - **Add and replace a connection.** `POST /api/me/ai-connections` and `PUT /api/me/ai-connections/{id}` take
   `{ "name", "provider", "endpoint", "secretName" }`. The checks run in this order, and a failed one answers `400`: a
   body that is JSON, a `name` that is not empty once trimmed, a `provider` that is `anthropic` or `openai-compatible`,
