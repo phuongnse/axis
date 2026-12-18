@@ -385,6 +385,25 @@ anywhere in the response through its `source`. Bodies are always JSON.
     writes nothing.
   - A lookup's outputs need the same `source` as the operation it serves.
 
+### Connector checks
+
+The compiler reports these as compile errors, all in one pass. The
+[configuration](configuration.md#connectors) page gives the path where each code is reported.
+Activation checks the bindings instead, with `AXC0100` and `AXC0101`, see
+[Deployment bindings](#deployment-bindings).
+
+| Problem                                                                                                                                                                                                                                                                              | Code      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| A `timeout` that is not a positive ISO 8601 duration of at most `PT2M`                                                                                                                                                                                                               | `AXC0099` |
+| An operation name, or a name in an operation's `input` or `output`, or in the nested `fields` of an input, that repeats an earlier name of the same list, ignoring letter case                                                                                                       | `AXC0096` |
+| A `path` with an unbalanced `{` or `}`, or a placeholder that is not `{idempotencyKey}` and names no `path` input                                                                                                                                                                    | `AXC0097` |
+| A `path` input that is not in the `path`, is optional or is named `idempotencyKey`, a `body` input on a `GET`, or an `object` or `list` input whose `in` is not `body`                                                                                                               | `AXC0312` |
+| An `object` or `list` among the `fields` of a level-4 one, counting the input as level 1                                                                                                                                                                                             | `AXC0317` |
+| A `lookup` that names no operation of the connector, names its own operation, or names one that is not a `GET`, has no `{idempotencyKey}` in its `path`, has inputs, or has other outputs than the operation it serves, including a different `source`                               | `AXC0098` |
+| An output `source` that is not a JSON Pointer                                                                                                                                                                                                                                        | `AXC0311` |
+| An `oauth2` binding whose name the application uses as another kind elsewhere                                                                                                                                                                                                        | `AXC0310` |
+| A shape the schema refuses, such as a `method` outside `GET`, `POST`, `PUT`, `PATCH` and `DELETE`, a `source` on an input, an unknown `in`, `fields` on a scalar, an `object` or `list` without `fields` or as an output, an `in` on a nested field, or an `auth` of the wrong shape | `AXC0004` |
+
 ## Events and triggers
 
 An `event` resource names something that happened to one record. A `trigger` resource starts a
