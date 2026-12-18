@@ -28,8 +28,8 @@ it opens issues and edits only the broken links of open issues.
 3. `file <findings> <run id>`, in a job that runs no model, groups the findings, leaves out those that an
    open issue or an earlier issue of the run covers, opens at most ten issues, labels each `docs-audit`
    beside its other labels, and marks each with the run that found it. It opens the milestone issues
-   first, as [milestones](milestones.md) says, then the `unbuilt` issues, then the `untested-list` issues,
-   then one docs issue per page, and last one split issue for each
+   first, as [milestones](milestones.md) says, then one `bug` issue per page for its `unbuilt` findings, then
+   the `untested-list` issues, then one docs issue per page, and last one split issue for each
    doc past the size mark of [how the docs stay correct](../../../docs/writing-docs.md#how-the-docs-stay-correct).
    It prints each finding the cap leaves out, and the next run of that finding's page reports it again.
 
@@ -50,14 +50,20 @@ the script, flag, file or folder exists and does what the text says. Check it ag
 A statement that a linked doc contradicts is `wrong`, and that doc's file and line are the evidence. A rule
 the file restates instead of linking to its home is `standard`.
 
-Report each finding with the page and line, the statement, the evidence (file and line), and one kind:
+For an agreed rule, not marked planned, that the code does not follow, read the "Done when" of each milestone in
+[the roadmap](../../../docs/roadmap.md#milestones). When one names the work, the kind is `unmarked` and `milestone`
+holds its name, such as `M40`. When none does, the kind is `unbuilt`.
+
+Report each finding with the page and line, the statement, the evidence (file and line), one kind, and for
+`unmarked` the milestone:
 
 | Kind | What it is |
 | --- | --- |
 | `wrong` | The page says what the code does not do, and nothing marks it planned |
 | `built` | A rule is marked planned, and the code already does it |
 | `missing` | The code does something a user, operator or author meets, and no page says it |
-| `unbuilt` | An agreed rule, not marked planned, that the code does not follow |
+| `unbuilt` | An agreed rule, not marked planned, that the code does not follow and that no milestone's "Done when" names |
+| `unmarked` | An agreed rule, not marked planned, that the code does not follow and that a milestone's "Done when" names |
 | `untested-list` | A list of what the code defines with no test that compares it with the code |
 | `standard` | Progress, history, a rule stated twice, a marker in a sentence |
 
@@ -70,20 +76,4 @@ Report each finding with the page and line, the statement, the evidence (file an
 
 ## What the issues look like
 
-The file step writes them, so this is what to expect, not what to do:
-
-- One docs issue per page, labelled `documentation`, with every `wrong`, `built`, `missing` and
-  `standard` finding of that page as an acceptance criterion. It is also labelled `bug` when it holds
-  a `wrong` finding, as [how the docs stay correct](../../../docs/writing-docs.md#how-the-docs-stay-correct) says.
-- One `bug` issue per `unbuilt` finding, and one test issue per `untested-list` finding, labelled
-  `documentation`.
-- One milestone issue per milestone whose GitHub close and roadmap row disagree, labelled `documentation`, as
-  [milestones](milestones.md) says. Its hidden `docs-audit milestone` marker holds the milestone, so an open one stops a second.
-- One split issue per doc past the size mark, labelled `documentation`. It gives the doc's word count and asks
-  to split the page by topic. Its hidden `docs-audit split` marker holds the page, so an open one stops a second.
-- Each issue carries the `docs-audit` label, which is its home, as [how issues run](../../../docs/delivery.md#how-issues-run)
-  says, so it is in no milestone. It links the page and the code it rests on, and carries a hidden
-  `docs-audit` marker, so a later run leaves it alone while it is open, and NexKit's marker of the run
-  that opened it.
-- A code or test issue's marker holds the page, the kind and the statement with its spaces and case
-  normalised, not the line, so a moved line or a repeated finding opens no second issue.
+The file step writes the issues. [What the issues look like](issues.md) says what to expect, not what to do.

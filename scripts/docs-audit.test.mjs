@@ -92,6 +92,22 @@ describe('parseAnswer', () => {
     assert.deepEqual(parseAnswer(text), [])
   })
 
+  test('keeps an unmarked finding that names a milestone and drops one that names none', () => {
+    const text = JSON.stringify({
+      structured_output: {
+        findings: [
+          finding('docs/a.md', 3, 'unmarked', { milestone: 'M40' }),
+          finding('docs/a.md', 4, 'unmarked'),
+          finding('docs/a.md', 5, 'unmarked', { milestone: 'later' }),
+        ],
+      },
+    })
+    assert.deepEqual(
+      parseAnswer(text).map((f) => f.line),
+      [3],
+    )
+  })
+
   test('fails on an answer without findings', () => {
     assert.throws(() => parseAnswer(JSON.stringify({ result: '{}' })), /no findings/)
   })
@@ -433,6 +449,59 @@ describe('issuesFrom', () => {
     )
     assert.equal(issues.length, maxIssues)
     assert.deepEqual(leftOut, found.slice(-9))
+  })
+
+  test('puts an unmarked finding in its page docs issue, asking for the milestone marker, beside a wrong finding, with no code issue', () => {
+    const { issues } = issuesFrom(
+      [finding('docs/a.md', 3, 'unmarked', { milestone: 'M40' }), finding('docs/a.md', 9, 'wrong')],
+      [],
+      42,
+    )
+    assert.equal(issues.length, 1)
+    assert.equal(issues[0].title, 'The docs of docs/a.md match the code')
+    assert.deepEqual(issues[0].labels, ['documentation', 'bug', 'docs-audit'])
+    assert.match(issues[0].body, /Unmarked: .*docs\/a\.md:3/)
+    assert.match(issues[0].body, /_\(planned for M40\)_/)
+    assert.match(issues[0].body, /Wrong: .*docs\/a\.md:9/)
+    assert.doesNotMatch(issues[0].body, /The code follows/)
+  })
+
+  test('labels a docs issue of unmarked findings only documentation, without bug', () => {
+    const { issues } = issuesFrom([finding('docs/a.md', 3, 'unmarked', { milestone: 'M40' })], [], 1)
+    assert.deepEqual(issues.map((i) => i.labels), [['documentation', 'docs-audit']])
+  })
+
+  test('gives the unbuilt findings of one page one bug issue with a criterion and a marker per finding, and another page its own', () => {
+    const { issues } = issuesFrom(
+      [
+        finding('docs/a.md', 5, 'unbuilt'),
+        finding('docs/a.md', 8, 'unbuilt'),
+        finding('docs/a.md', 11, 'unbuilt'),
+        finding('docs/b.md', 7, 'unbuilt'),
+      ],
+      [],
+      1,
+    )
+    assert.deepEqual(
+      issues.map((i) => [i.title, i.labels]),
+      [
+        ['The code follows the rules of docs/a.md', ['bug', 'docs-audit']],
+        ['The code follows the rule at docs/b.md:7', ['bug', 'docs-audit']],
+      ],
+    )
+    const [pageA] = issues
+    assert.equal(pageA.body.match(/^- \[ \] \[docs\/a\.md:\d+\]/gm).length, 3)
+    assert.equal(pageA.body.match(/<!-- docs-audit code docs\/a\.md unbuilt statement at \d+\. -->/g).length, 3)
+  })
+
+  test('leaves out an unbuilt finding that an open issue marks, and keeps the new finding of the page alone', () => {
+    const open = ['<!-- docs-audit code docs/a.md unbuilt statement at 5. -->']
+    const { issues } = issuesFrom([finding('docs/a.md', 5, 'unbuilt'), finding('docs/a.md', 9, 'unbuilt')], open, 1)
+    assert.equal(issues.length, 1)
+    assert.equal(issues[0].title, 'The code follows the rule at docs/a.md:9')
+    assert.match(issues[0].body, /Statement at 9\./)
+    assert.doesNotMatch(issues[0].body, /Statement at 5\./)
+    assert.deepEqual(issues[0].body.match(/<!-- docs-audit code .* -->/g), ['<!-- docs-audit code docs/a.md unbuilt statement at 9. -->'])
   })
 })
 

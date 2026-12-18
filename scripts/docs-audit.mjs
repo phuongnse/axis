@@ -14,8 +14,10 @@ import { splitIssueWords, splitTargetWords } from './lib/docs/sizes.mjs'
 //   node scripts/docs-audit.mjs file <findings> <run id>
 //                                                  opens a NexKit issue for each group of findings that no open
 //                                                  issue covers: a milestone whose GitHub close and roadmap row
-//                                                  disagree first, then code and test fixes, then a split issue for
-//                                                  each doc past the size mark, at most ten, the rest printed
+//                                                  disagree first, then one code issue per page for its unbuilt
+//                                                  findings and the test fixes, then a docs issue per page, then a
+//                                                  split issue for each doc past the size mark, at most ten, the
+//                                                  rest printed
 //   node scripts/docs-audit.mjs homes <links>     asks Claude Code once, with read-only tools, for the new home of
 //                                                  each broken link that scripts/check-issue-links.mjs listed
 //
@@ -29,13 +31,14 @@ export const shares = 4
 export const maxIssues = 10
 export const groupSize = 8
 export const readers = 4
-export const kinds = ['wrong', 'built', 'missing', 'unbuilt', 'untested-list', 'standard']
-const docsKinds = new Set(['wrong', 'built', 'missing', 'standard'])
+export const kinds = ['wrong', 'built', 'missing', 'unbuilt', 'unmarked', 'untested-list', 'standard']
+const docsKinds = new Set(['wrong', 'built', 'missing', 'unmarked', 'standard'])
 const kindNames = {
   wrong: 'Wrong: the page says what the code does not do',
   built: 'Built: marked planned, and the code already does it',
   missing: 'Missing: the code does it, and no page says it',
-  unbuilt: 'Unbuilt: an agreed rule that the code does not follow',
+  unbuilt: 'Unbuilt: an agreed rule that the code does not follow, and that no milestone names',
+  unmarked: 'Unmarked: an agreed rule that the code does not follow, and that a milestone names but the page does not mark planned',
   'untested-list': 'Untested list: a list of what the code defines, with no test that compares it',
   standard: 'Standard: the page breaks writing the docs',
 }
@@ -64,6 +67,7 @@ export const findingsSchema = {
             },
           },
           recommendation: { type: 'string' },
+          milestone: { type: 'string' },
         },
       },
     },
@@ -114,11 +118,20 @@ function outputOf(text) {
   return answer.structured_output ?? (typeof answer.result === 'string' ? resultJson(answer) : answer.result)
 }
 
-/** Returns the findings from Claude Code's JSON answer. */
+/**
+ * Returns the findings from Claude Code's JSON answer. A finding with no evidence is dropped, and so is an unmarked
+ * one that names no milestone, since its criterion cannot name the marker without the milestone.
+ */
 export function parseAnswer(text) {
   const output = outputOf(text)
   if (!output || !Array.isArray(output.findings)) throw new Error('the answer holds no findings')
-  return output.findings.filter((f) => kinds.includes(f.kind) && f.page && f.evidence?.length)
+  return output.findings.filter(
+    (f) =>
+      kinds.includes(f.kind) &&
+      f.page &&
+      f.evidence?.length &&
+      (f.kind !== 'unmarked' || /^M\d+$/.test(f.milestone ?? '')),
+  )
 }
 
 /** Returns the homes from Claude Code's JSON answer. */
@@ -146,8 +159,21 @@ function evidence(finding) {
   return finding.evidence.map((e) => `${link(e.file, e.line)}${e.note ? `, ${e.note}` : ''}`).join('; ')
 }
 
+// An unmarked finding asks for the marker only, and planned work says where it goes, so the rule is not repeated here.
+function docsCriterion(f) {
+  const fix =
+    f.kind === 'unmarked'
+      ? ` Add \`_(planned for ${f.milestone})_\` where [planned work](${repository}/blob/main/docs/writing-docs.md#planned-work) says it goes.`
+      : ''
+  return (
+    `${kindNames[f.kind]}. ${link(f.page, f.line)}: ${f.statement}${fix} Evidence: ${evidence(f)}.` +
+    (f.recommendation ? ` Recommended: ${f.recommendation}` : '')
+  )
+}
+
 // NexKit reads its marker only on the first line, so text the issue quotes cannot forge it.
-function body(text, group, key, runId, criteria) {
+// markers lists the [group, key] pair of each finding the issue covers, and each gets its own marker line.
+function body(text, markers, runId, criteria) {
   return [
     `<!-- nexkit:workflow docs-audit.yml ${runId} -->`,
     text,
@@ -160,11 +186,10 @@ function body(text, group, key, runId, criteria) {
     '',
     ...criteria.map((c) => `- [ ] ${c}`),
     '',
-    marker(group, key),
+    ...markers.map(([group, key]) => marker(group, key)),
   ].join('\n')
 }
 
-const codeKinds = ['unbuilt', 'untested-list']
 // Every issue the audit opens has its home label, as docs/delivery.md#how-issues-run says.
 const homeLabel = 'docs-audit'
 
@@ -195,10 +220,11 @@ export function milestoneFindings(statuses, githubMilestones, markers) {
 }
 
 /**
- * Groups the findings into issues: milestone issues first, then code and test fixes, then docs pages, then a split
- * issue for each doc past splitIssueWords. Leaves out what an open issue or an earlier issue of this run covers,
- * keeps at most ten, and returns the findings past the cap as leftOut. docWords lists { page, words } for each doc,
- * and milestones lists what milestoneFindings returns.
+ * Groups the findings into issues: milestone issues first, then one code issue per page for its unbuilt findings
+ * and the test fixes, then docs pages, then a split issue for each doc past splitIssueWords. Each unbuilt finding
+ * has its own marker, so one that an open issue covers is left out and the page's issue holds the rest. Leaves out
+ * what an open issue or an earlier issue of this run covers, keeps at most ten, and returns the findings past the
+ * cap as leftOut. docWords lists { page, words } for each doc, and milestones lists what milestoneFindings returns.
  */
 export function issuesFrom(findings, openBodies, runId, docWords = [], milestones = []) {
   const built = new Set()
@@ -238,8 +264,7 @@ export function issuesFrom(findings, openBodies, runId, docWords = [], milestone
           `The roadmap row and the close of a milestone must agree, as [the life of a milestone](${repository}/blob/main/docs/delivery.md#the-life-of-a-milestone) says.`,
           'Concepts: none. This changes how the docs are kept.',
         ].join('\n\n'),
-        'milestone',
-        m.milestone,
+        [['milestone', m.milestone]],
         runId,
         [
           `The roadmap row of ${m.milestone} reads Done, and each \`_(planned for ${m.milestone})_\` marker is removed where built or moved as docs/writing-docs.md#planned-work says.`,
@@ -248,27 +273,58 @@ export function issuesFrom(findings, openBodies, runId, docWords = [], milestone
       ),
     })
   }
-  for (const f of codeKinds.flatMap((kind) => findings.filter((x) => x.kind === kind))) {
-    const group = f.kind === 'unbuilt' ? 'code' : 'test'
+  const unbuiltByPage = new Map()
+  for (const f of findings.filter((x) => x.kind === 'unbuilt')) {
+    if (!unbuiltByPage.has(f.page)) unbuiltByPage.set(f.page, [])
+    unbuiltByPage.get(f.page).push(f)
+  }
+  for (const [page, list] of unbuiltByPage) {
+    // Each finding has its own marker: one that an open issue covers, or an earlier finding of this run, is left out.
+    const fresh = []
+    for (const f of list) {
+      const key = findingKey(f)
+      if (covered('code', key)) continue
+      built.add(`code ${key}`)
+      fresh.push(f)
+    }
+    if (!fresh.length) continue
+    candidates.push({
+      found: fresh,
+      issue: {
+        title:
+          fresh.length === 1 ? `The code follows the rule at ${page}:${fresh[0].line}` : `The code follows the rules of ${page}`,
+        labels: ['bug', homeLabel],
+        body: body(
+          `The docs audit read ${link(page)} and found agreed rules that the code does not follow. No milestone names them.\n\n` +
+            'Concepts: the ones the page names.',
+          fresh.map((f) => ['code', findingKey(f)]),
+          runId,
+          [
+            ...fresh.map(
+              (f) =>
+                `${link(f.page, f.line)}: ${f.statement} The code follows it, with a test that shows it. Evidence: ${evidence(f)}.` +
+                (f.recommendation ? ` Recommended: ${f.recommendation}` : ''),
+            ),
+            'The tests of the changed code pass.',
+          ],
+        ),
+      },
+    })
+  }
+  for (const f of findings.filter((x) => x.kind === 'untested-list')) {
     const key = findingKey(f)
-    add(group, key, [f], {
-      title:
-        f.kind === 'unbuilt'
-          ? `The code follows the rule at ${f.page}:${f.line}`
-          : `A test compares the list at ${f.page}:${f.line} with the code`,
-      labels: f.kind === 'unbuilt' ? ['bug'] : ['documentation'],
+    add('test', key, [f], {
+      title: `A test compares the list at ${f.page}:${f.line} with the code`,
+      labels: ['documentation'],
       body: body(
         `${kindNames[f.kind]}. ${link(f.page, f.line)}: ${f.statement}\n\nEvidence: ${evidence(f)}.` +
           (f.recommendation ? `\n\nRecommended: ${f.recommendation}` : ''),
-        group,
-        key,
+        [['test', key]],
         runId,
-        f.kind === 'unbuilt'
-          ? ['The code follows the rule, with a test that shows it.', 'The tests of the changed code pass.']
-          : [
-              'A unit test reads the list from the doc and from the code each run and fails on each entry that one side lacks.',
-              'The test runs in `scripts/test.sh` and passes on `main`.',
-            ],
+        [
+          'A unit test reads the list from the doc and from the code each run and fails on each entry that one side lacks.',
+          'The test runs in `scripts/test.sh` and passes on `main`.',
+        ],
       ),
     })
   }
@@ -287,15 +343,10 @@ export function issuesFrom(findings, openBodies, runId, docWords = [], milestone
         `The docs audit read ${link(page)} against the code and found statements to fix, as ` +
           `[how the docs stay correct](${repository}/blob/main/docs/writing-docs.md#how-the-docs-stay-correct) says.\n\n` +
           'Concepts: the ones the page names.',
-        'docs',
-        page,
+        [['docs', page]],
         runId,
         [
-          ...list.map(
-            (f) =>
-              `${kindNames[f.kind]}. ${link(f.page, f.line)}: ${f.statement} Evidence: ${evidence(f)}.` +
-              (f.recommendation ? ` Recommended: ${f.recommendation}` : ''),
-          ),
+          ...list.map(docsCriterion),
           '`node scripts/check-docs.mjs` and `node scripts/check-links.mjs` pass.',
         ],
       ),
@@ -311,8 +362,7 @@ export function issuesFrom(findings, openBodies, runId, docWords = [], milestone
           `[how the docs stay correct](${repository}/blob/main/docs/writing-docs.md#how-the-docs-stay-correct) says. ` +
           `Split it by topic, as [structure](${repository}/blob/main/docs/writing-docs.md#structure) says, ` +
           'so that a feature change does not split it in passing.\n\nConcepts: none. This changes how the docs are kept.',
-        'split',
-        d.page,
+        [['split', d.page]],
         runId,
         [
           `\`${d.page}\` and each new page hold at most ${splitTargetWords.toLocaleString('en-US')} words, and the ` +
