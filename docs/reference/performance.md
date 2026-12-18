@@ -58,9 +58,9 @@ A test fails when this list and that file differ:
 | Writes | `POST /api/apps/{app}/tasks/{id}/complete`              |
 | Writes | `POST /api/apps/{app}/endpoints/{name}`                 |
 
-- **Safety net.** Each query timeout is about 30 times the p95 objective of its group: 300 ms
-  gives 10 s for `Data:QueryTimeout`, and 500 ms gives 15 s for `Data:WriteTimeout`. It stops only a
-  runaway statement, so it never replaces the objective. See
+- **Safety net.** The read and write query timeouts are about 30 times the p95 objective of their
+  groups: 300 ms gives 10 s for `Data:QueryTimeout`, and 500 ms gives 15 s for `Data:WriteTimeout`.
+  It stops only a runaway statement, so it never replaces the objective. See
   [data settings](host-settings.md#data-settings).
 - **Same metrics in production.** Each objective uses a metric that the hosts already export, so an
   operator can watch the same numbers on a running installation. Axis ships no alert rule for an objective.
