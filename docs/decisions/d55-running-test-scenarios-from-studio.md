@@ -14,10 +14,11 @@ that a separate publisher runs ([D47](d47-publishing-from-studio.md)).
 
 - **A test is a publish request.** Studio stores a request of its own kind, `test`, which holds a
   snapshot of the folder and, optionally, the names of the scenarios to run. With no names, every
-  scenario runs. The author role is enough, because a test changes no tenant, and a test writes no
-  audit record and makes no release.
-- **The publisher runs it with a scenario role.** Only the publisher runs a `test` request, through a
-  separate PostgreSQL role, set in `Scenarios:ServerConnectionString`, that may create databases and owns no
+  scenario runs. A scenario test needs only the author role, because it changes no tenant, and a test
+  writes no audit record and makes no release. A `test` that names a package instead is a package
+  test, which runs no scenario and has its own rule, see [test](../reference/authoring-publishing.md#test).
+- **The publisher runs a scenario test with a scenario role.** Only the publisher runs a scenario test,
+  through a separate PostgreSQL role, set in `Scenarios:ServerConnectionString`, that may create databases and owns no
   tenant database. It runs each scenario as `Axis.Scenarios` does, in a new database that it drops at
   the end, pass or fail. The server never gains the right to create databases, and the request
   touches the tenant database only to store its status and outcome.
