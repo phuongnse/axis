@@ -21,10 +21,10 @@ installation chooses either.
   not know which model is behind it. A call hands the adapter the system text, the messages, the tool
   definitions and an output limit, and gets back text, tool calls and token counts. The limit is never
   above the binding's `MaxOutputTokens`. A new provider is a new adapter, and nothing else changes.
-- **Retries.** When the provider answers that it is rate limited, with status 429 or, for `anthropic`,
-  529, the call waits as `Retry-After` asks, at most 60 seconds, or 1, 2 and 4 seconds, and tries
-  again. After four attempts, or on any other error, it fails with a message that names the binding
-  and the status code, never the response body or a header.
+- **Retries.** A status of 429 means the provider is rate limited. A status of 529 means it is overloaded,
+  whichever provider sends it. Every binding retries both. The call waits as `Retry-After` asks, at most 60
+  seconds, or 1, 2 and 4 seconds, and tries again. After four attempts, or on any other error, it fails with
+  a message that names the binding and the status code, never the response body or a header.
 - **Tokens.** Each call reports its input, cached and output tokens and writes one log line with the binding,
   the model and the input and output tokens. The input counts its cached tokens too. Only `anthropic` reports
   cached tokens, as its cache reads, and `openai-compatible` reports 0.
