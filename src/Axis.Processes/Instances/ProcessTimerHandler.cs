@@ -173,9 +173,20 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
         }
 
         // A repeat that waits between two passes: the due pass starts at its start step, so a retry runs it again, and the live passes are cancelled.
-        var model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
-        var process = model.Processes.Single(candidate => candidate.Id == instance.ProcessId);
-        if (process.TryFindStep(instance.Step, out var failing) && failing is RepeatStepModel repeat)
+        // When the release cannot be read, which may be why the resume threw, the instance fails with no passes to cancel.
+        RepeatStepModel? repeat = null;
+        try
+        {
+            var model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
+            var process = model.Processes.Single(candidate => candidate.Id == instance.ProcessId);
+            repeat = process.TryFindStep(instance.Step, out var failing) ? failing as RepeatStepModel : null;
+        }
+        catch (InvalidOperationException)
+        {
+            // The release is gone or does not compile, so no repeat is known and the instance fails below.
+        }
+
+        if (repeat is not null)
         {
             var input = new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null };
             if (!await CancelRepeatPassesAsync(context, instanceId, repeat, revision, input, instance.Now, cancellationToken))

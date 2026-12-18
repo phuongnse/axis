@@ -128,6 +128,33 @@ public sealed class ProcessTimerTests(ProcessStepFixture fixture) : IClassFixtur
         Assert.Equal(audit, await fixture.SystemAuditActionsAsync(instanceId));
     }
 
+    [Fact]
+    public async Task Timer_of_an_instance_whose_release_cannot_be_read_still_fails_the_instance()
+    {
+        var subjectId = await fixture.InsertRequestAsync(500m, 1);
+        var instanceId = await fixture.StartAsync("TimerWait", subjectId, fixture.FirstReleaseId);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(instanceId)).State);
+
+        // A release id the worker has not cached and the database does not hold, so the model load throws in the resume and in the failure callback.
+        await fixture.ScalarAsync(
+            "UPDATE axis.process_instances SET release_id = @release WHERE id = @id RETURNING 1",
+            ("release", Guid.NewGuid()),
+            ("id", instanceId));
+        await MakeTimerDueAsync(instanceId);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Failed, "pause", true), await FailedInstanceAsync(instanceId));
+        Assert.Equal(0L, await WorkItemCountAsync(instanceId));
+        Assert.Equal([AuditActions.ProcessFailed], await fixture.SystemAuditActionsAsync(instanceId));
+    }
+
+    private async Task<(string State, string Step, bool Ended)> FailedInstanceAsync(Guid instanceId)
+    {
+        var instance = await fixture.InstanceAsync(instanceId);
+        return (instance.State, instance.Step, instance.Ended);
+    }
+
     private async Task MakeTimerDueAsync(Guid instanceId) =>
         await fixture.ScalarAsync(
             "UPDATE axis.process_work_items SET due_at = now() - interval '1 minute' WHERE process_instance_id = @id AND kind = @kind RETURNING 1",
