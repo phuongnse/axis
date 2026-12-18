@@ -8,6 +8,7 @@ import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField } from '../platform/AxisField'
+import { ContentInsetContext } from '../platform/contentInsetContext'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FieldHelpContext } from '../platform/fieldHelpContext'
 import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
@@ -397,12 +398,24 @@ export default function ExpressionEditor({
               open
               width={tokens.size.dialog.large}
               title={textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)}
-              /* Proposed (#5032): size naturally while Data and functions is folded, and fix dialog height while expanded so searching never jumps the modal. */
-              styles={
-                directoryOpen
+              /* Proposed (#5032): frame the modal header, section rule, and footer with full-width borderSubtle lines, and keep natural height while Data and functions is folded. */
+              styles={{
+                ...(directoryOpen
                   ? { container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }
-                  : undefined
-              }
+                  : {}),
+                header: {
+                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
+                  borderBottom: `1px solid ${tokens.colour.borderSubtle}`,
+                },
+                body: {
+                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
+                },
+                footer: {
+                  marginTop: 0,
+                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
+                  borderTop: `1px solid ${tokens.colour.borderSubtle}`,
+                },
+              }}
               footer={
                 <DialogFooter
                   finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
@@ -418,51 +431,53 @@ export default function ExpressionEditor({
               destroyOnHidden
             >
               <PartBoundary>
-                <SectionParts>
-                  <SectionPart testId="studio-expression-dialog-editor">
-                    {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
-                    <AxisField label={name} help={resolvedHelp} required={required}>
-                      <ExpressionEditor
-                        application={application}
-                        resourceId={resourceId}
-                        path={path}
-                        name={name}
-                        value={dialogDraft}
-                        required={required}
-                        draft={draft}
-                        options={options}
-                        names={names}
-                        inDialog
-                        onView={(view) => (dialogView.current = view)}
-                        onChange={(_, next) => setDialogDraft(next ?? '')}
-                      />
-                    </AxisField>
-                    <div style={{ marginTop: tokens.spacing.md }}>
-                      <ExpressionOperatorStrip onPick={insertIntoDialog} />
-                    </div>
-                  </SectionPart>
-                  {/* Proposed (#5032): keep Data and functions folded by default so the dialog opens lightly on the editor and quick operations. */}
-                  <SectionPart
-                    testId="studio-expression-directory"
-                    heading={{
-                      title: directoryTitle,
-                      line: textIn(
-                        {
-                          en: 'Browse or search fields, parameters, functions and rules.',
-                          vi: 'Xem hoặc tìm trường, tham số, hàm và quy tắc.',
-                        },
-                        locale,
-                      )!,
-                    }}
-                    fold={{
-                      open: directoryOpen,
-                      onToggle: () => setDirectoryOpen((was) => !was),
-                      title: directoryTitle,
-                    }}
-                  >
-                    <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
-                  </SectionPart>
-                </SectionParts>
+                <ContentInsetContext.Provider value={tokens.spacing.lg}>
+                  <SectionParts>
+                    <SectionPart testId="studio-expression-dialog-editor">
+                      {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
+                      <AxisField label={name} help={resolvedHelp} required={required}>
+                        <ExpressionEditor
+                          application={application}
+                          resourceId={resourceId}
+                          path={path}
+                          name={name}
+                          value={dialogDraft}
+                          required={required}
+                          draft={draft}
+                          options={options}
+                          names={names}
+                          inDialog
+                          onView={(view) => (dialogView.current = view)}
+                          onChange={(_, next) => setDialogDraft(next ?? '')}
+                        />
+                      </AxisField>
+                      <div style={{ marginTop: tokens.spacing.md }}>
+                        <ExpressionOperatorStrip onPick={insertIntoDialog} />
+                      </div>
+                    </SectionPart>
+                    {/* Proposed (#5032): keep Data and functions folded by default so the dialog opens lightly on the editor and quick operations. */}
+                    <SectionPart
+                      testId="studio-expression-directory"
+                      heading={{
+                        title: directoryTitle,
+                        line: textIn(
+                          {
+                            en: 'Browse or search fields, parameters, functions and rules.',
+                            vi: 'Xem hoặc tìm trường, tham số, hàm và quy tắc.',
+                          },
+                          locale,
+                        )!,
+                      }}
+                      fold={{
+                        open: directoryOpen,
+                        onToggle: () => setDirectoryOpen((was) => !was),
+                        title: directoryTitle,
+                      }}
+                    >
+                      <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
+                    </SectionPart>
+                  </SectionParts>
+                </ContentInsetContext.Provider>
               </PartBoundary>
             </Modal>
           )
