@@ -96,8 +96,11 @@ loop, because its own limits end it.
 - **Gathering.** `gather` is optional. Its `into` names a list variable of the process, and its `value` is
   an expression. When a pass ends without a skip, `value` is evaluated and added to the list. Values are
   added in the order of the passes, so the list follows the items. See [variables](processes.md#variables).
-- **Stopping early.** `stopWhen` is a boolean expression, checked after each pass. When it is true, no new
-  pass starts, the passes still running are cancelled, and the repeat goes on to `next`.
+- **Stopping early.** `stopWhen` is a boolean expression, checked after each pass, before `while`, `until`
+  and the limits. When it is true, no new pass starts, the passes still running or waiting for their turn are
+  cancelled and their open tasks closed, and the repeat goes on to `next` with the values gathered from its
+  completed passes. A run-time error in it fails the `end` step of the pass that ended, with the problem
+  `expressionFailed`.
 - **Waiting between passes.** `waitBetween` is a fixed-length duration, by the rule of a task's `dueIn`.
   After a pass, the instance waits that long before the next one starts, as it waits at a timer. See
   [timer step](process-flow.md#timer-step).

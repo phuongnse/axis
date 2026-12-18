@@ -614,8 +614,130 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         Assert.Contains("\"code\": \"limit\"", failed.Problem, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A repeat body of the task <c>reviewLine</c>, whose outcome <c>approve</c> reaches the decision <c>route</c>. The decision sends pass 1 to <c>mark</c>,
+    /// which sets the title to <c>x</c>, and any other pass straight to the end <c>lineDone</c>.
+    /// </summary>
+    private const string ReviewThenMarkFirst = """
+        [
+          {
+            "name": "reviewLine",
+            "type": "task",
+            "label": { "textKey": "shipment.review" },
+            "assignee": { "user": "'maria'" },
+            "form": "ShipmentReview",
+            "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "route" }]
+          },
+          {
+            "name": "route",
+            "type": "decision",
+            "branches": [{ "name": "first", "when": "line.number == 1", "next": "mark" }],
+            "otherwise": "lineDone"
+          },
+          { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "lineDone" },
+          { "name": "lineDone", "type": "end" }
+        ]
+        """;
+
+    [Fact]
+    public async Task A_stop_when_ends_a_for_each_repeat_early_cancels_its_running_and_waiting_passes_and_gathers_only_the_completed_ones()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-stop-when.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e61",
+                    "RepeatStopWhen",
+                    """
+                    "forEach": "lines", "as": "line", "atOnce": 2, "stopWhen": "title == 'x'", "gather": { "into": "checkedSkus", "value": "line.item.sku" }
+                    """,
+                    ReviewThenMarkFirst,
+                    "reviewLine",
+                    """[{ "name": "checkedSkus", "type": "text", "list": true }]""")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1), ("D", 1), ("E", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatStopWhen", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        var tasks = await fixture.TasksAsync(instanceId);
+        Assert.Equal(2, tasks.Count);
+        Assert.Equal([1, 2], [await TaskPassAsync(tasks[0].Id), await TaskPassAsync(tasks[1].Id)]);
+
+        var answered = await fixture.AnswerAndCommitAsync(model, release, tasks[0].Id, "maria", "approve", CancellationToken);
+        Assert.Equal(TaskCompletionOutcome.Completed, answered.Outcome);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal(
+            [
+                (1, ProcessStarts.Completed),
+                (2, ProcessStarts.Cancelled),
+                (3, ProcessStarts.Cancelled),
+                (4, ProcessStarts.Cancelled),
+                (5, ProcessStarts.Cancelled),
+            ],
+            await PassesAsync(instanceId));
+        Assert.Equal(ProcessTasks.Closed, Assert.Single(await fixture.TasksAsync(instanceId), task => task.Id == tasks[1].Id).State);
+        JsonAssert.Equal(new JsonObject { ["checkedSkus"] = new JsonArray("A") }, await VariablesAsync(instanceId));
+        Assert.Equal(0L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id", ("id", instanceId)));
+    }
+
+    [Fact]
+    public async Task A_stop_when_that_fails_at_run_time_fails_the_end_of_its_pass_and_takes_the_repeats_expression_entry()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-stop-when-failure.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e62",
+                    "RepeatStopWhenFailure",
+                    """
+                    "forEach": "lines", "as": "line", "stopWhen": "1 / 0 > 0",
+                    "onError": [{ "error": "expression", "next": "done" }]
+                    """,
+                    EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatStopWhenFailure", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Failed), (2, ProcessStarts.Cancelled)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "check" && row.Error is not null);
+        Assert.StartsWith("The stopWhen of the step 'check' failed", failed.Error, StringComparison.Ordinal);
+        Assert.Contains("expressionFailed", failed.Problem, StringComparison.Ordinal);
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+        Assert.Equal(
+            "expression",
+            await fixture.ScalarAsync(
+                "SELECT details->>'error' FROM axis.audit_records WHERE process_instance_id = @id AND action = @action",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessErrorPathTaken)));
+    }
+
+    [Fact]
+    public async Task An_until_repeat_whose_stop_when_holds_goes_on_before_its_max_passes_check()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-stop-when-limit.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e63",
+                    "RepeatStopWhenLimit",
+                    "\"until\": \"title == 'never'\", \"maxPasses\": 1, \"stopWhen\": \"title == 'x'\"",
+                    MarkThenEnd,
+                    "mark")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatStopWhenLimit", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed)], await PassesAsync(instanceId));
+        Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), row => row.Error is not null);
+    }
+
     [Theory]
-    [InlineData("RepeatStopWhen", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e32", "\"forEach\": \"lines\", \"stopWhen\": \"title == 'x'\"", "The engine does not run the option 'stopWhen' of the repeat 'checkLines' yet.")]
     [InlineData("RepeatWaitBetween", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e33", "\"forEach\": \"lines\", \"waitBetween\": \"PT5M\"", "The engine does not run the option 'waitBetween' of the repeat 'checkLines' yet.")]
     public async Task A_repeat_with_a_kind_or_an_option_the_engine_does_not_run_fails_its_step_with_a_fixed_text(string name, string id, string properties, string text)
     {
