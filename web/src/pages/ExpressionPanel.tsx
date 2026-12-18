@@ -237,16 +237,16 @@ function OperatorStrip({
   return (
     /* Proposed (#5032): flowing Operator & Value link strip with inline group labels separated by spacing rather than hairline dividers. */
     <div role="region" aria-label={label}>
-      <Flex wrap style={{ columnGap: spacing.lg, rowGap: spacing.xs }} align="center">
+      <Flex wrap style={{ columnGap: spacing.xl, rowGap: spacing.sm }} align="center">
         {groups.map((group) => (
-          <Flex key={group.key} wrap gap={4} align="center" role="group" aria-label={group.label}>
+          <Flex key={group.key} wrap gap={spacing.xs} align="center" role="group" aria-label={group.label}>
             <span
               style={{
                 fontSize: 12,
                 lineHeight: '20px',
                 fontWeight: 500,
                 color: colour.textMuted,
-                marginRight: 2,
+                marginRight: 4,
               }}
             >
               {group.label}

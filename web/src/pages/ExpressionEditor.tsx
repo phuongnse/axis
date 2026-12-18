@@ -11,6 +11,7 @@ import { AxisField } from '../platform/AxisField'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FieldHelpContext } from '../platform/fieldHelpContext'
+import { FocusRingStyle } from '../platform/FocusRingStyle'
 import { useNarrowWidth } from '../platform/useNarrowWidth'
 import {
   checkStudioExpression,
@@ -121,8 +122,10 @@ export default function ExpressionEditor({
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
   const narrow = useNarrowWidth()
-  const fitsLargeAndDrawer = useMinWidth(tokens.size.dialog.large + tokens.size.sidePanel + tokens.spacing.xl * 2)
-  const keepsEditorInPlace = useMinWidth(tokens.size.dialog.large + tokens.size.sidePanel * 2 + tokens.spacing.xl * 2)
+  const fitsLargeAndDrawer = useMinWidth(tokens.size.dialog.large + tokens.size.dialog.small + tokens.spacing.xl * 2)
+  const keepsEditorInPlace = useMinWidth(
+    tokens.size.dialog.large + tokens.size.dialog.small * 2 + tokens.spacing.xl * 2,
+  )
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   /** The texts the editor reported as edits and the value has not yet come back with, oldest first. */
@@ -400,19 +403,20 @@ export default function ExpressionEditor({
             : textIn({ en: 'Show data and functions', vi: 'Hiện dữ liệu và hàm' }, locale)!
           const sideBySide = directoryOpen && !narrow
           const leftPaneWidth = sideBySide && !fitsLargeAndDrawer ? tokens.size.dialog.medium : tokens.size.dialog.large
+          const drawerWidth = fitsLargeAndDrawer ? tokens.size.dialog.small : tokens.size.sidePanel
           const headerHeight = 52
           return (
             <Modal
               open
-              width={sideBySide ? leftPaneWidth + tokens.size.sidePanel : tokens.size.dialog.large}
+              width={sideBySide ? leftPaneWidth + drawerWidth : tokens.size.dialog.large}
               title={null}
               footer={null}
               closable={false}
               aria-label={modalTitle}
-              /* Proposed (#5032): keep the large dialog stationary on wide viewports when opening the sidePanel-wide right Data and functions drawer. */
+              /* Proposed (#5032): keep the large dialog stationary on wide viewports when opening the dialog.small-wide right Data and functions drawer. */
               style={
                 sideBySide && fitsLargeAndDrawer && keepsEditorInPlace
-                  ? { transform: `translateX(${tokens.size.sidePanel / 2}px)` }
+                  ? { transform: `translateX(${drawerWidth / 2}px)` }
                   : undefined
               }
               styles={{
@@ -479,16 +483,13 @@ export default function ExpressionEditor({
                     <div style={{ marginTop: tokens.spacing.md }}>
                       <ExpressionOperatorStrip onPick={insertIntoDialog} />
                     </div>
-                    <div style={{ marginTop: tokens.spacing.sm }}>
-                      <AxisButton
-                        role="subtle"
-                        size="small"
-                        aria-expanded={directoryOpen}
-                        data-testid="studio-expression-directory-toggle"
-                        onClick={() => setDirectoryOpen((was) => !was)}
-                      >
-                        {toggleDirectoryLabel}
-                      </AxisButton>
+                    <div style={{ marginTop: tokens.spacing.md }}>
+                      {/* Proposed (#5032): inline link trigger for Data and functions in the dialog body (would relax the "No button looks like a link" rule if agreed). */}
+                      <DirectoryToggleLink
+                        open={directoryOpen}
+                        label={toggleDirectoryLabel}
+                        onToggle={() => setDirectoryOpen((was) => !was)}
+                      />
                     </div>
                   </div>
                   <div
@@ -598,6 +599,40 @@ export default function ExpressionEditor({
     view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
+}
+
+/** Inline link-styled action in the dialog body that opens or closes the Data and functions drawer. */
+function DirectoryToggleLink({ open, label, onToggle }: { open: boolean; label: string; onToggle: () => void }) {
+  const { colour, radius, type } = useDesignTokens()
+  const [hovered, setHovered] = useState(false)
+  return (
+    <>
+      <FocusRingStyle selector="[data-expression-directory-toggle]:focus-visible" />
+      <button
+        type="button"
+        aria-expanded={open}
+        data-expression-directory-toggle=""
+        data-testid="studio-expression-directory-toggle"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onClick={onToggle}
+        style={{
+          padding: 0,
+          border: 0,
+          borderRadius: radius.base,
+          background: 'transparent',
+          color: colour.primaryText,
+          fontFamily: type.fontFamily,
+          fontSize: type.fontSize,
+          lineHeight: '22px',
+          textDecoration: hovered ? 'underline' : 'none',
+          cursor: 'pointer',
+        }}
+      >
+        {label}
+      </button>
+    </>
+  )
 }
 
 /** Whether the viewport is at least `minWidth` pixels wide. */
