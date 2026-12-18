@@ -21,9 +21,10 @@ that a separate publisher runs ([D47](d47-publishing-from-studio.md)).
   tenant database. It runs each scenario as `Axis.Scenarios` does, in a new database that it drops at
   the end, pass or fail. The server never gains the right to create databases, and the request
   touches the tenant database only to store its status and outcome.
-- **Tests are bounded.** The scenarios of a request run one after another under a time limit, and at
-  most one `test` request per application runs at a time, in a queue of its own, so a test never
-  waits behind a publish.
+- **Tests are bounded.** The scenarios of a request run one after another under a time limit. At
+  most one `test`, `build` or `run` request per application runs at a time, in a queue apart from
+  the publish queue, so a test never waits behind a publish. Builds and runs share the queue because
+  they are the same kind of long, bounded work, and one loop holds all of it.
 - **The outcome is per scenario.** The request stores whether each scenario passed, its time and the
   failing step, so Studio opens a failure at that step. What stops a run, such as a compile error or
   the time limit, is a diagnostic of the request.
