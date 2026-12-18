@@ -226,6 +226,24 @@ internal sealed partial class ProcessStepHandler
             return;
         }
 
+        if (block is RepeatStepModel { Kind: "while" or "until" } loop
+            && await NextPassDueAsync(loop, step, evaluate, instance, input))
+        {
+            await CheckRepeatLimitsAsync(context, loop, path, instance, input, cancellationToken);
+            var nextPass = await ProcessPaths.InsertPassesAsync(
+                context.Transaction, instance.Id, loop.Name, [null], 1, loop.Start, cancellationToken, firstPass: path.Pass!.Value + 1);
+            await WorkItemQueue.EnqueueAsync(
+                context.Connection,
+                context.Transaction,
+                context.Item.TenantId,
+                ProcessStarts.StepWorkItemKind,
+                DateTimeOffset.UtcNow,
+                cancellationToken,
+                processInstanceId: instance.Id,
+                pathId: nextPass[0]);
+            return;
+        }
+
         // The list is written in the move that resumes the instance. It goes to no history row, audit record or log.
         string? variables = null;
         if (gatherVariable is not null)
@@ -235,6 +253,57 @@ internal sealed partial class ProcessStepHandler
         }
 
         await ResumeBlockAsync(context, instance, root, block.Name, next, input, cancellationToken, variables);
+    }
+
+    /// <summary>
+    /// Whether another pass of a <c>while</c> or <c>until</c> repeat is due after a pass ended: an <c>until</c> that is not true, or a <c>while</c> that is
+    /// still true. A condition that gives null counts as false. One that fails at run time fails the pass's <c>end</c> step. See
+    /// <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    private static async Task<bool> NextPassDueAsync(
+        RepeatStepModel loop,
+        ProcessStepModel step,
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
+        LoadedInstance instance,
+        JsonObject input)
+    {
+        var result = await evaluate(loop.Kind == "until" ? loop.Until! : loop.While!);
+        if (result.Error is { } error)
+        {
+            throw ExpressionFailure(loop.Kind, step, error, instance, input);
+        }
+
+        return loop.Kind == "until" ? result.Value is not true : result.Value is true;
+    }
+
+    /// <summary>
+    /// Fails the pass's <c>end</c> step with the problem <c>limit</c> when another pass of a <c>while</c> or <c>until</c> repeat would pass
+    /// <c>maxPasses</c>, <c>maxTime</c> or <c>Worker:MaxRepeatPasses</c>, checked in that order. The failure rolls back the pass's completion,
+    /// so the repeat's own <c>onError</c> entry for <c>limit</c> can take it. See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    private async Task CheckRepeatLimitsAsync(
+        WorkItemContext context,
+        RepeatStepModel loop,
+        LoadedPath path,
+        LoadedInstance instance,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (loop.MaxPasses is { } maxPasses && path.Pass >= maxPasses)
+        {
+            throw Failure($"The repeat '{loop.Name}' would pass its maxPasses of {maxPasses} passes.", instance, input, StepProblem.Limit);
+        }
+
+        if (loop.MaxTime is { } maxTime
+            && await ProcessPaths.PastAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, maxTime, cancellationToken))
+        {
+            throw Failure($"The repeat '{loop.Name}' has run past its maxTime.", instance, input, StepProblem.Limit);
+        }
+
+        if (path.Pass >= limits.MaxRepeatPasses)
+        {
+            throw RepeatLimit(loop, "Worker:MaxRepeatPasses", limits.MaxRepeatPasses, "passes", instance, input);
+        }
     }
 
     /// <summary>

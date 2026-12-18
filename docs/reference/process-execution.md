@@ -294,7 +294,12 @@ for it as written. This section says what changes when paths run at once.
   `process.timer` item for the path that waits on the repeat, and its resume starts the next pass. With
   `atOnce`, the first `atOnce` passes start together, the others wait for their turn, and each pass that
   ends starts the next waiting one. A `forEach` or `times` repeat also records the number of its passes in its
-  history row, as `totalPasses`, see [history output](process-tables.md#history-output). When the repeat ends,
+  history row, as `totalPasses`, see [history output](process-tables.md#history-output). A `while` repeat
+  checks its condition when it starts, and runs no pass when it is not true. When a `while` or `until` pass
+  ends, its transaction checks the condition, then `maxPasses`, `maxTime` and `Worker:MaxRepeatPasses`, and
+  only then inserts the next pass and starts it. A limit that is reached fails the pass's `end` step with
+  `limit`, so the repeat's `onError` entry for `limit` can take it. `maxTime` counts from the creation of the
+  first pass's row, by the database clock. When the repeat ends,
   the transaction cancels the passes still running, as under Cancelling.
 - **Gathering.** A pass that ends without a skip stores the value of `gather` in the `gathered` column
   of its path row. When the repeat ends, its transaction writes the values to the variable in the order
@@ -331,7 +336,8 @@ for it as written. This section says what changes when paths run at once.
   - `Worker:MaxRepeatItems` bounds the items of a `forEach` and the `times` of a repeat.
   - `Worker:MaxRepeatPasses` bounds the passes of one repeat. A `repeat` step reads its items, then
     checks the items limit and then the passes limit, before it writes a path. Over either, it fails
-    and starts no path.
+    and starts no path. A `while` or `until` repeat has no list of items, so it checks this limit each
+    time another pass is due, after `maxPasses` and `maxTime`.
   - Depth has no worker setting. It is a compile check, `AXC0379` in
     [compile checks](process-blocks.md#compile-checks), because the publisher cannot read a worker's
     settings.

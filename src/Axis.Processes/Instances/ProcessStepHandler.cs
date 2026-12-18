@@ -766,7 +766,27 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                     throw Failure($"The process '{process.Name}' has no step '{repeat.Next}'.", instance, input);
                 }
 
-                var items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, limits.MaxRepeatItems, instance, input, cancellationToken);
+                IReadOnlyList<Guid?> items;
+                if (repeat.Kind is "while" or "until")
+                {
+                    // A while repeat checks its condition before its first pass, and null counts as false. An until repeat always runs one pass.
+                    // See docs/reference/process-execution.md#paths.
+                    var runsFirst = true;
+                    if (repeat.Kind == "while")
+                    {
+                        var whileResult = await evaluate(repeat.While!);
+                        runsFirst = whileResult.Error is { } whileError
+                            ? throw ExpressionFailure("while", repeat, whileError, instance, input)
+                            : whileResult.Value is true;
+                    }
+
+                    items = runsFirst ? [null] : [];
+                }
+                else
+                {
+                    items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, limits.MaxRepeatItems, instance, input, cancellationToken);
+                }
+
                 if (items.Count > limits.MaxRepeatPasses)
                 {
                     // Checked after the items limit and before any path is written, see docs/reference/process-execution.md#paths.
@@ -808,7 +828,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
                 startedRepeat = repeat;
                 state = ProcessStarts.Waiting;
                 nextStep = step.Name;
-                output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["totalPasses"] = items.Count };
+                output = new JsonObject { ["state"] = ProcessStarts.Waiting };
+                if (repeat.Kind is not ("while" or "until"))
+                {
+                    // A while or until repeat does not know how many passes it runs, see docs/reference/process-tables.md#history-output.
+                    output["totalPasses"] = items.Count;
+                }
+
                 details = new JsonObject();
                 action = null;
                 break;
@@ -1192,13 +1218,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
     }
 
     /// <summary>
-    /// A <c>repeat</c> step on the main line runs only the kinds <c>forEach</c> over a child collection or a <c>references</c> field, and <c>times</c>,
-    /// with no <c>stopWhen</c> or <c>waitBetween</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
+    /// A <c>repeat</c> step on the main line runs only the kinds <c>forEach</c> over a child collection or a <c>references</c> field, <c>times</c>,
+    /// <c>while</c> and <c>until</c>, with no <c>stopWhen</c> or <c>waitBetween</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
     /// see <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     private static void RequireRunnableRepeat(RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
     {
-        if (repeat.Kind is not ("forEach" or "times"))
+        if (repeat.Kind is not ("forEach" or "times" or "while" or "until"))
         {
             throw Failure($"The engine does not run the repeat '{repeat.Name}' of kind '{repeat.Kind}' yet.", instance, input);
         }
