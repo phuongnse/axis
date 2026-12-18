@@ -7,7 +7,9 @@ import { Flex, Modal, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
+import { AxisField } from '../platform/AxisField'
 import { DialogFooter } from '../platform/DialogFooter'
+import { FieldHelpContext } from '../platform/fieldHelpContext'
 import {
   checkStudioExpression,
   fetchStudioExpressionScope,
@@ -70,6 +72,11 @@ export interface ExpressionEditorProps {
   names?: StudioNames | null
   /** Set for the editor inside the expanded dialog, which has no Expand button of its own. */
   inDialog?: boolean
+  /** Help text shown above the editor inside its expanded dialog; defaults to the enclosing AxisField's help. */
+  help?: string
+  id?: string
+  'aria-describedby'?: string
+  'aria-required'?: boolean
   /** Error state passed from the enclosing form field. */
   'aria-invalid'?: boolean
   status?: 'error'
@@ -96,6 +103,10 @@ export default function ExpressionEditor({
   options,
   names,
   inDialog = false,
+  help,
+  id,
+  'aria-describedby': describedBy,
+  'aria-required': ariaRequired,
   'aria-invalid': ariaInvalid,
   status,
   onView,
@@ -103,6 +114,8 @@ export default function ExpressionEditor({
 }: ExpressionEditorProps) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const fieldHelp = useContext(FieldHelpContext)
+  const resolvedHelp = help ?? fieldHelp
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -145,7 +158,7 @@ export default function ExpressionEditor({
     value,
     theme: editorTheme(tokens, mode, invalid ? 'error' : undefined),
     themeCompartment,
-    attributes: editorAttributes(name, invalid),
+    attributes: editorAttributes(name, invalid, id, describedBy, ariaRequired),
     attributesCompartment,
   })
 
@@ -164,7 +177,7 @@ export default function ExpressionEditor({
       value,
       theme: (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
       themeCompartment,
-      attributes: editorAttributes(name, invalid),
+      attributes: editorAttributes(name, invalid, id, describedBy, ariaRequired),
       attributesCompartment,
     }
   })
@@ -277,10 +290,10 @@ export default function ExpressionEditor({
         themeCompartment.reconfigure(
           (inDialog ? expressionTheme : boxTheme)(tokens, mode, invalid ? 'error' : undefined),
         ),
-        attributesCompartment.reconfigure(editorAttributes(name, invalid)),
+        attributesCompartment.reconfigure(editorAttributes(name, invalid, id, describedBy, ariaRequired)),
       ],
     })
-  }, [themeCompartment, attributesCompartment, tokens, mode, inDialog, name, invalid])
+  }, [themeCompartment, attributesCompartment, tokens, mode, inDialog, name, invalid, id, describedBy, ariaRequired])
 
   useEffect(() => {
     const view = viewRef.current
@@ -376,7 +389,7 @@ export default function ExpressionEditor({
         <Modal
           open
           width={tokens.size.dialog.large}
-          title={name}
+          title={textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)}
           /* Proposed (#5032): fix picker dialog height at 600px (capped by viewport) so searching or cursor filtering never jumps the dialog height. */
           styles={{ container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }}
           footer={
@@ -394,20 +407,23 @@ export default function ExpressionEditor({
           destroyOnHidden
         >
           <Flex vertical gap={tokens.spacing.md}>
-            <ExpressionEditor
-              application={application}
-              resourceId={resourceId}
-              path={path}
-              name={name}
-              value={dialogDraft}
-              required={required}
-              draft={draft}
-              options={options}
-              names={names}
-              inDialog
-              onView={(view) => (dialogView.current = view)}
-              onChange={(_, next) => setDialogDraft(next ?? '')}
-            />
+            {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
+            <AxisField label={name} help={resolvedHelp} required={required}>
+              <ExpressionEditor
+                application={application}
+                resourceId={resourceId}
+                path={path}
+                name={name}
+                value={dialogDraft}
+                required={required}
+                draft={draft}
+                options={options}
+                names={names}
+                inDialog
+                onView={(view) => (dialogView.current = view)}
+                onChange={(_, next) => setDialogDraft(next ?? '')}
+              />
+            </AxisField>
             <div style={{ borderTop: `1px solid ${tokens.colour.borderSubtle}`, paddingTop: tokens.spacing.md }}>
               <ExpressionPanel
                 scope={scope}
@@ -457,9 +473,12 @@ function boldParameter(fn: ExpressionScopeFunction, argument: number): number {
   return argument <= last ? argument : fn.parameters[last] === '…' ? last : -1
 }
 
-function editorAttributes(name: string, invalid: boolean) {
+function editorAttributes(name: string, invalid: boolean, id?: string, describedBy?: string, ariaRequired?: boolean) {
   return EditorView.contentAttributes.of({
+    ...(id ? { id } : {}),
     'aria-label': name,
+    ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+    ...(ariaRequired ? { 'aria-required': 'true' } : {}),
     ...(invalid ? { 'aria-invalid': 'true' } : {}),
   })
 }

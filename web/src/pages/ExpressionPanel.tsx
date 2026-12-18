@@ -169,63 +169,59 @@ export function ExpressionPanel({
         narrow={narrow}
         onPick={onPick}
       />
-      <div style={{ borderTop: `1px solid ${colour.borderSubtle}`, paddingTop: spacing.md }}>
-        <Flex vertical gap={spacing.md}>
-          <Input
-            allowClear
-            prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-          />
-          {searching && totalMatches === 0 ? (
-            <EmptyState text={t('shell.studio.expression.noMatch')} />
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-                gap: spacing.lg,
-                alignItems: 'start',
-              }}
-            >
-              {columnKinds.map((kind, columnIndex) => {
-                const title = kindLabel(kind, locale, t)
-                const list = columnEntries[kind]
-                const groups = groupEntries(kind, list, locale)
-                const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
-                return (
-                  <section
-                    key={kind}
-                    style={{
-                      minWidth: 0,
-                      ...(!narrow && columnIndex > 0
-                        ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.lg }
-                        : undefined),
-                    }}
-                  >
-                    {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
-                    <div style={{ marginBottom: spacing.xs }}>
-                      <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
-                        {title}
-                      </div>
-                      <FieldHelp>{textIn(kindHelpTexts[kind], locale)}</FieldHelp>
-                    </div>
-                    {list.length === 0 ? (
-                      <EmptyState text={t('shell.studio.expression.noMatch')} />
-                    ) : showSubGroups ? (
-                      <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
-                    ) : (
-                      <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
-                    )}
-                  </section>
-                )
-              })}
-            </div>
-          )}
-        </Flex>
-      </div>
+      <Input
+        allowClear
+        prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        aria-label={searchLabel}
+        placeholder={searchLabel}
+      />
+      {searching && totalMatches === 0 ? (
+        <EmptyState text={t('shell.studio.expression.noMatch')} />
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+            gap: spacing.lg,
+            alignItems: 'start',
+          }}
+        >
+          {columnKinds.map((kind, columnIndex) => {
+            const title = kindLabel(kind, locale, t)
+            const list = columnEntries[kind]
+            const groups = groupEntries(kind, list, locale)
+            const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
+            return (
+              <section
+                key={kind}
+                style={{
+                  minWidth: 0,
+                  ...(!narrow && columnIndex > 0
+                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.lg }
+                    : undefined),
+                }}
+              >
+                {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
+                <div style={{ marginBottom: spacing.xs }}>
+                  <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
+                    {title}
+                  </div>
+                  <FieldHelp>{textIn(kindHelpTexts[kind], locale)}</FieldHelp>
+                </div>
+                {list.length === 0 ? (
+                  <EmptyState text={t('shell.studio.expression.noMatch')} />
+                ) : showSubGroups ? (
+                  <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
+                ) : (
+                  <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
     </Flex>
   )
 }

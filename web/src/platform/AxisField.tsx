@@ -2,6 +2,7 @@ import { Form, type FormItemProps } from 'antd'
 import { cloneElement, forwardRef, useId, type CSSProperties, type ReactElement, type ReactNode, type Ref } from 'react'
 import { Announcement } from './Announcement'
 import { fieldClass, fieldInputClass } from './antTheme'
+import { FieldHelpContext } from './fieldHelpContext'
 import { hasOwnWidth } from './ownWidth'
 import { requiredMark } from './requiredMark'
 import { useDesignTokens } from './themeMode'
@@ -195,13 +196,15 @@ function OwnField({ label, help, error, required, hideLabel, labelAfter, childre
       >
         {requiredMark(label, { required: required === true })}
       </label>
-      <HelpedInput
-        help={help}
-        input={children}
-        id={id}
-        error={error}
-        {...(required === true ? { 'aria-required': true } : {})}
-      />
+      <FieldHelpContext.Provider value={help}>
+        <HelpedInput
+          help={help}
+          input={children}
+          id={id}
+          error={error}
+          {...(required === true ? { 'aria-required': true } : {})}
+        />
+      </FieldHelpContext.Provider>
     </div>
   )
 }
@@ -252,13 +255,15 @@ function FormField({
       {...statusItemProps(status)}
     >
       {/* Ant Design gives the one child of a named item its value, its change handler and its accessibility props. */}
-      <HelpedInput
-        help={help}
-        input={input}
-        onChange={children.props.onChange}
-        status={status}
-        labelAfter={labelAfter}
-      />
+      <FieldHelpContext.Provider value={help}>
+        <HelpedInput
+          help={help}
+          input={input}
+          onChange={children.props.onChange}
+          status={status}
+          labelAfter={labelAfter}
+        />
+      </FieldHelpContext.Provider>
     </Form.Item>
   )
 }
