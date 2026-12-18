@@ -7,6 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { saveFile } from './exports'
 import { type GraphFrame, type GraphStep, ProcessGraphCanvas } from './ProcessGraph'
 import { labelPoint } from './processLayout'
+import { choosableItems } from './processFrames'
 import type { RunState } from './inspection'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
@@ -428,6 +429,16 @@ describe('ProcessGraphCanvas', () => {
       vi.mocked(saveFile).mockClear()
       // The image library tests for SVG images, which jsdom does not have.
       vi.stubGlobal('SVGImageElement', class {})
+    })
+
+    it("gives each step in a lane that lane's label as its branch, and a step outside any lane none, in the steps' order", () => {
+      expect(choosableItems(blockSteps, lanes)).toEqual([
+        { id: 'before', label: 'Receive order' },
+        { id: 'p', label: 'Check in parallel' },
+        { id: 'a1', label: 'Check stock', branch: 'Stock' },
+        { id: 'b1', label: 'Check credit', branch: 'Credit' },
+        { id: 'after', label: 'Ship the order' },
+      ])
     })
 
     it('chooses a block by its header, draws a lane for each branch and keeps the cards inside clickable', async () => {

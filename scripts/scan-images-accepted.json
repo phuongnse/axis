@@ -41,6 +41,7 @@
     { "advisory": "CVE-2026-97048", "package": "stdlib", "found": "2026-12-16", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" },
     { "advisory": "CVE-2026-97049", "package": "stdlib", "found": "2026-12-16", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" },
     { "advisory": "CVE-2026-97053", "package": "stdlib", "found": "2026-12-16", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" },
+    { "advisory": "CVE-2026-97050", "package": "stdlib", "found": "2026-12-17", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" },
     { "advisory": "CVE-2026-97044", "package": "golang.org/x/net", "found": "2026-12-16", "reason": "Go module in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed golang.org/x/net yet" },
     { "advisory": "CVE-2026-97047", "package": "golang.org/x/net", "found": "2026-12-16", "reason": "Go module in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed golang.org/x/net yet" },
     { "advisory": "CVE-2026-116591", "package": "github.com/klauspost/compress", "found": "2026-12-11", "reason": "Go module in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed klauspost/compress yet" }

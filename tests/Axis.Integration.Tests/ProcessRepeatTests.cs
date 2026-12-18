@@ -107,6 +107,14 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
     /// <summary>A body of the single end <c>check</c>, for a repeat that the engine does not run.</summary>
     private const string EndOnly = """[{ "name": "check", "type": "end" }]""";
 
+    /// <summary>A body that sets the title of the shipment to <c>x</c> in <c>mark</c> and then ends its pass on <c>check</c>.</summary>
+    private const string MarkThenEnd = """
+        [
+          { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "check" },
+          { "name": "check", "type": "end" }
+        ]
+        """;
+
     /// <summary>A repeat over the lines whose body is the task <c>reviewLine</c> for <c>maria</c> and the end that its outcome <c>approve</c> reaches.</summary>
     private const string TaskBody = """
         [
@@ -451,24 +459,162 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task A_while_repeat_fails_its_step_with_a_fixed_text_and_no_problem_code_and_starts_no_path()
+    public async Task A_while_repeat_whose_condition_is_false_at_the_start_runs_no_pass_and_goes_on_with_its_next()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
-            ("processes/repeat-while.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e27", "RepeatWhile", "\"while\": \"title != 'x'\", \"maxPasses\": 3", EndOnly)));
+            ("processes/repeat-while.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e27", "RepeatWhile", "\"while\": \"title == 'x'\", \"maxPasses\": 3", EndOnly)));
         var shipment = await fixture.InsertShipmentAsync(("A", 1));
         var instanceId = await fixture.StartOnSubjectAsync("RepeatWhile", shipment, release, applicationModel: model);
 
         await fixture.RunUntilIdleAsync(CancellationToken);
 
-        Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
         Assert.Equal(0L, await PathCountAsync(instanceId));
-        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
-        Assert.Equal("The engine does not run the repeat 'checkLines' of kind 'while' yet.", row.Error);
-        Assert.Null(row.Problem);
+        var row = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "checkLines");
+        Assert.Null(row.Error);
+        JsonAssert.Equal(new JsonObject { ["next"] = "done" }, JsonNode.Parse(row.Output!));
+    }
+
+    [Fact]
+    public async Task An_until_repeat_whose_body_makes_its_condition_true_runs_one_pass_and_goes_on_with_its_next()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-until.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e51", "RepeatUntil", "\"until\": \"title == 'x'\", \"maxPasses\": 3", MarkThenEnd, "mark")));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntil", shipment, release, applicationModel: model);
+
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+
+        // A while or until repeat does not know its passes ahead, so its row holds no totalPasses.
+        var waiting = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "checkLines");
+        JsonAssert.Equal(new JsonObject { ["state"] = ProcessStarts.Waiting }, JsonNode.Parse(waiting.Output!));
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed)], await PassesAsync(instanceId));
+        Assert.Contains(
+            await fixture.HistoryAsync(instanceId),
+            row => row.Step == "checkLines" && row.Output is { } output && JsonNode.Parse(output)?["next"]?.GetValue<string>() == "done");
+    }
+
+    [Fact]
+    public async Task A_while_repeat_stops_once_its_body_makes_its_condition_false_on_the_second_pass()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-while-stops.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e52",
+                    "RepeatWhileStops",
+                    "\"while\": \"title != 'x'\", \"maxPasses\": 5",
+                    """
+                    [
+                      {
+                        "name": "check",
+                        "type": "decision",
+                        "branches": [{ "name": "second", "when": "pass.number == 2", "next": "mark" }],
+                        "otherwise": "keep"
+                      },
+                      { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "keep" },
+                      { "name": "keep", "type": "end" }
+                    ]
+                    """)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatWhileStops", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed)], await PassesAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task An_until_repeat_that_never_becomes_true_fails_its_end_step_with_the_problem_limit_at_max_passes()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-until-max.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e53", "RepeatUntilMax", "\"until\": \"title == 'never'\", \"maxPasses\": 2", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilMax", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Failed)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "check" && row.Error is not null);
+        Assert.Equal("The repeat 'checkLines' would pass its maxPasses of 2 passes.", failed.Error);
+        Assert.Contains("\"code\": \"limit\"", failed.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_repeat_that_reaches_max_passes_takes_its_on_error_entry_for_limit()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-until-max-handled.json",
+                Lines(
+                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e54",
+                    "RepeatUntilMaxHandled",
+                    "\"until\": \"title == 'never'\", \"maxPasses\": 2, \"onError\": [{ \"error\": \"limit\", \"next\": \"done\" }]",
+                    EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilMaxHandled", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Failed)], await PassesAsync(instanceId));
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessErrorPathTaken));
+    }
+
+    [Fact]
+    public async Task A_repeat_whose_first_pass_started_longer_ago_than_max_time_fails_its_end_step_with_the_problem_limit()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-until-time.json",
+                Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e55", "RepeatUntilTime", "\"until\": \"title == 'never'\", \"maxPasses\": 5, \"maxTime\": \"PT1M\"", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilTime", shipment, release, applicationModel: model);
+
+        // The repeat starts its first pass and the pass waits for its step.
+        Assert.True(await fixture.RunNextAsync(CancellationToken));
+        await fixture.ScalarAsync(
+            "UPDATE axis.process_paths SET created_at = now() - interval '2 minutes' WHERE process_instance_id = @id RETURNING 1",
+            ("id", instanceId));
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal([(1, ProcessStarts.Failed)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "check" && row.Error is not null);
+        Assert.Equal("The repeat 'checkLines' has run past its maxTime.", failed.Error);
+        Assert.Contains("\"code\": \"limit\"", failed.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_while_or_until_repeat_that_would_pass_max_repeat_passes_fails_its_end_step_with_the_problem_limit()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-until-worker-limit.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e56", "RepeatUntilWorkerLimit", "\"until\": \"title == 'never'\", \"maxPasses\": 5", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilWorkerLimit", shipment, release, applicationModel: model);
+
+        await using (var worker = fixture.CreateWorker(("Worker:MaxRepeatPasses", "2")))
+        {
+            while (await fixture.RunNextStepAsync(worker, CancellationToken))
+            {
+            }
+        }
+
+        Assert.Equal(ProcessStarts.Failed, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Failed)], await PassesAsync(instanceId));
+        var failed = Assert.Single(await fixture.HistoryAsync(instanceId), row => row.Step == "check" && row.Error is not null);
+        Assert.Equal("The repeat 'checkLines' would pass the limit Worker:MaxRepeatPasses of 2 passes.", failed.Error);
+        Assert.Contains("\"code\": \"limit\"", failed.Problem, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("RepeatUntil", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e31", "\"until\": \"title == 'x'\", \"maxPasses\": 3", "The engine does not run the repeat 'checkLines' of kind 'until' yet.")]
     [InlineData("RepeatStopWhen", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e32", "\"forEach\": \"lines\", \"stopWhen\": \"title == 'x'\"", "The engine does not run the option 'stopWhen' of the repeat 'checkLines' yet.")]
     [InlineData("RepeatWaitBetween", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e33", "\"forEach\": \"lines\", \"waitBetween\": \"PT5M\"", "The engine does not run the option 'waitBetween' of the repeat 'checkLines' yet.")]
     public async Task A_repeat_with_a_kind_or_an_option_the_engine_does_not_run_fails_its_step_with_a_fixed_text(string name, string id, string properties, string text)
