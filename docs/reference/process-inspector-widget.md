@@ -290,8 +290,10 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   the view opens on it. Choosing another step moves the `primary` border to it. In the designer, a step with a
   diagnostic keeps a `danger` border, see [diagnostics](process-designer.md#diagnostics). A viewer's steps show no
   handle dots.
-- **Transition labels**. A transition's label sits beside its line, on `fillSubtle`, which cuts the line. The label is
-  the author's `label` of the outcome or branch. Without one, a decision branch shows its name, and the fallback shows
+- **Transition labels**. A transition's label sits on the middle of the longest straight stretch of its route, so a
+  bent route never puts it on a corner's badge. Its background cuts the line. It is `surface` when the nearest frame
+  that holds both of its steps is a block, such as a repeat's frame. Otherwise it is `fillSubtle`, as in a branch's
+  lane or outside any frame. The label is the author's `label` of the outcome or branch. Without one, a decision branch shows its name, and the fallback shows
   Otherwise. A wait for an event shows the event's label, or its name where it has none. Each event of a wait for
   several events shows the same way. A timeout shows "After {duration}" ("Sau {duration}"). A
   condition is not written in words, since a generated sentence explains a branch less well than the author's own
@@ -355,9 +357,7 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   its label names the kind of error: "Call error", "Record error", "Expression error", "Limit reached" or "Any error".
   A taken error transition is drawn solid in `dangerText`, its arrowhead too, never in `successText`, and one not taken
   stays muted, dashed and thin. The instance took the one that matches its run's error kind, or the "Any error" one
-  that leads to the same step. A transition's label sits on the middle of the longest straight stretch of its route,
-  so a bent route never puts its label on a corner's badge, and it cuts the line on `surface` between steps inside a
-  block's frame.
+  that leads to the same step.
 - **Block icons and nested frames.** A block's header takes the same icon tile as a step's
   card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
   above its branch's lane. Only a `parallel` block stacks lanes.
