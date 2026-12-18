@@ -6,6 +6,7 @@ import source from './ProcessGraph.tsx?raw'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { saveFile } from './exports'
 import { type GraphFrame, type GraphStep, ProcessGraphCanvas } from './ProcessGraph'
+import { labelPoint } from './processLayout'
 import { choosableItems } from './processFrames'
 import type { RunState } from './inspection'
 import { TextProvider } from './TextProvider'
@@ -49,6 +50,30 @@ async function nodeX(id: string): Promise<number> {
   expect(match, `the transform of ${id}: ${node.style.transform}`).not.toBeNull()
   return Number(match![1])
 }
+
+describe('labelPoint', () => {
+  it('puts the label on the midpoint of the longest segment of a bent route', () => {
+    expect(
+      labelPoint([
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 100 },
+        { x: 60, y: 100 },
+      ]),
+    ).toEqual({ x: 20, y: 50 })
+  })
+
+  it('puts the label on the first of two segments that tie for longest', () => {
+    expect(
+      labelPoint([
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 20 },
+        { x: 80, y: 20 },
+      ]),
+    ).toEqual({ x: 20, y: 0 })
+  })
+})
 
 describe('ProcessGraphCanvas', () => {
   it('lays the steps of a linear process left to right', async () => {
@@ -518,6 +543,34 @@ describe('ProcessGraphCanvas', () => {
       expect(svg).toContain('Check in parallel')
       expect(svg).toContain('Credit')
       expect(svg).not.toContain('Pass control')
+    })
+
+    it('fills the label of a transition between two steps in one block on surface, and one outside any frame on fillSubtle', async () => {
+      const repeatSteps: GraphStep[] = [
+        { id: 'before', label: 'Receive order', type: 'task' },
+        { id: 'r', label: 'Each line', type: 'repeat' },
+        { id: 'r1', label: 'Check stock', type: 'operation', parent: 'r' },
+        { id: 'r2', label: 'Reserve stock', type: 'operation', parent: 'r' },
+      ]
+      render(
+        <Providers>
+          <ProcessGraphCanvas
+            steps={repeatSteps}
+            transitions={[
+              { id: 'before-r', source: 'before', target: 'r', name: 'Receive order to Each line', label: 'Start' },
+              { id: 'r1-r2', source: 'r1', target: 'r2', name: 'Check stock to Reserve stock', label: 'Next' },
+            ]}
+            frames={[{ id: 'r', kind: 'block' }]}
+            label="Flow"
+          />
+        </Providers>,
+      )
+
+      await screen.findByTestId('rf__edge-r1-r2')
+      const inside = screen.getByTestId('rf__edge-r1-r2').querySelector('.react-flow__edge-textbg')
+      const outside = screen.getByTestId('rf__edge-before-r').querySelector('.react-flow__edge-textbg')
+      expect(inside).toHaveStyle({ fill: colourTokens.surface.light })
+      expect(outside).toHaveStyle({ fill: colourTokens.fillSubtle.light })
     })
   })
 })
