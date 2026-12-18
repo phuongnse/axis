@@ -33,7 +33,7 @@ from the repository root. NexKit and CI run the scripts from `scripts/setup.sh` 
 | `scripts/test.sh`               | .NET unit tests, the control plane's unit tests, Vitest and the scripts' own tests                                                                                | Python 3, pip          |
 | `scripts/integration.sh`        | .NET tests and every sample's test scenarios on real PostgreSQL and Keycloak                                                                                      | Docker, Python 3, pip  |
 | `scripts/e2e.sh`                | Playwright against the full stack                                                                                                                                 | Docker                 |
-| `scripts/ui.sh`                 | The Playwright specs that need no server: the design system's previews and contrast, and the select helper's test                                                 |                        |
+| `scripts/ui.sh`                 | The Playwright specs that need no server: the design system's previews, its contrast and its dev server, and the select helper's test                             |                        |
 | `scripts/smoke.sh`              | Smoke tests of `scripts/dev.sh`, Compose, the production images and the on-premises install                                                                       | Docker                 |
 | `scripts/performance.sh`        | The `*PerformanceTests` classes alone, as the performance workflow runs them                                                                                      | Docker                 |
 | `scripts/scan.sh`               | NuGet and npm vulnerability scan                                                                                                                                  | Network                |
@@ -167,6 +167,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 - that every test class of an integration project reaches a test container, and every performance class there is
   in the performance collection, which `scripts/check-integration-classes.mjs` checks, see
   [Testing](testing.md#rules-for-tests);
+- that no control plane test under `controlplane/tests/` builds a PostgreSQL container of its own, through
+  `PostgreSqlBuilder` or `PostgreSqlContainer`, see [Testing](testing.md#shared-test-services);
 - that no Vitest test sleeps for a fixed time, which oxlint's `axis/no-sleep` checks, see
   [Testing](testing.md#rules-for-tests);
 - that no two files have names that differ only in letter case, ignoring the extension, because such a pair
@@ -612,7 +614,7 @@ jobs may wait.
   integration projects has such a class outside it.
 - **Builds.** The test checks build what they run without the type check, which belongs to the
   [build](#build) and lint checks, so a type error fails only those.
-- **The `ui` check.** The design system's previews, its contrast and the select helper's own test run in
+- **The `ui` check.** The design system's previews, its contrast and its dev server, and the select helper's own test run in
   [a check of their own](#ui-tests), with no server, only when a change can reach the user interface. It has
   no shards. The E2E shards hold the journeys and the checks of denied access.
 

@@ -210,7 +210,7 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `scripts/lint.sh` runs it.
 - **Test levels.** Each level proves what it alone can, as
   [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
-  says. The design system's previews and contrast, and the select helper's own test, run in the
+  says. The design system's previews, its contrast and its dev server, and the select helper's own test, run in the
   [`ui` check](development.md#ui-tests), with no server.
   - **Integration classes.** Every class of an integration test project reaches a test container, except a
     `*PerformanceTests` class, which only `scripts/performance.sh` runs. A class that needs none lives in the
