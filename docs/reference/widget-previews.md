@@ -28,8 +28,8 @@ UMD build.
   element and returns a function that unmounts it. A preview draws each of its states under its caption
   in one card, except a preview whose states answer the same fixture paths, or whose several states
   are each a screen in a frame. That preview draws one state at a time under the State control, see
-  [D142](../decisions/d142-widget-previews-show-the-states-a-design-change-touches-one-at-a-time-where-they-share-fixtures.md)
-  for the states that share fixtures.
+  [D179](../decisions/d179-widget-previews-show-the-states-a-design-change-touches-one-at-a-time-where-they-share-fixtures-or-are-screens-in-frames.md)
+  for why.
 - **The State control.** A preview that draws one state at a time has a State control above the state.
   The control picks the state, and it wraps its captions onto more lines when they do not fit.
   `&state=<slug>` opens one state. `shell`, `signIn`, `identitySignIn` and `studio` use the control.
