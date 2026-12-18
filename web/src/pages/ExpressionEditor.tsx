@@ -2,7 +2,7 @@ import { autocompletion, type CompletionContext } from '@codemirror/autocomplete
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
-import { BookOutlined, CloseOutlined, ExpandAltOutlined } from '@ant-design/icons'
+import { CloseOutlined, DoubleLeftOutlined, DoubleRightOutlined, ExpandAltOutlined } from '@ant-design/icons'
 import { Flex, Modal, Tooltip, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -35,6 +35,9 @@ import type { ScopeOption } from './expressionScope'
 
 /** How long the author must stop typing before the expression is checked. */
 const checkDelay = 300
+/* Proposed (#5032): give the expanded editor dialog more horizontal and vertical breathing room while fitting inside 992px desktop viewports with the drawer open. */
+const dialogEditorWidth = 600
+const dialogDrawerWidth = 340
 
 /** Marks a change that came from the value, not from the author, so it is not reported as an edit. */
 const external = Annotation.define<boolean>()
@@ -121,9 +124,7 @@ export default function ExpressionEditor({
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
   const narrow = useNarrowWidth()
-  const keepsEditorInPlace = useFitsRightDrawer(
-    tokens.size.dialog.medium + tokens.size.sidePanel * 2 + tokens.spacing.xl * 2,
-  )
+  const keepsEditorInPlace = useFitsRightDrawer(dialogEditorWidth + dialogDrawerWidth * 2 + tokens.spacing.xl * 2)
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   /** The texts the editor reported as edits and the value has not yet come back with, oldest first. */
@@ -398,25 +399,38 @@ export default function ExpressionEditor({
           const rules = options().filter((option) => option.type === 'rule')
           const modalTitle = textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)!
           const directoryTitle = textIn({ en: 'Data and functions', vi: 'Dữ liệu và hàm' }, locale)!
+          const toggleDirectoryLabel = directoryOpen
+            ? textIn({ en: 'Hide data and functions', vi: 'Ẩn dữ liệu và hàm' }, locale)!
+            : textIn({ en: 'Show data and functions', vi: 'Hiện dữ liệu và hàm' }, locale)!
           const sideBySide = directoryOpen && !narrow
           const headerHeight = 52
+          const modalMinHeight = `min(520px, calc(100vh - ${2 * tokens.spacing.xl}px))`
           return (
             <Modal
               open
-              width={sideBySide ? tokens.size.dialog.large : tokens.size.dialog.medium}
+              width={sideBySide ? dialogEditorWidth + dialogDrawerWidth : dialogEditorWidth}
               title={null}
               footer={null}
               closable={false}
               aria-label={modalTitle}
-              /* Proposed (#5032): keep the 560px dialog stationary on wide viewports when opening the 320px right Data and functions drawer. */
+              /* Proposed (#5032): keep the 600px dialog stationary on wide viewports when opening the 340px right Data and functions drawer. */
               style={
-                sideBySide && keepsEditorInPlace
-                  ? { transform: `translateX(${tokens.size.sidePanel / 2}px)` }
-                  : undefined
+                sideBySide && keepsEditorInPlace ? { transform: `translateX(${dialogDrawerWidth / 2}px)` } : undefined
               }
               styles={{
-                container: { overflow: 'hidden' },
-                body: { padding: 0, overflow: narrow ? 'auto' : 'visible' },
+                container: {
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  minHeight: modalMinHeight,
+                },
+                body: {
+                  padding: 0,
+                  flex: '1 1 auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: narrow ? 'auto' : 'visible',
+                },
               }}
               onCancel={() => setExpanded(false)}
               afterOpenChange={(isOpen) => {
@@ -428,8 +442,9 @@ export default function ExpressionEditor({
             >
               <div
                 style={{
+                  flex: '1 1 auto',
                   display: 'grid',
-                  gridTemplateColumns: sideBySide ? `${tokens.size.dialog.medium}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
+                  gridTemplateColumns: sideBySide ? `${dialogEditorWidth}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
                 }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -450,16 +465,16 @@ export default function ExpressionEditor({
                       {modalTitle}
                     </Typography.Title>
                     <Flex align="center" gap={tokens.spacing.xs}>
-                      <Tooltip title={directoryTitle} trigger={['hover', 'focus']}>
+                      <Tooltip title={toggleDirectoryLabel} trigger={['hover', 'focus']}>
                         <AxisButton
                           role="subtle"
                           size="small"
-                          selected={directoryOpen}
                           data-testid="studio-expression-directory-toggle"
-                          aria-label={directoryTitle}
+                          aria-label={toggleDirectoryLabel}
+                          aria-expanded={directoryOpen}
                           onClick={() => setDirectoryOpen((was) => !was)}
                         >
-                          <BookOutlined aria-hidden />
+                          {directoryOpen ? <DoubleLeftOutlined aria-hidden /> : <DoubleRightOutlined aria-hidden />}
                         </AxisButton>
                       </Tooltip>
                       {!sideBySide && (

@@ -350,18 +350,17 @@ function GroupedEntryList({
 }) {
   const { colour, spacing } = useDesignTokens()
   return (
-    <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+    <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: `${spacing.xs}px 0` }}>
       {groups.map((group, index) => (
-        <li key={group.key}>
-          {/* Proposed (#5032): quiet sub-group label shared across Data and Functions. */}
+        <li key={group.key} style={{ marginTop: index > 0 ? spacing.sm : 0 }}>
+          {/* Proposed (#5032): quiet sub-group label directly above its items without separating lines inside the same section. */}
           <div
             style={{
               fontSize: 12,
               lineHeight: '18px',
               fontWeight: 600,
               color: colour.textMuted,
-              padding: `${index > 0 ? spacing.sm : spacing.xs}px ${inset}px ${spacing.xs}px`,
-              borderBottom: `1px solid ${colour.borderSubtle}`,
+              padding: `${spacing.xs}px ${inset}px 2px`,
             }}
           >
             {group.label}
@@ -409,13 +408,7 @@ function EntryList({
         const typeText = displayType(entry.valueType)
 
         return (
-          <li
-            key={`${key}:${index}`}
-            style={{
-              minWidth: 0,
-              borderBottom: `1px solid ${colour.borderSubtle}`,
-            }}
-          >
+          <li key={`${key}:${index}`} style={{ minWidth: 0 }}>
             <EntryPickButton
               entry={entry}
               locale={locale}
