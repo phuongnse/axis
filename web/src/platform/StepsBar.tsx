@@ -36,7 +36,7 @@ export function StepsBar({
   /** Wraps the content of the step at `index`, its button or its plain title, inside the step's item. */
   entry?: (index: number, content: ReactNode) => ReactNode
 }) {
-  const { colour, spacing } = useDesignTokens()
+  const { colour, spacing, type } = useDesignTokens()
   const numbered = titles.length >= numbersFrom
   const connector: CSSProperties = vertical
     ? {
@@ -89,7 +89,7 @@ export function StepsBar({
             border: isCurrent ? 'none' : `1px solid ${outline}`,
             background: isCurrent ? colour.primary : 'transparent',
             color: isCurrent ? colour.onPrimary : outline,
-            fontSize: 12,
+            fontSize: type.scale.caption.fontSize,
             lineHeight: 1,
           }
           const numberOnly = numbered && !isCurrent

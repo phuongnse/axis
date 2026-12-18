@@ -7,12 +7,12 @@ export const defaultOrganizationName = 'Axis'
 
 /** The organization's 32 px mark and name, above the card of a sign-in page. No name means Axis. */
 export function OrganizationHeading({ name }: { name?: string }) {
-  const { spacing } = useDesignTokens()
+  const { spacing, type } = useDesignTokens()
   const shown = name || defaultOrganizationName
   return (
     <Flex align="center" gap={spacing.xs} data-testid="organization-heading">
       <SiteMark title={shown} size={32} />
-      <Typography.Text strong style={{ fontSize: 20 }}>
+      <Typography.Text strong style={{ fontSize: type.scale.pageHeading.fontSize }}>
         {shown}
       </Typography.Text>
     </Flex>

@@ -48,7 +48,7 @@ export function KpiWidget({ sitePath, widget, locale, pageValues }: KpiWidgetPro
   const t = useText()
   const canvas = useCanvasActions()
   const emptyStyle = useEmptyStyle()
-  const { colour } = useDesignTokens()
+  const { colour, type } = useDesignTokens()
   const { dataSource, kpi } = widget
   // The server sets both on a kpi widget.
   const { name, rowsPath, columns } = dataSource!
@@ -110,7 +110,12 @@ export function KpiWidget({ sitePath, widget, locale, pageValues }: KpiWidgetPro
           </div>
           <div
             data-testid="kpi-measure"
-            style={{ fontSize: 24, lineHeight: '32px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+            style={{
+              fontSize: type.scale.measure.fontSize,
+              lineHeight: `${type.scale.measure.lineHeight}px`,
+              fontWeight: 600,
+              fontVariantNumeric: 'tabular-nums',
+            }}
           >
             {display(measure)}
           </div>

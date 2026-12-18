@@ -192,3 +192,39 @@ describe('size tokens', () => {
     expect(designTokensFor('light', { '--size-bar': '99', '--size-tableRow': '99' }).size).toEqual(sizeTokens)
   })
 })
+
+describe('type tokens', () => {
+  it('are the body line of 22 px and the caption, section heading, panel title, page heading and measure steps', () => {
+    expect(typeTokens.fontSize).toBe(14)
+    expect(typeTokens.lineHeight).toBe(22)
+    expect(typeTokens.scale).toEqual({
+      caption: { fontSize: 12, lineHeight: 20 },
+      sectionHeading: { fontSize: 16, lineHeight: 24 },
+      panelTitle: { fontSize: 18, lineHeight: 26 },
+      pageHeading: { fontSize: 20, lineHeight: 28 },
+      measure: { fontSize: 24, lineHeight: 32 },
+    })
+  })
+
+  it.each(['light', 'dark'] as const)('are returned for %s mode', (mode) => {
+    const { type } = designTokensFor(mode)
+    expect(type.lineHeight).toBe(typeTokens.lineHeight)
+    expect(type.scale).toEqual(typeTokens.scale)
+  })
+
+  it('are not changed by a page', () => {
+    const { type } = designTokensFor('light', { '--font-size': '99', '--line-height': '99', '--type-scale': '99' })
+    expect(type.scale).toEqual(typeTokens.scale)
+    expect(type.lineHeight).toBe(typeTokens.lineHeight)
+  })
+
+  it('are listed in the frontend doc with the same names and pixel values', () => {
+    const steps = Object.fromEntries(
+      [...frontendDocBullet('Type scale').matchAll(/`(\w+)` \((\d+) px on a (\d+) px line\)/g)].map((match) => [
+        match[1],
+        { fontSize: Number(match[2]), lineHeight: Number(match[3]) },
+      ]),
+    )
+    expect(steps).toEqual(typeTokens.scale)
+  })
+})

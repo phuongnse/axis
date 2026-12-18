@@ -25,12 +25,17 @@ interface TermListProps {
  */
 export function TermList({ terms, row = false }: TermListProps) {
   const { spacing, colour, type } = useDesignTokens()
-  const termStyle = { fontWeight: 500, color: colour.textMuted, fontSize: type.fontSize, lineHeight: '22px' }
+  const termStyle = {
+    fontWeight: 500,
+    color: colour.textMuted,
+    fontSize: type.fontSize,
+    lineHeight: `${type.lineHeight}px`,
+  }
   // A long unbroken value wraps inside its fact, so it cannot push the page sideways.
   const valueStyle = {
     margin: '6px 0 0',
     fontSize: type.fontSize,
-    lineHeight: '22px',
+    lineHeight: `${type.lineHeight}px`,
     color: colour.text,
     overflowWrap: 'anywhere' as const,
   }
