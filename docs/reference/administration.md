@@ -504,9 +504,12 @@ chart's [cell restore-check CronJob](installation.md#settings-and-secrets).
 
 ## Version
 
-`version` prints the Axis version on one line. It takes no option, needs no settings and always exits
-`0`. The production image of the admin host carries the same version in its OCI label, see
-[installation](installation.md#images).
+`version` prints the Axis version on one line. It takes no argument, and an argument is a usage
+error with exit code `2`. It reads no setting of its own. It exits `0` unless a check that runs
+before every command fails: the TLS check of the database settings, see `DOTNET_ENVIRONMENT` under
+[settings](#settings), or the check of the [cell settings](host-settings.md#cell-settings). Either
+exits `2` and names the setting. The production image of the admin host carries the same version in
+its OCI label, see [installation](installation.md#images).
 
 ## Out of scope
 
