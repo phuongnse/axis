@@ -139,14 +139,14 @@ module's own files side by side.
   resource that a layer removes, see _Removing a whole resource_ above.
 - **Keys and names.** Keys are matched ignoring letter case, and a changed element keeps the
   module's spelling of its key. The root `id`, `kind`, `name` and `formatVersion` are never merged.
-- **Checks of the layer itself.** A key in `changes` that the module's resource does not have, as a
-  change, a remove or an anchor of `after` or `before`, is a diagnostic. So is a property that the
-  kind does not have. A layer never matches by position. The checks are `AXC0364` for an unknown key
-  in a remove, `AXC0365` for a remove that holds more than its key, in a list or in `changes`, `AXC0366` for an unknown
-  property, `AXC0367` for an element with both `after` and `before` and `AXC0368` for an anchor that
-  names no other element of the merged list, each reported at its path under `/changes` in the layer
-  file. A layer with one of them is not applied. An element whose key the module's list lacks is an
-  added element, so only a remove or an anchor can name an unknown key. After a version change, a
+- **Checks of the layer itself.** A remove of a key that the module's resource does not have, or an
+  anchor of `after` or `before` that names no other element of the merged list, is a diagnostic. So
+  is a property that the kind does not have. A layer never matches by position. The checks are
+  `AXC0364` for an unknown key in a remove, `AXC0365` for a remove that holds more than its key, in a
+  list or in `changes`, `AXC0366` for an unknown property, `AXC0367` for an element with both `after`
+  and `before` and `AXC0368` for an anchor that names no other element of the merged list, each
+  reported at its path under `/changes` in the layer file. A layer with one of them is not applied.
+  An element whose key the module's list lacks is an added element. After a version change, a
   changed element whose key the new version dropped is `AXC0372`, see
   [module versions and layers](#module-versions-and-layers).
 
