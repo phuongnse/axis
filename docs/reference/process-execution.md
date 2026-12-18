@@ -299,8 +299,9 @@ for it as written. This section says what changes when paths run at once.
   ends, its transaction checks the condition, then `maxPasses`, `maxTime` and `Worker:MaxRepeatPasses`, and
   only then inserts the next pass and starts it. A limit that is reached fails the pass's `end` step with
   `limit`, so the repeat's `onError` entry for `limit` can take it. `maxTime` counts from the creation of the
-  first pass's row, by the database clock. When the repeat ends,
-  the transaction cancels the passes still running, as under Cancelling.
+  first pass's row, by the database clock. When any pass ends, its transaction checks `stopWhen` first. When it
+  is true, the transaction cancels the passes still running or waiting, as under Cancelling, and the repeat goes
+  on. When the repeat ends, the transaction cancels the passes still running, as under Cancelling.
 - **Gathering.** A pass that ends without a skip stores the value of `gather` in the `gathered` column
   of its path row. When the repeat ends, its transaction writes the values to the variable in the order
   of the passes, so the list follows the items, see [variables](processes.md#variables).
