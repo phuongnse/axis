@@ -13,11 +13,11 @@ turned them into work an operator can do and check.
 - **Alert rules ship with Axis,** off by default in the Helm chart and in a file for other installs,
   for spikes of the [security events](../reference/log-inventory.md#security-events), failing health
   checks and failed startup checks. Each event they read is a metric.
-- **A hardening checklist** in the installation guide lists every control delegated to the operator,
-  with how to meet and check it.
-- **The hosts check themselves at start.** Outside Development, a missing control that the server or
-  the worker can see writes a warning and sets a metric, but does not stop the start, because the
-  operator may meet it in a way Axis cannot see.
+- **A hardening checklist** _(planned for M32)_ in the installation guide lists every control delegated to
+  the operator, with how to meet and check it.
+- **The hosts check themselves at start.** _(planned for M32)_ Outside Development, a missing control
+  that the server or the worker can see writes a warning and sets a metric, but does not stop the start,
+  because the operator may meet it in a way Axis cannot see.
 
 The detail is in the [hardening checklist](../reference/hardening-checklist.md).
 
