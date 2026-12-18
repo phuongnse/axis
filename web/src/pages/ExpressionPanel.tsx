@@ -70,10 +70,43 @@ function entryKey(entry: PanelEntry): string {
 }
 
 /**
- * The operators/values link strip, data (fields, parameters and event payload) and functions that the place of an
- * expression allows, with one in-place search over Data and Functions.
- * Proposed (#5032): show an always-available link-style 2-line operator & value strip above Search and two spacious
- * columns (Data | Functions) filtered in place by Search, with clean expression types and hover/Tab-focus tooltips.
+ * The operators/values link strip shown under the dialog's expression editor.
+ * Proposed (#5032): keep the compact 2-line operator & value strip visible with the editor while the Data & Functions directory stays folded by default.
+ */
+export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cursorInside: boolean) => void }) {
+  const t = useText()
+  const narrow = useNarrowWidth()
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const entries = useMemo(
+    () =>
+      expressionOperators.map((item): PanelEntry => ({
+        kind: 'operator',
+        name: item.name,
+        insert: item.insert,
+        cursorInside: item.cursorInside,
+        description: t(`shell.studio.expression.op.${item.id}`),
+        example: item.example,
+        group: item.group,
+      })),
+    [t],
+  )
+  return (
+    <>
+      <FocusRingStyle selector="[data-expression-chip]:focus-visible" />
+      <OperatorStrip
+        label={kindLabel('operator', locale, t)}
+        entries={entries}
+        locale={locale}
+        narrow={narrow}
+        onPick={onPick}
+      />
+    </>
+  )
+}
+
+/**
+ * The searchable Data (fields, parameters and event payload) and Functions directory for the expanded editor.
+ * Proposed (#5032): render two spacious columns (Data | Functions) filtered in place by Search inside a collapsible SectionPart.
  */
 export function ExpressionPanel({
   scope,
@@ -106,15 +139,6 @@ export function ExpressionPanel({
           group: field.group ?? 'field',
         }
       }),
-      ...expressionOperators.map((item): PanelEntry => ({
-        kind: 'operator',
-        name: item.name,
-        insert: item.insert,
-        cursorInside: item.cursorInside,
-        description: t(`shell.studio.expression.op.${item.id}`),
-        example: item.example,
-        group: item.group,
-      })),
       ...(scope?.functions ?? []).map((item): PanelEntry => ({
         kind: 'function',
         name: `${item.name}()`,
@@ -137,11 +161,10 @@ export function ExpressionPanel({
         group: 'rule',
       })),
     ],
-    [scope, rules, names, locale, t],
+    [scope, rules, names, locale],
   )
 
   const searching = search.trim() !== ''
-  const operatorEntries = useMemo(() => entries.filter((entry) => entry.kind === 'operator'), [entries])
   const columnEntries = useMemo(() => {
     const byKind = {
       data: entries.filter((entry) => entry.kind === 'data'),
@@ -160,15 +183,7 @@ export function ExpressionPanel({
 
   return (
     <Flex vertical gap={spacing.md}>
-      <FocusRingStyle selector="[data-expression-chip]:focus-visible" />
       <FocusRingStyle selector="[data-expression-row]:focus-visible" inset />
-      <OperatorStrip
-        label={kindLabel('operator', locale, t)}
-        entries={operatorEntries}
-        locale={locale}
-        narrow={narrow}
-        onPick={onPick}
-      />
       <Input
         allowClear
         prefix={<SearchOutlined style={{ color: colour.textMuted }} />}

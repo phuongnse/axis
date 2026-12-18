@@ -42,7 +42,7 @@ export const expressionOperators: readonly ExpressionOperator[] = [
   operator('greater-or-equal', 'compare', '>=', ' >= ', 'amount >= 100'),
   operator('is-null', 'compare', 'is null', ' is null', 'dueDate is null'),
   operator('is-not-null', 'compare', 'is not null', ' is not null', 'dueDate is not null'),
-  operator('in', 'compare', 'in (…)', ' in ()', "status in ('Open', 'Waiting')", true),
+  operator('in', 'compare', 'in ()', ' in ()', "status in ('Open', 'Waiting')", true),
   operator('and', 'logic', 'and', ' and ', "amount > 100 and status == 'Open'"),
   operator('or', 'logic', 'or', ' or ', "status == 'Open' or status == 'Waiting'"),
   operator('not', 'logic', 'not', 'not ', "not (status == 'Closed')"),

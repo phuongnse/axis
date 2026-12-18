@@ -3,13 +3,14 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { ExpandAltOutlined } from '@ant-design/icons'
-import { Flex, Modal, Typography } from 'antd'
+import { Modal, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField } from '../platform/AxisField'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FieldHelpContext } from '../platform/fieldHelpContext'
+import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
 import {
   checkStudioExpression,
   fetchStudioExpressionScope,
@@ -27,7 +28,7 @@ import { PlatformContext } from './context'
 import { callAt } from './expressionCall'
 import { completeAt, insertAt } from './expressionCompletion'
 import { expressionLanguage } from './expressionLanguage'
-import { ExpressionPanel } from './ExpressionPanel'
+import { ExpressionOperatorStrip, ExpressionPanel } from './ExpressionPanel'
 import { ExpressionReading } from './ExpressionReading'
 import type { ScopeOption } from './expressionScope'
 
@@ -126,6 +127,7 @@ export default function ExpressionEditor({
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const dialogView = useRef<EditorView | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [directoryOpen, setDirectoryOpen] = useState(false)
   /** Proposed (#5032): edit a local draft in the dialog so Cancel discards and Apply commits. */
   const [dialogDraft, setDialogDraft] = useState(value)
   const [themeCompartment] = useState(() => new Compartment())
@@ -339,6 +341,7 @@ export default function ExpressionEditor({
             style={{ position: 'absolute', top: 3, right: 3 }}
             onClick={() => {
               setDialogDraft(value)
+              setDirectoryOpen(false)
               setExpanded(true)
             }}
           />,
@@ -385,65 +388,97 @@ export default function ExpressionEditor({
           )}
         </>
       )}
-      {expanded && (
-        <Modal
-          open
-          width={tokens.size.dialog.large}
-          title={textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)}
-          /* Proposed (#5032): fix picker dialog height at 600px (capped by viewport) so searching or cursor filtering never jumps the dialog height. */
-          styles={{ container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }}
-          footer={
-            <DialogFooter
-              finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
-              cancelText={t('shell.studio.cancel')}
-              onFinish={() => {
-                onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
-                setExpanded(false)
-              }}
+      {expanded &&
+        (() => {
+          const rules = options().filter((option) => option.type === 'rule')
+          const directoryTitle = textIn({ en: 'Data and functions', vi: 'Dữ liệu và hàm' }, locale)!
+          return (
+            <Modal
+              open
+              width={tokens.size.dialog.large}
+              title={textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)}
+              /* Proposed (#5032): size naturally while Data and functions is folded, and fix dialog height while expanded so searching never jumps the modal. */
+              styles={
+                directoryOpen
+                  ? { container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }
+                  : undefined
+              }
+              footer={
+                <DialogFooter
+                  finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
+                  cancelText={t('shell.studio.cancel')}
+                  onFinish={() => {
+                    onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
+                    setExpanded(false)
+                  }}
+                  onCancel={() => setExpanded(false)}
+                />
+              }
               onCancel={() => setExpanded(false)}
-            />
-          }
-          onCancel={() => setExpanded(false)}
-          destroyOnHidden
-        >
-          <Flex vertical gap={tokens.spacing.md}>
-            {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
-            <AxisField label={name} help={resolvedHelp} required={required}>
-              <ExpressionEditor
-                application={application}
-                resourceId={resourceId}
-                path={path}
-                name={name}
-                value={dialogDraft}
-                required={required}
-                draft={draft}
-                options={options}
-                names={names}
-                inDialog
-                onView={(view) => (dialogView.current = view)}
-                onChange={(_, next) => setDialogDraft(next ?? '')}
-              />
-            </AxisField>
-            <div style={{ borderTop: `1px solid ${tokens.colour.borderSubtle}`, paddingTop: tokens.spacing.md }}>
-              <ExpressionPanel
-                scope={scope}
-                rules={options().filter((option) => option.type === 'rule')}
-                names={names}
-                onPick={(text, cursorInside) => {
-                  const view = dialogView.current
-                  if (view) {
-                    const { from, to } = view.state.selection.main
-                    insertAt(view, from, to, text, cursorInside)
-                    view.focus()
-                  }
-                }}
-              />
-            </div>
-          </Flex>
-        </Modal>
-      )}
+              destroyOnHidden
+            >
+              <PartBoundary>
+                <SectionParts>
+                  <SectionPart testId="studio-expression-dialog-editor">
+                    {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
+                    <AxisField label={name} help={resolvedHelp} required={required}>
+                      <ExpressionEditor
+                        application={application}
+                        resourceId={resourceId}
+                        path={path}
+                        name={name}
+                        value={dialogDraft}
+                        required={required}
+                        draft={draft}
+                        options={options}
+                        names={names}
+                        inDialog
+                        onView={(view) => (dialogView.current = view)}
+                        onChange={(_, next) => setDialogDraft(next ?? '')}
+                      />
+                    </AxisField>
+                    <div style={{ marginTop: tokens.spacing.md }}>
+                      <ExpressionOperatorStrip onPick={insertIntoDialog} />
+                    </div>
+                  </SectionPart>
+                  {/* Proposed (#5032): keep Data and functions folded by default so the dialog opens lightly on the editor and quick operations. */}
+                  <SectionPart
+                    testId="studio-expression-directory"
+                    heading={{
+                      title: directoryTitle,
+                      line: textIn(
+                        {
+                          en: 'Browse or search fields, parameters, functions and rules.',
+                          vi: 'Xem hoặc tìm trường, tham số, hàm và quy tắc.',
+                        },
+                        locale,
+                      )!,
+                    }}
+                    fold={{
+                      open: directoryOpen,
+                      onToggle: () => setDirectoryOpen((was) => !was),
+                      title: directoryTitle,
+                      summary: directorySummary(scope, rules.length, locale),
+                    }}
+                  >
+                    <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
+                  </SectionPart>
+                </SectionParts>
+              </PartBoundary>
+            </Modal>
+          )
+        })()}
     </div>
   )
+
+  function insertIntoDialog(text: string, cursorInside: boolean) {
+    const view = dialogView.current
+    if (view) {
+      const { from, to } = view.state.selection.main
+      insertAt(view, from, to, text, cursorInside)
+      view.focus()
+    }
+  }
 
   function show(view: EditorView, answer: ExpressionCheck) {
     const length = view.state.doc.length
@@ -465,6 +500,22 @@ export default function ExpressionEditor({
     view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
+}
+
+/** Summarizes available data and callable items on the collapsed directory heading. */
+function directorySummary(scope: ExpressionScope | null, ruleCount: number, locale: string): string | undefined {
+  if (!scope) {
+    return undefined
+  }
+  const dataCount = scope.fields.length
+  const fnCount = scope.functions.length + ruleCount
+  return textIn(
+    {
+      en: `${dataCount} data, ${fnCount} functions`,
+      vi: `${dataCount} dữ liệu, ${fnCount} hàm`,
+    },
+    locale,
+  )
 }
 
 /** The parameter to show in bold for an argument: a repeating last parameter, `…`, takes every argument past the list. */
