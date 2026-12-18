@@ -419,6 +419,11 @@ export default function ExpressionEditor({
                 body: { padding: 0, overflow: narrow ? 'auto' : 'visible' },
               }}
               onCancel={() => setExpanded(false)}
+              afterOpenChange={(isOpen) => {
+                if (isOpen) {
+                  dialogView.current?.focus()
+                }
+              }}
               destroyOnHidden
             >
               <div
