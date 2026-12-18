@@ -314,7 +314,8 @@ does. It is how a guard knows who decided.
 - **Allowed where.** In a contract's guards, core validations and effect values, which read the value
   of the write they check, and in the `set` of an `updateRecord` or `createRecord` step, which writes
   it as the value the write will be judged by, such as who decided a step. Anywhere else it is a
-  diagnostic (`AXC0341`), as `currentUser()` outside a policy filter is.
+  diagnostic (`AXC0341`), as `currentUser()` outside a policy filter, a data source `filter` and a
+  ceiling filter is.
 
 ## The deciding task
 
