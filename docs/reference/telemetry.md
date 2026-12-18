@@ -61,7 +61,8 @@ Axis adds its own spans for the work that the standard instrumentation does not 
 
 ## Logs
 
-The console always gets logs, and OTLP gets them too when an endpoint is set. Each record carries
+The console always gets logs, and OTLP gets them too when an endpoint is set. The agent host logs only
+to its console. Each record carries
 `TraceId` and `SpanId` in its scope, next to the `TenantId` of the
 [log scope](../architecture.md#request-resolution). The console shows scopes, so an operator can go
 from a reported `traceId` to its logs with no collector. The [log inventory](log-inventory.md) lists
@@ -87,8 +88,9 @@ every log.
   and the operator's id, and no path, query string, body or `Idempotency-Key` in its message or properties, see
   [refused calls](tenant-lifecycle.md#provisioning-api). Like every entry written while a request runs, it carries the
   framework's `RequestPath` scope, which holds the path of the request.
-- **Line breaks.** The console formatter indents every line of a message after its first, so a value
-  with a line break cannot start a new log entry. It also starts each entry with a UTC timestamp.
+- **Line breaks.** The console formatter writes each entry on one line. A line feed in a message or an
+  exception becomes a space, so a value with a line feed cannot start a new log entry. A carriage return
+  stays in the line as it is. Each entry starts with a UTC timestamp.
 
 ## Correlation
 
