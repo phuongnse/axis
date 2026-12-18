@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,8 +10,10 @@ using Microsoft.Extensions.Options;
 namespace Axis.Server.Tests;
 
 /// <summary>
-/// A value with a line break, logged through a message template, cannot start a new console log entry. The test runs
-/// the console formatter that the server registers and writes to a string, so it does not capture the process console.
+/// The console formatter writes one line per entry and turns a line feed in a value into a space, so a value with a line
+/// feed, logged through a message template, cannot start a new console log entry. The rule is in
+/// docs/reference/telemetry.md#logs. The test runs the console formatter that the server registers and writes to a string,
+/// so it does not capture the process console.
 /// </summary>
 public sealed partial class LogInjectionTests
 {
@@ -41,12 +44,13 @@ public sealed partial class LogInjectionTests
         Failed(new FormatterLogger(formatter, writer), value);
 
         var lines = writer.ToString().Split('\n').SkipLast(1).Select(line => line.TrimEnd('\r')).ToList();
-        Assert.Contains(lines, line => line.Contains("Axis.Forged", StringComparison.Ordinal));
-        Assert.Single(lines, line => line.Length > 0 && !char.IsWhiteSpace(line[0]));
-        Assert.All(
-            lines.Where(line => line.Contains("Axis.Forged", StringComparison.Ordinal)),
-            line => Assert.True(char.IsWhiteSpace(line[0]), $"The forged line starts a new entry: {line}"));
+        var line = Assert.Single(lines);
+        Assert.Contains("Axis.Forged", line, StringComparison.Ordinal);
+        Assert.Matches(TimestampPattern(), line);
     }
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z ")]
+    private static partial Regex TimestampPattern();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Record {Name} could not be saved.")]
     private static partial void Failed(ILogger logger, string name);
