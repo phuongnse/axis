@@ -34,9 +34,10 @@ and keeps every part of it that still holds.
   moves a tenant's files from one to the other.
 - **No malware scanning in Axis.** Axis refuses executables and SVG. An operator that needs scanning
   puts a scanning proxy in front of the upload route.
-- **A file is a value that calls, packages and emails carry.** A connector input may send a file, in
-  a multipart body or encoded in JSON. A package operation takes and gives files. A file that a call
-  or a package gives back is written to a `file` field. A `notify` email carries files as attachments.
+- **A file is a value that calls, packages and emails carry.** _(planned for M40)_ A connector input
+  may send a file, in a multipart body or encoded in JSON. A package operation takes and gives files.
+  A file that a call or a package gives back is written to a `file` field. A `notify` email carries
+  files as attachments.
 - **Documents come from Word templates.** A `documentTemplate` resource holds a Word file with places
   for values, tables that repeat over child rows, conditions and images, one for each language, as
   Dynamics, Power Automate and Docmosis shape them. A process step makes a PDF or a Word file from a
