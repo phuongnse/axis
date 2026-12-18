@@ -111,7 +111,11 @@ export function frameAncestors(id: string, parentOf: ReadonlyMap<string, string>
 }
 
 /** The nearest frame that holds both ends of an edge, or `undefined` when only the root does. */
-function commonContainer(source: string, target: string, parentOf: ReadonlyMap<string, string>): string | undefined {
+export function commonContainer(
+  source: string,
+  target: string,
+  parentOf: ReadonlyMap<string, string>,
+): string | undefined {
   const held = new Set(frameAncestors(source, parentOf))
   return frameAncestors(target, parentOf).find((id) => held.has(id))
 }
@@ -332,6 +336,27 @@ function towards(from: GraphPoint, to: GraphPoint, by: number): GraphPoint {
   return length === 0
     ? from
     : { x: from.x + ((to.x - from.x) * by) / length, y: from.y + ((to.y - from.y) * by) / length }
+}
+
+/**
+ * The midpoint of the longest straight segment of a route, where its label sits, see
+ * docs/reference/process-inspector-widget.md#process-graph. A tie goes to the first segment along the route.
+ */
+export function labelPoint(route: GraphPoint[]): GraphPoint {
+  let from = route[0]!
+  let to = route[1] ?? from
+  let longest = -1
+  for (let index = 0; index + 1 < route.length; index += 1) {
+    const start = route[index]!
+    const end = route[index + 1]!
+    const length = distance(start, end)
+    if (length > longest) {
+      longest = length
+      from = start
+      to = end
+    }
+  }
+  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
 }
 
 /**

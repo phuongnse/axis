@@ -47,11 +47,13 @@ import { type RunState, stepTypeText } from './inspection'
 import { choosableItems, type ResolvedFrame, resolveFrames } from './processFrames'
 import { ProcessGraphControls } from './ProcessGraphControls'
 import {
+  commonContainer,
   frameAncestors,
   type GraphBounds,
   type GraphInput,
   type GraphLayout,
   type GraphPoint,
+  labelPoint,
   layoutBounds,
   type LayoutFrame,
   parentMap,
@@ -543,19 +545,11 @@ function layoutInput(
   }
 }
 
-/** The midpoint of the middle segment of a route, where its label sits. */
-function labelPoint(route: GraphPoint[]): GraphPoint {
-  const index = Math.floor((route.length - 1) / 2)
-  const from = route[index]!
-  const to = route[index + 1] ?? from
-  return { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
-}
-
 /**
  * A transition's route in right angles with rounded corners, from the points ELK found, see
- * docs/reference/process-inspector-widget.md#process-graph. Its label sits at the middle of the route, and so does the
- * extra content of its data, which takes no pointer events, so a click still reaches the route. Without a route, it is a
- * straight line between its ends.
+ * docs/reference/process-inspector-widget.md#process-graph. Its label sits at the midpoint of the longest straight
+ * segment, see {@link labelPoint}, and so does the extra content of its data, which takes no pointer events, so a click
+ * still reaches the route. Without a route, it is a straight line between its ends.
  */
 export function ProcessRouteEdge({
   sourceX,
@@ -703,6 +697,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
     }
   })
   const drawn = (id: string) => (layout.positions.has(id) && !blocks.has(id)) || layout.frames?.has(id) === true
+  const kindOf = new Map(resolved.map(({ frame }) => [frame.id, frame.kind]))
   const nodes: (FrameNode | StepNode)[] = [...frameNodes, ...cards]
   const edges = transitions
     .filter((transition) => drawn(transition.source) && drawn(transition.target))
@@ -710,6 +705,10 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
       const current = transition.id === chosenTransition
       const dimmed = instance && !taken?.has(transition.id)
       const stroke = current ? colour.primary : instance && !dimmed ? colour.successText : colour.textMuted
+      // A label takes the surface of the block that holds both its steps, see
+      // docs/reference/process-inspector-widget.md#process-graph.
+      const holder = commonContainer(transition.source, transition.target, parentOf)
+      const labelFill = holder !== undefined && kindOf.get(holder) === 'block' ? colour.surface : colour.fillSubtle
       return {
         id: transition.id,
         source: transition.source,
@@ -725,7 +724,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
         ...(transition.label !== undefined && {
           label: transition.label,
           labelStyle: { fill: colour.text },
-          labelBgStyle: { fill: colour.fillSubtle },
+          labelBgStyle: { fill: labelFill },
         }),
         style: {
           stroke,
