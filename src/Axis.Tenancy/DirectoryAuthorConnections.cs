@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Axis.Tenancy;
 
@@ -9,7 +10,8 @@ namespace Axis.Tenancy;
 /// <c>docs/reference/model-bindings.md#a-persons-own-key</c>. The server's wrap of the sealed value is removed here with the installation key, so what
 /// <see cref="AuthorConnection.Sealed"/> holds is the browser's HPKE value, which only the agent host's key opens, see
 /// <c>docs/reference/user-administration.md#a-persons-secrets-and-ai-connections</c>. Each read opens its own connection, so a connection or a secret that the
-/// author changes or removes is seen at the next read.
+/// author changes or removes is seen at the next read. Each read that hands out a connection records <c>last_used_at</c> on it and on the secret it names, from the
+/// database clock, see <c>docs/reference/model-bindings.md#a-persons-own-key</c>.
 /// </summary>
 public sealed class DirectoryAuthorConnections(string platformConnectionString, TenantSecretCipher cipher)
 {
@@ -44,6 +46,7 @@ public sealed class DirectoryAuthorConnections(string platformConnectionString, 
 
         if (connection.SecretName is null)
         {
+            await StampAsync(platform, connection.Id, null, tenantId, userId, cancellationToken);
             return new AuthorConnection(connection.Provider, connection.Endpoint, null, null);
         }
 
@@ -58,15 +61,40 @@ public sealed class DirectoryAuthorConnections(string platformConnectionString, 
             return null;
         }
 
+        byte[] sealedValue;
         var raw = Convert.FromBase64String(cipher.Decrypt(tenantId, TenantSecretFields.PersonSecretKey(secret.DataKeyId), stored).Reveal());
         try
         {
-            var sealedValue = TenantSecretCipher.FromKey(raw).DecryptBytes(tenantId, TenantSecretFields.PersonSecretValue(userId, secret.Name), secret.SealedValue);
-            return new AuthorConnection(connection.Provider, connection.Endpoint, secret.Name, sealedValue);
+            sealedValue = TenantSecretCipher.FromKey(raw).DecryptBytes(tenantId, TenantSecretFields.PersonSecretValue(userId, secret.Name), secret.SealedValue);
         }
         finally
         {
             CryptographicOperations.ZeroMemory(raw);
+        }
+
+        await StampAsync(platform, connection.Id, secret.Name, tenantId, userId, cancellationToken);
+        return new AuthorConnection(connection.Provider, connection.Endpoint, secret.Name, sealedValue);
+    }
+
+    /// <summary>
+    /// Records the use: <c>last_used_at</c> of the connection and, when it names one, of the secret. The platform role may update that column alone. The record never stops a
+    /// request, so a database that refuses the write, for example one that has not yet applied the grant, leaves the time as it was.
+    /// </summary>
+    private static async Task StampAsync(PlatformDbContext platform, Guid connectionId, string? secretName, string tenantId, string userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await platform.Database.ExecuteSqlAsync($"UPDATE platform.person_ai_connections SET last_used_at = now() WHERE id = {connectionId}", cancellationToken);
+            if (secretName is not null)
+            {
+                await platform.Database.ExecuteSqlAsync(
+                    $"UPDATE platform.person_secrets SET last_used_at = now() WHERE tenant_id = {tenantId} AND user_id = {userId} AND name = {secretName}",
+                    cancellationToken);
+            }
+        }
+        catch (PostgresException)
+        {
+            // The time is only a record of use, so a refused write is not a reason to refuse the request.
         }
     }
 }

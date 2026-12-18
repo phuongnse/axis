@@ -127,7 +127,7 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'DELETE')"))!,
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'TRUNCATE')"))!));
 
-        // A person's secrets and AI connections are written over the schema role only, so the reader role reads these tables and writes none.
+        // The reader role writes no row of a person's secrets and AI connections, so it has no table-wide write right on them. It may update the column last_used_at alone, which the agent host sets.
         foreach (var table in new[] { "person_ai_connections", "person_secrets", "person_secret_keys" })
         {
             Assert.Equal(
@@ -139,6 +139,31 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
                     (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'DELETE')"))!,
                     (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'TRUNCATE')"))!));
         }
+
+        foreach (var table in new[] { "person_secrets", "person_ai_connections" })
+        {
+            Assert.True((bool)(await ScalarAsync(platform, $"SELECT has_column_privilege('{readerRole}', 'platform.{table}', 'last_used_at', 'UPDATE')"))!);
+        }
+
+        foreach (var (table, column) in new[] { ("person_secrets", "sealed_value"), ("person_secrets", "name"), ("person_secrets", "data_key_id"), ("person_ai_connections", "secret_name"), ("person_ai_connections", "endpoint") })
+        {
+            Assert.False((bool)(await ScalarAsync(platform, $"SELECT has_column_privilege('{readerRole}', 'platform.{table}', '{column}', 'UPDATE')"))!);
+        }
+
+        await ExecuteAsync(platform, InsertTenant("acme"));
+        await ExecuteAsync(platform, "INSERT INTO platform.person_secret_keys (id, key) VALUES ('0192b0a0-0000-7000-8000-000000000001', '\\x01'::bytea)");
+        await ExecuteAsync(
+            platform,
+            "INSERT INTO platform.person_secrets (tenant_id, user_id, name, sealed_value, data_key_id, updated_at) VALUES ('acme', 'ana', 'API_KEY', '\\x04'::bytea, '0192b0a0-0000-7000-8000-000000000001', now())");
+        await ExecuteAsync(
+            platform,
+            "INSERT INTO platform.person_ai_connections (id, tenant_id, user_id, name, provider, updated_at) VALUES (gen_random_uuid(), 'acme', 'ana', 'Main', 'anthropic', now())");
+        await ExecuteAsync(reader, "UPDATE platform.person_secrets SET last_used_at = now()");
+        await ExecuteAsync(reader, "UPDATE platform.person_ai_connections SET last_used_at = now()");
+        Assert.Equal(1L, await ScalarAsync(platform, "SELECT count(*) FROM platform.person_secrets WHERE last_used_at IS NOT NULL"));
+        Assert.Equal(1L, await ScalarAsync(platform, "SELECT count(*) FROM platform.person_ai_connections WHERE last_used_at IS NOT NULL"));
+        await AssertSqlStateAsync(reader, "UPDATE platform.person_secrets SET sealed_value = '\\x00'", PermissionDenied);
+        await AssertSqlStateAsync(reader, "UPDATE platform.person_ai_connections SET secret_name = 'X'", PermissionDenied);
 
         Assert.Equal(
             0L,

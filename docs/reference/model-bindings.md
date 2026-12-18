@@ -140,7 +140,8 @@ tenant runs a request.
   the connection and the secret over `ConnectionStrings:Platform`, removes the server's wrap and opens the sealed value in memory
   with its host key, see [secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections). It sends the key
   only to the connection's endpoint, or to the provider's own API when the connection has none, and the MCP server, the engine,
-  a prompt, a log and the runner's answer never hold it. Under `Tenancy:Source=configuration` there is no platform database to read
+  a prompt, a log and the runner's answer never hold it. Each read records `last_used_at` on the connection and on its secret, from the
+  database clock, over `ConnectionStrings:Platform`, and a refused write does not stop the request. Under `Tenancy:Source=configuration` there is no platform database to read
   connections from, so such a binding stops every request `noKey`. A request whose author has no usable connection any more,
   or whose secret does not open, stops `noKey` at its next session.
 - **No tenant key.** A tenant holds no model key, see [the tenant's model key](user-administration.md#the-tenants-model-key).
