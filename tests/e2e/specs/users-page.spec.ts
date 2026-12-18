@@ -263,10 +263,28 @@ test.describe("invitations", () => {
 
   async function findRow(page: Page, email: string) {
     const main = page.getByRole("main");
-    await main
-      .getByRole("searchbox", { name: text("shell.table.search"), exact: true })
-      .fill(email);
-    await page.keyboard.press("Enter");
+    const search = main.getByRole("searchbox", {
+      name: text("shell.table.search"),
+      exact: true,
+    });
+    // GET /api/users asks the identity provider about every user, so its answer can take longer than an expect waits.
+    // The page sends no request when the search is unchanged, so wait only for a new search.
+    const answered =
+      new URL(page.url()).searchParams.get("search") === email
+        ? undefined
+        : page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return (
+              response.request().method() === "GET" &&
+              url.pathname === "/api/users" &&
+              url.searchParams.get("search") === email
+            );
+          });
+    await search.fill(email);
+    await search.press("Enter");
+    if (answered) {
+      expect((await answered).status()).toBe(200);
+    }
     // The unfiltered rows still hold the person until the search answers, so wait for the header and one row alone.
     await expect(page.getByTestId("users-people").getByRole("row")).toHaveCount(
       2,
