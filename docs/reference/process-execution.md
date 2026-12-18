@@ -56,7 +56,7 @@ work item that processes queue are described with their step:
 | Work item            | What it does                                                                            | Described in                                                                                                       |
 | -------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `process.step`       | Runs the current step of its instance                                                   | This section                                                                                                       |
-| `process.timer`      | Resumes an instance that waits on a `timer` step, or on a `waitEvent` step at its `timeout` | This section, [Timer step](process-flow.md#timer-step) and [Wait for event step](process-flow.md#wait-for-event-step) |
+| `process.timer`      | Resumes an instance that waits on a `timer` step, on a `waitEvent` step at its `timeout`, or between two passes of a `repeat` | This section, [Timer step](process-flow.md#timer-step) and [Wait for event step](process-flow.md#wait-for-event-step) |
 | `connector.call`     | Sends the call that a `callConnector` step staged                                       | [Staging and the call](connector-and-package-calls.md#staging-and-the-call)                                                                      |
 | `package.call`       | Runs the operation that a package operation step staged, and ends a runner's lease      | [Staging a package call](connector-and-package-calls.md#staging-a-package-call)                                                                  |
 | `process.resume`     | Resumes the parent of a `subProcess` step when its child completes                      | [Sub-process step](process-flow.md#sub-process-step)                                                               |
@@ -201,7 +201,9 @@ cancelled or is missing is deleted with no other write. A `process.timer` item t
 back, and a following transaction sets the waiting instance to `failed`, writes a history row with the
 error and the audit record `process.failed`, as for a step. An item that names a path resumes that path
 the same way, at the path's revision, and one that throws fails the path, cancels the block's other live
-paths and fails the instance, see [Paths](#paths).
+paths and fails the instance, see [Paths](#paths). An item that names no path and whose instance waits on a
+`repeat` step, at the item's `revision`, starts the repeat's waiting pass with the lowest number, see
+[Paths](#paths).
 
 #### When a step fails
 
@@ -290,8 +292,14 @@ for it as written. This section says what changes when paths run at once.
 - **Passes.** A `repeat` step's transaction reads its items once and inserts one path row for each item
   of a `forEach` or each pass of `times`, and one pass at a time for `while` and `until`. In order, the
   first pass runs, and the end of a pass starts the next one after the repeat's checks of `stopWhen`,
-  `while`, `until` and `maxPasses`. With `waitBetween`, the transaction that ends a pass queues a
-  `process.timer` item for the path that waits on the repeat, and its resume starts the next pass. With
+  `while`, `until` and `maxPasses`. With `waitBetween`, the transaction that ends a pass, and after which another pass is due, does not start
+  it. It queues a `process.timer` item for the instance that waits on the repeat, with no path, at the
+  instance's revision and due at the time the pass ended plus `waitBetween`. A `while` or `until` pass is
+  inserted waiting for its turn, with no step, after the checks below. The item's resume starts the waiting
+  pass with the lowest number, and writes no history row and no audit record, because the started pass's own
+  steps show in history. An item whose instance moved on, or that finds no pass waiting, is deleted with no
+  other write. A resume that throws starts the due pass at the repeat's `start` step, cancels the live passes
+  as under Cancelling and fails the instance, so an operator's retry runs that pass again. With
   `atOnce`, the first `atOnce` passes start together, the others wait for their turn, and each pass that
   ends starts the next waiting one. A `forEach` or `times` repeat also records the number of its passes in its
   history row, as `totalPasses`, see [history output](process-tables.md#history-output). A `while` repeat

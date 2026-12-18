@@ -104,7 +104,7 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         ]
         """;
 
-    /// <summary>A body of the single end <c>check</c>, for a repeat that the engine does not run.</summary>
+    /// <summary>A body of the single end <c>check</c>.</summary>
     private const string EndOnly = """[{ "name": "check", "type": "end" }]""";
 
     /// <summary>A body that sets the title of the shipment to <c>x</c> in <c>mark</c> and then ends its pass on <c>check</c>.</summary>
@@ -112,6 +112,20 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         [
           { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "check" },
           { "name": "check", "type": "end" }
+        ]
+        """;
+
+    /// <summary>A body whose decision <c>check</c> sends pass 2 to <c>mark</c>, which sets the title of the shipment to <c>x</c>, and any other pass straight to the end <c>keep</c>.</summary>
+    private const string MarkOnSecondPass = """
+        [
+          {
+            "name": "check",
+            "type": "decision",
+            "branches": [{ "name": "second", "when": "pass.number == 2", "next": "mark" }],
+            "otherwise": "keep"
+          },
+          { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "keep" },
+          { "name": "keep", "type": "end" }
         ]
         """;
 
@@ -504,22 +518,7 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
             (
                 "processes/repeat-while-stops.json",
-                Lines(
-                    "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e52",
-                    "RepeatWhileStops",
-                    "\"while\": \"title != 'x'\", \"maxPasses\": 5",
-                    """
-                    [
-                      {
-                        "name": "check",
-                        "type": "decision",
-                        "branches": [{ "name": "second", "when": "pass.number == 2", "next": "mark" }],
-                        "otherwise": "keep"
-                      },
-                      { "name": "mark", "type": "operation", "operation": "updateRecord", "set": { "title": "'x'" }, "next": "keep" },
-                      { "name": "keep", "type": "end" }
-                    ]
-                    """)));
+                Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e52", "RepeatWhileStops", "\"while\": \"title != 'x'\", \"maxPasses\": 5", MarkOnSecondPass)));
         var shipment = await fixture.InsertShipmentAsync(("A", 1));
         var instanceId = await fixture.StartOnSubjectAsync("RepeatWhileStops", shipment, release, applicationModel: model);
 
@@ -737,22 +736,131 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
         Assert.DoesNotContain(await fixture.HistoryAsync(instanceId), row => row.Error is not null);
     }
 
-    [Theory]
-    [InlineData("RepeatWaitBetween", "1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e33", "\"forEach\": \"lines\", \"waitBetween\": \"PT5M\"", "The engine does not run the option 'waitBetween' of the repeat 'checkLines' yet.")]
-    public async Task A_repeat_with_a_kind_or_an_option_the_engine_does_not_run_fails_its_step_with_a_fixed_text(string name, string id, string properties, string text)
+    [Fact]
+    public async Task An_until_repeat_with_wait_between_queues_a_timer_after_its_pass_and_starts_the_next_pass_only_from_its_resume()
     {
         var (release, model) = await fixture.ActivateCopyWithFilesAsync(
-            ($"processes/{name}.json", Lines(id, name, properties, EndOnly)));
+            (
+                "processes/repeat-until-wait.json",
+                Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e71", "RepeatUntilWait", "\"until\": \"title == 'x'\", \"maxPasses\": 3, \"waitBetween\": \"PT1H\"", MarkOnSecondPass)));
         var shipment = await fixture.InsertShipmentAsync(("A", 1));
-        var instanceId = await fixture.StartOnSubjectAsync(name, shipment, release, applicationModel: model);
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilWait", shipment, release, applicationModel: model);
 
         await fixture.RunUntilIdleAsync(CancellationToken);
 
+        // Pass 1 ended and pass 2 waits for its turn with no step. One timer for the instance, with no path, is due an hour after pass 1 ended.
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Waiting)], await PassesAsync(instanceId));
+        Assert.Equal(1L, await fixture.CountAsync("SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @id AND pass = 2 AND step IS NULL", ("id", instanceId)));
+        var instance = await fixture.InstanceAsync(instanceId);
+        Assert.Equal((ProcessStarts.Waiting, "checkLines"), (instance.State, instance.Step));
+        Assert.Equal(
+            1L,
+            await fixture.CountAsync(
+                """
+                SELECT count(*) FROM axis.process_work_items i
+                WHERE i.process_instance_id = @id AND i.kind = 'process.timer' AND i.path_id IS NULL AND i.revision = @revision
+                  AND i.due_at - (SELECT ended_at FROM axis.process_paths WHERE process_instance_id = @id AND pass = 1) = interval '1 hour'
+                """,
+                ("id", instanceId),
+                ("revision", instance.Revision)));
+        Assert.Equal(1L, await fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id", ("id", instanceId)));
+        await using (var connection = await fixture.DataSource.OpenConnectionAsync(CancellationToken))
+        {
+            var dueAt = await InstanceQueries.TimerDueAtAsync(connection, instanceId, instance.Revision, CancellationToken);
+            Assert.NotNull(dueAt);
+            Assert.True(dueAt > DateTimeOffset.UtcNow.AddMinutes(50));
+        }
+
+        await MakeTimerDueAsync(instanceId);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        // The resume wrote no history row and no audit record of its own: the repeat's rows are waiting and next.
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed)], await PassesAsync(instanceId));
+        var outputs = (await fixture.HistoryAsync(instanceId)).Where(row => row.Step == "checkLines").Select(row => JsonNode.Parse(row.Output!)!.ToJsonString()).ToList();
+        Assert.Equal(["{\"state\":\"waiting\"}", "{\"next\":\"done\"}"], outputs);
+        Assert.Equal(
+            1L,
+            await fixture.CountAsync(
+                "SELECT count(*) FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND details ->> 'step' = 'checkLines'",
+                ("id", instanceId),
+                ("action", AuditActions.ProcessStepCompleted)));
+    }
+
+    [Fact]
+    public async Task A_for_each_repeat_with_wait_between_starts_each_next_pass_only_from_its_timer()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            ("processes/repeat-each-wait.json", Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e72", "RepeatEachWait", "\"forEach\": \"lines\", \"as\": \"line\", \"waitBetween\": \"PT1H\"", EndOnly)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1), ("B", 1), ("C", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatEachWait", shipment, release, applicationModel: model);
+
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Waiting), (3, ProcessStarts.Waiting)], await PassesAsync(instanceId));
+        Assert.Equal(1L, await TimerCountAsync(instanceId));
+
+        await MakeTimerDueAsync(instanceId);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed), (3, ProcessStarts.Waiting)], await PassesAsync(instanceId));
+        Assert.Equal(ProcessStarts.Waiting, (await fixture.InstanceAsync(instanceId)).State);
+        Assert.Equal(1L, await TimerCountAsync(instanceId));
+
+        await MakeTimerDueAsync(instanceId);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed), (3, ProcessStarts.Completed)], await PassesAsync(instanceId));
+        Assert.Equal(0L, await TimerCountAsync(instanceId));
+    }
+
+    [Fact]
+    public async Task A_timer_resume_of_a_repeat_that_throws_cancels_the_due_pass_at_its_start_step_and_fails_the_instance_and_a_retry_runs_it_again()
+    {
+        var (release, model) = await fixture.ActivateCopyWithFilesAsync(
+            (
+                "processes/repeat-until-wait-failure.json",
+                Lines("1d6b3f84-2a09-4c75-b8e1-9f4a7c0d5e73", "RepeatUntilWaitFailure", "\"until\": \"title == 'x'\", \"maxPasses\": 3, \"waitBetween\": \"PT1H\"", MarkOnSecondPass)));
+        var shipment = await fixture.InsertShipmentAsync(("A", 1));
+        var instanceId = await fixture.StartOnSubjectAsync("RepeatUntilWaitFailure", shipment, release, applicationModel: model);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+        await MakeTimerDueAsync(instanceId);
+
+        // The resume starts pass 2 and queues its step item. The trigger refuses that item, so the resume throws.
+        await fixture.ScalarAsync(
+            $$"""
+            CREATE FUNCTION axis.test_injected_pass_start_failure() RETURNS trigger LANGUAGE plpgsql AS $body$
+            BEGIN
+                IF NEW.kind = 'process.step' AND NEW.path_id IS NOT NULL AND NEW.process_instance_id = '{{instanceId}}' THEN
+                    RAISE EXCEPTION 'injected pass start failure';
+                END IF;
+                RETURN NEW;
+            END
+            $body$;
+            CREATE TRIGGER test_injected_pass_start_failure BEFORE INSERT ON axis.process_work_items
+                FOR EACH ROW EXECUTE FUNCTION axis.test_injected_pass_start_failure();
+            """);
+        try
+        {
+            await fixture.RunUntilIdleAsync(CancellationToken);
+        }
+        finally
+        {
+            await fixture.ScalarAsync(
+                """
+                DROP TRIGGER test_injected_pass_start_failure ON axis.process_work_items;
+                DROP FUNCTION axis.test_injected_pass_start_failure();
+                """);
+        }
+
         Assert.Equal((ProcessStarts.Failed, "checkLines", true), await StateStepEndedAsync(instanceId));
-        Assert.Equal(0L, await PathCountAsync(instanceId));
-        var row = Assert.Single(await fixture.HistoryAsync(instanceId));
-        Assert.Equal(text, row.Error);
-        Assert.Null(row.Problem);
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Cancelled)], await PassesAsync(instanceId));
+        Assert.Equal("check", await fixture.ScalarAsync("SELECT step FROM axis.process_paths WHERE process_instance_id = @id AND pass = 2", ("id", instanceId)));
+        Assert.Equal(1L, await ActionCountAsync(instanceId, AuditActions.ProcessFailed));
+
+        await fixture.RetryAsync("RepeatUntilWaitFailure", instanceId, model, CancellationToken);
+        await fixture.RunUntilIdleAsync(CancellationToken);
+
+        Assert.Equal((ProcessStarts.Completed, "done", true), await StateStepEndedAsync(instanceId));
+        Assert.Equal([(1, ProcessStarts.Completed), (2, ProcessStarts.Completed)], await PassesAsync(instanceId));
     }
 
     [Fact]
@@ -895,6 +1003,13 @@ public sealed class ProcessRepeatTests(ProcessStepFixture fixture) : IClassFixtu
 
     private Task<long> PathCountAsync(Guid instanceId, string state) =>
         fixture.CountAsync("SELECT count(*) FROM axis.process_paths WHERE process_instance_id = @id AND state = @state", ("id", instanceId), ("state", state));
+
+    private Task<long> TimerCountAsync(Guid instanceId) =>
+        fixture.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE process_instance_id = @id AND kind = 'process.timer'", ("id", instanceId));
+
+    /// <summary>Makes the timer items of the instance due now.</summary>
+    private async Task MakeTimerDueAsync(Guid instanceId) =>
+        await fixture.ScalarAsync("UPDATE axis.process_work_items SET due_at = now() WHERE process_instance_id = @id AND kind = 'process.timer' RETURNING 1", ("id", instanceId));
 
     private Task<long> ActionCountAsync(Guid instanceId, string action) =>
         fixture.CountAsync(

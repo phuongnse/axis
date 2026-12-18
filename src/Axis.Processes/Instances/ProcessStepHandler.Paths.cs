@@ -114,7 +114,7 @@ internal sealed partial class ProcessStepHandler
     /// Runs an <c>end</c> step on a path: the path becomes <c>completed</c>. The instance goes on to the block's <c>next</c> when no
     /// path of the block still runs, or, for a <c>parallel</c> block, when its rule (<c>any</c>, <c>count</c> or <c>condition</c>) holds, and the same
     /// transaction then cancels the block's live paths. The end of a pass of a <c>repeat</c> step starts the waiting pass with the lowest
-    /// number first, and the repeat goes on when its last pass ends. When a pass of a <c>repeat</c> ends, its <c>stopWhen</c> is checked first: when it is
+    /// number first, or with <c>waitBetween</c> queues a <c>process.timer</c> item whose resume starts it, and the repeat goes on when its last pass ends. When a pass of a <c>repeat</c> ends, its <c>stopWhen</c> is checked first: when it is
     /// true, no pass starts, the live passes are cancelled as under Cancelling, and the repeat goes on with the values of its completed passes. A pass of a <c>repeat</c> with <c>gather</c> stores its gathered value
     /// on its path row, an <c>end</c> with <c>skip</c> stores none, and the repeat's last pass writes the stored values as the list variable
     /// in the move that resumes the instance. The caller has locked the instance, and this locks the block's paths before it
@@ -190,17 +190,28 @@ internal sealed partial class ProcessStepHandler
         // A repeat's stopWhen is checked first: when it is true, no pass starts and the live passes are cancelled below.
         var stopped = block is RepeatStepModel { StopWhen: not null } stopping && await StopsAsync(stopping, step, evaluate, instance, input);
 
-        if (!stopped && block is RepeatStepModel repeat && await ProcessPaths.TryStartNextPassAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, repeat.Start, cancellationToken) is { } started)
+        if (!stopped && block is RepeatStepModel repeat)
         {
-            await WorkItemQueue.EnqueueAsync(
-                context.Connection,
-                context.Transaction,
-                context.Item.TenantId,
-                ProcessStarts.StepWorkItemKind,
-                DateTimeOffset.UtcNow,
-                cancellationToken,
-                processInstanceId: instance.Id,
-                pathId: started);
+            if (repeat.WaitBetween is { } wait)
+            {
+                // With waitBetween the next pass does not start here: the timer's resume starts it, see ProcessTimerHandler.
+                if (await ProcessPaths.HasWaitingPassAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, cancellationToken))
+                {
+                    await QueuePassTimerAsync(context, instance, root, wait, cancellationToken);
+                }
+            }
+            else if (await ProcessPaths.TryStartNextPassAsync(context.Transaction, instance.Id, path.ParentPathId, path.Block, repeat.Start, cancellationToken) is { } started)
+            {
+                await WorkItemQueue.EnqueueAsync(
+                    context.Connection,
+                    context.Transaction,
+                    context.Item.TenantId,
+                    ProcessStarts.StepWorkItemKind,
+                    DateTimeOffset.UtcNow,
+                    cancellationToken,
+                    processInstanceId: instance.Id,
+                    pathId: started);
+            }
         }
 
         // A fresh read after the lock, so it sees the paths that ended before this one.
@@ -239,6 +250,15 @@ internal sealed partial class ProcessStepHandler
             && await NextPassDueAsync(loop, step, evaluate, instance, input))
         {
             await CheckRepeatLimitsAsync(context, loop, path, instance, input, cancellationToken);
+            if (loop.WaitBetween is { } loopWait)
+            {
+                // The next pass waits for its turn with no step until the timer's resume starts it.
+                await ProcessPaths.InsertPassesAsync(
+                    context.Transaction, instance.Id, loop.Name, [null], 0, loop.Start, cancellationToken, firstPass: path.Pass!.Value + 1);
+                await QueuePassTimerAsync(context, instance, root, loopWait, cancellationToken);
+                return;
+            }
+
             var nextPass = await ProcessPaths.InsertPassesAsync(
                 context.Transaction, instance.Id, loop.Name, [null], 1, loop.Start, cancellationToken, firstPass: path.Pass!.Value + 1);
             await WorkItemQueue.EnqueueAsync(
@@ -262,6 +282,29 @@ internal sealed partial class ProcessStepHandler
         }
 
         await ResumeBlockAsync(context, instance, root, block.Name, next, input, cancellationToken, variables);
+    }
+
+    /// <summary>
+    /// Queues the <c>process.timer</c> item of a <c>repeat</c> with <c>waitBetween</c>, due at the time the pass ended plus <paramref name="wait"/>. It names the
+    /// instance at the revision it waits on the repeat and no path, and its resume starts the waiting pass with the lowest number, see
+    /// <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    private static async Task QueuePassTimerAsync(
+        WorkItemContext context,
+        LoadedInstance instance,
+        (string State, string Step, long Revision) root,
+        TimeSpan wait,
+        CancellationToken cancellationToken)
+    {
+        await WorkItemQueue.EnqueueAsync(
+            context.Connection,
+            context.Transaction,
+            context.Item.TenantId,
+            ProcessStarts.TimerWorkItemKind,
+            instance.Now + wait,
+            cancellationToken,
+            processInstanceId: instance.Id,
+            revision: root.Revision);
     }
 
     /// <summary>

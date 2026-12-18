@@ -137,8 +137,8 @@ in any state. The body has these parts:
   `endedAt`, as in the list. `process` is the process name. `subjectId` is
   `null` for an instance of a process without a subject.
 - `timerDueAt` is the due time of the instance's `process.timer` work item while
-  the instance is `waiting` on a timer step, or on a `waitEvent` step with a `timeout`, as a UTC time
-  like `createdAt`. It
+  the instance is `waiting` on a timer step, on a `waitEvent` step with a `timeout`, or between two passes of
+  a `repeat` with `waitBetween`, where it is when the next pass starts, as a UTC time like `createdAt`. It
   reads only the item of the instance's current revision, so a stale item from
   an earlier pass of a loop is not shown. It is `null` in every other case. It
   is the same for every user who may inspect the instance.

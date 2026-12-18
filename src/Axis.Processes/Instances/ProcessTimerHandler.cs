@@ -11,7 +11,9 @@ namespace Axis.Processes.Instances;
 /// the item is due, or on a <c>waitEvent</c> step once its timeout is due. The item names the revision the
 /// step left, and the instance goes on only while it still waits at that revision on such a step: to the
 /// timer's <c>next</c>, or to the <c>waitEvent</c> step's <c>timeout.next</c>. An item that names a path resumes that path instead,
-/// guarded by the path's revision, while the instance stays <c>waiting</c> on the block, see <c>docs/reference/process-execution.md#paths</c>. The resume writes the
+/// guarded by the path's revision, while the instance stays <c>waiting</c> on the block, see <c>docs/reference/process-execution.md#paths</c>. An item that names no
+/// path and whose instance waits on a <c>repeat</c> step with <c>waitBetween</c> starts the repeat's waiting pass with the lowest number and queues its
+/// <c>process.step</c> item, with no history row and no audit record, because the started pass's own steps show in history. The resume writes the
 /// step's history row with <c>{ "next" }</c>, or <c>{ "next", "timeout": true }</c> for a timeout, the <c>process.stepCompleted</c> audit record and the
 /// instance's next <c>process.step</c> item in one transaction. An item whose instance moved on, was
 /// cancelled or is gone is deleted with no other write. A handler that throws is rolled back, and the
@@ -59,6 +61,12 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
         if (!process.TryFindStep(stepName, out var step))
         {
             LogNotTimer(instanceId, stepName);
+            return;
+        }
+
+        if (path is null && step is RepeatStepModel repeat)
+        {
+            await StartNextPassAsync(context, instanceId, repeat, revision, cancellationToken);
             return;
         }
 
@@ -111,6 +119,41 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
             pathId: path?.Id);
     }
 
+    /// <summary>
+    /// Resumes an instance that waits between two passes of a <c>repeat</c> with <c>waitBetween</c>: it starts the waiting pass with the lowest
+    /// number at the repeat's <c>start</c> step and queues that pass's <c>process.step</c> item. It writes no history row and no audit record. An item
+    /// whose instance no longer waits on the repeat at <paramref name="revision"/>, or that finds no pass waiting for its turn, is discarded with no
+    /// other write. See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    private async Task StartNextPassAsync(WorkItemContext context, Guid instanceId, RepeatStepModel repeat, long revision, CancellationToken cancellationToken)
+    {
+        var root = await ProcessPaths.LockInstanceAsync(context.Transaction, instanceId, cancellationToken);
+        if (root is not { State: ProcessStarts.Waiting } locked
+            || locked.Revision != revision
+            || !string.Equals(locked.Step, repeat.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            LogStale(instanceId, revision, root?.State, root?.Revision);
+            return;
+        }
+
+        await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, null, repeat.Name, cancellationToken);
+        if (await ProcessPaths.TryStartNextPassAsync(context.Transaction, instanceId, null, repeat.Name, repeat.Start, cancellationToken) is not { } started)
+        {
+            LogNoPassWaiting(instanceId, repeat.Name);
+            return;
+        }
+
+        await WorkItemQueue.EnqueueAsync(
+            context.Connection,
+            context.Transaction,
+            context.Item.TenantId,
+            ProcessStarts.StepWorkItemKind,
+            DateTimeOffset.UtcNow,
+            cancellationToken,
+            processInstanceId: instanceId,
+            pathId: started);
+    }
+
     public async Task OnFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -127,6 +170,29 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
             || instance.Revision != revision)
         {
             return;
+        }
+
+        // A repeat that waits between two passes: the due pass starts at its start step, so a retry runs it again, and the live passes are cancelled.
+        // When the release cannot be read, which may be why the resume threw, the instance fails with no passes to cancel.
+        RepeatStepModel? repeat = null;
+        try
+        {
+            var model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
+            var process = model.Processes.Single(candidate => candidate.Id == instance.ProcessId);
+            repeat = process.TryFindStep(instance.Step, out var failing) ? failing as RepeatStepModel : null;
+        }
+        catch (InvalidOperationException)
+        {
+            // The release is gone or does not compile, so no repeat is known and the instance fails below.
+        }
+
+        if (repeat is not null)
+        {
+            var input = new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null };
+            if (!await CancelRepeatPassesAsync(context, instanceId, repeat, revision, input, instance.Now, cancellationToken))
+            {
+                return;
+            }
         }
 
         // The item is deleted, so an instance that stayed waiting would never be resumed.
@@ -163,6 +229,37 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
                 instanceId,
                 new JsonObject { ["step"] = instance.Step }),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Cancels the live passes of a <c>repeat</c> whose timer resume threw, in the lock order of <see cref="ProcessPaths"/>: the open tasks, the instance, then
+    /// the block's paths. The pass that was due first starts at the repeat's <c>start</c> step, so it is cancelled there, and an operator's retry reopens it as
+    /// <c>running</c>. Returns <see langword="false"/> when the instance no longer waits on the repeat at <paramref name="revision"/>. See
+    /// <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    private static async Task<bool> CancelRepeatPassesAsync(
+        WorkItemContext context,
+        Guid instanceId,
+        RepeatStepModel repeat,
+        long revision,
+        JsonObject input,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        await ProcessTasks.LockOpenAsync(context.Transaction, instanceId, cancellationToken);
+        if (await ProcessPaths.LockInstanceAsync(context.Transaction, instanceId, cancellationToken) is not { State: ProcessStarts.Waiting } root
+            || root.Revision != revision
+            || !string.Equals(root.Step, repeat.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, null, repeat.Name, cancellationToken);
+        await ProcessPaths.TryStartNextPassAsync(context.Transaction, instanceId, null, repeat.Name, repeat.Start, cancellationToken);
+        var siblings = await ProcessPaths.LockBlockAsync(context.Transaction, instanceId, null, repeat.Name, cancellationToken);
+        var live = siblings.Where(sibling => sibling.State is ProcessStarts.Running or ProcessStarts.Waiting).Select(sibling => sibling.Id).ToList();
+        await ProcessPaths.CancelAsync(context.Transaction, instanceId, live, ProcessTasks.Closed, input, startedAt, cancellationToken);
+        return true;
     }
 
     /// <summary>
@@ -214,6 +311,9 @@ internal sealed partial class ProcessTimerHandler(ReleaseModelCache models, ILog
 
     [LoggerMessage(LogLevel.Information, "Timer of process instance {InstanceId} was set at revision {Revision}, but the instance is {State} at revision {CurrentRevision}, so the item was discarded.")]
     private partial void LogStale(Guid instanceId, long revision, string? state, long? currentRevision);
+
+    [LoggerMessage(LogLevel.Information, "Timer of process instance {InstanceId} found no pass of the repeat {Step} waiting for its turn, so the item was discarded.")]
+    private partial void LogNoPassWaiting(Guid instanceId, string step);
 
     [LoggerMessage(LogLevel.Warning, "Process instance {InstanceId} waits on step {Step}, which is not a timer step or a waitEvent step with a timeout, so its timer work item was discarded.")]
     private partial void LogNotTimer(Guid instanceId, string step);
