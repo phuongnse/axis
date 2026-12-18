@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// <c>cell backup</c> backs up every active and suspended tenant of a cell with the tenant's own backup key and uploads
+/// <c>cell backup</c> backs up every active, read-only and suspended tenant of a cell with the tenant's own backup key and uploads
 /// <c>&lt;tenant id&gt;/&lt;date&gt;.axisbak</c> to an object-locked bucket. A failed tenant is tried twice and the others still go
 /// up. Each tenant gets one platform audit record. A tenant's last success is stored and recorded as the gauge
 /// <c>axis.backup.last_success</c>. Outside a cell, or with a missing setting, the command uploads nothing.
@@ -33,30 +33,32 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     }
 
     [Fact]
-    public async Task Every_active_and_suspended_tenant_gets_one_archive_that_opens_with_its_own_key_and_a_provisioning_tenant_gets_none()
+    public async Task Every_active_read_only_and_suspended_tenant_gets_one_archive_that_opens_with_its_own_key_and_a_provisioning_tenant_gets_none()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
         var cellKey = WriteCellKey();
         var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
-        var (a, b, provisioning) = (scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId());
-        foreach (var id in new[] { a, b, provisioning })
+        var (a, b, readOnly, provisioning) = (scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId());
+        foreach (var id in new[] { a, b, readOnly, provisioning })
         {
             (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         }
 
         (await scenario.RunAsync(["tenant", "suspend", b], extra: cell)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "read-only", readOnly], extra: cell)).AssertExit(0);
         await scenario.SetStatusAsync(provisioning, "provisioning");
 
+        using var gauge = new GaugeCapture(a, b, readOnly, provisioning);
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
 
         result.AssertExit(0);
         Assert.Empty(result.Error);
         var keys = await KeysAsync(bucket);
-        Assert.Equal(Sorted(a, b), keys.Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
+        Assert.Equal(Sorted(a, b, readOnly), keys.Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
         // The command writes the date of its own clock into each key, so the test reads the date from the key, see docs/testing.md#rules-for-tests.
-        foreach (var id in new[] { a, b })
+        foreach (var id in new[] { a, b, readOnly })
         {
             var archive = Assert.Single(keys, name => name.StartsWith($"{id}/", StringComparison.Ordinal));
             Assert.Matches($"^{id}/[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\\.axisbak$", archive);
@@ -72,7 +74,8 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
 
         var keyOfA = await UnwrapAsync(scenario, a, cellKey);
         var keyOfB = await UnwrapAsync(scenario, b, cellKey);
-        foreach (var (id, key) in new[] { (a, keyOfA), (b, keyOfB) })
+        var keyOfReadOnly = await UnwrapAsync(scenario, readOnly, cellKey);
+        foreach (var (id, key) in new[] { (a, keyOfA), (b, keyOfB), (readOnly, keyOfReadOnly) })
         {
             await DecryptAsync(bucket, keys.Single(name => name.StartsWith($"{id}/", StringComparison.Ordinal)), key);
         }
@@ -80,7 +83,13 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         await Assert.ThrowsAsync<BackupArchiveException>(
             () => DecryptAsync(bucket, keys.Single(name => name.StartsWith($"{a}/", StringComparison.Ordinal)), keyOfB));
 
-        Assert.Equal(Sorted(a, b), (await AuditedAsync(scenario)).Order(StringComparer.Ordinal));
+        Assert.Equal(Sorted(a, b, readOnly), (await AuditedAsync(scenario)).Order(StringComparer.Ordinal));
+
+        // A read-only tenant has a stored time and a gauge point, so the stale-backup alert can fire for it. A provisioning tenant has neither.
+        var stored = await StoredAsync(scenario);
+        Assert.Equal(Sorted(a, b, readOnly), stored.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(stored[readOnly].ToUnixTimeSeconds(), gauge.Points[readOnly]);
+        Assert.False(gauge.Points.ContainsKey(provisioning));
         Assert.DoesNotContain(result.Output.Concat(result.Error), line => line.Contains(minio.SecretKey, StringComparison.Ordinal));
         await scenario.AssertNoSecretsAsync();
     }

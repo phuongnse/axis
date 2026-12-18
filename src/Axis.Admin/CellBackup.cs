@@ -13,7 +13,7 @@ using Npgsql;
 namespace Axis.Admin;
 
 /// <summary>
-/// <c>cell backup</c>: the daily backup job of a cell. It backs up every <c>active</c> and <c>suspended</c> tenant, four at a time,
+/// <c>cell backup</c>: the daily backup job of a cell. It backs up every <c>active</c>, <c>readOnly</c> and <c>suspended</c> tenant, four at a time,
 /// with the tenant's own backup key, and uploads <c>&lt;tenant id&gt;/&lt;yyyy-mm-dd&gt;.axisbak</c> to the storage of
 /// <see cref="CellBackupStorage"/>. The date is the UTC date at the start of the run. A tenant whose backup fails is tried once more
 /// at once, and the other tenants go on. A tenant whose archive is uploaded gets its upload time stored in <c>platform.tenant_backups</c>,
@@ -94,8 +94,9 @@ internal static class CellBackup
             }
 
             await using var platform = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(settings.PlatformConnectionString).Options);
+            // A daily archive of each tenant, also one that is read-only after its trial or grace ended, see D123.
             ids = await platform.Tenants.AsNoTracking()
-                .Where(tenant => tenant.Status == "active" || tenant.Status == "suspended")
+                .Where(tenant => tenant.Status == "active" || tenant.Status == "readOnly" || tenant.Status == "suspended")
                 .OrderBy(tenant => tenant.Id)
                 .Select(tenant => tenant.Id)
                 .ToArrayAsync(run.CancellationToken);

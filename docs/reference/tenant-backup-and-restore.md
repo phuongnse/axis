@@ -102,7 +102,7 @@ anything. It holds these fields:
 
 | Field              | Meaning                                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`           | The status at backup, `active` or `suspended`.                                                                                                                      |
+| `status`           | The status at backup, `active`, `readOnly` or `suspended`.                                                                                                         |
 | `previewOf`        | The id of the main tenant for a [preview tenant](../architecture.md#preview-tenants), or `null` for a main tenant.                                                 |
 | `hosts`, `sites`   | The tenant's hosts, in ordinal order. `sites` lists the hosts that belong to a site, each with `path` and `host`, in ordinal order of the path.                      |
 | `oidcAuthority`    | The OIDC authority.                                                                                                                                                 |
@@ -407,7 +407,7 @@ archive and the steps are those above.
 CronJob runs it at 01:00 in `backup.timeZone`, never two at once, with no retry and a deadline of 6
 hours 15 minutes, see [the Helm chart](installation.md#settings-and-secrets).
 
-- **Which tenants.** It backs up every `active` and `suspended` tenant, four at a time. A `provisioning`
+- **Which tenants.** It backs up every `active`, `readOnly` and `suspended` tenant, four at a time. A `provisioning`
   tenant is skipped.
 - **Where.** It writes each archive to the region's object storage as
   `<tenant id>/<yyyy-mm-dd>.axisbak`, where the date is the UTC date when the run starts. Each archive is
@@ -421,7 +421,7 @@ hours 15 minutes, see [the Helm chart](installation.md#settings-and-secrets).
   from the clock of the admin tool, in `platform.tenant_backups`. A tenant that fails keeps the time it
   had. The [provisioning API's tenant reads](tenant-lifecycle.md#routes) answer the stored time as
   `newestArchiveAt`. At the end of the run, also when it stopped at its limit, the command records the gauge
-  `axis.backup.last_success` for each `active` and `suspended` tenant that has a stored time. The value
+  `axis.backup.last_success` for each `active`, `readOnly` and `suspended` tenant that has a stored time. The value
   is in Unix seconds and the tag `axis.tenant` names the tenant. A tenant that never succeeded has no
   point. When `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set, the command
   exports the gauge over OTLP before it exits, see [telemetry export](host-settings.md#telemetry-export).
