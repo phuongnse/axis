@@ -25,8 +25,8 @@ and keeps every part of it that still holds.
 - **Images and PDFs show in the page,** _(planned for M40)_ with a thumbnail, from an origin of their
   own that runs no script of Axis's, and every other file comes as an attachment with `nosniff`. SVG
   and HTML never show inline.
-- **A file keeps its earlier versions.** Replacing a file keeps the one before, up to a number of
-  versions, and a person who may update the record lists them and restores one.
+- **A file keeps its earlier versions.** _(planned for M40)_ Replacing a file keeps the one before,
+  up to a number of versions, and a person who may update the record lists them and restores one.
 - **Bytes go where a `storage` binding says.** `storage` is a kind of
   [deployment binding](d161-connector-calls-run-on-bindings-and-secrets-and-process-inspection-keeps-what-a-run-sent-and-answered-with-step-errors-as-codes.md), named by the application
   manifest's `fileStorage`. Its value is `database`, the default, which keeps the bytes in the tenant
