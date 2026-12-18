@@ -1,7 +1,8 @@
 import { SearchOutlined } from '@ant-design/icons'
-import { Flex, Input, Tooltip } from 'antd'
+import { Flex, Input, Tabs, Tooltip } from 'antd'
 import { useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { FieldHelp } from '../platform/AxisField'
+import { ContentInsetContext } from '../platform/contentInsetContext'
 import { EmptyState } from '../platform/EmptyState'
 import { FocusRingStyle } from '../platform/FocusRingStyle'
 import { textIn, type ExpressionScope, type StudioNames } from '../platform/studio'
@@ -10,6 +11,7 @@ import { focusFollowsTab } from '../platform/tabFocus'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useNarrowWidth } from '../platform/useNarrowWidth'
+import { workspaceTabRow } from '../platform/workspaceTabRow'
 import { PlatformContext } from './context'
 import { expressionOperators } from './expressionOperators'
 import type { EntryKind, PanelEntry } from './expressionPanelEntries'
@@ -120,10 +122,12 @@ export function ExpressionPanel({
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
-  const { colour, spacing } = useDesignTokens()
-  const narrow = useNarrowWidth()
+  const tokens = useDesignTokens()
+  const { colour, spacing } = tokens
+  const inset = useContext(ContentInsetContext)
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
+  const [tab, setTab] = useState<'data' | 'function'>('data')
 
   const entries: PanelEntry[] = useMemo(
     () => [
@@ -178,8 +182,12 @@ export function ExpressionPanel({
       : byKind
   }, [entries, searching, search])
 
-  const totalMatches = columnEntries.data.length + columnEntries.function.length
   const searchLabel = textIn(searchLabelTexts, locale)!
+  const activeList = columnEntries[tab]
+  const activeTitle = kindLabel(tab, locale, t)
+  const activeGroups = groupEntries(tab, activeList, locale)
+  const showSubGroups = !searching && (tab === 'function' || activeGroups.length > 1)
+  const { size, tabBarStyle } = workspaceTabRow(tokens, inset ? { bleed: inset } : {})
 
   return (
     <Flex vertical gap={spacing.md}>
@@ -192,50 +200,26 @@ export function ExpressionPanel({
         aria-label={searchLabel}
         placeholder={searchLabel}
       />
-      {searching && totalMatches === 0 ? (
+      <Tabs
+        size={size}
+        tabBarStyle={{
+          ...tabBarStyle,
+          margin: inset ? `0 -${inset}px` : 0,
+        }}
+        activeKey={tab}
+        onChange={(key) => setTab(key as 'data' | 'function')}
+        items={columnKinds.map((kind) => ({
+          key: kind,
+          label: kindLabel(kind, locale, t),
+        }))}
+      />
+      <FieldHelp style={{ marginTop: -spacing.xs }}>{textIn(kindHelpTexts[tab], locale)}</FieldHelp>
+      {activeList.length === 0 ? (
         <EmptyState text={t('shell.studio.expression.noMatch')} />
+      ) : showSubGroups ? (
+        <GroupedEntryList label={activeTitle} groups={activeGroups} locale={locale} inset={inset} onPick={onPick} />
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-            gap: spacing.lg,
-            alignItems: 'stretch',
-          }}
-        >
-          {columnKinds.map((kind, columnIndex) => {
-            const title = kindLabel(kind, locale, t)
-            const list = columnEntries[kind]
-            const groups = groupEntries(kind, list, locale)
-            const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
-            return (
-              <section
-                key={kind}
-                style={{
-                  minWidth: 0,
-                  ...(!narrow && columnIndex > 0
-                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.lg }
-                    : undefined),
-                }}
-              >
-                {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
-                <div style={{ marginBottom: spacing.xs }}>
-                  <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
-                    {title}
-                  </div>
-                  <FieldHelp>{textIn(kindHelpTexts[kind], locale)}</FieldHelp>
-                </div>
-                {list.length === 0 ? (
-                  <EmptyState text={t('shell.studio.expression.noMatch')} />
-                ) : showSubGroups ? (
-                  <GroupedEntryList label={title} groups={groups} locale={locale} onPick={onPick} />
-                ) : (
-                  <EntryList label={title} entries={list} locale={locale} onPick={onPick} />
-                )}
-              </section>
-            )
-          })}
-        </div>
+        <EntryList label={activeTitle} entries={activeList} locale={locale} inset={inset} onPick={onPick} />
       )}
     </Flex>
   )
@@ -357,18 +341,20 @@ function GroupedEntryList({
   label,
   groups,
   locale,
+  inset,
   onPick,
 }: {
   label: string
   groups: { key: string; label: string; entries: PanelEntry[] }[]
   locale: string
+  inset: number
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const { colour, spacing } = useDesignTokens()
   return (
     <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {groups.map((group, index) => (
-        <li key={group.key} style={{ marginTop: index > 0 ? spacing.sm : 0 }}>
+        <li key={group.key} style={{ marginTop: index > 0 ? spacing.md : 0 }}>
           {/* Proposed (#5032): quiet sub-group label shared across Data and Functions. */}
           <div
             style={{
@@ -376,12 +362,12 @@ function GroupedEntryList({
               lineHeight: '18px',
               fontWeight: 600,
               color: colour.textMuted,
-              marginBottom: 2,
+              marginBottom: spacing.xs,
             }}
           >
             {group.label}
           </div>
-          <EntryList label={group.label} entries={group.entries} locale={locale} onPick={onPick} />
+          <EntryList label={group.label} entries={group.entries} locale={locale} inset={inset} onPick={onPick} />
         </li>
       ))}
     </ul>
@@ -392,11 +378,13 @@ function EntryList({
   label,
   entries,
   locale,
+  inset,
   onPick,
 }: {
   label: string
   entries: PanelEntry[]
   locale: string
+  inset: number
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
@@ -411,8 +399,9 @@ function EntryList({
       aria-label={label}
       style={{
         listStyle: 'none',
-        margin: 0,
+        margin: inset ? `0 -${inset}px` : 0,
         padding: 0,
+        borderTop: `1px solid ${colour.borderSubtle}`,
       }}
     >
       {entries.map((entry, index) => {
@@ -426,7 +415,7 @@ function EntryList({
             key={`${key}:${index}`}
             style={{
               minWidth: 0,
-              ...(index < entries.length - 1 ? { borderBottom: `1px solid ${colour.borderSubtle}` } : undefined),
+              borderBottom: `1px solid ${colour.borderSubtle}`,
             }}
           >
             <EntryPickButton
@@ -436,7 +425,7 @@ function EntryList({
               style={(hovered) => ({
                 display: 'block',
                 width: '100%',
-                padding: `6px ${spacing.xs}px`,
+                padding: `6px ${inset || spacing.xs}px`,
                 border: 0,
                 borderRadius: 0,
                 backgroundColor: hovered ? colour.fillSubtle : 'transparent',
