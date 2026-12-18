@@ -40,15 +40,16 @@ public static class ConnectorCalls
     internal static async Task InsertAsync(NpgsqlTransaction transaction, NewConnectorCall call, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            """
+            $"""
             INSERT INTO axis.connector_calls
-                (id, process_instance_id, step, staged_revision, release_id, connector, operation, state, attempts, input, created_at)
-            VALUES (@id, @instance, @step, @revision, @release, @connector, @operation, @state, 0, @input, now())
+                (id, process_instance_id, path_id, pass, step, staged_revision, release_id, connector, operation, state, attempts, input, created_at)
+            VALUES (@id, @instance, @path, {ProcessPaths.PassOfPathSql}, @step, @revision, @release, @connector, @operation, @state, 0, @input, now())
             """,
             Connection(transaction),
             transaction);
         command.Parameters.AddWithValue("id", call.Id);
         command.Parameters.AddWithValue("instance", call.ProcessInstanceId);
+        command.Parameters.Add(new NpgsqlParameter("path", NpgsqlDbType.Uuid) { Value = (object?)call.PathId ?? DBNull.Value });
         command.Parameters.AddWithValue("step", call.Step);
         command.Parameters.AddWithValue("revision", call.StagedRevision);
         command.Parameters.AddWithValue("release", call.ReleaseId);
@@ -115,7 +116,7 @@ public static class ConnectorCalls
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT process_instance_id, step, release_id, connector, operation, state, attempts, input::text, lookups
+            SELECT process_instance_id, step, release_id, connector, operation, state, attempts, input::text, lookups, path_id
             FROM axis.connector_calls WHERE id = @id FOR UPDATE
             """,
             Connection(transaction),
@@ -137,7 +138,8 @@ public static class ConnectorCalls
             reader.GetString(5),
             reader.GetInt32(6),
             await reader.IsDBNullAsync(7, cancellationToken) ? null : reader.GetString(7),
-            reader.GetInt32(8));
+            reader.GetInt32(8),
+            reader.IsDBNull(9) ? null : reader.GetGuid(9));
     }
 
     /// <summary>
@@ -294,7 +296,7 @@ public static class ConnectorCalls
 
 /// <summary>A connector call that a <c>callConnector</c> step stages for its instance.</summary>
 /// <param name="Id">The call's operation identity, a version 7 UUID.</param>
-/// <param name="StagedRevision">The instance revision the step ran at.</param>
+/// <param name="StagedRevision">The revision of the path the step ran at, which is the instance's revision on the root path.</param>
 /// <param name="Connector">The connector's declared name.</param>
 /// <param name="Operation">The operation's declared name.</param>
 /// <param name="Input">The evaluated input, keyed by the inputs' declared names.</param>
@@ -306,7 +308,11 @@ internal sealed record NewConnectorCall(
     Guid ReleaseId,
     string Connector,
     string Operation,
-    JsonObject Input);
+    JsonObject Input)
+{
+    /// <summary>The path of a <c>parallel</c> block's branch the step ran on, or <see langword="null"/> on the root path.</summary>
+    public Guid? PathId { get; init; }
+}
 
 /// <summary>A connector call as the worker that sends it loads it.</summary>
 /// <param name="Id">The call's operation identity.</param>
@@ -315,6 +321,7 @@ internal sealed record NewConnectorCall(
 /// <param name="Attempts">The attempts made so far.</param>
 /// <param name="Input">The stored input as JSON text.</param>
 /// <param name="Lookups">The failed lookups since the call became <c>unknown</c>.</param>
+/// <param name="PathId">The path the call belongs to, or <see langword="null"/> for a call of the root path.</param>
 internal sealed record LoadedConnectorCall(
     Guid Id,
     Guid ProcessInstanceId,
@@ -325,4 +332,5 @@ internal sealed record LoadedConnectorCall(
     string State,
     int Attempts,
     string? Input,
-    int Lookups);
+    int Lookups,
+    Guid? PathId);

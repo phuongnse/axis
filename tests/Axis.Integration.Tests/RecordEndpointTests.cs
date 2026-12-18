@@ -320,6 +320,68 @@ public sealed class RecordEndpointTests(RecordApiFixture fixture) : IClassFixtur
     }
 
     [Fact]
+    public async Task Read_and_list_answer_labels_updatedBy_with_the_updaters_name_and_none_for_system()
+    {
+        await fixture.ResetAsync();
+        var seeded = await fixture.InsertAsync(TenantA, "Item", new Dictionary<string, string?> { ["name"] = "Seeded" });
+        await fixture.InsertProfileAsync(TenantA, "fia", "Fiona Finance");
+        try
+        {
+            await AssertNamedUpdaterAsync(seeded);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync(TenantA, "DELETE FROM axis.user_profiles WHERE user_id = 'fia'");
+        }
+    }
+
+    private async Task AssertNamedUpdaterAsync(Guid seeded)
+    {
+        using var fia = fixture.CreateClient().SignedInAs("fia");
+        Guid changed;
+        using (var created = await SendAsync(fixture.Client, HttpMethod.Post, Items, """{ "values": { "name": "Desk" } }"""))
+        {
+            using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync(CancellationToken));
+            changed = body.RootElement.GetProperty("id").GetGuid();
+        }
+
+        using (var updated = await SendAsync(fia, HttpMethod.Patch, $"{Items}/{changed:D}", """{ "version": 1, "values": { "name": "Table" } }"""))
+        {
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+
+        using var read = await GetJsonAsync($"{Items}/{changed:D}", HostA);
+        Assert.Equal("fia", read.RootElement.GetProperty("updatedBy").GetString());
+        Assert.Equal("Fiona Finance", read.RootElement.GetProperty("labels").GetProperty("updatedBy").GetString());
+
+        using var seededRead = await GetJsonAsync($"{Items}/{seeded:D}", HostA);
+        Assert.Equal("system", seededRead.RootElement.GetProperty("updatedBy").GetString());
+        Assert.False(seededRead.RootElement.GetProperty("labels").TryGetProperty("updatedBy", out _));
+
+        using var list = await GetJsonAsync(Items, HostA);
+        var items = list.RootElement.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetGuid());
+        Assert.Equal("Fiona Finance", items[changed].GetProperty("labels").GetProperty("updatedBy").GetString());
+        Assert.False(items[seeded].GetProperty("labels").TryGetProperty("updatedBy", out _));
+        Assert.Equal("fia", items[changed].GetProperty("updatedBy").GetString());
+    }
+
+    [Fact]
+    public async Task The_name_of_an_updater_with_no_profile_is_the_one_an_older_audit_record_stored_else_none()
+    {
+        await fixture.ResetAsync();
+        var named = await fixture.InsertAsync(TenantA, "Item", new Dictionary<string, string?> { ["name"] = "Named" });
+        var unnamed = await fixture.InsertAsync(TenantA, "Item", new Dictionary<string, string?> { ["name"] = "Unnamed" });
+        await fixture.SetUpdaterAsync(TenantA, "Item", named, "ghost", "Gus Ghost");
+        await fixture.SetUpdaterAsync(TenantA, "Item", unnamed, "ghost", null);
+
+        using var read = await GetJsonAsync($"{Items}/{named:D}", HostA);
+        Assert.Equal("Gus Ghost", read.RootElement.GetProperty("labels").GetProperty("updatedBy").GetString());
+        using var unnamedRead = await GetJsonAsync($"{Items}/{unnamed:D}", HostA);
+        Assert.Equal("ghost", unnamedRead.RootElement.GetProperty("updatedBy").GetString());
+        Assert.False(unnamedRead.RootElement.GetProperty("labels").TryGetProperty("updatedBy", out _));
+    }
+
+    [Fact]
     public async Task A_values_entry_named_createdAt_is_an_unknown_field()
     {
         await fixture.ResetAsync();

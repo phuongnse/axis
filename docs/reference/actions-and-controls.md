@@ -387,7 +387,7 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   logs, JSON and the API, and reads Hidden in the table. A value in the table has no copy button. A JSON body is a table
   by default, with Table and JSON as line tabs right above it, see [tab bars](#tab-bars). Other text shows as it is in
   the code font.
-- **A `null` value is the muted dash.** _(planned for M38, #6116)_ In every table of names and values, a `null` value
+- **A `null` value is the muted dash.** In every table of names and values, a `null` value
   and an empty string read as the muted dash of a table cell, never the word `null`. A JSON body keeps `null` and `""`
   exactly on its JSON tab.
 - **A person by name**. A person is always named, so a page read by someone else, or seen in a screenshot,

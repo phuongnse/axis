@@ -45,7 +45,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   `waitForDialog` returns the dialog once it is fully opaque and its opening animation has ended.
   `confirmDialog` waits the same way before it clicks its button, and retries until the dialog
   closes. The same rule fails when a file under `tests/e2e/specs/` or `tests/e2e/ui/` calls `getByRole('dialog')`
-  itself.
+  itself. Specs create an application only through `createInNewApplicationDialog` in
+  `tests/e2e/studio-resources.ts`, which clicks Create once the Start from list has loaded. The list makes the
+  dialog taller, and a click during that move is lost.
 - **Elapsed time.** Only `*PerformanceTests` classes may assert on elapsed time, because they run
   alone. Other tests prove a bound with a count, such as the steps used or the nodes inlined, and show
   that nothing waited through an outcome. `scripts/lint.sh` fails when a test file that is not named

@@ -394,7 +394,7 @@ signatures, `n` is an integer or a decimal. Unless the table says otherwise, a f
 
   | Use                | Transaction                                                                                                                                                   |
   | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Process step       | The step's transaction, covering its decision branches, its `updateRecord` values and a task's `assignee.user`, the same instant as the step history's `started_at` |
+  | Process step       | The step's transaction, covering its decision branches, its `updateRecord` and `setVariables` values and a task's `assignee.user`, the same instant as the step history's `started_at` |
   | Start condition    | The start transaction                                                                                                                                         |
   | Validation         | The transaction that writes the record                                                                                                                        |
   | Data source filter | The query, as PostgreSQL `now()`. A test scenario that sets `now` gives the PostgreSQL setting `axis.now`, which the filter reads first                       |

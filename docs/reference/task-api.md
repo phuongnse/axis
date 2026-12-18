@@ -242,8 +242,12 @@ One transaction records the decision:
    recomputed and validations run.
 3. It sets the task's `outcome`, `completedBy` and `completedAt`, and its state to `completed`.
 4. It sets the instance to `running` on the outcome's `next` step, with a new revision. The instance
-   must be `waiting` on the task's step.
-5. It writes the history row of the task step at the revision the instance waited at. Its `decision`
+   must be `waiting` on the task's step. For a task on a path of a [`parallel` block](process-blocks.md#parallel-step),
+   it sets that path to `running` on `next` within the branch, with a new revision, and the path must be
+   `waiting` on the task's step. The instance stays `waiting` on the block, and the block's other paths are
+   not touched.
+5. It writes the history row of the task step at the revision the instance, or the path, waited at.
+   For a task on a path, the row names the path. Its `decision`
    is the outcome's declared name. Its input is `{ "subjectId", "subjectVersion" }`, with the version
    the values were written over, or `null` when there are no values. Its output is
    `{ "taskId", "outcome", "next" }`, plus `subjectVersion`, the version the values wrote, when there
@@ -253,7 +257,7 @@ One transaction records the decision:
    values. A completion writes no `record.updated`.
 7. It deletes the task's pending `task.escalate` and `task.deadline` work items, see
    [Escalations and deadline](task-deadlines.md#escalations-and-deadline).
-8. It inserts the work item for the outcome's `next` step.
+8. It inserts the work item for the outcome's `next` step. For a task on a path, the item names the path.
 
 The form, the outcomes and the record write all use the release the instance is pinned to. When any
 part fails, nothing is written. The worker then runs the next step as usual.
@@ -304,6 +308,8 @@ answered. Everything else on this page holds for each of these tasks, as for any
   for each distinct user id, all with one `group_id` and one `due_at`, because the deadline is the group's, see
   [process tables](process-tables.md#tasks). A person added later and a reassigned task keep it, see
   [add a person](task-deadlines.md#add-a-person). A `null` or blank id, and an empty list, fail the step.
+  One `task.created` audit record holds `{ "step", "groupId", "taskIds" }`. Each task gets its own
+  escalation items, and the group gets one deadline item, on its first task by id.
 - **Each answer is kept.** Every answer completes its person's task as
   [Completing a task](#completing-a-task) says, values included, and the person's outcome stays on
   their task. The transaction first locks every task of the group in id order, then the instance, then
@@ -314,15 +320,19 @@ answered. Everything else on this page holds for each of these tasks, as for any
   two answers that agree decide it. Under `all`, two answers that differ decide it, because no outcome
   can still win, and `otherwise` is taken. An answer that does not decide it leaves the instance and
   its path as they are. It runs steps 1 to 3 and 6 of [Completing a task](#completing-a-task) and
-  writes its history row, see [History output](process-tables.md#history-output).
+  writes its history row, see [History output](process-tables.md#history-output). It deletes its own
+  pending `task.escalate` items and leaves the group's `task.deadline` item, which belongs to the group.
 - **The deciding answer.** Only the answer that decides the task also runs steps 4, 5, 7 and 8 of
   [Completing a task](#completing-a-task), for the path of the task step and on the decided outcome's
   `next`. It deletes the pending `task.escalate` and `task.deadline` items of the group, and sets
   the group's other `open` tasks to `closed`, writing the audit record `task.closed` with details
   `{ "taskId", "decidingTaskId" }` and the actor `system` for each. A `closed` task has no outcome and
-  leaves every inbox.
+  leaves every inbox. The history row's `decision` is the decided outcome, while its output's `outcome`
+  and the audit record `task.completed` keep the person's own answer, which differs under `otherwise`.
 - **Decided once.** A module contract counts the task as decided once, whatever the number of people,
   see [the deciding task](module-contracts.md#the-deciding-task).
+- **Deadline.** The group's deadline expires every open task of the group at once and moves the
+  instance on once, see [escalations and deadline](task-deadlines.md#escalations-and-deadline).
 - **Adding a person.** A person may be added to an open task, see
   [add a person](task-deadlines.md#add-a-person).
 

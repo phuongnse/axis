@@ -48,6 +48,7 @@ const detail = {
   timerDueAt: null,
   parent: null,
   subProcesses: [],
+  variables: [],
   graph: {
     start: 'managerApproval',
     steps: [

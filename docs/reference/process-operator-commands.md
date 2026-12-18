@@ -126,6 +126,35 @@ The worker then runs the step as usual, see [Running a step](process-execution.m
 It reads the subject record as it is now. A step that failed because of the
 record's data can succeed after the record is fixed.
 
+**Paths.** _(planned for M38)_ An instance that failed inside a `parallel` or
+`repeat` block runs again only what failed, as AWS Step Functions' redrive does.
+The same transaction finds the paths of the block that became `failed` or
+`cancelled` with the instance: the failed path, and the paths that its failure
+cancelled. They share the end time of the instance. A path that ended before
+the failure, `completed`, and a path that an `any` rule cancelled, keeps its
+state, history, tasks and calls, and none of its steps runs again. A path of an
+earlier run of the block ended at another time and stays as it was. Then:
+
+- Steps 5 and 6 change. Each path it found becomes `running` again with the next
+  revision and no `ended_at`, at the step it was at, and gets its own
+  `process.step` item. The instance becomes `waiting` on the block step again,
+  not `running`, and gets no item of its own. The `200` answer carries that
+  state. A path's step only runs while the instance waits on its block.
+- A path that was cancelled while a task step was open runs that step again, so
+  the step creates a new task. The task that the cancel closed stays `closed`.
+  A path that was cancelled on a timer starts the whole wait again from the time
+  of the retry. A pass of a `repeat` that the failure cancelled before its turn
+  has no step. It becomes `waiting` again with no step and no `ended_at`, gets no
+  item and no history row, and starts when a running pass ends, so the repeat
+  still runs every item.
+- Step 7 also writes a history row `{ "command": "retry" }` for each of these
+  paths, at the revision the path had when it ended, on the step it was at.
+- Step 8 adds `pathIds` to the details, the paths that ran again. Without paths
+  the details stay `{ "step", "reason" }`.
+
+A retry of an instance that failed outside a block, or at the block step itself,
+changes no path and works as the steps above say.
+
 A `callConnector` step or a package operation step whose
 call row is `failed` stages the call again under the **same operation identity**, see
 [Staging and the call](connector-and-package-calls.md#staging-and-the-call). The input is evaluated again
@@ -155,7 +184,12 @@ One transaction does this:
 
 1. When the instance is a sub-process, it locks the parent's row first. A
    cancel of a child and a cancel of its parent then meet on the parent, so
-   the lock order is always parent before child.
+   the lock order is always parent before child. When the parent waits on a
+   path of a block for the child, it locks the parent's `open` tasks before the
+   parent's row, and then the block's paths, so a sibling's task completion or
+   path end cannot deadlock with it. A cancelled child then fails its path, and
+   through it the block and the parent, see
+   [Sub-process step](process-flow.md#sub-process-step).
 2. It locks the instance's `open` tasks, then the instance, then its call
    rows. A task completion locks the task and then the instance, so locking
    the instance first would deadlock with a manager who approves at the moment
@@ -181,8 +215,12 @@ One transaction does this:
     the reason is the same for every instance.
 
 **Paths.** _(planned for M38)_ Cancel also cancels the live paths of the instance. It locks them after
-the instance, parents before children, and sets each to `cancelled` with its tasks, calls and work
-items, as [paths](process-execution.md#paths) says.
+the instance and before the call rows, parents before children. Each `running` or `waiting` path
+becomes `cancelled` with `ended_at` and one history row `{ "state": "cancelled", "block" }`. Its open
+tasks become `cancelled`, its `pending` calls become `cancelled`, and its work items are deleted, so no
+step of the path runs after the cancel. `taskIds` and `operationIds` of the audit record include them.
+A `completed`, `failed` or `cancelled` path stays as it is. A call of a path that is `sending` or
+`unknown` refuses the cancel like a call of the instance, see [paths](process-execution.md#paths).
 
 Cancelling a child can fail its parent. When the cancelled instance is a child and its parent is
 `waiting` on the sub-process step for this child, the cancel also fails the parent's step. The parent becomes `failed` with `ended_at`, and its
@@ -282,7 +320,7 @@ part had not run. The `cancel` grant is needed, and the subject record must be r
 | Route                                                                                                  | What it does                                                    |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | `POST /api/apps/{app}/processes/{process}/instances/{id}/paths/{pathId}/cancel` _(planned for M38)_     | Ends one branch or pass that a block started, with a reason     |
-| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel` _(planned for M38)_     | Ends one open task of a task for several people, with a reason  |
+| `POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel`                          | Ends one open task of a task for several people, with a reason  |
 
 The body is `{ "reason" }`, with the rules of [cancel](#cancel). A success is `200` with the instance,
 in the shape of a start's body, as an instance cancel answers.
@@ -323,15 +361,20 @@ for several people:
    [a task for several people](task-api.md#a-task-for-several-people) does.
 3. It requires the task to be `open`, to have a group, and to leave at least one other task of the group
    `open` or `completed`, otherwise `409`.
-4. It sets the task to `cancelled`, and it deletes the task's pending `task.escalate` and `task.deadline`
-   items.
+4. It sets the task to `cancelled`, and it deletes the task's pending `task.escalate` items. The group's
+   `task.deadline` item belongs to the whole group and may hang on this task, so it stays unless the cancel
+   decides the task, see step 7.
 5. It writes a history row on the task's step, at the path's revision, with the output
    `{ "command": "cancel", "taskId" }`.
 6. It writes the audit record `task.cancelled`, with details `{ "taskId", "step", "reason" }`. The actor
    is the user.
 7. The rule of completion then counts only the group's tasks that are not `cancelled`. When no answer
    still to come can change the outcome, the same transaction decides the task, as the deciding answer
-   does, see [a task for several people](task-api.md#a-task-for-several-people). The deciding task and
+   does, see [a task for several people](task-api.md#a-task-for-several-people). It then deletes the
+   group's pending items, and it writes one history row with the decided outcome as its decision and the
+   output `{ "command": "cancel", "taskId", "decided": true, "next" }`, instead of the row of step 5. The
+   group's other open tasks become `closed`, and each `task.closed` record names the cancelled task as
+   its `decidingTaskId`. The deciding task and
    the accountable user then come from the group's latest completed task. When no task of the group is
    completed, the instance keeps both, see [the deciding task](module-contracts.md#the-deciding-task).
 

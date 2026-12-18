@@ -98,8 +98,8 @@ each attempt, and the outcome's, with the request itself sent between them outsi
    stored as nested JSON, see [Structured payloads](integration-resources.md#structured-payloads).
 2. It sets the instance to `waiting` on the step.
 3. It inserts the call into `axis.connector_calls` as `pending`, with 0 attempts and the evaluated
-   input. The row's id is the call's operation identity, a version 7 UUID. It stores the instance
-   revision the step ran at as `staged_revision`. A unique index on instance, step and
+   input. The row's id is the call's operation identity, a version 7 UUID. It stores the revision of
+   the path the step ran on as `staged_revision`, which is the instance's revision on the root path. A unique index on instance, path, step and
    `staged_revision` lets a step stage one call per pass of a [loop](process-flow.md#loops).
 4. It writes the step's history row, with output `{ "state": "waiting", "operationId" }`.
 5. It writes the audit record `connector.callStaged` with the actor `system` and details
@@ -109,6 +109,18 @@ each attempt, and the outcome's, with the request itself sent between them outsi
 
 While its call is pending, retrying or unknown, the instance stays `waiting`, so a second start for
 the same record is blocked, as with an open task.
+
+**On a path of a block.** A step on a branch of a [`parallel` block](process-blocks.md#parallel-step)
+stores the path's id as the call's `path_id`, and the path becomes `waiting` on the step while the
+instance stays `waiting` on the block. The same operation called from two branches stages two calls. The
+outcome needs the path `waiting` on the step at the revision the attempt saw. A success writes the
+history row on the path, sets the path `running` on `next` within the branch and queues the next
+`process.step` item for the path, and no other branch is touched. A failure fails the path and, through it,
+the block, as [paths](process-execution.md#paths) says: the block's other live paths are cancelled, their
+`pending` calls become `cancelled` and their work items are deleted. A call left `unknown` leaves its path
+`waiting`, and an operator's [resolve](process-operator-commands.md#resolve) of it is refused. The outcome
+takes the locks of [cancel](process-operator-commands.md#cancel) in its order and deletes the item last. A
+step on a path never reuses a `failed` call, since a path is not retried.
 
 **A step that runs again after a retry** finds that the latest call of the step, the one with the
 highest `staged_revision`, is `failed`, and reuses that row instead of inserting one, in the same
@@ -190,7 +202,10 @@ is written, because the call has not settled.
 call row, and the attempt's row is written. The instance becomes `failed`, with the error in a history
 row whose output is `{ "operationId", "outcome": "failed" }`. The transaction writes
 `connector.called`, with the same details as a successful call, and `process.failed`, both with the
-actor `system`.
+actor `system`. A step with a `call` or an `any` entry in its `onError` takes that
+[error path](processes.md#error-paths) instead: the call is still settled `failed` and writes
+`connector.called`, the instance goes on at the entry's `next`, the history output is
+`{ "error", "next" }`, and `process.errorPathTaken` replaces `process.failed`.
 
 The stored input lives only on the call row, which a connector call keeps after it settles, see
 [Call input kept](process-inspection.md#call-input-kept).
@@ -349,7 +364,7 @@ operation in place of the HTTP request:
   work item, except for a call to a customer-hosted package, which waits `pending` with no work item, so
   the worker runs no attempt of it. The compiled step says which inputs the operation requires, so
   staging reads no installed package. A required input that gives `null` fails the step. The table is
-  `axis.package_calls` and the work item kind is `package.call`. A unique index on instance, step and `staged_revision` lets a
+  `axis.package_calls` and the work item kind is `package.call`. A unique index on instance, path, step and `staged_revision` lets a
   step stage one call per pass of a [loop](process-flow.md#loops). The step writes the history row
   `{ "state": "waiting", "operationId" }` and the audit record `operation.staged`. The call also
   stores the step's retry policy and the operation's `idempotent` flag, because a worker that lacks
@@ -443,7 +458,7 @@ input under the same operation identity.
 - **Audit.** Each settled call writes one audit record `operation.called`, with actor `system` and
   details `{ "package", "version", "operation", "operationId", "attempts", "outcome" }`. When it writes
   output fields, it also writes `record.updated`, as `updateRecord` does. A failed call also writes
-  `process.failed`.
+  `process.failed`, or `process.errorPathTaken` when its step takes an [error path](processes.md#error-paths) and the instance goes on.
 - **Exceptions.** History holds the exception type of a failed attempt, such as
   `System.FormatException`, never its message, because a message can hold input values or secrets. An
   output that does not fit gets a fixed sentence that names the package and the operation, and holds

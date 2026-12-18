@@ -44,13 +44,28 @@ namespace Axis.Processes.Instances;
 /// writes nothing. An operation step, a <c>createRecord</c> step, a <c>raiseEvent</c> step and a
 /// <c>subProcess</c> step take the application's start lock shared before they read an entity table,
 /// since they can start instances.
+/// A <c>setVariables</c> step evaluates its values and writes the instance's variables in its own move, with no value in the history output, an audit record or a log.
 /// A <c>subProcess</c> step starts its child as <c>system</c> on the release the parent is pinned to,
 /// after the parent's move to <c>waiting</c>, and writes no audit record of its own: the child's
 /// <c>process.started</c> record names the parent. The end step of a child queues the
-/// <c>process.resume</c> item that moves the parent on. A step that throws is rolled back, and the
-/// failure callback then records the error in the history and marks the instance <c>failed</c>.
+/// <c>process.resume</c> item that moves the parent on. On a path of a <c>parallel</c> block the child's row names that path, and the item moves only that path on. A step that throws is rolled back, and the
+/// failure callback then records the error in the history and marks the instance <c>failed</c>, or, when the step has an <c>onError</c> entry
+/// for the failure, sets it <c>running</c> on the entry's <c>next</c> with the audit record <c>process.errorPathTaken</c> instead, see
+/// <c>docs/reference/process-execution.md#when-a-step-fails</c>. On a path inside a block the same holds for the path, and a path with no matching entry fails and its block takes its own entry, see <c>docs/reference/process-execution.md#paths</c>.
+/// A <c>timer</c> or <c>waitEvent</c> step on a path waits on its own path instead, and its <c>process.timer</c> item names the path.
+/// A <c>callConnector</c> step on a path stages its call with the path's id and waits on its own path, see <c>docs/reference/connector-and-package-calls.md</c>.
+/// A <c>parallel</c> step starts one path for each branch that runs, and the instance waits on the block. An item that names a
+/// path runs a <c>decision</c>, <c>updateRecord</c>, <c>task</c>, <c>timer</c>, <c>waitEvent</c>, <c>subProcess</c>, <c>callConnector</c> or <c>end</c> step of the branch on that path's own step and revision, and the
+/// <c>end</c> that makes the block's rule hold moves the instance on, cancelling the block's live paths, see <c>docs/reference/process-execution.md#paths</c>.
+/// A <c>parallel</c> step that would make the instance run more paths than <see cref="PathLimits.MaxPathsAtOnce"/> fails with the problem <c>limit</c> and starts no path.
+/// A <c>repeat</c> step of the kind <c>forEach</c>, over a child collection or a <c>references</c> field, or <c>times</c> reads its items once, inserts one path for each pass
+/// and starts the first pass, or the first <c>atOnce</c> passes. Each pass runs the body on its own path and reads its own number and item, and the <c>end</c> that ends a pass starts the
+/// waiting pass with the lowest number. A pass that ends without a skip stores its <c>gather</c> value on its path, an <c>end</c> with <c>skip</c> stores none, and the repeat writes the stored values, in pass order,
+/// to its list variable when it goes on, see <c>docs/reference/process-execution.md#paths</c>. The repeat goes on when its last pass ends, see <c>docs/reference/process-blocks.md#repeat-step</c>. Its passes that start at once count against
+/// <see cref="PathLimits.MaxPathsAtOnce"/>, and any other kind or option of a repeat fails the step with a fixed text and no problem code.
+/// A repeat with more items than <see cref="PathLimits.MaxRepeatItems"/>, or more passes than <see cref="PathLimits.MaxRepeatPasses"/>, fails with the problem <c>limit</c> and starts no path.
 /// </summary>
-internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
+internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathLimits limits, ITenantCatalog? tenants, SensitiveValues? sensitive, ILogger<ProcessStepHandler> logger) : IWorkItemHandler
 {
     private RecordCipher? Cipher(WorkItemContext context) => sensitive is null ? null : new(sensitive, context.Item.TenantId);
 
@@ -69,7 +84,24 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         }
 
         var instance = await ProcessSteps.LoadAsync(context.Transaction, instanceId, cancellationToken);
-        if (instance is not { State: ProcessStarts.Running })
+        LoadedPath? path = null;
+        if (context.Item.PathId is { } pathId)
+        {
+            // The root path waits on the block while a path of it runs, so the item runs only on a waiting instance.
+            path = await ProcessPaths.LoadAsync(context.Transaction, pathId, cancellationToken);
+            if (instance is not { State: ProcessStarts.Waiting }
+                || path is not { State: ProcessStarts.Running, Step: not null }
+                || path.InstanceId != instanceId
+                || !string.Equals(path.Block, instance.Step, StringComparison.OrdinalIgnoreCase))
+            {
+                LogPathNotRunning(instanceId, pathId, path?.State);
+                return;
+            }
+
+            // The step runs on a copy that carries the path's step and revision, so every failure names them.
+            instance = instance with { Step = path.Step!, Revision = path.Revision };
+        }
+        else if (instance is not { State: ProcessStarts.Running })
         {
             LogNotRunning(instanceId, instance?.State);
             return;
@@ -78,7 +110,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         var input = new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null };
         try
         {
-            await RunStepAsync(context, instance, input, cancellationToken);
+            await RunStepAsync(context, instance, path, input, cancellationToken);
         }
         catch (Exception exception) when (exception is not ProcessStepException and not OperationCanceledException)
         {
@@ -91,6 +123,12 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(exception);
+        if (context.Item.PathId is not null)
+        {
+            await OnPathFailedAsync(context, exception, cancellationToken);
+            return;
+        }
+
         if (context.Item.ProcessInstanceId is not { } instanceId
             || await ProcessSteps.LoadAsync(context.Transaction, instanceId, cancellationToken) is not { State: ProcessStarts.Running } instance)
         {
@@ -100,6 +138,24 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         var failure = exception as ProcessStepException;
         var revision = failure?.Revision ?? instance.Revision;
         var step = failure?.Step ?? instance.Step;
+        var problem = failure is null ? StepProblem.Exception : failure.Problem;
+        var occurrence = new StepOccurrence(instanceId, step, revision, failure?.Input ?? new JsonObject(), null, null, failure?.Message ?? TypeName(exception), failure?.StartedAt ?? instance.Now, problem);
+
+        // A step that fails for good goes on at its error path, see docs/reference/process-execution.md#when-a-step-fails.
+        var entry = await ErrorPaths.FindAsync(models, context, instance.ReleaseId, instance.ProcessId, step, ErrorPaths.KindOf(problem), cancellationToken);
+        if (entry is not null)
+        {
+            if (!await ProcessSteps.TryAdvanceAsync(context.Transaction, instanceId, revision, ProcessStarts.Running, entry.Next, null, null, cancellationToken))
+            {
+                LogStaleRevision(instanceId, step, revision);
+                return;
+            }
+
+            await ErrorPaths.WriteAsync(context.Connection, context.Transaction, context.Item.TenantId, instance, occurrence, entry, cancellationToken);
+            LogErrorPathTaken(instanceId, step, entry.Error, entry.Next);
+            return;
+        }
+
         if (!await ProcessSteps.TryFailAsync(context.Transaction, instanceId, revision, cancellationToken))
         {
             LogStaleRevision(instanceId, step, revision);
@@ -107,10 +163,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         }
 
         await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
-        await ProcessSteps.InsertHistoryAsync(
-            context.Transaction,
-            new StepOccurrence(instanceId, step, revision, failure?.Input ?? new JsonObject(), null, null, failure?.Message ?? TypeName(exception), failure?.StartedAt ?? instance.Now, failure is null ? StepProblem.Exception : failure.Problem),
-            cancellationToken);
+        await ProcessSteps.InsertHistoryAsync(context.Transaction, occurrence, cancellationToken);
 
         // The same fixed text the history row stores. It holds names and the error kind, never a value.
         LogStepFailed(instanceId, step, failure?.Message ?? TypeName(exception));
@@ -127,7 +180,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             cancellationToken);
     }
 
-    private async Task RunStepAsync(WorkItemContext context, LoadedInstance instance, JsonObject input, CancellationToken cancellationToken)
+    private async Task RunStepAsync(WorkItemContext context, LoadedInstance instance, LoadedPath? path, JsonObject input, CancellationToken cancellationToken)
     {
         var model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
         var process = model.Processes.Single(candidate => candidate.Id == instance.ProcessId);
@@ -143,7 +196,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             ]);
         try
         {
-            await RunStepCoreAsync(context, instance, input, model, process, cancellationToken);
+            await RunStepCoreAsync(context, instance, path, input, model, process, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -152,16 +205,61 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         }
     }
 
-    private async Task RunStepCoreAsync(WorkItemContext context, LoadedInstance instance, JsonObject input, ApplicationModel model, ProcessModel process, CancellationToken cancellationToken)
+    /// <param name="path">The path the item runs a step of, or <see langword="null"/> for the root path. On a path, <paramref name="instance"/> carries the path's step and revision.</param>
+    private async Task RunStepCoreAsync(WorkItemContext context, LoadedInstance instance, LoadedPath? path, JsonObject input, ApplicationModel model, ProcessModel process, CancellationToken cancellationToken)
     {
-        if (!process.TryGetStep(instance.Step, out var step))
+        // The step is a step of the process, or of the branch of the path. A transition finds its target the same way.
+        var branchSteps = path is null ? null : FindPathSteps(process, path, instance, input);
+        bool TryFind(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ProcessStepModel? found)
+        {
+            if (branchSteps is null)
+            {
+                return process.TryGetStep(name, out found);
+            }
+
+            found = branchSteps.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+            return found is not null;
+        }
+
+        if (!TryFind(instance.Step, out var step))
         {
             throw Failure($"The process '{process.Name}' has no step '{instance.Step}'.", instance, input);
         }
 
+        (string State, string Step, long Revision)? pathRoot = null;
+        if (path is not null)
+        {
+            // Before any lock or record read, so a refused step touches nothing.
+            RequirePathStep(step, instance, input);
+            if (step is EndStepModel)
+            {
+                // The open tasks come first, as an operator's cancel takes them, since a task completion locks its task and then the instance.
+                // The instance lock comes before the record read below, so the block's condition sees what every sibling committed.
+                await ProcessTasks.LockOpenAsync(context.Transaction, instance.Id, cancellationToken);
+                pathRoot = await ProcessPaths.LockInstanceAsync(context.Transaction, instance.Id, cancellationToken);
+                if (pathRoot is not { State: ProcessStarts.Waiting } || !string.Equals(pathRoot.Value.Step, path.Block, StringComparison.OrdinalIgnoreCase))
+                {
+                    LogPathNotRunning(instance.Id, path.Id, pathRoot?.State);
+                    return;
+                }
+            }
+        }
+
+        if (path is null && step is RepeatStepModel unsupported)
+        {
+            // Before any lock or record read, so a repeat the engine does not run touches nothing.
+            RequireRunnableRepeat(unsupported, instance, input);
+        }
+
+        // A step of a pass reads the pass's number and item, see docs/reference/process-blocks.md#repeat-step.
+        var pass = PassOf(model, process, path, instance);
+
         // The step's set can write the instance's stored accountable user and deciding task, so a retry
         // writes what the first run would have, not the operator who retried it.
         var accountability = new ExpressionAccountability(instance.AccountableUser, instance.DecisionTask?.ToString("D"));
+
+        // The variables the step reads, see docs/reference/processes.md#variables. An instance that started before the column reads each as its start value.
+        var variables = InstanceVariables.Values(process, instance.Variables);
 
         // With a subject, the step's expressions read the record. Without one, they read the stored
         // parameter values, and no record is locked, read or written.
@@ -212,7 +310,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 ? await PendingComputedReads.ApplyAsync(context.Connection, context.Transaction, release.Model, subjectEntity, stored, cancellationToken, model)
                 : stored;
             var subject = record;
-            evaluate = expression => RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, cancellationToken);
+            evaluate = expression => variables.Inexact is { } inexactVariable
+                ? Task.FromResult(new ExpressionEvaluationResult(null, ProcessValues.InexactError("variable", inexactVariable)))
+                : RecordExpressions.EvaluateAsync(context.Connection, model, subjectEntity, subject, expression, instance.Now, accountability, variables.Values, pass, cancellationToken);
             rowSource = collection => ReadRowsAsync(context, model, subjectEntity, subject, collection, instance, step, input, cancellationToken);
         }
         else
@@ -238,8 +338,14 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 active = await models.FindActiveAsync(context, instance.ApplicationId, cancellationToken);
             }
 
-            var values = ProcessParameters.Values(process, instance.Parameters);
+            var values = ProcessParameters.Values(process, instance.Parameters, variables, pass);
             evaluate = expression => Task.FromResult(ProcessParameters.Evaluate(expression, values, instance.Now, model.TimeZone, accountability));
+        }
+
+        if (path is not null && step is EndStepModel)
+        {
+            await EndPathAsync(context, process, path, step, instance, pathRoot!.Value, input, evaluate, cancellationToken);
+            return;
         }
 
         string state;
@@ -249,6 +355,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         JsonObject details;
         string? action;
         string? endResult = null;
+        string? variablesJson = null;
         DateTimeOffset? timerDueAt = null;
         Guid? matchedEventId = null;
         PendingChild? child = null;
@@ -256,7 +363,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         JsonArray? read = null;
         JsonArray? changes = null;
         JsonArray? notified = null;
-        NewTask? task = null;
+        List<NewTask> tasks = [];
         TaskDeadlineModel? taskDeadline = null;
         IReadOnlyList<TaskEscalationModel> taskEscalations = [];
         NewConnectorCall? call = null;
@@ -269,13 +376,16 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         NewNotification? notification = null;
         EntityModel? created = null;
         List<KeyValuePair<FieldModel, object?>>? creation = null;
+        IReadOnlyList<ParallelBranchModel> startedBranches = [];
+        IReadOnlyList<Guid?> startedPasses = [];
+        RepeatStepModel? startedRepeat = null;
 
         // An updateRecord, raiseEvent or task step ran only with a subject, so its entity and record are set below.
         switch (step)
         {
             case DecisionStepModel decisionStep:
                 (decision, var target) = await DecideAsync(evaluate, decisionStep, instance, input);
-                if (!process.TryGetStep(target, out var next))
+                if (!TryFind(target, out var next))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{target}'.", instance, input);
                 }
@@ -289,7 +399,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = AuditActions.ProcessStepCompleted;
                 break;
             case OperationStepModel operationStep:
-                if (!process.TryGetStep(operationStep.Next, out var after))
+                if (!TryFind(operationStep.Next, out var after))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{operationStep.Next}'.", instance, input);
                 }
@@ -329,8 +439,8 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = AuditActions.ProcessCompleted;
                 break;
             case TaskStepModel taskStep:
-                var (assigneeKind, assignee) = await AssignAsync(evaluate, taskStep, instance, input);
-                task = new NewTask(
+                DateTimeOffset? dueAt = taskStep.DueIn is { } dueIn ? instance.Now + dueIn : null;
+                NewTask NewPersonTask(string assigneeKind, string assignee, Guid? groupId) => new(
                     Guid.CreateVersion7(),
                     instance.Id,
                     instance.ProcessId,
@@ -342,18 +452,50 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     assigneeKind,
                     assignee,
                     taskStep.Form.Id,
-                    taskStep.DueIn is { } dueIn ? instance.Now + dueIn : null);
-                taskDeadline = taskStep.Deadline;
-                taskEscalations = taskStep.Escalations;
+                    dueAt)
+                {
+                    GroupId = groupId,
+                    PathId = path?.Id,
+                };
+
                 state = ProcessStarts.Waiting;
                 nextStep = step.Name;
                 decision = null;
-                output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["taskId"] = task.Id };
-                details = new JsonObject { ["step"] = step.Name, ["taskId"] = task.Id };
                 action = AuditActions.TaskCreated;
+                if (taskStep.Assignee.Users is { } users)
+                {
+                    // One task for each distinct person, in the order their people first appear in the collection.
+                    var people = await PeopleAsync(context, model, entity!, record!, taskStep, users, rowSource!, instance, input, cancellationToken);
+                    var groupId = Guid.CreateVersion7();
+                    tasks = [.. people.Select(person => NewPersonTask(ProcessTasks.UserAssignee, person, groupId))];
+                    var taskIds = new JsonArray([.. tasks.Select(newTask => (JsonNode?)JsonValue.Create(newTask.Id))]);
+                    output = new JsonObject
+                    {
+                        ["state"] = ProcessStarts.Waiting,
+                        ["groupId"] = groupId,
+                        ["taskIds"] = taskIds,
+                    };
+                    details = new JsonObject
+                    {
+                        ["step"] = step.Name,
+                        ["groupId"] = groupId,
+                        ["taskIds"] = taskIds.DeepClone(),
+                    };
+                }
+                else
+                {
+                    var (assigneeKind, assignee) = await AssignAsync(evaluate, taskStep, instance, input);
+                    var single = NewPersonTask(assigneeKind, assignee, null);
+                    tasks = [single];
+                    output = new JsonObject { ["state"] = ProcessStarts.Waiting, ["taskId"] = single.Id };
+                    details = new JsonObject { ["step"] = step.Name, ["taskId"] = single.Id };
+                }
+
+                taskDeadline = taskStep.Deadline;
+                taskEscalations = taskStep.Escalations;
                 break;
             case CallConnectorStepModel callStep:
-                if (!process.TryGetStep(callStep.Next, out _))
+                if (!TryFind(callStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{callStep.Next}'.", instance, input);
                 }
@@ -361,7 +503,12 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 var (connector, operation) = FindOperation(model, callStep, instance, input);
 
                 // An operator retry leaves the failed call of this step. It is staged again under its id.
-                var failedCallId = await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                // A pass that an error path or a loop reached stages a new call, see process-flow.md#loops.
+                // A step on a path always stages a new call: a retry of a path is not supported, and the failed call names its old path.
+                var failedCallId = path is null
+                    && await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                        ? await ConnectorCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                        : null;
                 restagesCall = failedCallId is not null;
                 call = new NewConnectorCall(
                     failedCallId ?? Guid.CreateVersion7(),
@@ -377,7 +524,10 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                         callStep.Input,
                         rowSource,
                         instance,
-                        input));
+                        input))
+                {
+                    PathId = path?.Id,
+                };
                 state = ProcessStarts.Waiting;
                 nextStep = step.Name;
                 decision = null;
@@ -444,7 +594,9 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     throw Failure($"The process '{process.Name}' has no step '{packageStep.Next}'.", instance, input);
                 }
 
-                var failedPackageCallId = await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken);
+                var failedPackageCallId = await ProcessSteps.ReachedByRetryAsync(context.Transaction, instance.Id, instance.Revision, cancellationToken)
+                    ? await PackageCalls.FindFailedAsync(context.Transaction, instance.Id, step.Name, cancellationToken)
+                    : null;
                 restagesPackageCall = failedPackageCallId is not null;
                 packageCallQueued = !packageStep.CustomerHosted;
                 packageCall = new NewPackageCall(
@@ -480,7 +632,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = AuditActions.OperationStaged;
                 break;
             case TimerStepModel timerStep:
-                if (!process.TryGetStep(timerStep.Next, out _))
+                if (!TryFind(timerStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{timerStep.Next}'.", instance, input);
                 }
@@ -503,26 +655,35 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = null;
                 break;
             case WaitEventStepModel waitStep:
-                if (!process.TryGetStep(waitStep.Next, out var afterWait))
+                foreach (var waitEntry in waitStep.Events)
                 {
-                    throw Failure($"The process '{process.Name}' has no step '{waitStep.Next}'.", instance, input);
+                    if (!TryFind(waitEntry.Next, out _))
+                    {
+                        throw Failure($"The process '{process.Name}' has no step '{waitEntry.Next}'.", instance, input);
+                    }
                 }
 
-                if (waitStep.Timeout is { } waitTimeout && !process.TryGetStep(waitTimeout.Next, out _))
+                if (waitStep.Timeout is { } waitTimeout && !TryFind(waitTimeout.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{waitTimeout.Next}'.", instance, input);
                 }
 
-                var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitStep.Event, StringComparison.OrdinalIgnoreCase))
-                    ?? throw Failure($"The release has no event '{waitStep.Event}'.", instance, input);
-                var matched = await FindMatchAsync(context, model, waitStep, awaited, instance, cancellationToken);
-                decision = null;
-                if (matched is not null)
+                var awaitedEvents = new List<EventModel>();
+                foreach (var waitEntry in waitStep.Events)
                 {
-                    matchedEventId = matched.Id;
+                    awaitedEvents.Add(model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitEntry.Event, StringComparison.OrdinalIgnoreCase))
+                        ?? throw Failure($"The release has no event '{waitEntry.Event}'.", instance, input));
+                }
+
+                var matched = await FindMatchAsync(context, model, waitStep, awaitedEvents, instance, cancellationToken);
+                decision = null;
+                if (matched is { } found)
+                {
+                    TryFind(found.Entry.Next, out var afterWait);
+                    matchedEventId = found.Occurrence.Id;
                     state = ProcessStarts.Running;
-                    nextStep = afterWait.Name;
-                    output = new JsonObject { ["next"] = afterWait.Name, ["eventId"] = matched.Id };
+                    nextStep = afterWait!.Name;
+                    output = new JsonObject { ["next"] = afterWait.Name, ["event"] = found.Entry.Event, ["eventId"] = found.Occurrence.Id };
                     details = new JsonObject { ["step"] = step.Name, ["next"] = afterWait.Name };
                     action = AuditActions.ProcessStepCompleted;
                     break;
@@ -542,7 +703,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 action = null;
                 break;
             case SubProcessStepModel subStep:
-                if (!process.TryGetStep(subStep.Next, out _))
+                if (!TryFind(subStep.Next, out _))
                 {
                     throw Failure($"The process '{process.Name}' has no step '{subStep.Next}'.", instance, input);
                 }
@@ -557,15 +718,192 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 // No audit record of its own: the child's process.started record names this instance.
                 action = null;
                 break;
+            case ParallelStepModel block:
+                if (!process.TryGetStep(block.Next, out _))
+                {
+                    throw Failure($"The process '{process.Name}' has no step '{block.Next}'.", instance, input);
+                }
+
+                startedBranches = await BranchesToRunAsync(evaluate, block, instance, input);
+                decision = null;
+                if (startedBranches.Count > 0)
+                {
+                    // The root path has no row, so the live paths plus the new branches are the paths that would run at once,
+                    // see docs/reference/process-execution.md#paths. The step fails before it writes a path.
+                    var live = await ProcessPaths.CountLiveAsync(context.Transaction, instance.Id, cancellationToken);
+                    if (live + startedBranches.Count > limits.MaxPathsAtOnce)
+                    {
+                        throw Failure(
+                            $"The block '{block.Name}' would pass the limit Worker:MaxPathsAtOnce of {limits.MaxPathsAtOnce} paths at once.",
+                            instance,
+                            input,
+                            StepProblem.Limit);
+                    }
+                }
+
+                if (startedBranches.Count == 0)
+                {
+                    // With no branch to run the block goes on at once, as a decision does.
+                    state = ProcessStarts.Running;
+                    nextStep = block.Next;
+                    output = new JsonObject { ["next"] = block.Next };
+                    details = new JsonObject { ["step"] = step.Name, ["next"] = block.Next };
+                    action = AuditActions.ProcessStepCompleted;
+                    break;
+                }
+
+                // The paths start after this move. Starting them writes no audit record, and the block's resume writes its completion.
+                state = ProcessStarts.Waiting;
+                nextStep = step.Name;
+                output = new JsonObject { ["state"] = ProcessStarts.Waiting };
+                details = new JsonObject();
+                action = null;
+                break;
+            case RepeatStepModel repeat:
+                // A repeat on a path never gets here, since RequirePathStep refuses it. The kinds and options the engine does not run were refused above.
+                if (!process.TryGetStep(repeat.Next, out _))
+                {
+                    throw Failure($"The process '{process.Name}' has no step '{repeat.Next}'.", instance, input);
+                }
+
+                IReadOnlyList<Guid?> items;
+                if (repeat.Kind is "while" or "until")
+                {
+                    // A while repeat checks its condition before its first pass, and null counts as false. An until repeat always runs one pass.
+                    // See docs/reference/process-execution.md#paths.
+                    var runsFirst = true;
+                    if (repeat.Kind == "while")
+                    {
+                        var whileResult = await evaluate(repeat.While!);
+                        runsFirst = whileResult.Error is { } whileError
+                            ? throw ExpressionFailure("while", repeat, whileError, instance, input)
+                            : whileResult.Value is true;
+                    }
+
+                    items = runsFirst ? [null] : [];
+                }
+                else
+                {
+                    items = await PassItemsAsync(context, model, evaluate, repeat, entity, stored, limits.MaxRepeatItems, instance, input, cancellationToken);
+                }
+
+                if (items.Count > limits.MaxRepeatPasses)
+                {
+                    // Checked after the items limit and before any path is written, see docs/reference/process-execution.md#paths.
+                    throw RepeatLimit(repeat, "Worker:MaxRepeatPasses", limits.MaxRepeatPasses, "passes", instance, input);
+                }
+
+                decision = null;
+                if (items.Count == 0)
+                {
+                    // With no pass to run the repeat goes on at once, as a parallel block with no branch does. A repeat that gathers
+                    // writes an empty list, see docs/reference/process-blocks.md#repeat-step.
+                    if (repeat.Gather is not null)
+                    {
+                        variablesJson = InstanceVariables.WithList(process, instance.Variables, GatherVariable(process, repeat, instance, input), []).ToJsonString();
+                    }
+
+                    state = ProcessStarts.Running;
+                    nextStep = repeat.Next;
+                    output = new JsonObject { ["next"] = repeat.Next };
+                    details = new JsonObject { ["step"] = step.Name, ["next"] = repeat.Next };
+                    action = AuditActions.ProcessStepCompleted;
+                    break;
+                }
+
+                // Only the passes that start at once count against the limit, not the passes waiting for their turn,
+                // see docs/reference/process-execution.md#paths.
+                var startNow = Math.Min(repeat.AtOnce ?? 1, items.Count);
+                var livePaths = await ProcessPaths.CountLiveAsync(context.Transaction, instance.Id, cancellationToken);
+                if (livePaths + startNow > limits.MaxPathsAtOnce)
+                {
+                    throw Failure(
+                        $"The repeat '{repeat.Name}' would pass the limit Worker:MaxPathsAtOnce of {limits.MaxPathsAtOnce} paths at once.",
+                        instance,
+                        input,
+                        StepProblem.Limit);
+                }
+
+                startedPasses = items;
+                startedRepeat = repeat;
+                state = ProcessStarts.Waiting;
+                nextStep = step.Name;
+                output = new JsonObject { ["state"] = ProcessStarts.Waiting };
+                if (repeat.Kind is not ("while" or "until"))
+                {
+                    // A while or until repeat does not know how many passes it runs, see docs/reference/process-tables.md#history-output.
+                    output["totalPasses"] = items.Count;
+                }
+
+                details = new JsonObject();
+                action = null;
+                break;
+            case SetVariablesStepModel setStep:
+                if (!TryFind(setStep.Next, out var afterSet))
+                {
+                    throw Failure($"The process '{process.Name}' has no step '{setStep.Next}'.", instance, input);
+                }
+
+                // The values are written in this step's move, see docs/reference/process-tables.md#process-instances. None goes to the output, an audit record or a log.
+                variablesJson = (await SetVariablesAsync(evaluate, process, setStep, instance, input)).ToJsonString();
+                state = ProcessStarts.Running;
+                nextStep = afterSet.Name;
+                decision = null;
+                output = new JsonObject
+                {
+                    ["next"] = afterSet.Name,
+                    ["variables"] = new JsonArray([.. setStep.Set.Select(assignment => (JsonNode?)JsonValue.Create(assignment.Variable))]),
+                };
+                details = new JsonObject { ["step"] = step.Name, ["next"] = afterSet.Name };
+                action = AuditActions.ProcessStepCompleted;
+                break;
             default:
                 throw Failure($"The engine cannot run the step '{step.Name}' of type '{step.GetType().Name}'.", instance, input);
         }
 
-        if (!await ProcessSteps.TryAdvanceAsync(context.Transaction, instance.Id, instance.Revision, state, nextStep, endResult, cancellationToken))
+        // A step of a path writes the path's row and never the instance's, so two paths never fight over one revision.
+        var advanced = path is null
+            ? await ProcessSteps.TryAdvanceAsync(context.Transaction, instance.Id, instance.Revision, state, nextStep, endResult, variablesJson, cancellationToken)
+            : await ProcessPaths.TryAdvanceAsync(context.Transaction, path.Id, path.Revision, state, nextStep, cancellationToken);
+        if (!advanced)
         {
             // The newer revision owns the instance now, so this item is discarded with no other write.
             LogStaleRevision(instance.Id, step.Name, instance.Revision);
             return;
+        }
+
+        foreach (var branch in startedBranches)
+        {
+            var started = Guid.CreateVersion7();
+            await ProcessPaths.InsertAsync(context.Transaction, started, instance.Id, null, step.Name, branch.Name, branch.Start, cancellationToken);
+            await WorkItemQueue.EnqueueAsync(
+                context.Connection,
+                context.Transaction,
+                context.Item.TenantId,
+                ProcessStarts.StepWorkItemKind,
+                DateTimeOffset.UtcNow,
+                cancellationToken,
+                processInstanceId: instance.Id,
+                pathId: started);
+        }
+
+        if (startedRepeat is not null)
+        {
+            // All the pass rows are written now, and the first passes run. The others wait with no step for their turn.
+            var running = await ProcessPaths.InsertPassesAsync(
+                context.Transaction, instance.Id, step.Name, startedPasses, Math.Min(startedRepeat.AtOnce ?? 1, startedPasses.Count), startedRepeat.Start, cancellationToken);
+            foreach (var started in running)
+            {
+                await WorkItemQueue.EnqueueAsync(
+                    context.Connection,
+                    context.Transaction,
+                    context.Item.TenantId,
+                    ProcessStarts.StepWorkItemKind,
+                    DateTimeOffset.UtcNow,
+                    cancellationToken,
+                    processInstanceId: instance.Id,
+                    pathId: started);
+            }
         }
 
         if (matchedEventId is { } usedEventId)
@@ -582,7 +920,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         // stray child. A start that cannot happen throws, which rolls back the move to waiting too.
         if (child is not null)
         {
-            await StartChildAsync(context, model, instance, step.Name, child, input, cancellationToken);
+            await StartChildAsync(context, model, instance, path, step.Name, child, input, cancellationToken);
         }
 
         // The record is written only once the instance is known to be current, so a stale step
@@ -643,31 +981,36 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 new JsonObject { ["version"] = written.Version });
         }
 
-        if (task is not null)
+        if (tasks.Count > 0)
         {
-            await ProcessTasks.InsertAsync(context.Transaction, task, cancellationToken);
-
-            // Escalations count from the step's time too. They are queued by their time, before the
-            // deadline, so a scenario that runs items in queue order passes them in the order of time.
-            foreach (var (escalation, index) in taskEscalations
-                .Select((escalation, index) => (escalation, index))
-                .OrderBy(pair => pair.escalation.After))
+            foreach (var task in tasks)
             {
-                await WorkItemQueue.EnqueueAsync(
-                    context.Connection,
-                    context.Transaction,
-                    context.Item.TenantId,
-                    ProcessStarts.TaskEscalateWorkItemKind,
-                    instance.Now + escalation.After,
-                    cancellationToken,
-                    processInstanceId: instance.Id,
-                    taskId: task.Id,
-                    escalation: index);
+                await ProcessTasks.InsertAsync(context.Transaction, task, cancellationToken);
+
+                // Escalations count from the step's time too. They are queued by their time, before the
+                // deadline, so a scenario that runs items in queue order passes them in the order of time.
+                // Each task of a group has its own.
+                foreach (var (escalation, index) in taskEscalations
+                    .Select((escalation, index) => (escalation, index))
+                    .OrderBy(pair => pair.escalation.After))
+                {
+                    await WorkItemQueue.EnqueueAsync(
+                        context.Connection,
+                        context.Transaction,
+                        context.Item.TenantId,
+                        ProcessStarts.TaskEscalateWorkItemKind,
+                        instance.Now + escalation.After,
+                        cancellationToken,
+                        processInstanceId: instance.Id,
+                        taskId: task.Id,
+                        escalation: index);
+                }
             }
 
             if (taskDeadline is not null)
             {
                 // The deadline counts from the step's time, as the due date does, so a scenario's clock decides it.
+                // A group's deadline sits on its first task by id, see docs/reference/task-api.md#a-task-for-several-people.
                 await WorkItemQueue.EnqueueAsync(
                     context.Connection,
                     context.Transaction,
@@ -676,7 +1019,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                     instance.Now + taskDeadline.After,
                     cancellationToken,
                     processInstanceId: instance.Id,
-                    taskId: task.Id);
+                    taskId: tasks.MinBy(candidate => candidate.Id.ToString("D"), StringComparer.Ordinal)!.Id);
             }
         }
 
@@ -744,7 +1087,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
 
         await ProcessSteps.InsertHistoryAsync(
             context.Transaction,
-            new StepOccurrence(instance.Id, step.Name, instance.Revision, input, output, decision, null, instance.Now, Read: read, Changes: changes, Notified: notified),
+            new StepOccurrence(instance.Id, step.Name, instance.Revision, input, output, decision, null, instance.Now, Read: read, Changes: changes, Notified: notified, PathId: path?.Id),
             cancellationToken);
         if (recordAudit is not null)
         {
@@ -827,12 +1170,13 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 ProcessStarts.StepWorkItemKind,
                 DateTimeOffset.UtcNow,
                 cancellationToken,
-                processInstanceId: instance.Id);
+                processInstanceId: instance.Id,
+                pathId: path?.Id);
         }
 
         if (timerDueAt is { } timerDue)
         {
-            // The item resumes the instance only while it waits at the revision this step left.
+            // The item resumes the instance, or the path it names, only while it waits at the revision this step left.
             await WorkItemQueue.EnqueueAsync(
                 context.Connection,
                 context.Transaction,
@@ -841,6 +1185,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 timerDue,
                 cancellationToken,
                 processInstanceId: instance.Id,
+                pathId: path?.Id,
                 revision: instance.Revision + 1);
         }
 
@@ -871,6 +1216,128 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
                 packageCallId: packageCall.Id);
         }
     }
+
+    /// <summary>
+    /// A <c>repeat</c> step on the main line runs only the kinds <c>forEach</c> over a child collection or a <c>references</c> field, <c>times</c>,
+    /// <c>while</c> and <c>until</c>, with no <c>stopWhen</c> or <c>waitBetween</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
+    /// see <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private static void RequireRunnableRepeat(RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
+    {
+        if (repeat.Kind is not ("forEach" or "times" or "while" or "until"))
+        {
+            throw Failure($"The engine does not run the repeat '{repeat.Name}' of kind '{repeat.Kind}' yet.", instance, input);
+        }
+
+        if (repeat.ForEachDataSource is not null)
+        {
+            throw Failure($"The engine does not run the repeat '{repeat.Name}' over a data source yet.", instance, input);
+        }
+
+        if (repeat.StopWhen is not null)
+        {
+            throw Failure($"The engine does not run the option 'stopWhen' of the repeat '{repeat.Name}' yet.", instance, input);
+        }
+
+        if (repeat.WaitBetween is not null)
+        {
+            throw Failure($"The engine does not run the option 'waitBetween' of the repeat '{repeat.Name}' yet.", instance, input);
+        }
+    }
+
+    /// <summary>
+    /// The pass a step of a <c>repeat</c> body runs on, or null on the main line and in a branch. Its item is the id the path row holds, of a record
+    /// of the child or referenced entity of the repeat's <c>forEach</c> field.
+    /// </summary>
+    private static ExpressionPass? PassOf(ApplicationModel model, ProcessModel process, LoadedPath? path, LoadedInstance instance)
+    {
+        if (path is not { Pass: { } number } || FindBlock(process, path) is not RepeatStepModel repeat)
+        {
+            return null;
+        }
+
+        EntityModel? itemEntity = null;
+        if (repeat.ForEachField is { } fieldName
+            && instance.SubjectEntityId is { } entityId
+            && model.FindEntity(entityId) is { } subjectEntity
+            && subjectEntity.TryGetField(fieldName, out var field)
+            && field.Target is { } target)
+        {
+            itemEntity = model.FindEntity(target.Id);
+        }
+
+        return new ExpressionPass(repeat.As, number, itemEntity, path.Item);
+    }
+
+    /// <summary>
+    /// Reads the items of a <c>repeat</c> step once, one for each pass: the ids of the rows of a child collection in position order, the ids of a
+    /// <c>references</c> field in the order written, or null for each pass of <c>times</c>. A <c>times</c> expression that gives null or a number below 1
+    /// gives no pass, and one that fails at run time fails the step. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+    /// </summary>
+    private static async Task<IReadOnlyList<Guid?>> PassItemsAsync(
+        WorkItemContext context,
+        ApplicationModel model,
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
+        RepeatStepModel repeat,
+        EntityModel? subjectEntity,
+        Record? subject,
+        int maxItems,
+        LoadedInstance instance,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (repeat.Kind == "times")
+        {
+            var result = await evaluate(repeat.Times!);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure("times", repeat, error, instance, input);
+            }
+
+            var number = result.Value is long count ? count : 0;
+
+            // Checked before the list is built, so a huge number allocates nothing, see docs/reference/process-execution.md#paths.
+            return number > maxItems
+                ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
+                : [.. Enumerable.Repeat<Guid?>(null, (int)Math.Max(number, 0))];
+        }
+
+        if (subjectEntity is null || subject is null)
+        {
+            throw Failure($"The repeat '{repeat.Name}' needs a subject.", instance, input);
+        }
+
+        if (repeat.ForEachField is not { } fieldName || !subjectEntity.TryGetField(fieldName, out var field) || field.Type is not (FieldType.ChildCollection or FieldType.References))
+        {
+            throw Failure($"The entity '{subjectEntity.Name}' has no child collection or references field '{repeat.ForEachField}'.", instance, input);
+        }
+
+        if (field.Type == FieldType.ChildCollection)
+        {
+            var child = model.FindEntity(field.Target!.Id)
+                ?? throw Failure($"The release has no entity '{field.Target.Id}'.", instance, input);
+            var rowIds = await RecordQueries.ReadRowIdsAsync(context.Connection, child, subject.Id, cancellationToken);
+            return rowIds.Count > maxItems
+                ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
+                : [.. rowIds.Select(id => (Guid?)id)];
+        }
+
+        var ids = new List<Guid?>();
+        foreach (var node in subject.Values.GetValueOrDefault(field.Name) as JsonArray ?? [])
+        {
+            ids.Add(node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed)
+                ? parsed
+                : throw Failure($"The references field '{field.Name}' of the repeat '{repeat.Name}' holds a value that is no record id.", instance, input));
+        }
+
+        return ids.Count > maxItems
+            ? throw RepeatLimit(repeat, "Worker:MaxRepeatItems", maxItems, "items", instance, input)
+            : ids;
+    }
+
+    /// <summary>The failure of a <c>repeat</c> step that would pass a repeat limit, with the problem <c>limit</c> and a fixed text.</summary>
+    private static ProcessStepException RepeatLimit(RepeatStepModel repeat, string setting, int value, string unit, LoadedInstance instance, JsonObject input) =>
+        Failure($"The repeat '{repeat.Name}' would pass the limit {setting} of {value} {unit}.", instance, input, StepProblem.Limit);
 
     /// <summary>
     /// Works out what a <c>subProcess</c> step starts: the child process in the pinned release, the
@@ -966,6 +1433,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         WorkItemContext context,
         ApplicationModel model,
         LoadedInstance instance,
+        LoadedPath? path,
         string stepName,
         PendingChild child,
         JsonObject input,
@@ -985,6 +1453,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             child.Id,
             instance.Id,
             stepName,
+            path?.Id,
             model.Processes.First(parent => parent.Id == instance.ProcessId).Name,
             instance.AccountableUser,
             instance.DecisionTask,
@@ -1029,15 +1498,16 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     }
 
     /// <summary>
-    /// Finds the earliest unused occurrence of the step's event about the subject record whose
-    /// <c>when</c> is true, or <see langword="null"/> when there is none. An occurrence whose
-    /// <c>when</c> is false or fails on its payload is no match, as a trigger skips it, and does not fail the step.
+    /// Finds the earliest unused occurrence of any of the step's events about the subject record whose
+    /// entry's <c>when</c> is true, with that entry, or <see langword="null"/> when there is none. An
+    /// occurrence whose <c>when</c> is false or fails on its payload is no match, as a trigger skips it, and
+    /// does not fail the step. <paramref name="awaited"/> holds the release's event of each entry, in order.
     /// </summary>
-    private static async Task<StoredEvent?> FindMatchAsync(
+    private static async Task<(StoredEvent Occurrence, WaitEventEntryModel Entry)?> FindMatchAsync(
         WorkItemContext context,
         ApplicationModel model,
         WaitEventStepModel step,
-        EventModel awaited,
+        List<EventModel> awaited,
         LoadedInstance instance,
         CancellationToken cancellationToken)
     {
@@ -1045,16 +1515,21 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
             context.Transaction,
             instance.Id,
             instance.ApplicationId,
-            awaited.Entity.Id,
+            awaited[0].Entity.Id,
             instance.SubjectId!.Value,
-            awaited.Name,
+            step.Events.Select(entry => entry.Event).ToList(),
             cancellationToken);
         foreach (var candidate in candidates)
         {
-            if (step.When is not { } when
-                || await EventTriggerStarts.EvaluateWhenAsync(context.Connection, model.TimeZone, awaited, candidate, when, cancellationToken) is null)
+            var index = step.Events
+                .Select((entry, position) => (entry, position))
+                .First(pair => string.Equals(pair.entry.Event, candidate.Event, StringComparison.OrdinalIgnoreCase))
+                .position;
+            var entry = step.Events[index];
+            if (entry.When is not { } when
+                || await EventTriggerStarts.EvaluateWhenAsync(context.Connection, model.TimeZone, awaited[index], candidate, when, cancellationToken) is null)
             {
-                return candidate;
+                return (candidate, entry);
             }
         }
 
@@ -1115,6 +1590,44 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         return values;
     }
 
+    /// <summary>The list variable a <c>repeat</c> with <c>gather</c> writes, found by its name ignoring letter case.</summary>
+    private static ProcessVariableModel GatherVariable(ProcessModel process, RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
+    {
+        var into = repeat.Gather!.Into;
+        return process.Variables.FirstOrDefault(candidate => string.Equals(candidate.Name, into, StringComparison.OrdinalIgnoreCase))
+            ?? throw Failure($"The process '{process.Name}' has no variable '{into}'.", instance, input);
+    }
+
+    /// <summary>
+    /// Evaluates the value of each variable a <c>setVariables</c> step sets, in order, and returns the instance's variables with them
+    /// written, see <see href="docs/reference/processes.md#variables">variables</see>. A value that fails at run time fails the step, and
+    /// then no variable is written.
+    /// </summary>
+    private static async Task<JsonObject> SetVariablesAsync(
+        Func<ExpressionModel, Task<ExpressionEvaluationResult>> evaluate,
+        ProcessModel process,
+        SetVariablesStepModel step,
+        LoadedInstance instance,
+        JsonObject input)
+    {
+        var values = new List<(ProcessVariableModel Variable, object? Value)>();
+        foreach (var assignment in step.Set)
+        {
+            var variable = process.Variables.FirstOrDefault(candidate => string.Equals(candidate.Name, assignment.Variable, StringComparison.OrdinalIgnoreCase))
+                ?? throw Failure($"The process '{process.Name}' has no variable '{assignment.Variable}'.", instance, input);
+            var result = await evaluate(assignment.Value);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure($"value of the variable '{variable.Name}'", step, error, instance, input);
+            }
+
+            values.Add((variable, result.Value));
+        }
+
+        return InstanceVariables.Merge(process, instance.Variables, values)
+            ?? throw Failure($"A value of the step '{step.Name}' does not fit its variable.", instance, input);
+    }
+
     /// <summary>
     /// Resolves the assignee of a task step: the user id its <c>user</c> expression gives, or its role
     /// name. A <c>user</c> expression that fails at run time, or gives no non-blank text, fails the step.
@@ -1142,6 +1655,78 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
         }
 
         return (ProcessTasks.UserAssignee, id);
+    }
+
+    /// <summary>
+    /// The distinct user ids of the people of a task for several people, in the order they first appear. It evaluates
+    /// <c>users.user</c> over each row of the child collection, or over each record a <c>references</c> field
+    /// links. A user id that is null or blank, a <c>users.user</c> that fails and an empty <c>from</c> fail the step,
+    /// see <c>docs/reference/task-api.md#a-task-for-several-people</c>. Ids are compared exactly, letter case included.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> PeopleAsync(
+        WorkItemContext context,
+        ApplicationModel model,
+        EntityModel subjectEntity,
+        Record subject,
+        TaskStepModel step,
+        TaskUsersModel users,
+        RowSource rows,
+        LoadedInstance instance,
+        JsonObject input,
+        CancellationToken cancellationToken)
+    {
+        if (!subjectEntity.TryGetField(users.From, out var field) || field.Type is not (FieldType.ChildCollection or FieldType.References))
+        {
+            throw Failure($"The entity '{subjectEntity.Name}' has no child collection or references field '{users.From}'.", instance, input);
+        }
+
+        var evaluators = new List<Func<ExpressionModel, Task<ExpressionEvaluationResult>>>();
+        if (field.Type == FieldType.ChildCollection)
+        {
+            evaluators.AddRange(await rows(field.Name));
+        }
+        else
+        {
+            var target = model.FindEntity(field.Target!.Id)
+                ?? throw Failure($"The release has no entity '{field.Target.Id}'.", instance, input);
+            foreach (var node in subject.Values.GetValueOrDefault(field.Name) as JsonArray ?? [])
+            {
+                var linkedId = node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var parsed)
+                    ? parsed
+                    : throw Failure($"The references field '{field.Name}' of the step '{step.Name}' holds a value that is no record id.", instance, input);
+                var linked = await RecordQueries.GetAsync(context.Connection, model, target, linkedId, Cipher(context), cancellationToken)
+                    ?? throw Failure($"No record of '{target.Name}' has the id '{linkedId}'.", instance, input);
+                evaluators.Add(expression => RecordExpressions.EvaluateAsync(context.Connection, model, target, linked, expression, instance.Now, cancellationToken));
+            }
+        }
+
+        if (evaluators.Count == 0)
+        {
+            throw Failure($"The task step '{step.Name}' has no people, because '{field.Name}' is empty.", instance, input);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var people = new List<string>();
+        for (var index = 0; index < evaluators.Count; index++)
+        {
+            var result = await evaluators[index](users.User);
+            if (result.Error is { } error)
+            {
+                throw ExpressionFailure("user of the people", step, error, instance, input);
+            }
+
+            if (result.Value is not string id || string.IsNullOrWhiteSpace(id))
+            {
+                throw Failure($"The people of the task step '{step.Name}' gave no user for item {index} of '{field.Name}'.", instance, input);
+            }
+
+            if (seen.Add(id))
+            {
+                people.Add(id);
+            }
+        }
+
+        return people;
     }
 
     /// <summary>Finds the connector and the operation a <c>callConnector</c> step names, ignoring letter case.</summary>
@@ -1354,8 +1939,14 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, ITena
     [LoggerMessage(LogLevel.Warning, "Process instance {InstanceId} is missing or not running (state {State}), so its step work item was discarded.")]
     private partial void LogNotRunning(Guid instanceId, string? state);
 
+    [LoggerMessage(LogLevel.Warning, "Path {PathId} of process instance {InstanceId} is missing or not running (state {State}), or its instance no longer waits on its block, so its step work item was discarded.")]
+    private partial void LogPathNotRunning(Guid instanceId, Guid pathId, string? state);
+
     [LoggerMessage(LogLevel.Warning, "Step {Step} of process instance {InstanceId} failed: {Error}")]
     private partial void LogStepFailed(Guid instanceId, string step, string error);
+
+    [LoggerMessage(LogLevel.Information, "Step {Step} of process instance {InstanceId} failed and took its {Error} error path to {Next}.")]
+    private partial void LogErrorPathTaken(Guid instanceId, string step, string error, string next);
 
     [LoggerMessage(LogLevel.Warning, "Step {Step} of process instance {InstanceId} ran at revision {Revision}, but the instance changed since, so the step wrote nothing.")]
     private partial void LogStaleRevision(Guid instanceId, string step, long revision);

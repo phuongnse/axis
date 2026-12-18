@@ -11,6 +11,8 @@ export const requiredStepKeys: Record<string, Content> = {
   subProcess: { process: '', next: '' },
   timer: { wait: '', next: '' },
   waitEvent: { event: '', next: '' },
+  parallel: { branches: [{ name: 'branch1', start: '', steps: [] }], next: '' },
+  repeat: { start: '', steps: [], next: '' },
   end: {},
 }
 
@@ -30,12 +32,15 @@ export const paletteEntries: PaletteEntry[] = [
   { key: 'subProcess', type: 'subProcess' },
   { key: 'timer', type: 'timer' },
   { key: 'waitEvent', type: 'waitEvent' },
+  { key: 'parallel', type: 'parallel' },
+  { key: 'repeat', type: 'repeat' },
   { key: 'end', type: 'end' },
 ]
 
 /** The keys besides `operation` and `next` that an operation requires, empty. */
 const operationKeys: Record<string, Content> = {
   updateRecord: { set: {} },
+  setVariables: { set: {} },
   callConnector: { connector: { name: '', operation: '' }, input: {} },
   raiseEvent: { event: '', fields: {} },
   createRecord: { entity: '', set: {} },

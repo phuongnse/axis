@@ -72,6 +72,11 @@ public sealed record TaskCompletionResult(
 /// starts the create triggers on its entity. A failing effect refuses the completion as
 /// <see cref="TaskCompletionOutcome.WriteFailed"/> with <see cref="RecordWriteOutcome.EffectRefused"/>, and the task stays open. A task shows its form and step as the
 /// release its instance is pinned to declares them, and a completion uses that release too.
+/// A task of a group for several people completes only its own task, and the group's rule of completion decides when the
+/// instance resumes, see <c>docs/reference/task-api.md#a-task-for-several-people</c>. An answer that does not decide records its
+/// history row and <c>task.completed</c> and leaves the instance waiting. The answer that decides resumes the instance on the
+/// decided outcome's next step, deletes the group's escalation and deadline items and sets the group's other open tasks
+/// <c>closed</c> with the audit record <c>task.closed</c> for <c>system</c>.
 /// The assignee check is the only gate: no entity grant is needed and no record filter applies.
 /// Only the claimer may complete a claimed role task.
 /// A role assignee counts only when the active release declares the role.
@@ -200,14 +205,17 @@ public static class TaskCompletionCommand
             return new TaskCompletionResult(TaskCompletionOutcome.AlreadyCompleted);
         }
 
-        // The task is closed, so its deadline has nothing left to expire.
-        await ProcessTasks.DeletePendingItemsAsync(transaction, task.Id, cancellationToken);
-        await ProcessTasks.ResumeAsync(
-            transaction,
-            task,
-            new TaskCompletion(outcome.Name, outcome.Next, actor.Id, readVersion, writtenVersion, fields, changes),
-            tenantId,
-            cancellationToken);
+        var completion = new TaskCompletion(outcome.Name, outcome.Next, actor.Id, readVersion, writtenVersion, fields, changes);
+        if (task.GroupId is { } groupId)
+        {
+            await AnswerGroupAsync(transaction, tenantId, task, groupId, step, completion, cancellationToken);
+        }
+        else
+        {
+            // The task is closed, so its deadline has nothing left to expire.
+            await ProcessTasks.DeletePendingItemsAsync(transaction, task.Id, cancellationToken);
+            await ProcessTasks.ResumeAsync(transaction, task, completion, tenantId, cancellationToken);
+        }
 
         // The triggers run once the task is closed and its instance resumes, so a trigger on the
         // task's own process finds the instance running and is skipped.
@@ -218,6 +226,60 @@ public static class TaskCompletionCommand
         }
 
         return new TaskCompletionResult(TaskCompletionOutcome.Completed);
+    }
+
+    // The answer of one person of a task for several people, after their task is completed. The group's rule decides the
+    // task or leaves it undecided. See docs/reference/task-api.md#a-task-for-several-people.
+    private static async Task AnswerGroupAsync(
+        NpgsqlTransaction transaction,
+        string tenantId,
+        ProcessTaskRow task,
+        Guid groupId,
+        TaskStepModel step,
+        TaskCompletion completion,
+        CancellationToken cancellationToken)
+    {
+        var rule = step.Completion
+            ?? throw new InvalidOperationException($"The task step of task '{task.Id}' is for several people and has no completion.");
+
+        // The group is locked, so this is every answer so far. This task's answer comes last.
+        var group = await TaskQueries.ListGroupAsync(transaction, groupId, cancellationToken);
+        var answers = group
+            .Where(member => member.State == ProcessTasks.Completed && member.Id != task.Id)
+            .Select(member => member.Outcome!)
+            .Append(completion.Outcome)
+            .ToList();
+        var open = group.Count(member => member.State == ProcessTasks.Open);
+
+        if (TaskGroupRule.Decide(rule, answers, open) is not { } decided)
+        {
+            // The group's deadline is left, as it belongs to the group.
+            await ProcessTasks.DeletePendingEscalationsAsync(transaction, task.Id, cancellationToken);
+            await ProcessTasks.RecordAnswerAsync(transaction, task, completion, cancellationToken);
+            return;
+        }
+
+        var next = step.Outcomes.FirstOrDefault(candidate => string.Equals(candidate.Name, decided, StringComparison.Ordinal))?.Next
+            ?? throw new InvalidOperationException($"The outcome '{decided}' of task '{task.Id}' is not in its step.");
+        await ProcessTasks.DeleteGroupPendingItemsAsync(transaction, groupId, cancellationToken);
+
+        // Only the deciding answer replaces the deciding task and the accountable user.
+        // See docs/reference/module-contracts.md#the-deciding-task.
+        await ProcessTasks.ResumeAsync(transaction, task, completion with { Next = next, Decided = decided }, tenantId, cancellationToken);
+        foreach (var closedId in await ProcessTasks.CloseOpenAsync(transaction, groupId, cancellationToken))
+        {
+            await AuditRecords.AppendAsync(
+                transaction,
+                new AuditEntry(
+                    AuditActors.System,
+                    AuditActions.TaskClosed,
+                    task.ApplicationId,
+                    task.SubjectEntityId,
+                    task.SubjectId,
+                    task.ProcessInstanceId,
+                    new JsonObject { ["taskId"] = closedId, ["decidingTaskId"] = task.Id }),
+                cancellationToken);
+        }
     }
 
     /// <summary>
@@ -409,7 +471,10 @@ public static class TaskCompletionCommand
             cancellationToken);
     }
 
-    /// <summary>The process and task step of <paramref name="task"/> in <paramref name="release"/>, the release the task is pinned to.</summary>
+    /// <summary>
+    /// The process and task step of <paramref name="task"/> in <paramref name="release"/>, the release the task is pinned to. The step is
+    /// a step of the process or of a branch of a <c>parallel</c> block.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The task's process or step is not in the release.</exception>
     public static (ProcessModel Process, TaskStepModel Step) StepOf(ApplicationModel release, ProcessTaskRow task)
     {
@@ -419,7 +484,7 @@ public static class TaskCompletionCommand
         // The worker created the task from this release, so its process and task step are in it.
         var process = release.Processes.FirstOrDefault(candidate => candidate.Id == task.ProcessId)
             ?? throw new InvalidOperationException($"The process of task '{task.Id}' is not in its release.");
-        return process.TryGetStep(task.Step, out var found) && found is TaskStepModel step
+        return process.TryFindStep(task.Step, out var found) && found is TaskStepModel step
             ? (process, step)
             : throw new InvalidOperationException($"The task step of task '{task.Id}' is not in its release.");
     }

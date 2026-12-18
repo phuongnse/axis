@@ -407,6 +407,43 @@ public static class RecordQueries
     }
 
     /// <summary>
+    /// Reads the row of the child entity <paramref name="child"/> with <paramref name="id"/>, in one command. Its values are
+    /// the fields of the row, as <see cref="FindRowAsync"/> reads a record's, and it has no version, system fields or labels,
+    /// as a child row has none of its own. <see langword="null"/> when there is none.
+    /// </summary>
+    internal static async Task<Record?> FindChildRowAsync(
+        NpgsqlConnection connection, EntityModel child, Guid id, RecordCipher? cipher, CancellationToken cancellationToken)
+    {
+        var columns = Columns(child);
+        var files = Files(child).ToList();
+        var row = EntityNaming.Quote(RowAlias);
+        var selected = columns.Select(field => row + "." + ColumnSql(field)).Concat(files.Select((_, index) => FileColumns(index)));
+        await using var command = new NpgsqlCommand(
+            $"SELECT {string.Join(", ", selected)} FROM {Table(child)} AS {row}{LabelJoins(child, RowAlias)} WHERE {row}.{EntityNaming.Quote(EntityNaming.IdColumn)} = @id",
+            connection);
+        command.Parameters.AddWithValue("id", id);
+        var storedValues = new List<(FieldModel Field, byte[] Stored)>();
+        var values = new Dictionary<string, JsonNode?>(columns.Count, StringComparer.Ordinal);
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            for (var ordinal = 0; ordinal < columns.Count; ordinal++)
+            {
+                values[columns[ordinal].Name] = reader.IsDBNull(ordinal) ? null : ReadStoredValue(reader, ordinal, columns[ordinal], storedValues);
+            }
+
+            ReadFiles(reader, columns.Count, files, values);
+        }
+
+        var record = new Record(id, 0, values, new Dictionary<string, JsonNode>());
+        return await RecordCipher.OpenAsync(cipher, child, record, storedValues, cancellationToken);
+    }
+
+    /// <summary>
     /// Adds the rows of each child collection of <paramref name="entity"/> to
     /// <paramref name="record"/>, in position order, with one query per collection. The values
     /// keep the entity's field declaration order. A collection whose child entity has reference

@@ -14,13 +14,15 @@ or reloaded either, because nothing in the address shows it.
 
 - **A growing table has the full view controls.** A table whose rows grow with use or authoring, or which
   is a long reference catalogue, has Search, Filter, Columns, Views, sort, paging and Refresh, as
-  [tables](../reference/tables.md#tables) draws them.
+  [tables](../reference/tables.md#tables) draws them. A control is left out only where the reference names
+  a case where it cannot apply. A table with no text to search has no Search. A table that edits a draft
+  has no paging. A table with no key has no Views. A table whose rows cannot change while open has no Refresh.
 - **A small table has no view controls.** A table whose rows are bounded by nature, or belong to one
   thing, has no view controls, no header sort and no paging. Inside a section's or a field group's
   heading, its actions sit on that heading row, so no table inside a heading draws a toolbar that is
   empty on the left. Outside any heading, its actions sit on its toolbar.
-- **Nothing sits between the two kinds.** Each table is one kind or the other, so no table keeps a
-  partial set of controls, such as a Filter alone.
+- **Nothing sits between the two kinds.** Each table is one kind or the other. A growing table leaves out
+  only the controls that the reference names, so no table picks a partial set of its own, such as a Filter alone.
 - **A view is a filter kept in the address.** A table on a page holds no view of its own, so a link
   opens the same rows for anyone who follows it. A person's saved view, of
   [D153](d153-a-persons-table-views-and-columns-are-kept-on-the-server-and-the-address-still-wins.md), only
@@ -29,7 +31,8 @@ or reloaded either, because nothing in the address shows it.
 
 ## Consequences
 
-- A person finds the same controls on every growing table, and a fix to the toolbar reaches all of them.
+- A person finds the same controls, in the same order, on every growing table, except those that cannot
+  apply to it, and a fix to the toolbar reaches all of them.
 - A small table inside a heading has no toolbar to drift, and its actions sit on the heading it already has.
 - A new table must be classed as growing or small, and a table that is part of one thing is small.
 - The view of a table on a page can be shared and reloaded, because it lives in the address.

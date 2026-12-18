@@ -62,6 +62,7 @@ const detailText = `{
   "startedBy": { "kind": "person", "name": "Ada Lovelace", "id": "ada", "via": "purchaseRequest.submit" },
   "input": null,
   "result": null,
+  "variables": [],
   "studio": null,
   "graph": {
     "start": "managerApproval",
@@ -383,6 +384,75 @@ function detailWaitingForEvent(eventLabelKey: string | null) {
         traceId: null,
       },
     ],
+  })
+}
+
+/**
+ * The instance at `awaitPayment`, a wait for the first of two events, `OrderPaid` (labelled) and `OrderCancelled` (not),
+ * or else for a timeout. `arrived` is the event that ended the wait, which the history output names, or `null` while the
+ * instance still waits.
+ */
+function detailWaitingForEither(arrived: string | null) {
+  const detail = JSON.parse(detailText) as Record<string, unknown>
+  const end = arrived === 'OrderCancelled' ? 'cancelled' : 'paid'
+  const endedAt = '2026-10-10T02:05:02.200000Z'
+  const waitRow = {
+    step: 'awaitPayment',
+    startedAt: '2026-10-10T02:05:00.123456Z',
+    finishedAt: arrived === null ? null : '2026-10-10T02:05:02.123456Z',
+    decision: null,
+    output: arrived === null ? null : { next: end, event: arrived, eventId: '0192f4a7-3b1c-7e2d-9a4f-1c2d3e4f5a6e' },
+    error: null,
+    problem: null,
+    traceId: null,
+  }
+  const endRow = {
+    step: end,
+    startedAt: '2026-10-10T02:05:02.123456Z',
+    finishedAt: endedAt,
+    decision: null,
+    output: null,
+    error: null,
+    problem: null,
+    traceId: null,
+  }
+  const endStep = (name: string) => ({
+    name,
+    type: 'end',
+    labelKey: null,
+    event: null,
+    eventLabelKey: null,
+    transitions: [],
+  })
+  return JSON.stringify({
+    ...detail,
+    state: arrived === null ? 'waiting' : 'completed',
+    step: arrived === null ? 'awaitPayment' : end,
+    timerDueAt: null,
+    endedAt: arrived === null ? null : endedAt,
+    tasks: [],
+    calls: [],
+    graph: {
+      start: 'awaitPayment',
+      steps: [
+        {
+          name: 'awaitPayment',
+          type: 'waitEvent',
+          labelKey: null,
+          event: null,
+          eventLabelKey: null,
+          transitions: [
+            { next: 'paid', on: 'event:OrderPaid', branch: null, labelKey: 'events.orderPaid', after: null },
+            { next: 'cancelled', on: 'event:OrderCancelled', branch: null, labelKey: null, after: null },
+            { next: 'expired', on: 'timeout', branch: null, labelKey: null, after: 'PT1H' },
+          ],
+        },
+        endStep('paid'),
+        endStep('cancelled'),
+        endStep('expired'),
+      ],
+    },
+    path: arrived === null ? [waitRow] : [waitRow, endRow],
   })
 }
 
@@ -970,6 +1040,57 @@ describe('ProcessInstancePage', () => {
     renderPage('?step=waitShipped')
 
     expect((await stepPanel()).getByText('OrderShipped')).toBeVisible()
+  })
+
+  it('labels each event of a wait for several events on the diagram, by its label or else its name, and its timeout', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(null) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Order paid')).toBeInTheDocument()
+    expect(screen.getByText('OrderCancelled')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.graph.after', { duration: '1 hr' }))).toBeInTheDocument()
+  })
+
+  it('lists every event of a wait for several events in Waits for, joined by or, with the labelled event by its label', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(null) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage('?step=awaitPayment')
+
+    expect((await stepPanel()).getByText('Order paid or OrderCancelled')).toBeVisible()
+  })
+
+  it.each([
+    ['OrderPaid', 'Order paid'],
+    ['OrderCancelled', 'OrderCancelled'],
+  ])('words the event that ended a wait for several events by its label or name, for %s', async (arrived, words) => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEither(arrived) },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPaid': 'Order paid' } }),
+      },
+    })
+
+    renderPage('?tab=history&step=awaitPayment')
+
+    expect(
+      await screen.findByRole('row', {
+        name: new RegExp(escapeRegExp(text('shell.inspector.happened.eventArrived', { event: words }))),
+      }),
+    ).toBeInTheDocument()
   })
 
   it('keeps the heading and shows the not-found line with no command on a 404', async () => {
@@ -1756,6 +1877,49 @@ describe('ProcessInstancePage', () => {
     stubApi()
     renderPage('?tab=data')
     expect(await screen.findByText(text('shell.inspector.data.noInput'))).toBeInTheDocument()
+  })
+
+  it('shows the process variables between Input and Output, in declared order, with a hidden one as Hidden', async () => {
+    stubApi({
+      detail: {
+        status: 200,
+        body: detailWithData({
+          input: startedWith,
+          variables: [
+            { name: 'note', type: 'text', list: false, value: 'Urgent', hidden: false },
+            { name: 'lines', type: 'text', list: true, value: ['a', 'b'], hidden: false },
+            { name: 'budget', type: 'decimal', list: false, value: null, hidden: true },
+          ],
+        }),
+      },
+    })
+
+    renderPage('?tab=data')
+
+    const data = await screen.findByTestId('inspector-data')
+    const labels = Array.from(data.querySelectorAll('dt'), (term) => term.textContent)
+    expect(labels).toEqual([
+      text('shell.inspector.input'),
+      text('shell.inspector.variables'),
+      text('shell.inspector.output'),
+    ])
+    const variables = within(data).getByTestId('inspector-variables')
+    expect(within(variables).getByRole('cell', { name: 'Urgent' })).toBeInTheDocument()
+    const lines = within(variables).getByRole('cell', { name: 'lines' }).closest('tr')!
+    expect(within(lines).getByText(text('shell.value.items', { count: 2 }))).toBeInTheDocument()
+    const budget = within(variables).getByRole('cell', { name: 'budget' }).closest('tr')!
+    expect(within(budget).getByText(text('shell.value.hidden'))).toBeInTheDocument()
+    expect(within(variables).queryByText('null')).not.toBeInTheDocument()
+  })
+
+  it('shows no Variables when the process declares none', async () => {
+    stubApi({ detail: { status: 200, body: detailWithData({ input: startedWith, variables: [] }) } })
+
+    renderPage('?tab=data')
+
+    const data = await screen.findByTestId('inspector-data')
+    expect(within(data).queryByTestId('inspector-variables')).not.toBeInTheDocument()
+    expect(within(data).queryByText(text('shell.inspector.variables'))).not.toBeInTheDocument()
   })
 
   it('shows the end step and the values a completed instance ended with', async () => {

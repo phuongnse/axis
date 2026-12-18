@@ -289,10 +289,11 @@ second view of the same draft. The [process designer](process-designer.md) edits
 graph, with the block of the selected step beside it, and describes the panels of the timer,
 sub-process and wait for event steps and of a task's deadline and escalations.
 
-- **The process.** The Form tab has the General, Subject and Steps [sections](studio-resource-form.md#sections),
-  and each field has a [field text](studio-resource-form.md#fields).
+- **The process.** The Form tab has the General, Variables, Subject and Steps [sections](studio-resource-form.md#sections),
+  and each field has a [field text](studio-resource-form.md#fields). Variables is a table of the process's variables,
+  each with a name, a type chosen from the scalar types and a List checkbox.
 - **Lists.** The lists of a process's parameters, a decision's branches, a task's outcomes and escalations, and an
-  operation's rows have Add on their title row as a secondary button. Each row's Remove is a row action, see
+  operation's rows, `setVariables` aside, have Add on their title row as a secondary button. Each row's Remove is a row action, see
   [row actions](tables.md#tables). A task's deadline and a wait
   for event's timeout have Add or Remove on their group's title row, also as a secondary button, and Remove in the
   destructive tone, so it is outlined in `dangerText`. A read-only tab,
@@ -320,15 +321,17 @@ sub-process and wait for event steps and of a task's deadline and escalations.
   removes the key. The outcomes are rows of name, label and target step, added and removed as the
   [Lists](#process-editor) bullet says. A key the block does not show stays as it is. A diagnostic path inside a
   task's label, assignee, form, `dueIn` or outcomes opens the Form tab at that field.
-- **Operation.** An `operation` step shows an operation choice, `updateRecord`, `callConnector`,
-  `raiseEvent`, `createRecord`, `notify` or Package operation, above its transition. Changing the
+- **Operation.** An `operation` step shows an operation choice, `updateRecord`, `setVariables`,
+  `callConnector`, `raiseEvent`, `createRecord`, `notify` or Package operation, above its transition. Changing the
   operation removes only the keys the new one forbids and adds no empty key, so the compiler reports
   what is still missing, and every other key, unknown keys included, stays.
   - **Rows.** Each list of rows, `set`, `input` and its nested `fields`, `output`, an event's `fields`, a
     notification's `values` and a page's parameters, has Add row on its title row, or the add choice of the
     unmapped keys where the keys are known. Its rows' Remove and a read-only tab follow the
-    [Lists](#process-editor) bullet.
+    [Lists](#process-editor) bullet. The one exception is the `set` of a `setVariables` step, whose rows are fixed
+    and have no Add row and no Remove.
   - `updateRecord` shows `set` as rows of a field of the process's entity and an expression.
+  - `setVariables` has the panel that [Set variables](process-designer.md#set-variables) describes.
   - `callConnector` shows the connector and its operation as pickers, its
     [`input`](process-designer.md#connector-input), `output` as rows of a typed connector output name
     and an entity field, and `retry`.

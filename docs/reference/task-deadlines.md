@@ -48,8 +48,8 @@ A task step may add `escalations`, which reassign the task or notify people afte
   `AXC0280` at `/steps/{i}/escalations/{j}`. A missing `name` is `AXC0004`, and a later escalation
   with a name already used in the task, ignoring letter case, is `AXC0359` at
   `/steps/{i}/escalations/{j}/name`. A [customization layer](customization-layers.md#list-keys) finds
-  an escalation by its `name`. `reassign` has the shape and the checks of `assignee`, reported under
-  `.../reassign`. `notify` has the shape and the checks of the
+  an escalation by its `name`. `reassign` has the shape and the checks of `assignee` with `user` or `role` only, never `users`,
+  reported under `.../reassign`. `notify` has the shape and the checks of the
   [`notify` operation](notifications.md#notify-operation), without `next`, reported under
   `.../notify`. The compiler keeps escalations in file order and does not require them to be in
   order of `after`. An escalation does not end the task.
@@ -98,10 +98,21 @@ example because a `notify` expression fails at run time, the whole escalation is
 handler logs the error type and does not fail the instance.
 
 The deadline runs when its `task.deadline` item is due. The item locks the task row. When the task
-is still `open`, the task becomes `expired` with `expired_at` set, the instance resumes at `next`,
-the history row's `decision` is `deadline`, and the audit record is `task.expired`, by `system`. A
+is still `open`, the task becomes `expired` with `expired_at` set, the task's path resumes at `next` (the
+instance, for a task on the root path, and the path of its branch, for a task in a
+[`parallel` block](process-blocks.md#parallel-step)), the history row's `decision` is `deadline`, and the audit record is `task.expired`, by `system`. A
 task that is no longer `open` is left alone. If the handler fails, it logs the error type and does
 not fail the instance, since it can fail only when the stored data is inconsistent.
+
+**A task for several people.** _(planned for M38)_ The deadline is the group's, see
+[a task for several people](task-api.md#a-task-for-several-people). Its `task.deadline` item sits on
+the group's first task by id. When the item runs, it locks the whole group in id order and acts on the
+group, even when that first task was already answered. Every `open` task of the group becomes
+`expired` with its own `task.expired` audit record, by `system`, and an answered task stays
+`completed`. The item deletes the `task.escalate` items of every task of the group. The step gets one
+history row with the decision `deadline`, see [History output](process-tables.md#history-output), and
+the task's path resumes at `next` once. A group with no `open` task left, such as a decided group, is left
+alone and its item is deleted.
 
 An open task ends exactly one way. Completion, the deadline, an escalation and a reassign lock the
 task row first, and a cancel closes the instance's open tasks in its own transaction, so a task that
@@ -165,7 +176,7 @@ it.
 | ------------------------------------------ | --------------------------------------------------------------- |
 | `POST /api/apps/{app}/tasks/{id}/reassign` | Gives a task to another user or role, see [reassign](#reassign) |
 | `GET /api/apps/{app}/users`                | Lists the users to pick from, see [reassign](#reassign)         |
-| `POST /api/apps/{app}/tasks/{id}/add-person` _(planned for M38)_ | Adds a person to an open task for several people, see [add a person](#add-a-person) |
+| `POST /api/apps/{app}/tasks/{id}/add-person` | Adds a person to an open task for several people, see [add a person](#add-a-person) |
 
 A user with the `reassign` grant may give a task to another user or role, with a reason:
 
@@ -211,8 +222,6 @@ Content-Type: application/json
 
 ### Add a person
 
-_(planned for M38)_
-
 A user with the `reassign` grant may add a person to an open
 [task for several people](task-api.md#a-task-for-several-people), with a reason, such as when a
 reviewer joins a request that is in progress:
@@ -235,11 +244,11 @@ Content-Type: application/json
   [user profile](notifications.md#user-profiles), as for a reassign, otherwise it is a `400` keyed
   `/user`. A person who already has a task in the group is a `409` titled "This person already has this
   task.".
-- **Effect.** The route locks the group's tasks, the instance and the path in the order of the task API.
+- **Effect.** The route locks the group's tasks, then the instance, in the order of the task API. It does not lock the path, because tasks do not record their path yet.
   It inserts an `open` task for the user with the group's `group_id`, step, form, path, pass and
   `due_at`, and the rule of completion then counts one more person. The task is not decided by being
-  added to.
-- **Response.** `200` with the task `{id}` in the single-read shape of the [task API](task-api.md).
+  added to. The added task gets no escalation items. The group's deadline item covers it.
+- **Response.** `200` with the added task in the single-read shape of the [task API](task-api.md).
 - **Audit.** `task.personAdded`, with the actor, the task id, the subject record and the instance. Its
   details are `{ "taskId", "addedTaskId", "user", "reason" }`.
 

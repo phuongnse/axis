@@ -82,8 +82,8 @@ more.
 
 The palette sits at the top of the panel beside the canvas and lists every step type and built-in
 operation that `process.schema.json` defines: `decision`, `task`, the operations `updateRecord`,
-`callConnector`, `raiseEvent`, `createRecord` and `notify`, one Package operation entry, `subProcess`,
-`timer`, `waitEvent` and `end`. A Vitest test reads the schema and fails when a step type or a built-in
+`setVariables`, `callConnector`, `raiseEvent`, `createRecord` and `notify`, one Package operation entry, `subProcess`,
+`timer`, `waitEvent`, `parallel`, `repeat` and `end`. A Vitest test reads the schema and fails when a step type or a built-in
 operation is missing from the palette.
 
 - **A new step.** A new step goes at the end of `steps`, with a unique name such as `updateRecord1`: the
@@ -91,7 +91,10 @@ operation is missing from the palette.
   keys empty and no transitions, becomes the selected step, and its diagnostics mark it until the author
   fills it in. A new `createRecord` step starts with an empty `entity` and an empty `set`, a new `notify`
   step with an empty `to`, an empty `channels` and a `message` with an empty subject and body key, and a
-  new `waitEvent` step with an empty `event` and `next`.
+  new `waitEvent` step with an empty `event` and `next`. A new `parallel` step starts with one branch,
+  `branch1`, which has an empty `start` and `steps`, and an empty `next`. A new `repeat` step has an empty
+  `start`, `steps` and `next`, and no kind yet: the diagnostics mark it until the author writes
+  one of `forEach`, `times`, `while` and `until`.
 - **Package operation.** The entry adds an operation step with an empty `operation`, which the author
   types as `<package>/<operation>` in the panel, as the operation picker does.
 - **Dropping on the canvas** adds an unconnected step.
@@ -105,10 +108,7 @@ operation is missing from the palette.
   selected edge, else after the selected step's `next`, else unconnected. A `decision`, `task` or `end`
   step has no `next`, so a step added while one is selected is unconnected. Enter on an edge selects it,
   so the keyboard reaches every transition.
-- **Blocks and variables.** _(planned for M38)_ The palette also lists `parallel`, `repeat` and `setVariables`.
-  A new `parallel` step starts with one branch, `branch1`, which has an empty `start` and `steps`. A new `repeat`
-  step starts with an empty `forEach`, `start`, `steps` and `next`. A new `setVariables` step starts with an
-  empty `set` and `next`.
+- **Variables.** A new `setVariables` step starts with an empty `set` and `next`.
 - **Into a frame.** _(planned for M38)_ Dropping on a lane, or on a repeat's area, adds an unconnected step to
   that list. The step becomes the list's `start` when the list is empty. Dropping on an edge inside a frame inserts
   the step into that list's transition.
@@ -324,11 +324,12 @@ A `repeat` panel has a Kind choice, with one field under it for that kind. The k
 
 ### Set variables
 
-_(planned for M38)_
-
-A `setVariables` panel has one row for each process variable, under Field values, as the updateRecord panel has one
-row for each field. A row shows the variable's name and type, and an expression for its value, which must fit that type. A Next
-step picker follows the rows.
+A `setVariables` panel has one row for each process variable that is not a list, under the group Values, as the
+updateRecord panel has one row for each field. A step cannot set a list variable, so it has no row. A row shows the
+variable's name and type, and an expression for its value, which must fit that type, and the check shows its
+diagnostic under the row, as it does under any expression. Typing an expression writes it into `set` under the
+variable's name, and clearing it removes the key. A `set` key that names no such variable, or names a list variable,
+shows as a row with its key and no type, and the compiler marks it. The rows are fixed: the panel has no Add row and no Remove, because the variables are declared on the Form tab. A Next step picker follows the rows.
 
 ### Error paths
 

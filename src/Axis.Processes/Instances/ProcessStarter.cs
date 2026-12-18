@@ -59,6 +59,7 @@ public static class ProcessStarter
     /// </summary>
     /// <param name="parentInstanceId">The instance of the step that starts the child.</param>
     /// <param name="parentStep">The declared name of that step.</param>
+    /// <param name="parentPathId">The path of the parent's block that the step runs on, or <see langword="null"/> for the root path.</param>
     /// <param name="parentProcess">The name of the parent's process, which the child stores as its starter with <paramref name="parentInstanceId"/>.</param>
     /// <param name="accountableUser">The parent's accountable user, which the child takes over.</param>
     /// <param name="decisionTask">The parent's deciding task, which the child takes over.</param>
@@ -76,13 +77,14 @@ public static class ProcessStarter
         Guid instanceId,
         Guid parentInstanceId,
         string parentStep,
+        Guid? parentPathId,
         string parentProcess,
         string? accountableUser,
         Guid? decisionTask,
         CancellationToken cancellationToken)
     {
         var details = new JsonObject { ["parentInstanceId"] = parentInstanceId };
-        var parent = (parentInstanceId, parentStep);
+        var parent = (parentInstanceId, parentStep, parentPathId);
         var startedBy = ProcessStartedBy.Parent(parentProcess, parentInstanceId);
         return entity is not null
             ? StartOnSubjectAsync(
@@ -107,7 +109,7 @@ public static class ProcessStarter
         ProcessStartedBy startedBy,
         Guid? decisionTask,
         JsonObject? details,
-        (Guid InstanceId, string Step)? parent,
+        (Guid InstanceId, string Step, Guid? PathId)? parent,
         CancellationToken cancellationToken)
     {
         // Only true passes: false, null and a run-time error all fail the start. now() is this
@@ -118,7 +120,9 @@ public static class ProcessStarter
                 ?? await RecordQueries.GetAsync(connection, application, entity, subjectId, cancellationToken)
                 ?? throw new InvalidOperationException("The subject record of a start could not be read in its transaction.");
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
-            var result = await RecordExpressions.EvaluateAsync(connection, application, entity, record, condition.Expression, now, cancellationToken);
+            // The condition reads the variables' start values, see docs/reference/processes.md#variables.
+            var result = await RecordExpressions.EvaluateAsync(
+                connection, application, entity, record, condition.Expression, now, null, InstanceVariables.Values(process, InstanceVariables.Start(process)).Values, cancellationToken: cancellationToken);
             if (result.Value is not true)
             {
                 return new ProcessStartResult(ProcessStartOutcome.ConditionFailed, condition.Message.TextKey, result.Error?.Kind);
@@ -138,9 +142,11 @@ public static class ProcessStarter
             Step = process.Start,
             ParentInstanceId = parent?.InstanceId,
             ParentStep = parent?.Step,
+            ParentPathId = parent?.PathId,
             AccountableUser = accountableUser,
             StartedBy = startedBy.ToJson(),
             DecisionTask = decisionTask,
+            Variables = InstanceVariables.Start(process).ToJsonString(),
         };
         return await InsertAsync(connection, transaction, tenantId, application, releaseId, process, instance, actorId, details, cancellationToken);
     }
@@ -187,7 +193,7 @@ public static class ProcessStarter
         ProcessStartedBy startedBy,
         Guid? decisionTask,
         JsonObject? details,
-        (Guid InstanceId, string Step)? parent,
+        (Guid InstanceId, string Step, Guid? PathId)? parent,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(process);
@@ -202,7 +208,7 @@ public static class ProcessStarter
         if (process.StartCondition is { } condition)
         {
             var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
-            var result = ProcessParameters.Evaluate(condition.Expression, ProcessParameters.Values(process, parameters), now, application.TimeZone);
+            var result = ProcessParameters.Evaluate(condition.Expression, ProcessParameters.Values(process, parameters, InstanceVariables.Values(process, InstanceVariables.Start(process))), now, application.TimeZone);
             if (result.Value is not true)
             {
                 return new ProcessStartResult(ProcessStartOutcome.ConditionFailed, condition.Message.TextKey, result.Error?.Kind);
@@ -221,9 +227,11 @@ public static class ProcessStarter
             Parameters = parameters.ToJsonString(),
             ParentInstanceId = parent?.InstanceId,
             ParentStep = parent?.Step,
+            ParentPathId = parent?.PathId,
             AccountableUser = accountableUser,
             StartedBy = startedBy.ToJson(),
             DecisionTask = decisionTask,
+            Variables = InstanceVariables.Start(process).ToJsonString(),
         };
         return await InsertAsync(connection, transaction, tenantId, application, releaseId, process, instance, actorId, details, cancellationToken);
     }

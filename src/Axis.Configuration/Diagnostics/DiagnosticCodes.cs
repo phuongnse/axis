@@ -363,6 +363,39 @@ public static class DiagnosticCodes
     public const string RemovedFieldStillRead = "AXC0375";
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
+    public const string TransitionCrossesBlock = "AXC0378";
+    public const string BlockTooDeep = "AXC0379";
+    public const string InvalidParallelBranches = "AXC0380";
+    public const string InvalidCompletion = "AXC0381";
+
+    /// <summary>A <c>repeat</c> step does not have exactly one of <c>forEach</c>, <c>times</c>, <c>while</c> and <c>until</c>. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidRepeatKind = "AXC0382";
+
+    /// <summary>A repeat's <c>forEach</c> is not a child collection, a <c>references</c> field or a loaded data source. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidRepeatItems = "AXC0383";
+
+    /// <summary>A repeat's <c>maxPasses</c>, <c>maxTime</c> or <c>atOnce</c> does not fit its kind. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidRepeatLimits = "AXC0384";
+
+    /// <summary>A repeat's pass name, <c>as</c>, is already taken or reserved. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidRepeatPass = "AXC0385";
+
+    /// <summary>An <c>end</c> step has <c>skip</c> where its list of steps is not a repeat body. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string SkipOutsideRepeat = "AXC0386";
+
+    public const string InvalidProcessVariable = "AXC0387";
+    public const string UnknownProcessVariable = "AXC0388";
+
+    /// <summary>An <c>onError</c> entry has an unknown kind or a kind an earlier entry of its step has, or its step is an <c>end</c> step. See <c>docs/reference/diagnostic-codes-processes.md</c>.</summary>
+    public const string InvalidErrorPath = "AXC0389";
+
+    public const string InvalidTaskUsers = "AXC0390";
+
+    /// <summary>
+    /// A <c>waitEvent</c> step does not have exactly one of <c>event</c> and a non-empty <c>events</c>, or an event
+    /// is named twice. See <c>docs/reference/diagnostic-codes-processes.md</c>.
+    /// </summary>
+    public const string InvalidWaitEventEvents = "AXC0391";
     public const string SystemFieldName = "AXC0392";
     public const string InvalidRecordPage = "AXC0396";
     public const string FieldWithoutLabel = "AXC0397";

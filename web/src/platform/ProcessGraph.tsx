@@ -3,8 +3,10 @@ import {
   BranchesOutlined,
   FieldTimeOutlined,
   FlagOutlined,
+  ForkOutlined,
   PartitionOutlined,
   QuestionOutlined,
+  RetweetOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -42,17 +44,23 @@ import { designTokensFor, type DesignTokens } from './designTokens'
 import { saveFile } from './exports'
 import { graphSvg, svgToPng } from './graphImage'
 import { type RunState, stepTypeText } from './inspection'
+import { choosableItems, type ResolvedFrame, resolveFrames } from './processFrames'
 import { ProcessGraphControls } from './ProcessGraphControls'
 import {
+  frameAncestors,
   type GraphBounds,
+  type GraphInput,
   type GraphLayout,
   type GraphPoint,
   layoutBounds,
+  type LayoutFrame,
+  parentMap,
   roundedPath,
   routeBetween,
   useGraphLayout,
 } from './processLayout'
 import { StateBadge } from './StateBadge'
+import { StatusTag, type StatusTone } from './StatusTag'
 import { useText } from './texts'
 import { ThemeModeContext, useDesignTokens, useThemeMode } from './themeMode'
 import { useGraphMoves } from './useGraphMoves'
@@ -71,6 +79,8 @@ const typeIcons: Record<string, ComponentType> = {
   subProcess: PartitionOutlined,
   timer: FieldTimeOutlined,
   waitEvent: BellOutlined,
+  parallel: ForkOutlined,
+  repeat: RetweetOutlined,
   end: FlagOutlined,
 }
 
@@ -90,6 +100,27 @@ export interface GraphStep {
   name?: string
   mark?: string
   connectable?: boolean
+  /** The id of the frame that holds the step, when the canvas has frames. */
+  parent?: string
+}
+
+/**
+ * A frame the canvas draws around steps, see docs/reference/process-inspector-widget.md#process-graph. A `block` frame
+ * stands for a block step: its `id` is that step's id, the canvas draws the step as the frame and not as a card, and the
+ * label and type icon are the step's. A `lane` frame holds one branch's steps inside a block, and has its own `id` and
+ * `label`. `note` is on the right of a block's header, and `headerControl` after it. A download leaves the control out.
+ * A lane's `tag` is its state, a `StatusTag` after its name, and `muted` draws the name in `textMuted`, for a branch that
+ * was cancelled or never reached. The caller works both out, as a lane's state is a path's and not a run's.
+ */
+export interface GraphFrame {
+  id: string
+  kind: 'block' | 'lane'
+  parent?: string
+  label?: string
+  note?: string
+  headerControl?: ReactNode
+  tag?: { text: string; tone: StatusTone }
+  muted?: boolean
 }
 
 /** A transition from one step to another. Its name is the accessible name of its route, and `label` is drawn on it. */
@@ -121,18 +152,75 @@ type RouteEdge = Edge<RouteData, 'route'>
 const anchorStyle: CSSProperties = { display: 'none' }
 
 /**
+ * A step type's icon on its tile, see docs/reference/process-inspector-widget.md#process-graph. A card and a block's
+ * header draw it one way. Its accessible name and tooltip are the type's words.
+ */
+function StepTypeIcon({ type, iconColour }: { type: string; iconColour: string }) {
+  const t = useText()
+  const { colour, radius, spacing } = useDesignTokens()
+  const Icon = typeIcons[type] ?? QuestionOutlined
+  const typeWords = stepTypeText(t, type)
+  return (
+    <Tooltip title={typeWords}>
+      <span
+        role="img"
+        aria-label={typeWords}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flex: 'none',
+          width: spacing.xl + spacing.xs,
+          height: spacing.xl + spacing.xs,
+          borderRadius: radius.base,
+          background: colour.fillSubtle,
+          color: iconColour,
+          fontSize: spacing.md + 2,
+        }}
+      >
+        <Icon />
+      </span>
+    </Tooltip>
+  )
+}
+
+/** A run state's badge on the top-right corner of the card or frame that holds it. */
+function CornerStateBadge({ state }: { state: RunState | undefined }) {
+  return (
+    <span style={{ position: 'absolute', top: 0, right: 0, transform: 'translate(50%, -50%)', display: 'flex' }}>
+      <StateBadge state={state} />
+    </span>
+  )
+}
+
+/**
+ * The colours of a card's or a block header's icon and title, see docs/reference/process-inspector-widget.md#process-graph.
+ * On an instance, a step or block that was not reached or was cancelled is muted, so a cancelled branch never looks
+ * done, and any other one has its icon in `successText`. Off an instance, both are `text`.
+ */
+function stateColours(
+  colour: DesignTokens['colour'],
+  instance: boolean,
+  runState: RunState | undefined,
+): { icon: string; text: string } {
+  if (!instance) {
+    return { icon: colour.text, text: colour.text }
+  }
+  if (runState === undefined || runState === 'cancelled') {
+    return { icon: colour.textMuted, text: colour.textMuted }
+  }
+  return { icon: colour.successText, text: colour.text }
+}
+
+/**
  * A step as a card, see docs/reference/process-inspector-widget.md#process-graph. It is a button when the graph
  * chooses a step, and a group otherwise. The state badge is a sibling of the card, not inside the button, so the
  * button's name stays the step's label.
  */
 function StepCard({ data }: NodeProps<StepNode>) {
-  const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
   const { step, chosen, connectable, testIdPrefix, onChoose, runState, instance } = data
-  const reached = runState !== undefined
-  const muted = instance && !reached
-  const Icon = typeIcons[step.type] ?? QuestionOutlined
-  const typeWords = stepTypeText(t, step.type)
+  const colours = stateColours(colour, instance, runState)
   const style: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -143,7 +231,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
     padding: `0 ${spacing.sm}px`,
     textAlign: 'start',
     font: 'inherit',
-    color: muted ? colour.textMuted : colour.text,
+    color: colours.text,
     background: colour.surface,
     border: `1px solid ${step.marked ? colour.danger : colour.borderSubtle}`,
     borderRadius: radius.base,
@@ -151,26 +239,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
   }
   const content = (
     <>
-      <Tooltip title={typeWords}>
-        <span
-          role="img"
-          aria-label={typeWords}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flex: 'none',
-            width: spacing.xl + spacing.xs,
-            height: spacing.xl + spacing.xs,
-            borderRadius: radius.base,
-            background: colour.fillSubtle,
-            color: instance ? (reached ? colour.successText : colour.textMuted) : colour.text,
-            fontSize: spacing.md + 2,
-          }}
-        >
-          <Icon />
-        </span>
-      </Tooltip>
+      <StepTypeIcon type={step.type} iconColour={colours.icon} />
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <Tooltip title={step.label}>
           <strong
@@ -233,11 +302,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
           {content}
         </div>
       )}
-      {instance && (
-        <span style={{ position: 'absolute', top: 0, right: 0, transform: 'translate(50%, -50%)', display: 'flex' }}>
-          <StateBadge state={runState} />
-        </span>
-      )}
+      {instance && <CornerStateBadge state={runState} />}
       {connectable ? (
         <Handle
           type="source"
@@ -260,7 +325,223 @@ function StepCard({ data }: NodeProps<StepNode>) {
   )
 }
 
-const nodeTypes = { step: StepCard }
+type FrameCardData = {
+  frame: GraphFrame
+  /** The block step's label, or the lane's. */
+  label: string
+  /** The block step's type, which gives the icon of its header. */
+  type: string
+  width: number
+  height: number
+  chosen: boolean
+  testIdPrefix: string
+  onChoose?: (id: string) => void
+  runState?: RunState
+  instance: boolean
+}
+
+type FrameNode = Node<FrameCardData, 'frame'>
+
+/** The room a block frame leaves at its top for its header, and a lane frame for its own, in px. */
+const frameHeaderHeight = { block: 52, lane: 36 }
+
+/**
+ * A block or a lane as a frame behind its steps, see docs/reference/process-inspector-widget.md#process-graph. The frame
+ * takes no pointer events, so the cards inside stay clickable. A block's header is a button when the graph chooses a
+ * step, and a group otherwise, named by the label. Its control is a sibling of that button, so no control holds another.
+ */
+function FrameCard({ data }: NodeProps<FrameNode>) {
+  const { colour, radius, spacing } = useDesignTokens()
+  const { frame, label, type, width, height, chosen, testIdPrefix, onChoose, runState, instance } = data
+  const testId = `${testIdPrefix}-frame-${frame.id}`
+  const colours = stateColours(colour, instance, runState)
+  const outer: CSSProperties = {
+    position: 'relative',
+    width,
+    height,
+    boxSizing: 'border-box',
+    pointerEvents: 'none',
+    borderRadius: radius.base,
+    ...(frame.kind === 'block'
+      ? { background: colour.surface, border: `1px solid ${colour.borderSubtle}` }
+      : { background: colour.fillSubtle, border: `1px dashed ${colour.borderSubtle}` }),
+  }
+  const handles = (
+    <>
+      <Handle type="target" position={Position.Left} isConnectable={false} style={anchorStyle} aria-hidden />
+      <Handle type="source" position={Position.Right} isConnectable={false} style={anchorStyle} aria-hidden />
+    </>
+  )
+  if (frame.kind === 'lane') {
+    return (
+      <div style={outer}>
+        {handles}
+        <div
+          role="group"
+          data-testid={testId}
+          aria-label={label}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: spacing.sm,
+            padding: `${spacing.xs}px ${spacing.md}px`,
+            color: frame.muted ? colour.textMuted : colour.text,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {label}
+          </span>
+          {frame.tag !== undefined && <StatusTag tone={frame.tag.tone}>{frame.tag.text}</StatusTag>}
+        </div>
+      </div>
+    )
+  }
+  const headerStyle: CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+    minWidth: 0,
+    height: spacing.xl + spacing.xs + spacing.xs,
+    boxSizing: 'border-box',
+    padding: `0 ${spacing.xs}px`,
+    border: 'none',
+    borderRadius: radius.base,
+    background: 'transparent',
+    textAlign: 'start',
+    font: 'inherit',
+    color: colours.text,
+    pointerEvents: 'all',
+    boxShadow: chosen ? `inset 0 0 0 2px ${colour.primary}` : undefined,
+  }
+  const content = (
+    <>
+      <StepTypeIcon type={type} iconColour={colours.icon} />
+      <strong
+        style={{
+          fontSize: 14,
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}
+      </strong>
+      {frame.note !== undefined && (
+        <span
+          style={{
+            marginInlineStart: 'auto',
+            color: colour.textMuted,
+            fontSize: 12,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {frame.note}
+        </span>
+      )}
+    </>
+  )
+  return (
+    <div style={outer}>
+      {handles}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: spacing.sm,
+          padding: `0 ${spacing.lg}px 0 ${spacing.sm}px`,
+          height: frameHeaderHeight.block,
+          boxSizing: 'border-box',
+        }}
+      >
+        {onChoose ? (
+          <button
+            type="button"
+            data-testid={testId}
+            aria-label={label}
+            aria-current={chosen ? 'true' : undefined}
+            onClick={() => onChoose(frame.id)}
+            style={{ ...headerStyle, cursor: 'pointer' }}
+          >
+            {content}
+          </button>
+        ) : (
+          <div
+            role="group"
+            data-testid={testId}
+            aria-label={label}
+            aria-current={chosen ? 'true' : undefined}
+            style={headerStyle}
+          >
+            {content}
+          </div>
+        )}
+        {frame.headerControl !== undefined && (
+          <div className="nodrag nopan" style={{ pointerEvents: 'all' }}>
+            {frame.headerControl}
+          </div>
+        )}
+      </div>
+      {instance && <CornerStateBadge state={runState} />}
+    </div>
+  )
+}
+
+const nodeTypes = { step: StepCard, frame: FrameCard }
+
+/** The padding of each kind of frame, in px: the room at the top is the header's. */
+const framePadding: Record<GraphFrame['kind'], LayoutFrame['padding']> = {
+  block: { top: frameHeaderHeight.block, right: 16, bottom: 16, left: 16 },
+  lane: { top: frameHeaderHeight.lane, right: 16, bottom: 16, left: 16 },
+}
+
+/** The narrowest a block's frame is, in px, so its header never overflows: with a control, with a note, and without. */
+function blockMinWidth(frame: GraphFrame): number | undefined {
+  return frame.headerControl !== undefined ? 420 : frame.note !== undefined ? 300 : undefined
+}
+
+/**
+ * What ELK lays out: the steps that are drawn as cards, and the frames. A block step is not a node, because its frame
+ * has its id. Without `frames`, the graph is flat.
+ */
+function layoutInput(
+  steps: GraphStep[],
+  transitions: GraphTransition[],
+  frames: ResolvedFrame[] | undefined,
+): GraphInput {
+  const edges = transitions.map(({ id, source, target }) => ({ id, source, target }))
+  if (frames === undefined) {
+    return { nodes: steps.map((step) => ({ id: step.id, width: cardWidth, height: cardHeight })), edges }
+  }
+  const blocks = new Set(frames.filter(({ frame }) => frame.kind === 'block').map(({ frame }) => frame.id))
+  // A step and a block frame keep the place of their step, and a lane the place it was given.
+  const orders = new Map(steps.map((step, index) => [step.id, index]))
+  return {
+    nodes: steps
+      .filter((step) => !blocks.has(step.id))
+      .map((step) => ({
+        id: step.id,
+        width: cardWidth,
+        height: cardHeight,
+        parent: step.parent,
+        order: orders.get(step.id),
+      })),
+    edges,
+    frames: frames.map(({ frame, parent }, index) => ({
+      id: frame.id,
+      parent,
+      order: orders.get(frame.id) ?? index,
+      kind: frame.kind,
+      minWidth: frame.kind === 'block' ? blockMinWidth(frame) : undefined,
+      padding: framePadding[frame.kind],
+    })),
+  }
+}
 
 /** The midpoint of the middle segment of a route, where its label sits. */
 function labelPoint(route: GraphPoint[]): GraphPoint {
@@ -332,6 +613,7 @@ interface FlowOptions {
   onChooseTransition?: (id: string) => void
   onConnect?: (source: string, target: string, point: GraphPoint) => void
   transitionExtra?: (id: string) => ReactNode
+  frames?: GraphFrame[]
   testIdPrefix: string
 }
 
@@ -343,8 +625,52 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
   const { steps, transitions, chosen, onChoose, runStates, taken, chosenTransition, onChooseTransition } = options
   const { onConnect, transitionExtra, testIdPrefix } = options
   const instance = runStates !== undefined
-  const placed = steps.filter((step) => layout.positions.has(step.id))
-  const nodes = placed.map((step): StepNode => {
+  const resolved = resolveFrames(steps, options.frames ?? [])
+  const blocks = new Set(resolved.filter(({ frame }) => frame.kind === 'block').map(({ frame }) => frame.id))
+  const placed = steps.filter((step) => layout.positions.has(step.id) && !blocks.has(step.id))
+  const parentOf = parentMap({
+    nodes: placed,
+    frames: resolved.map(({ frame, parent }) => ({ id: frame.id, parent })),
+  })
+  // Frames come parent before child and below the cards, so a frame inside another paints above it.
+  const frameNodes = resolved
+    .filter(({ frame }) => layout.frames?.has(frame.id))
+    .map(({ frame, label, type }) => ({
+      frame,
+      label,
+      type,
+      box: layout.frames!.get(frame.id)!,
+      depth: frameAncestors(frame.id, parentOf).length,
+    }))
+    .sort((a, b) => a.depth - b.depth)
+    .map(({ frame, label, type, box, depth }): FrameNode => {
+      const handle = { y: box.height / 2, width: 1, height: 1 }
+      return {
+        id: frame.id,
+        type: 'frame',
+        position: { x: box.x, y: box.y },
+        width: box.width,
+        height: box.height,
+        zIndex: -100 + depth,
+        handles: [
+          { type: 'target', position: Position.Left, x: 0, ...handle },
+          { type: 'source', position: Position.Right, x: box.width, ...handle },
+        ],
+        data: {
+          frame,
+          label,
+          type,
+          width: box.width,
+          height: box.height,
+          chosen: frame.id === chosen,
+          testIdPrefix,
+          onChoose,
+          runState: runStates?.get(frame.id),
+          instance,
+        },
+      }
+    })
+  const cards = placed.map((step): StepNode => {
     const connectable = onConnect !== undefined && step.connectable === true
     return {
       id: step.id,
@@ -376,8 +702,10 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
       },
     }
   })
+  const drawn = (id: string) => (layout.positions.has(id) && !blocks.has(id)) || layout.frames?.has(id) === true
+  const nodes: (FrameNode | StepNode)[] = [...frameNodes, ...cards]
   const edges = transitions
-    .filter((transition) => layout.positions.has(transition.source) && layout.positions.has(transition.target))
+    .filter((transition) => drawn(transition.source) && drawn(transition.target))
     .map((transition): RouteEdge => {
       const current = transition.id === chosenTransition
       const dimmed = instance && !taken?.has(transition.id)
@@ -426,16 +754,23 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
  * has a handle. `transitionExtra` gives the content at the middle of a transition's route. A card is named by the test
  * id `{testIdPrefix}-node-{id}` and its handle by `{testIdPrefix}-handle-{id}`.
  *
- * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. `current` is the step an
- * instance is at, which the view opens on and Go to the current step moves to, so that button shows only with `runStates`
- * and `current`. A graph without `current` opens on the whole process.
+ * With `frames`, the canvas draws blocks and lanes around their steps. A step is in a frame by its `parent`. A block
+ * frame has the id of the block step, which is drawn as the frame and not as a card, so a transition to it meets the
+ * frame as a whole and `onChoose` and `chosen` name the block by that id. ELK lays the frames out with their steps
+ * inside, the lanes of a block stack in the order given, and a frame is never narrower than its header needs. The
+ * designer passes none.
+ *
+ * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. Find a step offers the
+ * `choosableItems` of the steps and frames. `current` is the step an instance is at, which the view opens on and Go to
+ * the current step moves to, so that button shows only with `runStates` and `current`. A graph without `current` opens
+ * on the whole process.
  * While the focus is inside the graph, + and - zoom, 0 shows the whole process and F goes full screen, unless the focus
  * is in a text field. The graph takes the focus when clicked, and is no Tab stop.
  *
  * With `imageName`, the controls also hold Download, a menu of SVG and PNG, see
  * docs/reference/process-designer.md#download. Each saves the whole graph as one image, `{imageName}.svg` or
- * `{imageName}.png`, drawn from a hidden copy in the light theme with no selection and no marks. A graph without
- * `imageName` has no Download.
+ * `{imageName}.png`, drawn from a hidden copy in the light theme with no selection, no marks and no header control of
+ * a frame. A graph without `imageName` has no Download.
  */
 export function ProcessGraphCanvas(props: ProcessGraphProps) {
   return (
@@ -448,6 +783,7 @@ export function ProcessGraphCanvas(props: ProcessGraphProps) {
 interface ProcessGraphProps {
   steps: GraphStep[]
   transitions: GraphTransition[]
+  frames?: GraphFrame[]
   label: string
   chosen?: string
   onChoose?: (id: string) => void
@@ -521,12 +857,14 @@ function GraphImage({
   layout,
   steps,
   transitions,
+  frames,
   testIdPrefix,
   onDrawn,
 }: {
   layout: GraphLayout
   steps: GraphStep[]
   transitions: GraphTransition[]
+  frames?: GraphFrame[]
   testIdPrefix: string
   onDrawn: (viewport: HTMLElement, box: GraphBounds) => void
 }) {
@@ -547,16 +885,24 @@ function GraphImage({
     () => steps.map((step): GraphStep => ({ ...step, marked: false, mark: undefined, name: undefined })),
     [steps],
   )
-  // The cards have the size the layout gave them, so the nodes count as measured as soon as React Flow has them, in a
-  // browser as in jsdom, which measures nothing.
+  // The image has no control, so a frame's header control is left out.
+  const plainFrames = useMemo(() => frames?.map(({ headerControl: _control, ...rest }) => rest), [frames])
+  // The cards and frames have the size the layout gave them, so the nodes count as measured as soon as React Flow has
+  // them, in a browser as in jsdom, which measures nothing.
   const flow = useMemo(() => {
     const { nodes, edges } = flowElements(
       layout,
-      { steps: plain, transitions, testIdPrefix: `${testIdPrefix}-image` },
+      { steps: plain, transitions, frames: plainFrames, testIdPrefix: `${testIdPrefix}-image` },
       colour,
     )
-    return { nodes: nodes.map((node) => ({ ...node, measured: { width: cardWidth, height: cardHeight } })), edges }
-  }, [layout, plain, transitions, testIdPrefix, colour])
+    return {
+      nodes: nodes.map((node) => ({
+        ...node,
+        measured: { width: node.width ?? cardWidth, height: node.height ?? cardHeight },
+      })),
+      edges,
+    }
+  }, [layout, plain, transitions, plainFrames, testIdPrefix, colour])
   return (
     <ThemeModeContext.Provider value={light}>
       <ReactFlowProvider>
@@ -600,6 +946,7 @@ function GraphImage({
 function Canvas({
   steps,
   transitions,
+  frames,
   label,
   chosen,
   onChoose,
@@ -617,10 +964,10 @@ function Canvas({
   const { mode } = useThemeMode()
   const section = useRef<HTMLElement>(null)
   const { colour } = useDesignTokens()
-  const layout = useGraphLayout({
-    nodes: steps.map((step) => ({ id: step.id, width: cardWidth, height: cardHeight })),
-    edges: transitions.map(({ id, source, target }) => ({ id, source, target })),
-  })
+  const layout = useGraphLayout(
+    layoutInput(steps, transitions, frames === undefined ? undefined : resolveFrames(steps, frames)),
+  )
+  const items = useMemo(() => choosableItems(steps, frames), [steps, frames])
   const moves = useGraphMoves()
   // An instance's graph opens on the step the instance is at, and any other graph opens whole.
   const fitViewOptions = useMemo(
@@ -681,6 +1028,7 @@ function Canvas({
             {
               steps,
               transitions,
+              frames,
               chosen,
               onChoose,
               runStates,
@@ -697,6 +1045,7 @@ function Canvas({
       layout,
       steps,
       transitions,
+      frames,
       chosen,
       onChoose,
       runStates,
@@ -791,7 +1140,7 @@ function Canvas({
             onEdgeClick={onChooseTransition ? (_, edge) => onChooseTransition(edge.id) : undefined}
           >
             <ProcessGraphControls
-              steps={steps}
+              items={items}
               cardWidth={cardWidth}
               chosen={chosen}
               onChoose={onChoose}
@@ -815,6 +1164,7 @@ function Canvas({
           layout={layout}
           steps={steps}
           transitions={transitions}
+          frames={frames}
           testIdPrefix={testIdPrefix}
           onDrawn={(viewport, box) => saveImage(imaging, viewport, box)}
         />

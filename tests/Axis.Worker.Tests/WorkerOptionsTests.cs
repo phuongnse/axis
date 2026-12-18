@@ -125,6 +125,27 @@ public sealed class WorkerOptionsTests
     }
 
     [Theory]
+    [InlineData("Worker:MaxPathsAtOnce")]
+    [InlineData("Worker:MaxRepeatItems")]
+    [InlineData("Worker:MaxRepeatPasses")]
+    public void A_path_or_repeat_limit_setting_below_one_stops_the_worker_at_startup_naming_the_setting(string setting)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Production", DisableDefaults = true });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [setting] = "0",
+            ["Tenants:a:Hosts:0"] = "a.example.test",
+
+            // No database is opened: the worker is built, never started.
+            ["Tenants:a:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=axis;Username=axis;Password=axis",
+        });
+
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.Services.AddAxisWorker(builder.Configuration, builder.Environment));
+
+        Assert.Contains(setting, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("Worker:Concurrency", "0")]
     [InlineData("Worker:Concurrency", "-5")]
     [InlineData("Worker:Concurrency", "many")]

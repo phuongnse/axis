@@ -14,6 +14,7 @@ using Axis.Data.Records;
 using Axis.Data.Storage;
 using Axis.Policy;
 using Axis.Processes.Instances;
+using Axis.Processes.Records;
 using Axis.Processes.Storage;
 using Axis.Processes.Work;
 using Axis.Server.Tests;
@@ -130,14 +131,27 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         FirstReleaseId = releaseId;
         _model = model;
 
-        var settings = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [$"Tenants:{_tenantId}:Hosts:0"] = $"{_tenantId}.example.test",
-                [$"Tenants:{_tenantId}:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(_connectionString),
-            })
-            .Build();
-        _services = new ServiceCollection().AddLogging(logging => logging.AddProvider(Logs)).AddAxisWorker(settings, new HostingEnvironment { EnvironmentName = "Testing" }).BuildServiceProvider();
+        _services = CreateWorker();
+    }
+
+    /// <summary>
+    /// Builds a worker on the class's tenant database, with <paramref name="settings"/> added to its configuration, such as
+    /// <c>Worker:MaxPathsAtOnce</c>. The caller disposes it.
+    /// </summary>
+    internal ServiceProvider CreateWorker(params (string Key, string Value)[] settings)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            [$"Tenants:{_tenantId}:Hosts:0"] = $"{_tenantId}.example.test",
+            [$"Tenants:{_tenantId}:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(ConnectionString),
+        };
+        foreach (var (key, value) in settings)
+        {
+            values[key] = value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        return new ServiceCollection().AddLogging(logging => logging.AddProvider(Logs)).AddAxisWorker(configuration, new HostingEnvironment { EnvironmentName = "Testing" }).BuildServiceProvider();
     }
 
     public async ValueTask DisposeAsync()
@@ -210,12 +224,19 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// returns its id. The rows go in reverse order with their <c>position</c> set to their index in
     /// <paramref name="lines"/>, so a read that does not order by position gives the wrong order.
     /// </summary>
-    public async Task<Guid> InsertShipmentAsync(params (string? Sku, long Quantity)[] lines)
+    public Task<Guid> InsertShipmentAsync(params (string? Sku, long Quantity)[] lines) =>
+        InsertShipmentAsync(DataSource, Model, lines);
+
+    /// <summary>
+    /// Inserts the shipment <see cref="InsertShipmentAsync(ValueTuple{string?, long}[])"/> describes into <paramref name="dataSource"/>,
+    /// with the entities of <paramref name="model"/>, and returns its id. The tenant fixtures share it.
+    /// </summary>
+    internal static async Task<Guid> InsertShipmentAsync(NpgsqlDataSource dataSource, ApplicationModel model, params (string? Sku, long Quantity)[] lines)
     {
-        Assert.True(Model.TryGetEntity("Shipment", out var shipment));
-        Assert.True(Model.TryGetEntity("ShipmentLine", out var line));
+        Assert.True(model.TryGetEntity("Shipment", out var shipment));
+        Assert.True(model.TryGetEntity("ShipmentLine", out var line));
         var id = Guid.NewGuid();
-        await using var owner = DataSource.CreateCommand(
+        await using var owner = dataSource.CreateCommand(
             $"INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(shipment.Id))} ({Column("id")}, {Column("title")}) VALUES (@id, @title)");
         owner.Parameters.AddWithValue("id", id);
         owner.Parameters.AddWithValue("title", $"Shipment {id:N}");
@@ -223,7 +244,7 @@ public sealed class ProcessStepFixture : IAsyncLifetime
 
         for (var index = lines.Length - 1; index >= 0; index--)
         {
-            await using var row = DataSource.CreateCommand(
+            await using var row = dataSource.CreateCommand(
                 $"""
                 INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Table(line.Id))}
                     ({Column("id")}, {EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)}, {Column("sku")}, {Column("quantity")})
@@ -240,6 +261,28 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return id;
     }
 
+    /// <summary>
+    /// Links the shipment <paramref name="shipmentId"/> to <paramref name="departments"/> through its
+    /// <c>departments</c> references field, in the order given.
+    /// </summary>
+    public async Task LinkDepartmentsAsync(Guid shipmentId, params Guid[] departments)
+    {
+        Assert.True(Model.TryGetEntity("Shipment", out var shipment));
+        for (var index = 0; index < departments.Length; index++)
+        {
+            await using var command = DataSource.CreateCommand(
+                $"""
+                INSERT INTO {EntityNaming.QualifiedTable(EntityNaming.Junction(shipment.Id, "departments"))}
+                    ({EntityNaming.Quote(EntityNaming.OwnerColumn)}, {EntityNaming.Quote(EntityNaming.TargetColumn)}, {EntityNaming.Quote(EntityNaming.PositionColumn)})
+                VALUES (@owner, @target, @position)
+                """);
+            command.Parameters.AddWithValue("owner", shipmentId);
+            command.Parameters.AddWithValue("target", departments[index]);
+            command.Parameters.AddWithValue("position", index);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
     /// <summary>Sets the <c>title</c> of the request <paramref name="id"/>.</summary>
     public async Task SetTitleAsync(Guid id, string title)
     {
@@ -247,6 +290,29 @@ public sealed class ProcessStepFixture : IAsyncLifetime
             $"UPDATE {RequestTable} SET {Column("title")} = @title WHERE {Column("id")} = @id");
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("title", title);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>Sets the <c>quantity</c> of the line of the shipment <paramref name="shipmentId"/> that has the sku <paramref name="sku"/>.</summary>
+    public async Task SetLineQuantityAsync(Guid shipmentId, string sku, long quantity)
+    {
+        Assert.True(Model.TryGetEntity("ShipmentLine", out var line));
+        await using var command = DataSource.CreateCommand(
+            $"UPDATE {EntityNaming.QualifiedTable(EntityNaming.Table(line.Id))} SET {Column("quantity")} = @quantity "
+            + $"WHERE {EntityNaming.Quote(EntityNaming.OwnerColumn)} = @owner AND {Column("sku")} = @sku");
+        command.Parameters.AddWithValue("owner", shipmentId);
+        command.Parameters.AddWithValue("sku", sku);
+        command.Parameters.AddWithValue("quantity", quantity);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>Sets the <c>amount</c> of the request <paramref name="id"/>.</summary>
+    public async Task SetAmountAsync(Guid id, decimal amount)
+    {
+        await using var command = DataSource.CreateCommand(
+            $"UPDATE {RequestTable} SET {Column("amount")} = @amount WHERE {Column("id")} = @id");
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("amount", amount);
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 
@@ -386,12 +452,15 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// Starts <paramref name="process"/> for the record <paramref name="subjectId"/> of the process's own
     /// entity, pinned to <paramref name="releaseId"/>, as <see cref="StartAsync"/> does. The process may be
     /// a module process, which works on the application's copy of a module entity. The instance's
-    /// accountable user is <paramref name="accountableUser"/>, or nobody.
+    /// accountable user is <paramref name="accountableUser"/>, or nobody. The process comes from <paramref name="applicationModel"/>, or from StepApp
+    /// when none is given.
     /// </summary>
-    public async Task<Guid> StartOnSubjectAsync(string process, Guid subjectId, Guid releaseId, string? accountableUser = null)
+    public async Task<Guid> StartOnSubjectAsync(
+        string process, Guid subjectId, Guid releaseId, string? accountableUser = null, ApplicationModel? applicationModel = null)
     {
-        Assert.True(Model.TryGetProcess(process, out var model));
-        var entity = Model.FindEntity(model.Entity!.Id)!;
+        applicationModel ??= Model;
+        Assert.True(applicationModel.TryGetProcess(process, out var model));
+        var entity = applicationModel.FindEntity(model.Entity!.Id)!;
         var instanceId = Guid.CreateVersion7();
         await using var connection = await DataSource.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
@@ -474,6 +543,64 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     }
 
     /// <summary>
+    /// Answers the task <paramref name="taskId"/> as the user <paramref name="userId"/> with the outcome <paramref name="outcome"/>
+    /// and no values, as the task API does: it locks the task, then completes it in <paramref name="transaction"/>. The caller
+    /// commits when the result is <see cref="TaskCompletionOutcome.Completed"/> and rolls back otherwise.
+    /// </summary>
+    public async Task<TaskCompletionResult> AnswerAsync(
+        NpgsqlTransaction transaction,
+        ApplicationModel model,
+        Guid releaseId,
+        Guid taskId,
+        string userId,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        var task = await TaskQueries.LockAsync(transaction, taskId, cancellationToken);
+        var body = System.Text.Encoding.UTF8.GetBytes(new JsonObject { ["outcome"] = outcome }.ToJsonString());
+        return await TaskCompletionCommand.CompleteLockedAsync(
+            transaction.Connection!,
+            transaction,
+            Tenant,
+            model,
+            releaseId,
+            task,
+            new RecordActor(userId, []),
+            (_, _) => Task.FromResult(model),
+            _ => Task.FromResult<byte[]?>(body),
+            null,
+            NullLoggerFactory.Instance,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Answers the task <paramref name="taskId"/> in a transaction of its own, as <see cref="AnswerAsync"/> does, and commits
+    /// it when the result is <see cref="TaskCompletionOutcome.Completed"/> and rolls it back otherwise.
+    /// </summary>
+    public async Task<TaskCompletionResult> AnswerAndCommitAsync(
+        ApplicationModel model,
+        Guid releaseId,
+        Guid taskId,
+        string userId,
+        string outcome,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await DataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var result = await AnswerAsync(transaction, model, releaseId, taskId, userId, outcome, cancellationToken);
+        if (result.Outcome == TaskCompletionOutcome.Completed)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Cancels the instance <paramref name="instanceId"/> of <paramref name="process"/> in <paramref name="model"/>
     /// as the operator <c>maria</c> with full access would, with the reason <c>Fixed</c>. Commits when the
     /// instance is cancelled and rolls back otherwise.
@@ -509,6 +636,44 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return result;
     }
 
+    /// <summary>
+    /// Cancels the task <paramref name="taskId"/> of a <c>ReviewLines</c> instance as the operator <c>maria</c> with full access
+    /// would, with the reason <c>Fixed</c>. Commits when the task is cancelled and rolls back otherwise.
+    /// </summary>
+    public async Task<TaskCancelResult> CancelTaskAsync(Guid instanceId, Guid taskId, ApplicationModel model, CancellationToken cancellationToken)
+    {
+        Assert.True(model.TryGetProcess("ReviewLines", out var processModel));
+        Assert.True(model.TryGetEntity(processModel.Entity!.Name, out var entity));
+        await using var connection = await DataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var result = await TaskCancelCommand.CancelAsync(
+            connection,
+            transaction,
+            Tenant,
+            model,
+            processModel,
+            entity,
+            instanceId,
+            taskId,
+            new RecordAccess(true, null),
+            "maria",
+            "Fixed",
+            (_, _) => Task.FromResult(model),
+            null,
+            NullLoggerFactory.Instance,
+            cancellationToken);
+        if (result.Outcome == TaskCancelOutcome.Cancelled)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
     /// <summary>Claims and runs the tenant's due work items until none is left.</summary>
     public async Task RunUntilIdleAsync(CancellationToken cancellationToken)
     {
@@ -525,7 +690,13 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     /// Claims and runs the tenant's next due <c>process.step</c> item, so no staged connector call
     /// is sent. Returns <see langword="false"/> when there is none.
     /// </summary>
-    public async Task<bool> RunNextStepAsync(CancellationToken cancellationToken)
+    public Task<bool> RunNextStepAsync(CancellationToken cancellationToken) => RunNextStepAsync(Runner, cancellationToken);
+
+    /// <summary>The same as <see cref="RunNextStepAsync(CancellationToken)"/>, run by the worker that <see cref="CreateWorker"/> built.</summary>
+    public Task<bool> RunNextStepAsync(ServiceProvider worker, CancellationToken cancellationToken) =>
+        RunNextStepAsync(worker.GetRequiredService<WorkItemRunner>(), cancellationToken);
+
+    private async Task<bool> RunNextStepAsync(WorkItemRunner runner, CancellationToken cancellationToken)
     {
         var item = await ClaimAsync(ProcessStarts.StepWorkItemKind, _lease, cancellationToken);
         if (item is null)
@@ -533,7 +704,7 @@ public sealed class ProcessStepFixture : IAsyncLifetime
             return false;
         }
 
-        await Runner.ExecuteAsync(item, cancellationToken);
+        await runner.ExecuteAsync(item, cancellationToken);
         return true;
     }
 
@@ -614,17 +785,17 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         return (releaseId, model);
     }
 
-    /// <summary>Waits until one session of the tenant database waits on a lock, and fails when <paramref name="run"/> ends first.</summary>
-    public Task WaitUntilBlockedOnLockAsync(Task run) =>
+    /// <summary>Waits until <paramref name="sessions"/> sessions of the tenant database wait on a lock, and fails when <paramref name="run"/> ends first.</summary>
+    public Task WaitUntilBlockedOnLockAsync(Task run, int sessions = 1) =>
         Polling.WaitForAsync(
             async () =>
             {
                 var count = await AdminCountAsync(
                     "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
-                Assert.True(count == 1 || !run.IsCompleted, "The step ended before it waited on a row lock.");
+                Assert.True(count == sessions || !run.IsCompleted, "The step ended before it waited on a row lock.");
                 return count;
             },
-            count => count == 1,
+            count => count == sessions,
             "The step never waited on a row lock.",
             _lockWaitTimeout);
 

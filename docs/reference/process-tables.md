@@ -24,7 +24,9 @@ and revision, and `step`, the step it runs next.
   [process flow](process-flow.md#processes-without-a-subject).
 - An instance that a sub-process step started holds the `parent_instance_id` and the `parent_step` of
   its parent, and both are null for any other instance. An index on `parent_instance_id` finds the
-  children of a parent.
+  children of a parent. A child that a step on a path of a `parallel` block started also holds that
+  path's id in `parent_path_id`, which is null for any other instance, a child that a step on the root
+  path started included.
 - A `started_by` `jsonb` column holds who or what started the instance, as the detail's
   [`startedBy`](process-inspection.md#instance-detail) gives it: `{ "kind", "name", "id", "via" }`, always with
   all four keys. Every start path writes it in the start transaction, with the instance. A person's `name` is
@@ -38,9 +40,11 @@ and revision, and `step`, the step it runs next.
   starts with null, and a sub-process's with its parent's values. An instance that a data change
   trigger or an event trigger starts holds the accountable user of the write or event that fired it,
   and no deciding task.
-- **Variables.** _(planned for M38)_ A `variables` `jsonb` column holds the values of the instance's
+- **Variables.** A `variables` `jsonb` column holds the values of the instance's
   [variables](processes.md#variables) by name. A variable starts as `null`, or as an empty list for a
-  list variable. The column is never copied to history, audit records or logs, and inspection shows it
+  list variable, and the object is `{}` when the process declares none. An instance that started before the
+  column holds null, each variable reads as its start value, and its first `setVariables` run writes every
+  variable. The column is never copied to history, audit records or logs, and inspection shows it
   only under the [masking rule](process-inspection.md#values-and-masking).
 - A `result` `jsonb` column, null until the instance completes, holds the subject fields that the process's steps
   write, by declared name, as they were when the instance completed, see
@@ -52,8 +56,6 @@ and revision, and `step`, the step it runs next.
   newest first, one by application, process, state and start time, and one by subject record.
 
 ### Paths
-
-_(planned for M38)_
 
 `axis.process_paths` holds one row per path that a block starts, see
 [paths](process-execution.md#paths). The instance is the root path, so its `step`, `revision` and state
@@ -69,14 +71,15 @@ stay on `axis.process_instances` and the root path has no row here.
 | `pass` | `integer`, null | The number of the pass, counted from 1. Null for a branch |
 | `item` | `jsonb`, null | The item of the pass: the id of a child row or a referenced record, or a row of a data source. Null for a branch and for a pass of `times`, `while` or `until` |
 | `state` | `text` | `running`, `waiting`, `completed`, `failed` or `cancelled`, see [path states](process-states.md#path-states) |
-| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a path that has ended |
+| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a `completed` path. A `failed` or `cancelled` path keeps the step it was at |
 | `revision` | `bigint` | The path's revision. It starts at 1 and goes up each time the path changes, as an instance's does |
 | `gathered` | `jsonb`, null | The value that the pass gives to the repeat's `gather`. Null until the pass ends, and for a pass that skipped its item |
 | `created_at` | `timestamptz` | The start of the transaction that inserted the row, `now()` |
-| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before |
+| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before, and again after an operator's retry sets the path `running`, see [Retry](process-operator-commands.md#retry) |
 
-An index on `process_instance_id` and `state` finds the paths that still run. The `revision` of a
-step history row, a work item and a call is that of its path, and the instance's for the root path.
+An index on `process_instance_id` and `state` finds the paths that still run. A check keeps `state` to the five
+path states. The `revision` of a step history row, a work item and a call is that of its path, and the instance's
+for the root path.
 
 ### Step history
 
@@ -87,12 +90,12 @@ step history row, a work item and a call is that of its path, and the instance's
 | `id` | `uuid` | A version 7 UUID |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `revision` | `bigint` | The instance revision the step ran at |
 | `input` | `jsonb` | `{ "subjectId", "subjectVersion" }`: the subject record and the version the step read. For a task completion, the version its values were written over, or `null` without values. It holds no field values |
 | `output` | `jsonb`, null | What the step wrote, by step and event, as [History output](#history-output) lists. Null for a failed step |
-| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. Null for other steps and failed steps |
+| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. For the answer that decided a task for several people _(planned for M38)_ it is the decided outcome, which under `otherwise` differs from the person's own answer, and it is null for an answer that did not decide. Null for other steps and failed steps |
 | `error` | `text`, null | The error of a failed step. The exception type, or a fixed text that names the step, part, field pointer or message key. Never the exception message or a value, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `problem` | `jsonb`, null | The error of a failed step as a code with its values, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `read` | `jsonb`, null | `[{ "name", "value" }]` for a decision run: the subject fields that the conditions of its branches name, in the entity's field order, with the values the run saw. A field that the pinned release marks sensitive, and a `file` field, holds its name and no value. Null for other steps, for a decision of a process without a subject, and for rows that existed before the column. It is never copied to `output`, audit records or logs. Inspection shows it only under the [masking rule](process-inspection.md#values-and-masking) |
@@ -111,18 +114,21 @@ The `output` column holds what each step or event wrote:
 | `decision` | `{ "next" }` |
 | `updateRecord` operation | `{ "next", "subjectVersion" }`, with the version it wrote |
 | `task` step | `{ "state": "waiting", "taskId" }`, with the task it created |
+| `task` step for several people _(planned for M38)_ | `{ "state": "waiting", "groupId", "taskIds" }`, with the group and its tasks in the order their people first appear in `from` |
 | Task completion | `{ "taskId", "outcome", "next" }`, plus `subjectVersion` when it wrote values |
 | Task whose deadline expired it | `{ "taskId", "next" }` |
+| Task for several people whose deadline expired it _(planned for M38)_ | `{ "groupId", "taskIds", "next" }`, with the tasks it expired in id order |
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `end` step | `{ "state": "completed" }` |
 | `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
-| `forEach` or `times` `repeat` step that started its passes _(planned for M38, #6114)_ | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
+| `forEach` or `times` `repeat` step that started its passes | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
+| `parallel` step, or `repeat` step of any kind, that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
-| Step that took an error path _(planned for M38)_ | `{ "error", "next" }` |
-| `setVariables` operation _(planned for M38)_ | `{ "next", "variables" }`, with the names of the variables it set and no value |
-| Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }` |
-| Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }` |
+| Step that took an error path | `{ "error", "next" }` |
+| `setVariables` operation | `{ "next", "variables" }`, with the names of the variables it set and no value |
+| Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
+| Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |
 | `callConnector` or package operation step that staged its call | `{ "state": "waiting", "operationId" }` |
 | Call that succeeds | `{ "operationId", "outcome", "next" }`, plus `subjectVersion` when it wrote output fields |
 | Call that fails | `{ "operationId", "outcome": "failed" }` |
@@ -134,6 +140,7 @@ The `output` column holds what each step or event wrote:
 | Operator cancel | `{ "command": "cancel" }` |
 | Operator retry | `{ "command": "retry" }` |
 | Operator cancel of one task _(planned for M38)_ | `{ "command": "cancel", "taskId" }` |
+| Operator cancel of one task that decided it _(planned for M38)_ | `{ "command": "cancel", "taskId", "decided": true, "next" }`, with the decided outcome as the row's `decision` |
 | Call an operator resolved as succeeded | `{ "operationId", "outcome", "next", "resolved": true }`, plus `subjectVersion` when it wrote output fields |
 | Call an operator resolved as failed | `{ "operationId", "outcome": "failed", "resolved": true }` |
 | Failed step | Null |
@@ -160,20 +167,20 @@ The `output` column holds what each step or event wrote:
   `connector_call_id`, `package_call_id`, `event_id`, `trigger_id`, `release_id`, `occurrence_at`,
   `cursor`, `email_id`, `webhook_delivery_id` and `entity_id`.
 
-**Paths.** _(planned for M38)_ A `path_id` column, null for the root path, names the path of a `process.step`
+**Paths.** A `path_id` column, null for the root path, names the path of a `process.step`
 or `process.timer` item. Items of other kinds name their path through their task or call.
 
 | Kind | Its own columns | What it does |
 | --- | --- | --- |
 | `process.step` | `process_instance_id` | Runs the instance's next step, see [Running a step](process-execution.md#running-a-step) |
-| `process.timer` | `process_instance_id` and the `revision` its step left | Resumes one instance that waits on a `timer` step, or on a `waitEvent` step's timeout, only while the instance waits at that revision. Its `due_at` is the time of the timer. See [Timer step](process-flow.md#timer-step) |
-| `process.resume` | `process_instance_id` of the child | Resumes the parent of a completed child, which the handler finds from the child's `parent_instance_id`. See [Sub-process step](process-flow.md#sub-process-step) |
+| `process.timer` | `process_instance_id` and the `revision` its step left | Resumes one instance that waits on a `timer` step, or on a `waitEvent` step's timeout, only while the instance waits at that revision. With `path_id` it resumes that path instead, only while the path waits at that revision. Its `due_at` is the time of the timer. See [Timer step](process-flow.md#timer-step) |
+| `process.resume` | `process_instance_id` of the child | Resumes the parent of a completed child, which the handler finds from the child's `parent_instance_id`. It also reads `parent_path_id`, and a child that holds one resumes only that path. See [Sub-process step](process-flow.md#sub-process-step) |
 | `connector.call` | `process_instance_id` and `connector_call_id` | Sends or reconciles one connector call. Its `due_at` gives the backoff. See [Connector calls](connector-and-package-calls.md#connector-calls) |
 | `package.call` | `process_instance_id` and `package_call_id` | Runs one package call. See [Package operations](connector-and-package-calls.md#package-operations) |
 | `event.deliver` | `event_id`, and `trigger_id` when an operator [redelivered](process-events.md#routes) a dead letter | Delivers one event occurrence to the `async` event triggers, or to the one trigger it names. See [Event delivery](process-events.md#event-delivery) |
 | `trigger.schedule` | `trigger_id` | Runs the occurrences of one schedule trigger. Its `due_at` is the next occurrence, and a partial unique index allows one such item for each trigger. See [Schedules](process-events.md#schedules) |
 | `trigger.fanOut` | `trigger_id`, `release_id` and `occurrence_at` | Starts the process for the records of one occurrence. `release_id` is the release that was active at the occurrence. Its `cursor` is the last record id it handled, and is null before its first batch |
-| `task.deadline` | `task_id` and `process_instance_id` | Expires one task at its deadline. Its `due_at` is the task step's time plus the deadline's `after`. See [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
+| `task.deadline` | `task_id` and `process_instance_id` | Expires its task at its deadline. Its `due_at` is the task step's time plus the deadline's `after`. See [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `task.escalate` | `task_id`, `process_instance_id` and `escalation`, the index in file order | Runs one escalation of one task. Its `due_at` is the step's time plus the escalation's `after` |
 | `notification.email` | `email_id` | Sends one email of `axis.email_outbox`, or a person's digest |
 | `webhook.deliver` | `webhook_delivery_id`, without a foreign key | Sends one event occurrence to one webhook, from a row of `axis.webhook_deliveries`. See [Webhook delivery](process-events.md#webhook-delivery) |
@@ -204,8 +211,8 @@ assignee finds the open tasks of a user id or a role name.
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `application_id` | `uuid` | The application |
 | `step` | `text` | The declared name of the task step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the task step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the task step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `group_id` _(planned for M38)_ | `uuid`, null | The id that the tasks of one task step for several people share, see [a task for several people](task-api.md#a-task-for-several-people). Null for a task for one person or one role. An index on it finds a group's tasks |
 | `subject_entity_id` | `uuid` | The subject entity |
 | `subject_id` | `uuid` | The subject record |
@@ -226,24 +233,22 @@ assignee finds the open tasks of a user id or a role name.
 
 `axis.connector_calls` holds one row per staged connector call, see
 [Connector calls](connector-and-package-calls.md#connector-calls). A unique index on (`process_instance_id`,
-`step`, `staged_revision`) lets a step stage one call per pass of a [loop](process-flow.md#loops).
-Each call attempt row stores the `trace_id` of its attempt, see [Telemetry](../architecture.md#telemetry).
+`path_id`, `step`, `staged_revision`) lets a step stage one call per pass of a [loop](process-flow.md#loops), where
+`staged_revision` is the path's revision, so a call is known by its step, its path and its pass. The index
+treats a null `path_id`, the root path, as one value. Each call attempt row stores the `trace_id` of its
+attempt, see [Telemetry](../architecture.md#telemetry).
 
 **Request and responses.** The `request` column keeps the request that the call sent, and each
 call attempt row keeps its response, as [call input kept](process-inspection.md#call-input-kept) says.
-
-**Paths.** _(planned for M38)_ The unique index is on (`process_instance_id`, `path_id`, `step`,
-`staged_revision`), where `staged_revision` is the path's revision, so a call is known by its step, its path
-and its pass. The index treats a null `path_id`, the root path, as one value.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | `uuid` | A version 7 UUID, the call's operation identity. Every attempt and every lookup sends it as the idempotency key |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the `callConnector` step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
-| `staged_revision` | `bigint` | The instance revision the step ran at. A retry restage sets it to the new run's revision |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `staged_revision` | `bigint` | The revision of the path the step ran on, the instance's for the root path. A retry restage sets it to the new run's revision |
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `connector` | `text` | The connector's name |
 | `operation` | `text` | The operation's name |
@@ -291,23 +296,21 @@ keeps each number once. The call is in one of two tables, so `call_id` has no fo
 
 `axis.package_calls` holds one row per staged package call, see
 [Package operations](connector-and-package-calls.md#package-operations). A unique index on
-(`process_instance_id`, `step`, `staged_revision`) lets a step stage one call per pass of a
-[loop](process-flow.md#loops). Each call attempt row stores the `trace_id` of its attempt, see
+(`process_instance_id`, `path_id`, `step`, `staged_revision`) lets a step stage one call per pass of a
+[loop](process-flow.md#loops), as for a [connector call](#connector-calls), with a null `path_id`, the root
+path, counted as one value. Each call attempt row stores the `trace_id` of its attempt, see
 [Telemetry](../architecture.md#telemetry).
 
 **Returned values.** The `returned` column keeps the values the operation returned, under the
 masking rule of `input`, see [call input kept](process-inspection.md#call-input-kept).
-
-**Paths.** _(planned for M38)_ The unique index is on (`process_instance_id`, `path_id`, `step`,
-`staged_revision`), as for a connector call, see [connector calls](#connector-calls).
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | `uuid` | A version 7 UUID, the call's operation identity. It is the `OperationId` of the operation's context |
 | `process_instance_id` | `uuid` | The instance |
 | `step` | `text` | The declared name of the package operation step |
-| `path_id` _(planned for M38)_ | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
-| `pass` _(planned for M38)_ | `integer`, null | The `pass` of that path. Null when the path is not a pass |
+| `path_id` | `uuid`, null | The [path](#paths) the step ran on. Null for the root path |
+| `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
 | `staged_revision` | `bigint` | The instance revision the step ran at. A retry restage sets it to the new run's revision |
 | `release_id` | `uuid` | The release the instance is pinned to |
 | `package` | `text` | The package id |

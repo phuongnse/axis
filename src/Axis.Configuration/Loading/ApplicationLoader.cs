@@ -38,7 +38,7 @@ public static class ApplicationLoader
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = false,
-        Converters = { new IntegralNumberConverter(), new DataSourceGroupConverter(), new InputMappingConverter() },
+        Converters = { new IntegralNumberConverter(), new DataSourceGroupConverter(), new InputMappingConverter(), new RepeatItemsConverter() },
     };
 
     public static ApplicationLoadResult Load(string folderPath)

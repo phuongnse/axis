@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
+using Axis.Configuration.Resources;
 using Axis.Core.Telemetry;
 using Axis.Data.Audit;
 using Axis.Data.Records;
@@ -848,7 +849,8 @@ internal sealed partial class PackageCallHandler(
 
     /// <summary>
     /// Settles the call <c>failed</c> with <paramref name="error"/> and fails its instance, with a
-    /// history row and the audit records <c>operation.called</c> and <c>process.failed</c>. It writes
+    /// history row and the audit records <c>operation.called</c> and <c>process.failed</c>. A step with a <c>call</c> or an <c>any</c>
+    /// entry in its <c>onError</c> takes that error path instead, see <see cref="PackageCallRecords.WriteFailureAsync"/>. It writes
     /// <paramref name="row"/> unless it is <see langword="null"/>, which means that no attempt was made.
     /// </summary>
     private async Task<WorkItemOutcome> FailAsync(
@@ -869,16 +871,24 @@ internal sealed partial class PackageCallHandler(
         }
 
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
+        var context = new WorkItemContext(item, connection, transaction);
+        var entry = instance is not null && IsWaitingAt(instance, call, attempt)
+            ? await ErrorPaths.FindAsync(models, context, call.ReleaseId, instance.ProcessId, call.Step, StepErrorDefinition.Call, cancellationToken)
+            : null;
         if (instance is null
             || !IsWaitingAt(instance, call, attempt)
-            || !await PackageCallRecords.WriteFailureAsync(transaction, item.TenantId, instance, attempt, error, row, cancellationToken))
+            || !await PackageCallRecords.WriteFailureAsync(transaction, item.TenantId, instance, attempt, error, row, entry, cancellationToken))
         {
             LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
             await transaction.CommitAsync(cancellationToken);
             return WorkItemOutcome.Completed;
         }
 
-        await InstanceMetrics.RecordEndedAsync(models, new WorkItemContext(item, connection, transaction), instance, ProcessStarts.Failed, cancellationToken);
+        if (entry is null)
+        {
+            await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
         LogFailed(call.Id, instance.Id, error);
         return WorkItemOutcome.Failed;

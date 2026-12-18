@@ -14,7 +14,7 @@ namespace Axis.Server.Tests;
 /// one OpenID Connect scheme and three JWT bearer schemes per tenant, and the four policy schemes that
 /// choose between them, and nothing else. The default scheme picks the bearer token on endpoint paths,
 /// the person's token on the MCP route, the service account's token on a record route with a bearer token, and the
-/// session everywhere else.
+/// session everywhere else. A cell host also registers the cell console's schemes, see <c>CellConsoleSignInTests</c>.
 /// </summary>
 public sealed class AuthenticationSchemeTests
 {
@@ -22,7 +22,7 @@ public sealed class AuthenticationSchemeTests
     private const string UnreachableDatabase = "Host=127.0.0.1;Port=1;Database=axis;Username=axis;Password=axis;Timeout=2";
 
     [Fact]
-    public async Task A_production_host_registers_only_the_session_cookie_and_the_tenant_oidc_and_bearer_schemes()
+    public async Task A_production_host_without_a_cell_registers_only_the_session_cookie_and_the_tenant_oidc_and_bearer_schemes()
     {
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {

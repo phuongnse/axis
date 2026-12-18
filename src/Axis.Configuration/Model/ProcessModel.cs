@@ -5,7 +5,7 @@ using Axis.Configuration.Resources;
 namespace Axis.Configuration.Model;
 
 /// <summary>
-/// A compiled process: its subject entity or, without a subject, its parameters, its optional start condition, its first step and its
+/// A compiled process: its subject entity or, without a subject, its parameters, its variables, its optional start condition, its first step and its
 /// steps. Every transition names a step of the process by its declared name, every condition
 /// is a boolean expression checked over the subject entity's fields and the named rules, every
 /// value an operation sets is checked against its field's type over the same scope, and a task's
@@ -33,6 +33,9 @@ public sealed record ProcessModel
     /// <summary>The typed parameters of a process without a subject. Empty when the process has a subject.</summary>
     public IReadOnlyList<ProcessParameterModel> Parameters { get; init; } = [];
 
+    /// <summary>The variables the process declares, in declaration order. Empty when it declares none. See <c>docs/reference/processes.md#variables</c>.</summary>
+    public IReadOnlyList<ProcessVariableModel> Variables { get; init; } = [];
+
     /// <summary>The condition a subject record must meet for a start, or null when every start is allowed.</summary>
     public ProcessStartConditionModel? StartCondition { get; init; }
 
@@ -48,10 +51,33 @@ public sealed record ProcessModel
         step = Steps.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         return step is not null;
     }
+
+    /// <summary>
+    /// Finds a step by name, ignoring letter case, among the steps of the process, then among the steps of the branches of its
+    /// <c>parallel</c> blocks and the bodies of its <c>repeat</c> steps. Step names are unique across the process, see <c>docs/reference/process-blocks.md</c>.
+    /// </summary>
+    public bool TryFindStep(string name, [NotNullWhen(true)] out ProcessStepModel? step)
+    {
+        if (TryGetStep(name, out step))
+        {
+            return true;
+        }
+
+        step = Steps
+            .OfType<ParallelStepModel>()
+            .SelectMany(block => block.Branches)
+            .SelectMany(branch => branch.Steps)
+            .Concat(Steps.OfType<RepeatStepModel>().SelectMany(repeat => repeat.Steps))
+            .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        return step is not null;
+    }
 }
 
 /// <summary>A parameter of a process without a subject: its name and scalar type.</summary>
 public sealed record ProcessParameterModel(string Name, FieldType Type);
+
+/// <summary>A variable of a process: its name, its scalar type and whether it is a list of that type, see <c>docs/reference/processes.md#variables</c>.</summary>
+public sealed record ProcessVariableModel(string Name, FieldType Type, bool List);
 
 /// <summary>A process start condition: a boolean expression over the subject record, and the text shown when a start fails it.</summary>
 public sealed record ProcessStartConditionModel(ExpressionModel Expression, TextReference Message);
@@ -61,7 +87,16 @@ public abstract record ProcessStepModel(string Name)
 {
     /// <summary>The step's label, or null when it has none. A task always has one.</summary>
     public TextReference? Label { get; init; }
+
+    /// <summary>
+    /// The step's error paths in file order, empty when it has none. The engine takes them for a step on the main line of steps; a step on a path inside a block does not take them yet.
+    /// See <c>docs/reference/processes.md#error-paths</c>.
+    /// </summary>
+    public IReadOnlyList<StepErrorModel> OnError { get; init; } = Array.Empty<StepErrorModel>();
 }
+
+/// <summary>An error path of a step: the kind of failure and the declared name of the step to go on at. See <c>docs/reference/processes.md#error-paths</c>.</summary>
+public sealed record StepErrorModel(string Error, string Next);
 
 /// <summary>
 /// A decision: its branches are evaluated in order and the first one that is true is taken. A
@@ -92,6 +127,12 @@ public sealed record TaskStepModel(
     TaskDeadlineModel? Deadline,
     IReadOnlyList<TaskEscalationModel> Escalations) : ProcessStepModel(Name)
 {
+    /// <summary>
+    /// How the task is decided when <see cref="TaskAssigneeModel.Users"/> is set, or null. See
+    /// <c>docs/reference/processes.md#steps</c>.
+    /// </summary>
+    public TaskCompletionModel? Completion { get; init; }
+
     /// <summary>The label of the task, shown in the task inbox and on the task page. It is the step's <see cref="ProcessStepModel.Label"/>, which a task always has.</summary>
     public new required TextReference Label
     {
@@ -102,9 +143,39 @@ public sealed record TaskStepModel(
 
 /// <summary>
 /// The assignee of a task: exactly one of <see cref="User"/>, a <c>text</c> expression over the
-/// subject record that gives a user id, and <see cref="Role"/>, a role name.
+/// subject record that gives a user id, <see cref="Role"/>, a role name, and <see cref="Users"/>,
+/// several people. See <c>docs/reference/processes.md#steps</c>.
 /// </summary>
-public sealed record TaskAssigneeModel(ExpressionModel? User, string? Role);
+public sealed record TaskAssigneeModel(ExpressionModel? User, string? Role)
+{
+    /// <summary>The several people the task goes to, or null. A task step has it, an escalation's reassignment does not.</summary>
+    public TaskUsersModel? Users { get; init; }
+}
+
+/// <summary>
+/// The people of a task for several people: the declared name of the child collection or <c>references</c>
+/// field of the subject they come from, and the <c>text</c> expression over one item of it that gives a user id.
+/// </summary>
+public sealed record TaskUsersModel(string From, ExpressionModel User);
+
+/// <summary>
+/// How a task for several people is decided: its rule, one of <see cref="TaskCompletionRules"/>, the
+/// <paramref name="Count"/> of the rule <c>count</c> and null for any other rule, and the declared name
+/// of the outcome taken when no outcome can win.
+/// </summary>
+public sealed record TaskCompletionModel(string Rule, int? Count, string Otherwise);
+
+/// <summary>The rules that decide a task for several people. See <c>docs/reference/processes.md#steps</c>.</summary>
+public static class TaskCompletionRules
+{
+    public const string All = "all";
+
+    public const string Any = "any";
+
+    public const string Majority = "majority";
+
+    public const string Count = "count";
+}
 
 /// <summary>An outcome of a task: its name, its label and the declared name of the step it leads to.</summary>
 public sealed record TaskOutcomeModel(string Name, TextReference Label, string Next);
@@ -184,12 +255,19 @@ public static class NotificationKinds
 public sealed record TimerStepModel(string Name, TimeSpan? Wait, ExpressionModel? Until, string Next) : ProcessStepModel(Name);
 
 /// <summary>
-/// A <c>waitEvent</c> step: the process waits for an event of the declared name <see cref="Event"/>
-/// about the subject record, one that <see cref="When"/> accepts when it is set, then goes on at
-/// <see cref="Next"/>. When <see cref="Timeout"/> is set and no such event arrives in time, it goes
-/// on at the timeout's step instead.
+/// A <c>waitEvent</c> step: the process waits for one of the events in <see cref="Events"/>, each
+/// of the declared name about the subject record and accepted by its <c>when</c> when that is set,
+/// and goes on at the <c>Next</c> of the entry whose matching occurrence is the earliest. A step
+/// written with one <c>event</c> has one entry. When <see cref="Timeout"/> is set and no entry
+/// matches in time, it goes on at the timeout's step instead.
 /// </summary>
-public sealed record WaitEventStepModel(string Name, string Event, ExpressionModel? When, WaitTimeoutModel? Timeout, string Next) : ProcessStepModel(Name);
+public sealed record WaitEventStepModel(string Name, IReadOnlyList<WaitEventEntryModel> Events, WaitTimeoutModel? Timeout) : ProcessStepModel(Name);
+
+/// <summary>
+/// One entry of a <see cref="WaitEventStepModel"/>: the declared event name, the expression over its
+/// payload that must hold, or null, and the step taken when this entry matches.
+/// </summary>
+public sealed record WaitEventEntryModel(string Event, ExpressionModel? When, string Next);
 
 /// <summary>
 /// The timeout of a <see cref="WaitEventStepModel"/>: how long the wait lasts, the duration's text as the process file writes it
@@ -209,6 +287,18 @@ public sealed record OperationStepModel(string Name, string Operation, IReadOnly
 /// over the subject record that gives its value, checked against the field's type.
 /// </summary>
 public sealed record RecordAssignmentModel(string Field, ExpressionModel Value);
+
+/// <summary>
+/// A <c>setVariables</c> operation step: it sets each variable in <see cref="Set"/>, in the order the
+/// process declares the variables, then moves to <see cref="Next"/>, see <c>docs/reference/processes.md#variables</c>.
+/// </summary>
+public sealed record SetVariablesStepModel(string Name, IReadOnlyList<VariableAssignmentModel> Set, string Next) : ProcessStepModel(Name);
+
+/// <summary>
+/// A variable a <c>setVariables</c> step sets: the variable's declared name, and the expression that
+/// gives its value, checked against the variable's type, see <c>docs/reference/processes.md#variables</c>.
+/// </summary>
+public sealed record VariableAssignmentModel(string Variable, ExpressionModel Value);
 
 /// <summary>
 /// A <c>createRecord</c> operation step: it creates a record of <see cref="Entity"/> through the
@@ -364,5 +454,79 @@ public sealed record SubProcessStepModel(
 /// </summary>
 public sealed record SubProcessParameterModel(string Parameter, ExpressionModel Value);
 
-/// <summary>An end step. An instance that reaches it is completed.</summary>
-public sealed record EndStepModel(string Name) : ProcessStepModel(Name);
+/// <summary>
+/// A block of branches that run at once. <see cref="Completion"/> says when the step is complete, and the process goes on at
+/// <see cref="Next"/>: see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelStepModel(string Name, IReadOnlyList<ParallelBranchModel> Branches, ParallelCompletionModel Completion, string Next) : ProcessStepModel(Name)
+{
+    /// <summary>
+    /// Whether the file names a <c>completion</c> rule. <see cref="Completion"/> holds <c>all</c> when it names none, and the instance detail
+    /// shows <c>completion</c> as null for such a block, see <c>docs/reference/process-inspection.md#instance-detail</c>.
+    /// </summary>
+    public bool NamesCompletion { get; init; }
+}
+
+/// <summary>
+/// A branch of a parallel step: its declared name, the condition that starts it or null when it always starts, the declared name of
+/// its first step and its steps. The steps hold the transitions of the branch, which name only steps of the branch:
+/// see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelBranchModel(string Name, ExpressionModel? When, string Start, IReadOnlyList<ProcessStepModel> Steps)
+{
+    /// <summary>The label of the branch, or null when it has none.</summary>
+    public TextReference? Label { get; init; }
+}
+
+/// <summary>
+/// When a parallel step is complete: the rule (<c>all</c>, <c>any</c>, <c>count</c> or <c>condition</c>), the number of branches the rule
+/// <c>count</c> needs and the condition the rule <c>condition</c> needs, each null when the rule does not use it:
+/// see <c>docs/reference/process-blocks.md#parallel-step</c>.
+/// </summary>
+public sealed record ParallelCompletionModel(string Rule, int? Count, ExpressionModel? Condition);
+
+/// <summary>
+/// A repeat: its body, <see cref="Steps"/>, runs for each item, a number of times, while a condition holds or until one does, and the
+/// process then goes on at <see cref="Next"/>: see <c>docs/reference/process-blocks.md#repeat-step</c>. <see cref="Kind"/> is
+/// <c>forEach</c>, <c>times</c>, <c>while</c> or <c>until</c>, and the one matching property of <see cref="ForEachField"/> (the declared name of a
+/// field of the subject entity), <see cref="ForEachDataSource"/>, <see cref="Times"/>, <see cref="While"/> and <see cref="Until"/> is set.
+/// <see cref="Start"/> is the declared name of the body's first step, and the body's steps name only steps of the body.
+/// </summary>
+public sealed record RepeatStepModel(
+    string Name,
+    string Kind,
+    string? ForEachField,
+    DataSourceReference? ForEachDataSource,
+    ExpressionModel? Times,
+    ExpressionModel? While,
+    ExpressionModel? Until,
+    int? AtOnce,
+    string Start,
+    IReadOnlyList<ProcessStepModel> Steps,
+    ExpressionModel? StopWhen,
+    TimeSpan? WaitBetween,
+    int? MaxPasses,
+    TimeSpan? MaxTime,
+    string Next) : ProcessStepModel(Name)
+{
+    /// <summary>The name the body reads its pass by: <c>&lt;as&gt;.number</c> and, for <c>forEach</c>, <c>&lt;as&gt;.item</c>. <c>pass</c> unless the step says otherwise. See <c>docs/reference/process-blocks.md#repeat-step</c>.</summary>
+    public string As { get; init; } = "pass";
+
+    /// <summary>What the repeat gathers from each pass, or null when it gathers nothing. See <c>docs/reference/process-blocks.md#repeat-step</c>.</summary>
+    public RepeatGatherModel? Gather { get; init; }
+}
+
+/// <summary>
+/// What a repeat gathers: the name of the list that receives one value from each pass and the expression of that value,
+/// compiled in the scope of the repeat's body. See <c>docs/reference/process-blocks.md#repeat-step</c>.
+/// </summary>
+public sealed record RepeatGatherModel(string Into, ExpressionModel Value);
+
+/// <summary>
+/// An end step. An instance that reaches it is completed. <see cref="Skip"/> is true for an end step in a repeat body that ends its pass
+/// and leaves the pass's item out of the gathered list: see <c>docs/reference/process-blocks.md#repeat-step</c>.
+/// </summary>
+public sealed record EndStepModel(string Name) : ProcessStepModel(Name)
+{
+    public bool Skip { get; init; }
+}

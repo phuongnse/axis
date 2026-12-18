@@ -7,7 +7,6 @@ import { NotSet } from './EmptyValue'
 import { fillText } from './fillText'
 import { formatDuration, formatValue } from './formatValue'
 import {
-  eventText,
   processTitle,
   runParts,
   runProblem,
@@ -15,7 +14,10 @@ import {
   runStateTone,
   stateText,
   stateTone,
+  runAfter,
+  runBefore,
   takenTransition,
+  waitedEventsText,
   type InstanceDetail,
   type StepRun,
 } from './inspection'
@@ -306,7 +308,7 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
     terms.push({
       key: 'waitsFor',
       term: t('shell.inspector.run.waitsFor'),
-      value: eventText(t, graphStep) ?? <NotSet />,
+      value: waitedEventsText(t, graphStep, locale) ?? <NotSet />,
     })
     const timeout = graphStep.transitions.find((transition) => transition.on === 'timeout')
     if (waiting && instance.timerDueAt !== null && timeout !== undefined) {
@@ -326,9 +328,8 @@ function RunOverview({ instance, runs, run, stepLabel, inspectors, sitePath, loc
   }
 
   // Came from and Went to are the runs before and after. A decision's labelled branch or a task's outcome goes between.
-  const place = runs.indexOf(run)
-  const before = runs[place - 1]
-  const after = runs[place + 1]
+  const before = runBefore(instance, runs, run)
+  const after = runAfter(runs, run)
   const transition = after === undefined ? undefined : takenTransition(instance, run, after.step)
   // The catalog answers a key it does not hold with the key itself, so a branch without the author's label has no text.
   const labelKey = transition?.labelKey ?? null

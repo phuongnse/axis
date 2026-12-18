@@ -107,8 +107,7 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
   takes the focus itself.
 - **Focus on Label.** The panel opens with the focus on Label, its first box, whether a field opens
   from the table, from another item in the open panel, or as a new field.
-- **One panel at a time** _(planned, #5049)_. Opening a field closes a validation's or an index's panel, and the other
-  way round.
+- **One panel at a time.** The page shows one side panel at a time, as [validations](#validations) says.
 - **Address.** The drawer has an address, `&field=<name>`, so Back closes it, Forward reopens it, and a link can open a
   field. Opening and closing it each add a history entry. A rename held in the panel reaches the address when Done puts
   it: the open entry's `field` is replaced with the new name, and the panel then closes with an entry of its own, so Back
@@ -282,9 +281,8 @@ typed, label texts included. A validation saved with an empty Field has no `fiel
   message." under Message, and the focus goes to its box.
 - **A validation of the whole record names no field.** Its message shows at the top of the form, and its failure is
   reported at `/values`, see [child rows and validations](record-child-rows-and-validations.md#child-rows-computed-fields-and-validations).
-- **One panel at a time.** Opening a validation's panel closes a field's drawer, and opening a field closes the
-  validation's panel, because the address names at most one open item. Back, Forward and a shared link open and close
-  the panel as they do a field's.
+- **One panel at a time.** Opening a field's, a validation's or an index's panel closes any other, because the address
+  names at most one open item. Back, Forward and a shared link open and close the panel as they do a field's.
 - **Read-only.** A read-only designer, as for an entity of a module, shows the table with no Add validation, no drag
   handle and no row buttons. A name still opens the panel, with its inputs off and no Cancel and Done, and its close
   button closes it.

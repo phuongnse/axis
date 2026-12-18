@@ -579,6 +579,8 @@ export const sectionWidgets: PageWidgetMetadata[] = [
 const savedRequest = (id: string, title: string, status: string): RecordItem => ({
   id,
   version: 1,
+  updatedAt: '2026-03-05T14:10:00.000000Z',
+  updatedBy: 'maria',
   values: {
     title,
     quantity: '12',
@@ -596,6 +598,7 @@ const savedRequest = (id: string, title: string, status: string): RecordItem => 
   labels: {
     category: 'Office furniture',
     lines: [{ category: 'Office furniture' }, { category: 'Office furniture' }],
+    updatedBy: 'Maria Lopez',
   },
 })
 
@@ -992,6 +995,7 @@ const instanceDetail: InstanceDetail = {
   startedBy: { kind: 'person', name: currentUser.displayName, id: currentUser.id, via: 'request.submit' },
   input: null,
   result: null,
+  variables: [],
   studio: null,
   graph: {
     start: 'checkBudget',

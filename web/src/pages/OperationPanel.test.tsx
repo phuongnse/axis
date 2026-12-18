@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { ConfigProvider } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -179,23 +180,25 @@ let schema: JsonSchema
 function renderEditor(known = true, value: Record<string, unknown> = process, onChange = vi.fn(), readOnly = false) {
   const editor = <ProcessEditor schema={schema} value={value} onChange={onChange} />
   render(
-    <ConfigProvider componentDisabled={readOnly}>
-      <ThemeModeProvider>
-        <ThemeRoot>
-          <TextProvider catalogs={[platformCatalog]} development={false}>
-            {known ? (
-              <ExpressionCheckContext.Provider
-                value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
-              >
-                {editor}
-              </ExpressionCheckContext.Provider>
-            ) : (
-              editor
-            )}
-          </TextProvider>
-        </ThemeRoot>
-      </ThemeModeProvider>
-    </ConfigProvider>,
+    <MemoryRouter>
+      <ConfigProvider componentDisabled={readOnly}>
+        <ThemeModeProvider>
+          <ThemeRoot>
+            <TextProvider catalogs={[platformCatalog]} development={false}>
+              {known ? (
+                <ExpressionCheckContext.Provider
+                  value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
+                >
+                  {editor}
+                </ExpressionCheckContext.Provider>
+              ) : (
+                editor
+              )}
+            </TextProvider>
+          </ThemeRoot>
+        </ThemeModeProvider>
+      </ConfigProvider>
+    </MemoryRouter>,
   )
   return onChange
 }
@@ -211,28 +214,30 @@ function renderWithLabelTexts(value: Record<string, unknown>) {
     onTextsChange: vi.fn(),
   }
   render(
-    <ThemeModeProvider>
-      <ThemeRoot>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <LabelTextsContext.Provider value={labelContext}>
-              <ExpressionCheckContext.Provider
-                value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
-              >
-                <ProcessEditor schema={schema} value={value} onChange={vi.fn()} />
-              </ExpressionCheckContext.Provider>
-            </LabelTextsContext.Provider>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeRoot>
-    </ThemeModeProvider>,
+    <MemoryRouter>
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <StudioNamesContext.Provider value={names}>
+              <LabelTextsContext.Provider value={labelContext}>
+                <ExpressionCheckContext.Provider
+                  value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
+                >
+                  <ProcessEditor schema={schema} value={value} onChange={vi.fn()} />
+                </ExpressionCheckContext.Provider>
+              </LabelTextsContext.Provider>
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>
+    </MemoryRouter>,
   )
 }
 
 /** Renders the editor over a draft that the edits change, and shows the draft as JSON in `draft`. */
-function renderStateful() {
+function renderStateful(initial: Record<string, unknown> = process) {
   function Harness() {
-    const [draft, setDraft] = useState<Record<string, unknown>>(process)
+    const [draft, setDraft] = useState<Record<string, unknown>>(initial)
     return (
       <>
         <ExpressionCheckContext.Provider
@@ -251,13 +256,15 @@ function renderStateful() {
     )
   }
   render(
-    <ThemeModeProvider>
-      <ThemeRoot>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <Harness />
-        </TextProvider>
-      </ThemeRoot>
-    </ThemeModeProvider>,
+    <MemoryRouter>
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <Harness />
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -274,14 +281,22 @@ function startsWith(value: string): RegExp {
 }
 
 /** Replaces the text of the expression editor in the field with the test id. */
-async function editExpression(fieldTestId: string, value: string) {
-  const box = within(screen.getByTestId(fieldTestId)).getByRole('textbox', {
-    name: text('shell.studio.field.process.steps.input.value'),
+async function editExpression(
+  fieldTestId: string,
+  value: string,
+  name: string = text('shell.studio.field.process.steps.input.value'),
+) {
+  // The editor loads lazily, and a plain box stands in until it has.
+  const view = await waitFor(() => {
+    const found = EditorView.findFromDOM(within(screen.getByTestId(fieldTestId)).getByRole('textbox', { name }))
+    expect(found).not.toBeNull()
+    return found!
   })
-  const view = EditorView.findFromDOM(box)!
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
-  // The editor reports an edit after a short pause.
-  await waitFor(() => expect(screen.getByTestId('draft')).toHaveTextContent(`"${value}"`))
+  // The editor reports an edit after a short pause. A cleared one removes a key, so the caller checks the draft.
+  if (value !== '') {
+    await waitFor(() => expect(screen.getByTestId('draft')).toHaveTextContent(`"${value}"`))
+  }
 }
 
 /** Whether the label of the field in `scope` that starts with `label` draws the required mark, the `*` that is hidden from a screen reader. */
@@ -324,7 +339,11 @@ const forbiddenForType = falseKeys(
   stepSchema.allOf.find((conditional) => conditional.if.properties?.type?.const === 'operation')!,
 )
 
+/** The keys the panel does not draw yet: it marks each for the JSON view. `onError` waits for the Error paths list, see docs/reference/process-designer.md#error-paths. */
+const markedForJson = ['onError']
+
 const sampleValues: Record<string, unknown> = {
+  onError: [{ error: 'any', next: 'done' }],
   set: { status: "'x'" },
   connector: { name: 'C', operation: 'o' },
   input: { a: 'b' },
@@ -433,7 +452,12 @@ describe('The operations of the process schema', () => {
       const fields = document.querySelectorAll(`[data-testid^="studio-field-/steps/0/${key}"]`)
       expect(fields.length, key).toBeGreaterThan(0)
       for (const field of fields) {
-        expect(within(field as HTMLElement).queryByTestId('studio-json-only'), key).toBeNull()
+        const marker = within(field as HTMLElement).queryByTestId('studio-json-only')
+        if (markedForJson.includes(key)) {
+          expect(marker, key).not.toBeNull()
+        } else {
+          expect(marker, key).toBeNull()
+        }
       }
     }
   })
@@ -1225,6 +1249,105 @@ describe('A raiseEvent step', () => {
   })
 })
 
+describe('A setVariables step', () => {
+  const variables = [
+    { name: 'approved', type: 'boolean' },
+    { name: 'total', type: 'decimal' },
+    { name: 'lines', type: 'integer', list: true },
+  ]
+  const withSet = (set: Record<string, unknown>) => ({
+    ...process,
+    variables,
+    start: 'assign',
+    steps: [
+      { name: 'assign', type: 'operation', operation: 'setVariables', set, next: 'done' },
+      { name: 'done', type: 'end' },
+    ],
+  })
+  const expressionName = () => text('shell.studio.process.expression')
+
+  it('has one row for each variable that is not a list, with its name and type', () => {
+    renderStateful(withSet({}))
+
+    const group = within(screen.getByTestId('studio-field-/steps/0/set'))
+    const notes = within(screen.getByTestId('studio-field-/steps/0/set/approved'))
+    expect(notes.getByText('approved')).toBeVisible()
+    expect(notes.getByText('boolean')).toBeVisible()
+    const total = within(screen.getByTestId('studio-field-/steps/0/set/total'))
+    expect(total.getByText('total')).toBeVisible()
+    expect(total.getByText('decimal')).toBeVisible()
+    expect(screen.queryByTestId('studio-field-/steps/0/set/lines')).toBeNull()
+    expect(group.queryByRole('button', { name: text('shell.studio.process.addMapping') })).toBeNull()
+    expect(group.queryByRole('button', { name: text('shell.studio.process.removeMapping') })).toBeNull()
+    expect(
+      within(screen.getByTestId('studio-step-0')).getByRole('group', { name: processText('steps.variables') }),
+    ).toBeVisible()
+    expect(screen.getByTestId('studio-field-/steps/0/next')).toBeVisible()
+  })
+
+  it('writes the typed expression into set and removes the key when it is cleared', async () => {
+    renderStateful(withSet({}))
+    await screen.findAllByRole('textbox', { name: expressionName() })
+
+    await editExpression('studio-field-/steps/0/set/total', '1', expressionName())
+    expect(JSON.parse(screen.getByTestId('draft').textContent!).steps[0].set).toEqual({ total: '1' })
+
+    await editExpression('studio-field-/steps/0/set/total', '', expressionName())
+    await waitFor(() => expect(JSON.parse(screen.getByTestId('draft').textContent!).steps[0].set).toEqual({}))
+  })
+
+  it('shows a key that names no variable, or a list variable, as a row with no type that can be cleared', async () => {
+    renderStateful(withSet({ lines: "'a'", ghost: "'b'" }))
+    await screen.findAllByRole('textbox', { name: expressionName() })
+
+    for (const key of ['lines', 'ghost']) {
+      const row = within(screen.getByTestId(`studio-field-/steps/0/set/${key}`))
+      expect(row.getByText(key)).toBeVisible()
+      expect(row.queryByText('integer')).toBeNull()
+    }
+    await editExpression('studio-field-/steps/0/set/ghost', '', expressionName())
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('draft').textContent!).steps[0].set).toEqual({ lines: "'a'" }),
+    )
+  })
+
+  it('shows the diagnostic of the check route under the row whose value does not fit', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/expressions/scope')) {
+        return new Response(null, { status: 404 })
+      }
+      const path = (JSON.parse(init!.body as string) as { path: string }).path
+      return new Response(
+        JSON.stringify(
+          path === '/steps/0/set/total'
+            ? {
+                type: null,
+                diagnostics: [{ code: 'AXC0048', message: 'The value does not fit.', start: 0, end: 4 }],
+              }
+            : { type: 'text', diagnostics: [] },
+        ),
+        { status: 200 },
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderStateful(withSet({ approved: "'a'", total: "'x'" }))
+
+    const row = within(screen.getByTestId('studio-field-/steps/0/set/total'))
+    expect(await row.findByTestId('studio-expression-error')).toHaveTextContent('AXC0048')
+    expect(
+      within(screen.getByTestId('studio-field-/steps/0/set/approved')).queryByTestId('studio-expression-error'),
+    ).toBeNull()
+  })
+
+  it('shows an empty line when the process declares no variable', () => {
+    renderStateful({ ...withSet({}), variables: [] })
+
+    expect(
+      emptyDescription(text('shell.studio.process.noVariables'), screen.getByTestId('studio-field-/steps/0/set')),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('A createRecord step', () => {
   it('shows the entity picker and the set rows of the picked entity', async () => {
     const onChange = renderEditor()
@@ -1379,6 +1502,7 @@ describe('The operation panel field texts', () => {
 
   it.each([
     ['steps.set', { operation: 'updateRecord', set: {} }],
+    ['steps.variables', { operation: 'setVariables', set: {} }],
     ['steps.fields', { operation: 'raiseEvent', event: 'Paid', fields: {} }],
     ['steps.input', { operation: 'callConnector', connector, input: {} }],
     ['steps.output', { operation: 'callConnector', connector, output: {} }],
@@ -1437,7 +1561,15 @@ describe('withOperation', () => {
     next: 'done',
     x: 1,
   }
-  const operations = ['updateRecord', 'callConnector', 'raiseEvent', 'createRecord', 'notify', 'package/operation']
+  const operations = [
+    'updateRecord',
+    'setVariables',
+    'callConnector',
+    'raiseEvent',
+    'createRecord',
+    'notify',
+    'package/operation',
+  ]
 
   it.each(operations)('removes exactly the keys that %s forbids', (operation) => {
     const next = withOperation(full, operation)

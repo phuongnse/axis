@@ -25,7 +25,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
 
         var root = body.RootElement;
         Assert.Equal(
-            ["id", "process", "processTitleKey", "subjectEntity", "subjectId", "subjectLabel", "releaseId", "releaseNumber", "state", "step", "createdAt", "endedAt", "timerDueAt", "startedBy", "input", "result", "parent", "subProcesses", "graph", "path", "tasks", "calls", "commands", "studio"],
+            ["id", "process", "processTitleKey", "subjectEntity", "subjectId", "subjectLabel", "releaseId", "releaseNumber", "state", "step", "revision", "createdAt", "endedAt", "timerDueAt", "startedBy", "input", "result", "variables", "parent", "subProcesses", "graph", "path", "paths", "tasks", "calls", "commands", "studio"],
             root.EnumerateObject().Select(property => property.Name));
         Assert.Equal(instance, root.GetProperty("id").GetGuid());
         Assert.Equal("Break", root.GetProperty("process").GetString());
@@ -37,7 +37,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal(DateTimeKind.Utc, root.GetProperty("createdAt").GetDateTime().Kind);
         var path = Assert.Single(root.GetProperty("path").EnumerateArray());
         Assert.Equal(
-            ["step", "startedAt", "finishedAt", "decision", "output", "error", "problem", "traceId", "read", "made"],
+            ["step", "startedAt", "finishedAt", "decision", "output", "error", "problem", "traceId", "read", "made", "pathId", "pass"],
             path.EnumerateObject().Select(property => property.Name));
         Assert.Equal(JsonValueKind.Null, path.GetProperty("read").ValueKind);
         var made = path.GetProperty("made");
@@ -74,7 +74,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal(JsonValueKind.Null, root.GetProperty("timerDueAt").ValueKind);
         var task = Assert.Single(root.GetProperty("tasks").EnumerateArray());
         Assert.Equal(
-            ["id", "step", "assigneeKind", "assignee", "assigneeId", "state", "outcome", "completedBy", "completedById", "createdAt", "dueAt", "completedAt"],
+            ["id", "step", "assigneeKind", "assignee", "assigneeId", "state", "outcome", "completedBy", "completedById", "createdAt", "dueAt", "completedAt", "commands", "pathId", "pass"],
             task.EnumerateObject().Select(property => property.Name));
         Assert.Equal(taskId, task.GetProperty("id").GetGuid());
         Assert.Equal("approve", task.GetProperty("step").GetString());
@@ -88,6 +88,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedBy").ValueKind);
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedById").ValueKind);
         Assert.Equal(JsonValueKind.Null, task.GetProperty("completedAt").ValueKind);
+        Assert.Empty(task.GetProperty("commands").EnumerateArray());
 
         var path = Assert.Single(root.GetProperty("path").EnumerateArray());
         Assert.Equal("approve", path.GetProperty("step").GetString());
@@ -98,7 +99,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         Assert.Equal("approve", graph.GetProperty("start").GetString());
         var steps = graph.GetProperty("steps").EnumerateArray().ToList();
         Assert.Equal(["approve", "done"], steps.Select(step => step.GetProperty("name").GetString()));
-        Assert.Equal(["name", "type", "labelKey", "event", "eventLabelKey", "transitions"], steps[0].EnumerateObject().Select(property => property.Name));
+        Assert.Equal(["name", "type", "labelKey", "event", "eventLabelKey", "transitions", "block", "branch", "completion"], steps[0].EnumerateObject().Select(property => property.Name));
         Assert.Equal("task", steps[0].GetProperty("type").GetString());
         Assert.Equal("request.approve", steps[0].GetProperty("labelKey").GetString());
         Assert.Equal([("done", "approve")], Transitions(steps[0]));
@@ -793,7 +794,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         var calls = body.RootElement.GetProperty("calls").EnumerateArray().ToList();
         var item = Assert.Single(calls);
         Assert.Equal(
-            ["id", "kind", "step", "connector", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable"],
+            ["id", "kind", "step", "connector", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable", "pathId", "pass"],
             item.EnumerateObject().Select(property => property.Name));
         Assert.Equal(call, item.GetProperty("id").GetGuid());
         Assert.Equal("connector", item.GetProperty("kind").GetString());
@@ -916,6 +917,288 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         var instance = await fixture.StartAsync(tenant, "DepartmentOrder", subject);
         var call = await fixture.InsertConnectorCallAsync(tenant, instance, "createOrder", inputJson);
         return (instance, call);
+    }
+
+    [Fact]
+    public async Task A_times_repeat_run_by_the_engine_gives_its_passes_and_the_path_and_pass_of_the_rows_that_ran_on_one()
+    {
+        var (release, model) = await fixture.ActivateEditedWithModelAsync(
+            TenantB,
+            (path, content) => path == Path.Combine("policies", "inspector-access.json")
+                ? content.Replace(
+                    "{ \"name\": \"submitInspect\"",
+                    "{ \"name\": \"repeatRoundsInspect\", \"process\": \"RepeatRounds\", \"actions\": [\"inspect\"] },\n    { \"name\": \"submitInspect\"",
+                    StringComparison.Ordinal)
+                : content,
+            added: new Dictionary<string, string>
+            {
+                ["processes/repeat-rounds.json"] =
+                    """
+                    {
+                      "id": "8e41c7d2-5b09-4a63-9f1e-72d0a3c6b845",
+                      "kind": "process",
+                      "title": { "textKey": "processes.submit.title" },
+                      "name": "RepeatRounds",
+                      "formatVersion": 1,
+                      "entity": "Request",
+                      "start": "rounds",
+                      "steps": [
+                        {
+                          "name": "rounds",
+                          "type": "repeat",
+                          "times": "2",
+                          "start": "check",
+                          "next": "done",
+                          "steps": [
+                            {
+                              "name": "check",
+                              "type": "task",
+                              "label": { "textKey": "request.approve" },
+                              "assignee": { "role": "finance" },
+                              "form": "RequestReview",
+                              "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "passEnd" }]
+                            },
+                            { "name": "passEnd", "type": "end" }
+                          ]
+                        },
+                        { "name": "done", "type": "end" }
+                      ]
+                    }
+                    """,
+            });
+        var subject = await fixture.InsertRequestAsync(TenantB, null);
+        var instance = await fixture.StartAsync(TenantB, "RepeatRounds", subject, release, model);
+        await fixture.RunUntilIdleAsync(TenantB, CancellationToken);
+
+        using var body = await GetOkAsync(TenantB, "RepeatRounds", instance);
+
+        var root = body.RootElement;
+        var revision = (long)(await fixture.ScalarAsync(TenantB, "SELECT revision FROM axis.process_instances WHERE id = @id", ("id", instance)))!;
+        Assert.Equal(revision, root.GetProperty("revision").GetInt64());
+        // The engine inserts both passes in one statement, so they share a time and their ids sort at random: the test orders them by pass.
+        var passes = root.GetProperty("paths").EnumerateArray().OrderBy(pass => pass.GetProperty("pass").GetInt32()).ToList();
+        Assert.Equal([1, 2], passes.Select(pass => pass.GetProperty("pass").GetInt32()));
+        Assert.All(
+            passes,
+            pass =>
+            {
+                Assert.Equal(JsonValueKind.Null, pass.GetProperty("parentPathId").ValueKind);
+                Assert.Equal("rounds", pass.GetProperty("block").GetString());
+                Assert.Equal(JsonValueKind.Null, pass.GetProperty("branch").ValueKind);
+            });
+        var first = passes[0].GetProperty("id").GetGuid();
+
+        var path = root.GetProperty("path").EnumerateArray().ToList();
+        var rounds = path.Single(entry => entry.GetProperty("step").GetString() == "rounds");
+        Assert.Equal(2, rounds.GetProperty("output").GetProperty("totalPasses").GetInt32());
+        Assert.Equal(JsonValueKind.Null, rounds.GetProperty("pathId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, rounds.GetProperty("pass").ValueKind);
+        var check = path.Single(entry => entry.GetProperty("step").GetString() == "check");
+        Assert.Equal((first, 1), (check.GetProperty("pathId").GetGuid(), check.GetProperty("pass").GetInt32()));
+        var task = Assert.Single(root.GetProperty("tasks").EnumerateArray());
+        Assert.Equal("check", task.GetProperty("step").GetString());
+        Assert.Equal((first, 1), (task.GetProperty("pathId").GetGuid(), task.GetProperty("pass").GetInt32()));
+    }
+
+    [Fact]
+    public async Task An_instance_in_a_repeat_inside_a_parallel_branch_gives_each_path_with_its_parent_its_rows_and_its_completion()
+    {
+        var (release, model) = await fixture.ActivateEditedWithModelAsync(
+            TenantB,
+            (path, content) => Path.GetFileName(path) switch
+            {
+                "inspector-access.json" => content.Replace(
+                    "{ \"name\": \"submitInspect\"",
+                    "{ \"name\": \"reviewPathsInspect\", \"process\": \"ReviewPaths\", \"actions\": [\"inspect\"] },\n    { \"name\": \"shipmentRead\", \"entity\": \"Shipment\", \"actions\": [\"read\"] },\n    { \"name\": \"submitInspect\"",
+                    StringComparison.Ordinal),
+                "clerk-access.json" => content.Replace(
+                    "{ \"name\": \"submitInspect\"",
+                    "{ \"name\": \"reviewPathsInspect\", \"process\": \"ReviewPaths\", \"actions\": [\"inspect\"] },\n    { \"name\": \"shipmentRead\", \"entity\": \"Shipment\", \"actions\": [\"read\"], \"fields\": [\"title\"] },\n    { \"name\": \"submitInspect\"",
+                    StringComparison.Ordinal),
+                _ => content,
+            },
+            added: new Dictionary<string, string>
+            {
+                ["processes/review-paths.json"] =
+                    """
+                    {
+                      "id": "2f6a9d13-c8e4-4b75-a0d2-5e91b7c3f640",
+                      "kind": "process",
+                      "title": { "textKey": "processes.reviewDepartments.title" },
+                      "name": "ReviewPaths",
+                      "formatVersion": 1,
+                      "entity": "Shipment",
+                      "start": "reviews",
+                      "steps": [
+                        {
+                          "name": "reviews",
+                          "type": "parallel",
+                          "completion": { "rule": "count", "count": 1 },
+                          "next": "done",
+                          "branches": [
+                            {
+                              "name": "legal",
+                              "start": "rounds",
+                              "steps": [
+                                {
+                                  "name": "rounds",
+                                  "type": "repeat",
+                                  "times": "2",
+                                  "start": "review",
+                                  "next": "legalEnd",
+                                  "steps": [
+                                    {
+                                      "name": "review",
+                                      "type": "task",
+                                      "label": { "textKey": "shipment.review" },
+                                      "assignee": { "users": { "from": "departments", "user": "manager" } },
+                                      "completion": { "rule": "majority", "otherwise": "approve" },
+                                      "form": "ShipmentReview",
+                                      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "passEnd" }]
+                                    },
+                                    { "name": "passEnd", "type": "end" }
+                                  ]
+                                },
+                                { "name": "legalEnd", "type": "end" }
+                              ]
+                            },
+                            {
+                              "name": "finance",
+                              "start": "financeCheck",
+                              "steps": [
+                                {
+                                  "name": "financeCheck",
+                                  "type": "task",
+                                  "label": { "textKey": "request.approve" },
+                                  "assignee": { "role": "finance" },
+                                  "form": "ShipmentReview",
+                                  "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "financeEnd" }]
+                                },
+                                { "name": "financeEnd", "type": "end" }
+                              ]
+                            }
+                          ]
+                        },
+                        { "name": "done", "type": "end" }
+                      ]
+                    }
+                    """,
+            });
+        var subject = await fixture.InsertShipmentAsync(TenantB);
+        var instance = await fixture.StartAsync(TenantB, "ReviewPaths", subject, release, model, "Shipment");
+
+        // The engine does not run a block inside a block yet, so the paths and the rows on them are written as it would write them.
+        // The finance branch and the legal branch share a time, and the passes follow one second apart, so the ids break the first tie.
+        // Both branch ids are fixed, because two version 7 ids made in one millisecond sort at random.
+        var legal = new Guid("01a28445-0000-7000-8000-000000000001");
+        var finance = new Guid("01a28445-0000-7000-8000-000000000002");
+        var passOne = Guid.CreateVersion7();
+        var passTwo = Guid.CreateVersion7();
+        var started = new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc);
+        async Task InsertPathAsync(Guid id, Guid? parent, string block, string? branch, int? pass, string state, string? step, long revision, DateTime createdAt, DateTime? endedAt) =>
+            await fixture.ExecuteAsync(
+                TenantB,
+                """
+                INSERT INTO axis.process_paths (id, process_instance_id, parent_path_id, block, branch, pass, item, gathered, state, step, revision, created_at, ended_at)
+                VALUES (@id, @instance, @parent, @block, @branch, @pass, '"secret-item"'::jsonb, '"secret-gathered"'::jsonb, @state, @step, @revision, @createdAt, @endedAt)
+                """,
+                ("id", id),
+                ("instance", instance),
+                ("parent", (object?)parent ?? DBNull.Value),
+                ("block", block),
+                ("branch", (object?)branch ?? DBNull.Value),
+                ("pass", (object?)pass ?? DBNull.Value),
+                ("state", state),
+                ("step", (object?)step ?? DBNull.Value),
+                ("revision", revision),
+                ("createdAt", createdAt),
+                ("endedAt", (object?)endedAt ?? DBNull.Value));
+        await InsertPathAsync(finance, null, "reviews", "finance", null, "completed", null, 4, started, started.AddMinutes(5));
+        await InsertPathAsync(legal, null, "reviews", "legal", null, "waiting", "rounds", 3, started, null);
+        await InsertPathAsync(passTwo, legal, "rounds", null, 2, "waiting", null, 1, started.AddSeconds(2), null);
+        await InsertPathAsync(passOne, legal, "rounds", null, 1, "running", "review", 2, started.AddSeconds(1), null);
+
+        await fixture.ExecuteAsync(
+            TenantB,
+            """
+            INSERT INTO axis.process_step_history (id, process_instance_id, path_id, pass, step, revision, input, output, started_at, finished_at)
+            VALUES (@id, @instance, @path, (SELECT pass FROM axis.process_paths WHERE id = @path), 'review', 2, '{}'::jsonb, '{"state":"waiting"}'::jsonb, now(), now())
+            """,
+            ("id", Guid.CreateVersion7()),
+            ("instance", instance),
+            ("path", passOne));
+        await fixture.ExecuteAsync(
+            TenantB,
+            """
+            INSERT INTO axis.process_tasks
+                (id, process_instance_id, process_id, release_id, application_id, step, subject_entity_id, subject_id, assignee_kind, assignee, form_id, state, path_id, pass, created_at)
+            SELECT @id, i.id, i.process_id, i.release_id, i.application_id, 'review', i.subject_entity_id, i.subject_id, 'user', 'carl', @form, 'open', @path,
+                   (SELECT pass FROM axis.process_paths WHERE id = @path), now()
+            FROM axis.process_instances i WHERE i.id = @instance
+            """,
+            ("id", Guid.CreateVersion7()),
+            ("form", Guid.CreateVersion7()),
+            ("path", passOne),
+            ("instance", instance));
+        var callOnPass = await fixture.InsertConnectorCallAsync(TenantB, instance, "review", "{}");
+        await fixture.ExecuteAsync(
+            TenantB,
+            "UPDATE axis.connector_calls SET path_id = @path, pass = (SELECT pass FROM axis.process_paths WHERE id = @path) WHERE id = @id",
+            ("path", passOne),
+            ("id", callOnPass));
+        var callOnRoot = await fixture.InsertConnectorCallAsync(TenantB, instance, "reviews", "{}");
+
+        string[] pathKeys = ["id", "parentPathId", "block", "branch", "pass", "state", "step", "revision", "createdAt", "endedAt", "commands"];
+        foreach (var user in new[] { "ines", "carl" })
+        {
+            using var body = await GetOkAsync(TenantB, "ReviewPaths", instance, user);
+
+            var root = body.RootElement;
+            var paths = root.GetProperty("paths").EnumerateArray().ToList();
+            Assert.Equal([legal, finance, passOne, passTwo], paths.Select(entry => entry.GetProperty("id").GetGuid()));
+            Assert.All(paths, entry =>
+            {
+                Assert.Equal(pathKeys, entry.EnumerateObject().Select(property => property.Name));
+                Assert.Empty(entry.GetProperty("commands").EnumerateArray());
+            });
+            Assert.Equal([null, null, legal, legal], paths.Select(entry => entry.GetProperty("parentPathId").ValueKind == JsonValueKind.Null ? (Guid?)null : entry.GetProperty("parentPathId").GetGuid()));
+            Assert.Equal(["reviews", "reviews", "rounds", "rounds"], paths.Select(entry => entry.GetProperty("block").GetString()));
+            Assert.Equal(["legal", "finance", null, null], paths.Select(entry => entry.GetProperty("branch").GetString()));
+            Assert.Equal([null, null, 1, 2], paths.Select(entry => entry.GetProperty("pass").ValueKind == JsonValueKind.Null ? (int?)null : entry.GetProperty("pass").GetInt32()));
+            Assert.Equal(["waiting", "completed", "running", "waiting"], paths.Select(entry => entry.GetProperty("state").GetString()));
+            Assert.Equal(["rounds", null, "review", null], paths.Select(entry => entry.GetProperty("step").GetString()));
+            Assert.Equal([3L, 4L, 2L, 1L], paths.Select(entry => entry.GetProperty("revision").GetInt64()));
+            Assert.Equal(started.AddMinutes(5), paths[1].GetProperty("endedAt").GetDateTime());
+            Assert.Equal(JsonValueKind.Null, paths[0].GetProperty("endedAt").ValueKind);
+            Assert.DoesNotContain("secret-item", root.GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("secret-gathered", root.GetRawText(), StringComparison.Ordinal);
+
+            var row = Assert.Single(root.GetProperty("path").EnumerateArray());
+            Assert.Equal((passOne, 1), (row.GetProperty("pathId").GetGuid(), row.GetProperty("pass").GetInt32()));
+            var task = Assert.Single(root.GetProperty("tasks").EnumerateArray());
+            Assert.Equal((passOne, 1), (task.GetProperty("pathId").GetGuid(), task.GetProperty("pass").GetInt32()));
+            var calls = root.GetProperty("calls").EnumerateArray().ToList();
+            var onPass = calls.Single(call => call.GetProperty("id").GetGuid() == callOnPass);
+            Assert.Equal((passOne, 1), (onPass.GetProperty("pathId").GetGuid(), onPass.GetProperty("pass").GetInt32()));
+            var onRoot = calls.Single(call => call.GetProperty("id").GetGuid() == callOnRoot);
+            Assert.Equal(JsonValueKind.Null, onRoot.GetProperty("pathId").ValueKind);
+            Assert.Equal(JsonValueKind.Null, onRoot.GetProperty("pass").ValueKind);
+
+            // The parallel block names a rule and the task for several people names its own, which has no count.
+            var steps = root.GetProperty("graph").GetProperty("steps").EnumerateArray().ToList();
+            Assert.Equal(["reviews", "rounds", "review", "passEnd", "legalEnd", "financeCheck", "financeEnd", "done"], steps.Select(step => step.GetProperty("name").GetString()));
+            Assert.Equal(["parallel", "repeat", "task", "end", "end", "task", "end", "end"], steps.Select(step => step.GetProperty("type").GetString()));
+            Assert.Equal([null, "reviews", "rounds", "rounds", "reviews", "reviews", "reviews", null], steps.Select(step => step.GetProperty("block").GetString()));
+            Assert.Equal([null, "legal", null, null, "legal", "finance", "finance", null], steps.Select(step => step.GetProperty("branch").GetString()));
+            var parallelCompletion = steps[0].GetProperty("completion");
+            Assert.Equal(["rule", "count"], parallelCompletion.EnumerateObject().Select(property => property.Name));
+            Assert.Equal(("count", 1), (parallelCompletion.GetProperty("rule").GetString(), parallelCompletion.GetProperty("count").GetInt32()));
+            var taskCompletion = steps[2].GetProperty("completion");
+            Assert.Equal(["rule"], taskCompletion.EnumerateObject().Select(property => property.Name));
+            Assert.Equal("majority", taskCompletion.GetProperty("rule").GetString());
+            Assert.Equal(JsonValueKind.Null, steps[1].GetProperty("completion").ValueKind);
+            Assert.Equal(JsonValueKind.Null, steps[5].GetProperty("completion").ValueKind);
+        }
     }
 
     private static List<(string? Next, string? On)> Transitions(JsonElement step) =>

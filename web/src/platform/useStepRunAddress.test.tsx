@@ -12,6 +12,8 @@ const run = (step: string, number: number): StepRun => ({
   entries: [],
   startedAt: null,
   finishedAt: null,
+  pathId: null,
+  pass: null,
 })
 const runs = [run('again', 1), run('check', 1), run('again', 2)]
 const stepNames = ['again', 'check', 'done']

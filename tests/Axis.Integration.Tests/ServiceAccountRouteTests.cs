@@ -67,6 +67,7 @@ public sealed class ServiceAccountRouteTests(KeycloakFixture keycloak) : IAsyncL
                 "GET /api/apps/{app}/processes/{process}/instances",
                 "GET /api/apps/{app}/processes/{process}/instances/{id}",
                 "POST /api/apps/{app}/processes/{process}/instances/{id}/cancel",
+                "POST /api/apps/{app}/processes/{process}/instances/{id}/tasks/{taskId}/cancel",
                 "POST /api/apps/{app}/processes/{process}/instances/{id}/retry",
                 "POST /api/apps/{app}/processes/{process}/instances/{id}/calls/{callId}/resolve",
                 "POST /api/apps/{app}/entities/{entity}/fields/{field}/files",

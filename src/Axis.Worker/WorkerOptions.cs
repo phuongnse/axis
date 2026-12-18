@@ -1,3 +1,5 @@
+using Axis.Processes.Instances;
+
 namespace Axis.Worker;
 
 /// <summary>How the worker claims and polls, bound from the <c>Worker</c> configuration section.</summary>
@@ -22,6 +24,15 @@ public sealed class WorkerOptions
 
     /// <summary>The failures of one delivery that make it a dead letter. It must be at least 1.</summary>
     public int DeliveryAttempts { get; set; } = 5;
+
+    /// <summary>The paths one instance may run at once, across all its blocks. It must be at least 1.</summary>
+    public int MaxPathsAtOnce { get; set; } = PathLimits.DefaultMaxPathsAtOnce;
+
+    /// <summary>The items of a <c>forEach</c> repeat, and the number of a <c>times</c> repeat. It must be at least 1.</summary>
+    public int MaxRepeatItems { get; set; } = PathLimits.DefaultMaxRepeatItems;
+
+    /// <summary>The passes of one repeat. It must be at least 1.</summary>
+    public int MaxRepeatPasses { get; set; } = PathLimits.DefaultMaxRepeatPasses;
 
     /// <summary>How many loops share the active list of tenants with work due. It must be at least 1.</summary>
     public int Concurrency { get; set; } = 4;

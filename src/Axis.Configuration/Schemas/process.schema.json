@@ -16,6 +16,10 @@
       "type": "array",
       "items": { "$ref": "#/$defs/parameter" }
     },
+    "variables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/variable" }
+    },
     "startCondition": { "$ref": "#/$defs/startCondition" },
     "start": { "$ref": "#/$defs/name" },
     "steps": {
@@ -52,6 +56,16 @@
         "type": { "$ref": "#/$defs/type" }
       }
     },
+    "variable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string" },
+        "list": { "type": "boolean" }
+      }
+    },
     "stepOperation": {
       "type": "string",
       "pattern": "^([A-Za-z][A-Za-z0-9]*|[a-z][a-z0-9-]*/[A-Za-z][A-Za-z0-9]*)$"
@@ -79,12 +93,9 @@
       "required": ["name", "type"],
       "properties": {
         "name": { "$ref": "#/$defs/name" },
-        "type": { "enum": ["decision", "task", "operation", "subProcess", "end", "timer", "waitEvent"] },
-        "branches": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/branch" }
-        },
+        "type": { "enum": ["decision", "task", "operation", "subProcess", "parallel", "repeat", "end", "timer", "waitEvent"] },
+        "branches": { "type": "array" },
+        "completion": { "type": "object" },
         "otherwise": { "$ref": "#/$defs/name" },
         "operation": { "$ref": "#/$defs/stepOperation" },
         "set": {
@@ -148,7 +159,7 @@
         },
         "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } },
         "label": { "$ref": "#/$defs/textReference" },
-        "assignee": { "$ref": "#/$defs/assignee" },
+        "assignee": { "$ref": "#/$defs/taskAssignee" },
         "form": { "$ref": "#/$defs/qualifiedName", "x-axis-reference": "form" },
         "dueIn": { "type": "string", "minLength": 1 },
         "wait": { "type": "string", "minLength": 1 },
@@ -172,6 +183,10 @@
           "items": { "$ref": "#/$defs/escalation" }
         },
         "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/waitEventEntry" }
+        },
         "timeout": {
           "type": "object",
           "additionalProperties": false,
@@ -180,14 +195,101 @@
             "after": { "type": "string", "minLength": 1 },
             "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } }
           }
-        }
+        },
+        "forEach": {
+          "oneOf": [
+            { "$ref": "#/$defs/name" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["dataSource"],
+              "properties": { "dataSource": { "$ref": "#/$defs/qualifiedName" } }
+            }
+          ]
+        },
+        "times": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "while": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "stopWhen": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "as": { "$ref": "#/$defs/name" },
+        "gather": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["into", "value"],
+          "properties": {
+            "into": { "$ref": "#/$defs/name" },
+            "value": { "type": "string", "minLength": 1, "x-axis-expression": true }
+          }
+        },
+        "waitBetween": { "type": "string", "minLength": 1 },
+        "maxTime": { "type": "string", "minLength": 1 },
+        "atOnce": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
+        "maxPasses": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
+        "start": { "$ref": "#/$defs/name" },
+        "steps": { "type": "array" },
+        "skip": { "type": "boolean" },
+        "onError": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/errorPath" } }
       },
       "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "repeat" } } },
+          "then": {
+            "required": ["start", "steps", "next"],
+            "properties": {
+              "steps": { "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+              "skip": false,
+              "branches": false,
+              "completion": false,
+              "otherwise": false,
+              "operation": false,
+              "set": false,
+              "connector": false,
+              "input": false,
+              "output": false,
+              "retry": false,
+              "event": false,
+              "events": false,
+              "entity": false,
+              "fields": false,
+              "to": false,
+              "kind": false,
+              "channels": false,
+              "message": false,
+              "open": false,
+              "process": false,
+              "subject": false,
+              "parameters": false,
+              "assignee": false,
+              "form": false,
+              "dueIn": false,
+              "outcomes": false,
+              "deadline": false,
+              "escalations": false,
+              "wait": false,
+              "when": false,
+              "timeout": false
+            }
+          }
+        },
         {
           "if": { "required": ["type"], "properties": { "type": { "const": "decision" } } },
           "then": {
             "required": ["branches", "otherwise"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": false,
+              "branches": { "minItems": 1, "items": { "$ref": "#/$defs/branch" } },
               "process": false,
               "subject": false,
               "parameters": false,
@@ -215,7 +317,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -224,6 +327,20 @@
           "then": {
             "required": ["label", "assignee", "form", "outcomes"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": { "$ref": "#/$defs/taskCompletion" },
               "process": false,
               "subject": false,
               "parameters": false,
@@ -247,7 +364,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -256,6 +374,20 @@
           "then": {
             "required": ["operation", "next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -270,7 +402,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -279,6 +412,20 @@
           "then": {
             "required": ["process", "next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": false,
               "branches": false,
               "otherwise": false,
               "operation": false,
@@ -304,7 +451,60 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
+            }
+          }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "parallel" } } },
+          "then": {
+            "required": ["next"],
+            "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "branches": { "items": { "$ref": "#/$defs/parallelBranch" } },
+              "completion": { "$ref": "#/$defs/completion" },
+              "operation": false,
+              "set": false,
+              "connector": false,
+              "input": false,
+              "output": false,
+              "retry": false,
+              "event": false,
+              "events": false,
+              "entity": false,
+              "fields": false,
+              "to": false,
+              "kind": false,
+              "channels": false,
+              "message": false,
+              "open": false,
+              "process": false,
+              "subject": false,
+              "parameters": false,
+              "assignee": false,
+              "form": false,
+              "dueIn": false,
+              "outcomes": false,
+              "deadline": false,
+              "escalations": false,
+              "wait": false,
+              "until": false,
+              "when": false,
+              "timeout": false,
+              "otherwise": false
             }
           }
         },
@@ -312,6 +512,19 @@
           "if": { "required": ["type"], "properties": { "type": { "const": "end" } } },
           "then": {
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -341,7 +554,8 @@
               "wait": false,
               "until": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
@@ -350,6 +564,20 @@
           "then": {
             "required": ["next"],
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -376,15 +604,31 @@
               "deadline": false,
               "escalations": false,
               "when": false,
-              "timeout": false
+              "timeout": false,
+              "events": false
             }
           }
         },
         {
           "if": { "required": ["type"], "properties": { "type": { "const": "waitEvent" } } },
           "then": {
-            "required": ["event", "next"],
+            "if": { "required": ["event"], "not": { "required": ["events"] } },
+            "then": { "required": ["next"] },
             "properties": {
+              "forEach": false,
+              "times": false,
+              "while": false,
+              "stopWhen": false,
+              "as": false,
+              "gather": false,
+              "waitBetween": false,
+              "maxTime": false,
+              "atOnce": false,
+              "maxPasses": false,
+              "start": false,
+              "steps": false,
+              "skip": false,
+              "completion": false,
               "process": false,
               "subject": false,
               "parameters": false,
@@ -418,6 +662,29 @@
           "if": {
             "required": ["type", "operation"],
             "properties": { "type": { "const": "operation" }, "operation": { "const": "updateRecord" } }
+          },
+          "then": {
+            "required": ["set"],
+            "properties": {
+              "connector": false,
+              "input": false,
+              "output": false,
+              "retry": false,
+              "event": false,
+              "entity": false,
+              "fields": false,
+              "to": false,
+              "kind": false,
+              "channels": false,
+              "message": false,
+              "open": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["type", "operation"],
+            "properties": { "type": { "const": "operation" }, "operation": { "const": "setVariables" } }
           },
           "then": {
             "required": ["set"],
@@ -542,6 +809,15 @@
         }
       ]
     },
+    "errorPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "next"],
+      "properties": {
+        "error": { "type": "string", "minLength": 1 },
+        "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } }
+      }
+    },
     "branch": {
       "type": "object",
       "additionalProperties": false,
@@ -553,12 +829,60 @@
         "label": { "$ref": "#/$defs/textReference" }
       }
     },
+    "parallelBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "start": { "$ref": "#/$defs/name" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": { "type": "string" },
+        "count": { "type": "number", "minimum": -2147483648, "maximum": 2147483647 },
+        "condition": { "type": "string", "minLength": 1, "x-axis-expression": true }
+      }
+    },
+    "taskCompletion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": { "type": "string", "minLength": 1 },
+        "count": { "type": "number" },
+        "otherwise": { "type": "string", "minLength": 1 }
+      }
+    },
     "assignee": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "user": { "type": "string", "minLength": 1, "x-axis-expression": true },
         "role": { "type": "string", "minLength": 1, "x-axis-reference": "role" }
+      }
+    },
+    "taskUsers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "user"],
+      "properties": {
+        "from": { "$ref": "#/$defs/name" },
+        "user": { "type": "string", "minLength": 1, "x-axis-expression": true }
+      }
+    },
+    "taskAssignee": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "role": { "type": "string", "minLength": 1, "x-axis-reference": "role" },
+        "users": { "$ref": "#/$defs/taskUsers" }
       }
     },
     "escalation": {
@@ -626,6 +950,16 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "type": "string", "minLength": 1, "x-axis-expression": true }
         }
+      }
+    },
+    "waitEventEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "next"],
+      "properties": {
+        "event": { "$ref": "#/$defs/qualifiedName", "x-axis-reference": "event" },
+        "when": { "type": "string", "minLength": 1, "x-axis-expression": true },
+        "next": { "$ref": "#/$defs/name", "x-axis-reference": { "part": "step", "of": "/name" } }
       }
     },
     "outcome": {

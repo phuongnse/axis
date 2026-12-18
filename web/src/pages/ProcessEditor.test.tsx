@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { ConfigProvider } from 'antd'
 import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,9 +59,14 @@ const drawnPaths = [
   'parameters',
   'parameters.name',
   'parameters.type',
+  'variables',
+  'variables.name',
+  'variables.type',
+  'variables.list',
   'start',
   'steps.name',
   'steps.type',
+  'steps.variables',
   'steps.next',
   'steps.otherwise',
   'steps.branches',
@@ -296,17 +302,19 @@ function renderEditor(value: Record<string, unknown> = process, checked = false,
     )
   }
   render(
-    <ThemeModeProvider>
-      <ThemeRoot>
-        <TextProvider catalogs={[platformCatalog]} development={false}>
-          <StudioNamesContext.Provider value={names}>
-            <ConfigProvider componentDisabled={readOnly}>
-              <Harness />
-            </ConfigProvider>
-          </StudioNamesContext.Provider>
-        </TextProvider>
-      </ThemeRoot>
-    </ThemeModeProvider>,
+    <MemoryRouter>
+      <ThemeModeProvider>
+        <ThemeRoot>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
+            <StudioNamesContext.Provider value={names}>
+              <ConfigProvider componentDisabled={readOnly}>
+                <Harness />
+              </ConfigProvider>
+            </StudioNamesContext.Provider>
+          </TextProvider>
+        </ThemeRoot>
+      </ThemeModeProvider>
+    </MemoryRouter>,
   )
   return latest
 }
@@ -744,6 +752,20 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(within(card).getByTestId('studio-field-/steps/0/event')).toBeVisible()
     expect(within(card).getByTestId('studio-field-/steps/0/next')).toBeVisible()
     expect(within(card).getAllByTestId('studio-json-only')).toHaveLength(2)
+  })
+
+  it('marks the onError of a step with a panel for the JSON view, and has none for a step without one', async () => {
+    renderEditor({
+      ...process,
+      steps: [
+        { name: 'wait', type: 'timer', wait: 'P1D', next: 'wait', onError: [{ error: 'any', next: 'wait' }] },
+        { name: 'plain', type: 'timer', wait: 'P1D', next: 'wait' },
+      ],
+    })
+
+    expect(within(screen.getByTestId('studio-step-0')).getByTestId('studio-field-/steps/0/onError')).toBeVisible()
+    expect(within(screen.getByTestId('studio-step-0')).getByTestId('studio-json-only')).toBeVisible()
+    expect(screen.queryByTestId('studio-field-/steps/1/onError')).toBeNull()
   })
 
   it('lists only the events about the subject entity in the event picker of a wait for event step', async () => {
@@ -1188,6 +1210,17 @@ describe('ProcessEditor fields', () => {
     ).toHaveAccessibleDescription(help('parameters.type'))
   })
 
+  it('draws the variables of a process in the Variables section and keeps them in the draft', async () => {
+    const variables = [{ name: 'reviewNotes', type: 'text' }]
+    const latest = renderEditor({ ...complete, variables })
+
+    const section = screen.getByTestId('studio-section-variables')
+    expect(within(section).getByTestId('studio-field-/variables')).toHaveTextContent('reviewNotes')
+    await userEvent.type(within(screen.getByTestId('studio-field-/name')).getByRole('textbox'), 'X')
+
+    expect(latest.value.variables).toEqual(variables)
+  })
+
   it('shows no text key of the catalogue anywhere', () => {
     renderEditor({ ...complete, steps: [process.steps[0], ...complete.steps] })
 
@@ -1203,17 +1236,18 @@ describe('ProcessEditor fields', () => {
 })
 
 describe('ProcessEditor sections', () => {
-  it('puts the Form tab in General, Subject and Steps sections, each with its heading and line', () => {
+  it('puts the Form tab in General, Variables, Subject and Steps sections, each with its heading and line', () => {
     renderEditor()
 
     const sections = screen.getAllByTestId(/^studio-section-/)
     expect(sections.map((section) => section.dataset.testid)).toEqual([
       'studio-section-general',
+      'studio-section-variables',
       'studio-section-subject',
       'studio-section-steps',
     ])
     sections.forEach((section, index) => {
-      const key = `shell.studio.section.process.${['general', 'subject', 'steps'][index]}`
+      const key = `shell.studio.section.process.${['general', 'variables', 'subject', 'steps'][index]}`
       expect(within(section).getByRole('heading', { name: english[key] })).toBeVisible()
       expect(within(section).getByText(english[`${key}.line`])).toBeVisible()
     })
@@ -1222,14 +1256,14 @@ describe('ProcessEditor sections', () => {
     expect(within(sections[0]).getByTestId('studio-field-/description')).toBeVisible()
     expect(within(sections[0]).getByTestId('studio-field-/startCondition')).toBeVisible()
     expect(
-      within(sections[1]).getByRole('radio', {
+      within(sections[2]).getByRole('radio', {
         name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.subject.entity'))}`),
       }),
     ).toBeChecked()
-    expect(within(sections[1]).getByTestId('studio-field-/entity')).toBeVisible()
-    expect(within(sections[2]).getByTestId('studio-field-/start')).toBeVisible()
-    expect(within(sections[2]).getByTestId('studio-step-0')).toBeVisible()
-    expect(within(sections[2]).getByRole('combobox', { name: text('shell.studio.process.addStep') })).toBeVisible()
+    expect(within(sections[2]).getByTestId('studio-field-/entity')).toBeVisible()
+    expect(within(sections[3]).getByTestId('studio-field-/start')).toBeVisible()
+    expect(within(sections[3]).getByTestId('studio-step-0')).toBeVisible()
+    expect(within(sections[3]).getByRole('combobox', { name: text('shell.studio.process.addStep') })).toBeVisible()
     expect(screen.queryByTestId('studio-section-rest')).toBeNull()
   })
 

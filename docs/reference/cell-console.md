@@ -80,6 +80,8 @@ session.
   the control plane, calls the API with a bearer token, see
   [provisioning API](tenant-lifecycle.md#provisioning-api). `Axis.Admin cell operator client add <name>`
   makes such a client, see [cell operator client add](cell-operator-commands.md#cell-operator-client-add).
+  The server checks the token's issuer, signature, expiry and type. It checks no audience, because no
+  setting names one and the operator realm serves only the cell.
 
 ## Views
 

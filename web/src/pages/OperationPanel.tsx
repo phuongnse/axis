@@ -23,8 +23,20 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+/** The variables a step can set, each as its name and type: those that are not a list, see docs/reference/process-designer.md#set-variables. */
+function settableVariables(variables: unknown): { key: string; detail: string }[] {
+  if (!Array.isArray(variables)) {
+    return []
+  }
+  return variables.flatMap((variable) =>
+    isContent(variable) && typeof variable.name === 'string' && variable.list !== true
+      ? [{ key: variable.name, detail: text(variable.type) }]
+      : [],
+  )
+}
+
 /**
- * The panel of an `operation` step: the operation to run and its properties. An operation is one of the five built
+ * The panel of an `operation` step: the operation to run and its properties. An operation is one of the six built
  * in, or a package's operation that is typed as `<package>/<operation>`. A key the operation forbids is not shown,
  * and the step keeps it until the author removes it in the JSON view.
  */
@@ -32,11 +44,13 @@ export function OperationPanel({
   pointer,
   step,
   entity,
+  variables,
   onChange,
 }: {
   pointer: string
   step: Content
   entity: string
+  variables: unknown
   onChange: ChangeHandler
 }) {
   const t = useText()
@@ -92,6 +106,17 @@ export function OperationPanel({
           value={step.set}
           keyLabel={t('shell.studio.process.field')}
           keyOptions={fields}
+          target={{ kind: 'expression' }}
+          onChange={onChange}
+        />
+      )}
+      {operation === 'setVariables' && (
+        <MappingRows
+          pointer={`${pointer}/set`}
+          {...group('steps.variables')}
+          value={step.set}
+          keyLabel={t('shell.studio.process.variable')}
+          fixedKeys={settableVariables(variables)}
           target={{ kind: 'expression' }}
           onChange={onChange}
         />

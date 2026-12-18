@@ -4,12 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
 import { text } from '../texts'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { startServer } from '../activate'
 import { waitForDialog } from '../dialogs'
 import { e2eApp, templatesPath } from '../server-settings'
 import { useSession } from '../sessions'
-import { openKind, openNewApplication } from '../studio-resources'
+import { createInNewApplicationDialog, openKind, openNewApplication } from '../studio-resources'
 import { chooseTheme } from '../shell'
 
 // A second server starts in beforeAll, which takes a few seconds.
@@ -93,12 +93,7 @@ test.describe('Studio creates an application', () => {
 
   async function createApplication(page: Page, name: string, template?: string) {
     await openNewApplication(page)
-    const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
-    if (template !== undefined) {
-      await dialog.getByRole('radio', { name: new RegExp(`^${template}`) }).click()
-    }
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    await createInNewApplicationDialog(page, name, template)
   }
 
   test('an author creates a blank application, and Studio picks it', async ({ page }) => {
@@ -113,6 +108,31 @@ test.describe('Studio creates an application', () => {
     await openKind(page, 'text')
     await expect(page.getByTestId('studio-group-text')).toBeVisible()
     await expect(page.getByTestId('studio-problems')).toHaveCount(0)
+  })
+
+  test('Create waits for the Start from list, and the application is created once the list arrives', async ({ page }) => {
+    await useSession(page, 'author')
+    await page.goto(`${server.url}/studio?app=PurchaseRequests`)
+
+    // The dialog asks for the templates when it opens, and the helper asks again to count them. Both requests are held,
+    // so Create is not clicked until the list has arrived.
+    const events: string[] = []
+    const held: Route[] = []
+    await page.route('**/api/studio/templates', (route) => {
+      events.push('templates')
+      held.push(route)
+    })
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/studio/apps') events.push('create')
+    })
+    await openNewApplication(page)
+    const creating = createInNewApplicationDialog(page, 'Held')
+    await expect.poll(() => [...events]).toEqual(['templates', 'templates'])
+    for (const route of held) await route.continue()
+    await page.unroute('**/api/studio/templates')
+    await creating
+    await expect(page).toHaveURL(/app=Held$/)
+    expect(events).toEqual(['templates', 'templates', 'create'])
   })
 
   test('an author creates an application from the built-in Approvals application', async ({ page }) => {
@@ -138,9 +158,7 @@ test.describe('Studio creates an application', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
 
     await openNewApplication(page)
-    const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill('PurchaseRequests')
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    const dialog = await createInNewApplicationDialog(page, 'PurchaseRequests')
 
     await expect(dialog).toContainText(text('shell.studio.newApplication.exists'))
     await expect(dialog).toBeVisible()

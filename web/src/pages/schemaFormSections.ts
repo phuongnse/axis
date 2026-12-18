@@ -16,5 +16,8 @@ export const sectionsByKind: Record<string, FormSection[]> = {
     { name: 'fileStorage', properties: ['fileStorage'] },
   ],
   role: [{ name: 'general', properties: ['name', 'label', 'description'] }],
-  process: [{ name: 'general', properties: ['name', 'title', 'description', 'startCondition'] }],
+  process: [
+    { name: 'general', properties: ['name', 'title', 'description', 'startCondition'] },
+    { name: 'variables', properties: ['variables'] },
+  ],
 }

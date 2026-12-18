@@ -4,8 +4,7 @@ import path from 'node:path'
 import { expect, test } from '../test'
 import { applicationFolder } from '../approvals'
 import { csrfHeaders } from '../csrf'
-import { waitForDialog } from '../dialogs'
-import { confirmPublish, openReleases } from '../studio-resources'
+import { createInNewApplicationDialog, confirmPublish, openReleases } from '../studio-resources'
 import { journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
 import { text } from '../texts'
@@ -46,9 +45,7 @@ test.describe('the journey tenant publishes a Studio application', () => {
     await page.goto(`${journeyURL}/studio`)
 
     await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-    const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    await createInNewApplicationDialog(page, name)
     await expect(page).toHaveURL(new RegExp(`app=${name}$`))
 
     // Publish… returns to the page that is drawn when it is clicked, so the release list must have shown first.

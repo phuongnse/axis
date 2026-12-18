@@ -153,9 +153,14 @@ public sealed class RecordFieldPolicyTests(RecordApiFixture fixture) : IClassFix
             id = body.RootElement.GetProperty("id").GetGuid();
         }
 
-        using (var denied = await SendAsync(cora, "GET", $"{Departments}/{id:D}", null))
+        // The denied read and list answer a problem, with no system field and no updater's name.
+        foreach (var path in new[] { $"{Departments}/{id:D}", Departments })
         {
+            using var denied = await SendAsync(cora, "GET", path, null);
             using var problem = await ReadProblemAsync(denied, ProblemTypes.NoGrant);
+            var text = problem.RootElement.GetRawText();
+            Assert.DoesNotContain("updatedAt", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("updatedBy", text, StringComparison.Ordinal);
         }
 
         using var read = await ReadJsonAsync(await SendAsync(fixture.Client, "GET", $"{Departments}/{id:D}", null));

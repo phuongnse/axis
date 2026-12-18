@@ -41,7 +41,11 @@ and finance can read a contract side by side, and the process moves on when both
   - `count`: `count` branches have ended. `count` is a positive whole number. When fewer branches run than
     `count`, the block waits for all of them.
   - `condition`: a boolean `condition` is true. It is checked each time a branch ends, with the scope of a
-    decision's `when`.
+    decision's `when`. It is not checked once every branch has ended. A run-time error in it fails the
+    `end` step of the branch that ended, with the problem `expressionFailed`.
+
+  Only a branch whose path is `completed` counts toward `any` and `count`. A failed or cancelled branch
+  does not.
 - **Going on.** When its rule holds, the block goes on to `next`. When every branch has ended, the block
   goes on whatever its rule says, so no path waits for a join that never comes.
 - **Cancelling.** When the rule holds, the branches still running are cancelled, and their open tasks are
@@ -80,7 +84,13 @@ loop, because its own limits end it.
   `times` only.
 - **Passes.** `as` names a pass, and defaults to `pass`. The body reads the item of its pass as
   `<as>.item`, which `forEach` gives, and the number of its pass as `<as>.number`, which counts from 1.
-  Naming the pass keeps a field or a nested repeat from clashing with it.
+  Every expression of a step in the body reads them, and so does `gather.value`. A nested repeat adds its
+  own pass to those of the repeats around it. The pass name exists only there. `times`, `while`, `until` and
+  `stopWhen`, and every step outside the body, read the scope around the repeat, where the pass name is an
+  unknown name. `<as>.item` is a record of the child, target or data source entity, and a path through its
+  fields, such as `line.item.product.name`, counts `<as>.item` as one hop of the path.
+  Naming the pass keeps a field or a nested repeat from clashing with it: two nested repeats that both leave
+  out `as` clash.
 - **Skipping.** An `end` step in the body may have `"skip": true`. It ends its pass, and leaves that pass's
   item out of `gather`.
 - **Gathering.** `gather` is optional. Its `into` names a list variable of the process, and its `value` is
@@ -118,8 +128,9 @@ compiler can check that every path ends.
 - **Each list is checked alone.** The checks of [processes](processes.md#compile-checks) apply within each
   list of steps, at paths such as `/steps/{i}/branches/{j}/steps/{k}`. Every step of a list has a path to
   an `end` step of that list.
-- **A repeat is not a loop.** The body of a repeat is not a cycle for the loop check, because the repeat
-  ends by its own limits. See [loops](process-flow.md#loops).
+- **A repeat's pass is not a loop.** In a repeat body, a transition back to the body's `start` is not a cycle
+  for the loop check, because it begins the next pass, which the repeat's own limits end. A cycle in the
+  body that does not pass through `start` is still a cycle. See [loops](process-flow.md#loops).
 - **A failed path fails its block.** When one path of a block fails, the block cancels its other paths.
   Then it takes its own `onError`, see [error paths](processes.md#error-paths). Without one, the instance
   fails.
@@ -150,8 +161,9 @@ as the rest of the process. The block codes are on the [process diagnostic codes
 - `AXC0378` at a transition: a transition crosses a block boundary. A step inside a block names a step
   outside its list, or a step outside a block names a step inside it.
 - `AXC0379` at a block: blocks nest deeper than the limit.
-- `AXC0380` at `/steps/{i}/branches` or a branch: a `parallel` step has no branches, a branch has no `name`,
-  `start` or `steps`, or a branch repeats the `name` of an earlier one.
+- `AXC0380` at `/steps/{i}/branches` or a branch: a `parallel` step has no branches, a branch has no `start` or
+  `steps`, or a branch repeats the `name` of an earlier one. A branch with no `name` is `AXC0004`, as
+  [list keys](customization-layers.md#list-keys) says.
 - `AXC0381` at `/steps/{i}/completion`: the rule is unknown, `count` is not a positive whole number, a
   `condition` is missing with the rule `condition` or set with another rule, or a task's `otherwise` is
   missing or names no outcome. See [several assignees](processes.md#steps) for a task.
@@ -161,12 +173,13 @@ as the rest of the process. The block codes are on the [process diagnostic codes
 - `AXC0384` at the property, such as `/steps/{i}/maxPasses`: a `while` or `until` has no positive
   `maxPasses`, `maxPasses` or `maxTime` is set on `forEach` or `times`, or `atOnce` is set on `while` or
   `until`, or is not a positive whole number.
-- `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule or the `as` of an outer
-  repeat.
+- `AXC0385` at `/steps/{i}/as`: `as` names a field, a parameter, a variable, a rule, the reserved name `id` or
+  `outer`, or the pass name of an outer repeat. A repeat that leaves out `as` names its pass `pass`, so a
+  nested one needs an `as` of its own.
 - `AXC0386` at `/steps/{i}/skip`: an `end` step has `skip` outside a repeat body.
-- `AXC0084` at `/steps/{i}/waitBetween`: `waitBetween` is not a positive fixed-length duration.
-- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `value` does not
-  give the type its place needs.
+- `AXC0084` at `/steps/{i}/waitBetween` or `/steps/{i}/maxTime`: it is not a positive fixed-length duration.
+- `AXC0048` at the expression: `when`, `condition`, `while`, `until`, `times`, `stopWhen` or `gather.value`
+  does not give the type its place needs.
 
 Variables, error paths and a task's several assignees have their own checks in
 [processes](processes.md#steps): see [variables](processes.md#variables) and

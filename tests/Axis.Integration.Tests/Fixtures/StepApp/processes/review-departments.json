@@ -1,0 +1,21 @@
+{
+  "id": "3259b1a7-f80b-40c9-90e7-42444fe6bcb8",
+  "kind": "process",
+  "name": "ReviewDepartments",
+  "title": { "textKey": "processes.reviewDepartments.title" },
+  "formatVersion": 1,
+  "entity": "Shipment",
+  "start": "review",
+  "steps": [
+    {
+      "name": "review",
+      "type": "task",
+      "label": { "textKey": "shipment.review" },
+      "assignee": { "users": { "from": "departments", "user": "manager" } },
+      "completion": { "rule": "majority", "otherwise": "approve" },
+      "form": "ShipmentReview",
+      "outcomes": [{ "name": "approve", "label": { "textKey": "task.approve" }, "next": "done" }]
+    },
+    { "name": "done", "type": "end" }
+  ]
+}

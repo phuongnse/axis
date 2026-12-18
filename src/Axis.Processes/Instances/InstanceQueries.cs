@@ -422,11 +422,12 @@ public static class InstanceQueries
     }
 
     /// <summary>
-    /// Reads the JSON text of the parameter values that the instance <paramref name="instanceId"/> started with and of the
-    /// result it completed with. Either is <see langword="null"/> when it is not stored. They are not in the columns of
+    /// Reads the JSON text of the parameter values that the instance <paramref name="instanceId"/> started with, of the
+    /// result it completed with and of its process variables. Each is <see langword="null"/> when it is not stored, as the
+    /// variables of an instance that started before the column existed. They are not in the columns of
     /// <see cref="ProcessInstanceRow"/>'s other reads, because the list reads its own columns by position.
     /// </summary>
-    public static async Task<(string? Parameters, string? Result)> ValuesAsync(
+    public static async Task<(string? Parameters, string? Result, string? Variables)> ValuesAsync(
         NpgsqlConnection connection,
         Guid instanceId,
         CancellationToken cancellationToken = default)
@@ -434,13 +435,13 @@ public static class InstanceQueries
         ArgumentNullException.ThrowIfNull(connection);
 
         await using var command = new NpgsqlCommand(
-            "SELECT parameters::text, result::text FROM axis.process_instances WHERE id = @id",
+            "SELECT parameters::text, result::text, variables::text FROM axis.process_instances WHERE id = @id",
             connection);
         command.Parameters.AddWithValue("id", instanceId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1))
-            : (null, null);
+            ? (reader.IsDBNull(0) ? null : reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2))
+            : (null, null, null);
     }
 
     /// <summary>
@@ -481,7 +482,7 @@ public static class InstanceQueries
 
         await using var command = new NpgsqlCommand(
             """
-            SELECT id, process_instance_id, step, revision, input::text, output::text, decision, error, started_at, finished_at, trace_id, problem::text, read::text, changes::text, notified::text
+            SELECT id, process_instance_id, step, revision, input::text, output::text, decision, error, started_at, finished_at, trace_id, problem::text, read::text, changes::text, notified::text, path_id, pass
             FROM axis.process_step_history WHERE process_instance_id = @id ORDER BY finished_at, id
             """,
             connection);
@@ -507,7 +508,47 @@ public static class InstanceQueries
                 Read = reader.IsDBNull(12) ? null : reader.GetString(12),
                 Changes = reader.IsDBNull(13) ? null : reader.GetString(13),
                 Notified = reader.IsDBNull(14) ? null : reader.GetString(14),
+                PathId = reader.IsDBNull(15) ? null : reader.GetGuid(15),
+                Pass = reader.IsDBNull(16) ? null : reader.GetInt32(16),
             });
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Reads the paths that blocks started in the instance <paramref name="instanceId"/>, oldest first, then by id. It never reads
+    /// <c>item</c> or <c>gathered</c>, which can hold field values, see <c>docs/reference/process-inspection.md#instance-detail</c>.
+    /// </summary>
+    public static async Task<IReadOnlyList<ProcessPathRow>> PathsAsync(
+        NpgsqlConnection connection,
+        Guid instanceId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT id, parent_path_id, block, branch, pass, state, step, revision, created_at, ended_at
+            FROM axis.process_paths WHERE process_instance_id = @id ORDER BY created_at, id
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", instanceId);
+        var rows = new List<ProcessPathRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new ProcessPathRow(
+                reader.GetGuid(0),
+                reader.IsDBNull(1) ? null : reader.GetGuid(1),
+                reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetInt64(7),
+                reader.GetFieldValue<DateTimeOffset>(8),
+                reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9)));
         }
 
         return rows;
@@ -640,3 +681,20 @@ public sealed record InstanceRelative(Guid Id, Guid ProcessId, string Step, stri
 
 /// <summary>The parent of an instance, or null for a top-level instance, and the sub-processes the instance started.</summary>
 public sealed record InstanceRelatives(InstanceRelative? Parent, IReadOnlyList<InstanceRelative> Children);
+
+/// <summary>
+/// A path that a block started, as the instance detail lists it: <paramref name="Branch"/> for a <c>parallel</c> branch and
+/// <paramref name="Pass"/> for a <c>repeat</c> pass, each null for the other kind. It holds neither <c>item</c> nor <c>gathered</c>,
+/// see <c>docs/reference/process-inspection.md#instance-detail</c>.
+/// </summary>
+public sealed record ProcessPathRow(
+    Guid Id,
+    Guid? ParentPathId,
+    string Block,
+    string? Branch,
+    int? Pass,
+    string State,
+    string? Step,
+    long Revision,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? EndedAt);

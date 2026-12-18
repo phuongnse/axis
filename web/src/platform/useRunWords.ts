@@ -3,13 +3,17 @@ import { fillText } from './fillText'
 import { formatValue } from './formatValue'
 import {
   eventText,
+  matchedEventText,
   problemText,
   processTitle,
   runParts,
   runStateText,
   stepProblems,
+  runAfter,
   takenTransition,
   taskStateText,
+  waitedEventsText,
+  waitOutput,
   type CallAttempt,
   type InstanceCall,
   type InstanceDetail,
@@ -138,7 +142,7 @@ export function useRunWords(
         return say('changed')
       }
 
-      const after = runs[runs.indexOf(item) + 1]
+      const after = runAfter(runs, item)
       const transition = after === undefined ? undefined : takenTransition(instance, item, after.step)
       const waiting = item.finishedAt === null
       switch (step?.type) {
@@ -162,12 +166,19 @@ export function useRunWords(
           }
           break
         case 'waitEvent': {
-          const event = eventText(t, step) ?? ''
+          const events = waitedEventsText(t, step, locale) ?? ''
           if (item.state === 'waitingForEvent') {
-            return say('eventWaits', { event })
+            return say('eventWaits', { event: events })
           }
-          if (!waiting && transition) {
-            return say(transition.on === 'timeout' ? 'eventTimedOut' : 'eventArrived', { event })
+          if (!waiting) {
+            // The history output names the event that arrived. A row from before it did falls back to the transition.
+            const arrived = waitOutput(item)?.event
+            if (arrived !== undefined) {
+              return say('eventArrived', { event: matchedEventText(t, step, arrived) })
+            }
+            if (transition) {
+              return say(transition.on === 'timeout' ? 'eventTimedOut' : 'eventArrived', { event: events })
+            }
           }
           break
         }

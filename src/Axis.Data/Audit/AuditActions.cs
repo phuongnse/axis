@@ -21,6 +21,8 @@ public static class AuditActions
 
     public const string ProcessFailed = "process.failed";
 
+    public const string ProcessErrorPathTaken = "process.errorPathTaken";
+
     public const string ProcessCancelled = "process.cancelled";
 
     public const string ProcessRetried = "process.retried";
@@ -35,7 +37,13 @@ public static class AuditActions
 
     public const string TaskReassigned = "task.reassigned";
 
+    public const string TaskPersonAdded = "task.personAdded";
+
     public const string TaskExpired = "task.expired";
+
+    public const string TaskClosed = "task.closed";
+
+    public const string TaskCancelled = "task.cancelled";
 
     public const string ConnectorCallStaged = "connector.callStaged";
 

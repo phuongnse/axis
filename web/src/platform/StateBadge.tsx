@@ -8,6 +8,7 @@ import {
 import { Tooltip } from 'antd'
 import type { ComponentType } from 'react'
 import { runStateText, runStateTone, type RunState } from './inspection'
+import type { ColourName } from './designTokens'
 import { toneIconColours } from './statusTones'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -18,9 +19,16 @@ const icons: Record<RunState, ComponentType> = {
   running: ClockCircleOutlined,
   waitingForEvent: ClockCircleOutlined,
   waitingForPerson: ExclamationOutlined,
+  waiting: ClockCircleOutlined,
   failed: CloseOutlined,
   cancelled: MinusOutlined,
 }
+
+/**
+ * The icon colour of a state that is not its tone's. A waiting block has the `neutral` tone, whose icon would be `text`,
+ * and draws its clock in `infoText`, see docs/reference/process-inspector-widget.md#process-graph.
+ */
+const iconColourOverrides: Partial<Record<RunState, ColourName>> = { waiting: 'infoText' }
 
 /**
  * A step's run state as an icon on a disc of `surface`, in its tone's icon colour, see
@@ -55,7 +63,7 @@ export function StateBadge({
           height: spacing.lg,
           borderRadius: '50%',
           background: colour.surface,
-          color: colour[toneIconColours[tone]],
+          color: colour[iconColourOverrides[state] ?? toneIconColours[tone]],
           fontSize: spacing.md,
         }}
       >

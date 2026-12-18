@@ -22,12 +22,14 @@ never leaves an instance half moved.
   token on the work item, and the step's commit checks that the token is still the worker's. When a
   lease expires, another worker can claim the item.
 - **Failure.** A failing step rolls back. A following transaction records the error in the history
-  and sets the instance to `failed`. No step is retried. A `callConnector` step retries its call
+  and sets the instance to `failed`, unless the step takes an error path. No step is retried. A `callConnector` step retries its call
   under its retry policy, see [Connector calls](connector-and-package-calls.md#connector-calls), and so does a package operation
   step, see [Package operations](connector-and-package-calls.md#package-operations). An operator can retry a `failed` instance, see
   [Retry](process-operator-commands.md#retry).
-- **Error paths.** _(planned for M38)_ A step that names an error path for its kind of failure takes
-  it instead of failing its path, see [Paths](#paths).
+- **Error paths.** A step on the main line of steps that names an error path for its kind of failure
+  takes it instead of failing its instance, see [When a step fails](#when-a-step-fails).
+- **Error paths inside a block.** A step on a path inside a block does the same,
+  see [Paths](#paths).
 - **Work item errors.** When a work item's handler throws, its writes roll back. A following
   transaction, still checked against the claim token, deletes the item and calls the handler's
   failure callback with the error, and the item is not retried. A worker that crashes or stops before
@@ -110,6 +112,7 @@ sequenceDiagram
 | Decision              | Its branches in order, taking the first `when` that is true. A `when` that gives `null` counts as false. When no branch is true, it takes `otherwise`                                                                                                                                                                                              | `running` on the next step                                              | `process.stepCompleted` with details `{ "step", "next" }`                                                                                                                                                     | The next step's                                                                                                    |
 | `updateRecord`        | Each `set` expression                                                                                                                                                                                                                                                                                                                              | `running` on its `next` step                                            | `record.updated` for the subject record, with the instance id and details `{ "version", "fields" }` as the [record API](record-audit.md#audit-records-and-history) writes them, then `process.stepCompleted` | The next step's                                                                                                    |
 | `createRecord`        | Each `set` expression, on the record or, in a process without a subject, on its parameters. A value that fails at run time fails the step                                                                                                                                                                                                         | `running` on its `next` step                                            | `record.created` for the new record, with the instance id and details `{ "version" }`, then `process.stepCompleted`                                                                                          | The next step's                                                                                                    |
+| `setVariables`        | Each `set` expression, on the record or, in a process without a subject, on its parameters. A value that fails at run time fails the step and writes no variable                                                                                                                                                                                  | `running` on its `next` step, with its `variables` written              | `process.stepCompleted`                                                                                                                                                                                      | The next step's                                                                                                    |
 | `callConnector`       | Each `input` expression. A required input that gives `null` fails the step                                                                                                                                                                                                                                                                         | `waiting` on the step                                                   | `connector.callStaged` with details `{ "step", "connector", "operation", "operationId" }`                                                                                                                     | A `connector.call` item for its call                                                                               |
 | Package operation     | Each `input` expression. A required input that gives `null` fails the step                                                                                                                                                                                                                                                                         | `waiting` on the step                                                   | `operation.staged` with details `{ "step", "package", "version", "operation", "operationId" }`                                                                                                                | A `package.call` item for its call                                                                                 |
 | `raiseEvent`          | Each `fields` expression. A payload field that gives `null` is stored as `null`                                                                                                                                                                                                                                                                    | `running` on its `next` step                                            | `process.stepCompleted`                                                                                                                                                                                       | The next step's                                                                                                    |
@@ -196,7 +199,9 @@ step's `timeout.next`, with the next revision. The item writes the history row `
 `{ "step", "next" }`, and the work item of the next step. An item whose instance moved on, was
 cancelled or is missing is deleted with no other write. A `process.timer` item that throws is rolled
 back, and a following transaction sets the waiting instance to `failed`, writes a history row with the
-error and the audit record `process.failed`, as for a step.
+error and the audit record `process.failed`, as for a step. An item that names a path resumes that path
+the same way, at the path's revision, and one that throws fails the path, cancels the block's other live
+paths and fails the instance, see [Paths](#paths).
 
 #### When a step fails
 
@@ -223,8 +228,21 @@ See [Step errors](process-inspection.md#step-errors-in-inspection). The failure 
 Warning level with the step name, the instance id and the same fixed text as the history row. A failed
 work item is logged with its exception type only.
 
-**Error path.** _(planned for M38)_ A step with an `onError` entry for its kind of failure does not fail
-its path in this transaction. It takes the error path, see [Paths](#paths).
+**Error path.** A step on the main line of steps with an `onError` entry for its kind of failure does
+not fail its instance in this transaction. The kind comes from the failure: a failed expression is
+`expression`, a refused record write is `record`, a reached limit is `limit` and a failed connector or
+package call is `call`. Any other failure, such as an exception, matches only `any`. An entry that
+names the kind wins. Otherwise the `any` entry applies, wherever it is in the list. The transaction
+that would fail the instance sets it `running` on the entry's `next` instead, with the next revision.
+The history row keeps the error and its code, and its output is `{ "error", "next" }`, where `error`
+is the kind of the entry taken. The transaction writes the audit record `process.errorPathTaken` with
+details `{ "step", "error", "next" }` and the actor `system` in place of `process.failed`, and queues
+the work item of the next step. A failed call is still settled `failed` and still writes
+`connector.called` or `operation.called`. A step with no matching entry fails the instance as above.
+A call left `unknown` takes no error path, because it has not failed, and neither do an operator's
+[resolve as failed](process-operator-commands.md#resolve), a `process.timer` resume that throws and a
+child that an operator cancelled. They fail the instance. When the transaction cannot read the
+instance's release, the instance fails too, and an operator can retry it.
 
 ## Paths
 
@@ -255,7 +273,11 @@ for it as written. This section says what changes when paths run at once.
   its path, and it is skipped when that path is missing or not `running`.
 - **Going on.** The transaction that ends a path checks the rule of the block it belongs to. When the
   rule holds, it resumes the path that waits on the block, on the block's `next`, with the next
-  revision. A path that ends does not start a path outside its block.
+  revision. A path that ends does not start a path outside its block. The `parallel` step and the `end`
+  of a path write no audit record. When the block goes on, its transaction writes the block step's
+  history row `{ "next" }`, the audit record `process.stepCompleted` with the details `{ "step", "next" }`
+  and the actor `system`, and the next item. A block with no branch to run does the same at once, and so does a
+  `repeat` step with no pass to run.
 - **Cancelling.** The transaction that finds the rule holding also cancels the paths of the block that
   still run. Each live sibling path and its descendants become `cancelled`, their open tasks become
   `closed`, their `pending` calls become `cancelled`, their work items are deleted, and one history row
@@ -272,7 +294,12 @@ for it as written. This section says what changes when paths run at once.
   `process.timer` item for the path that waits on the repeat, and its resume starts the next pass. With
   `atOnce`, the first `atOnce` passes start together, the others wait for their turn, and each pass that
   ends starts the next waiting one. A `forEach` or `times` repeat also records the number of its passes in its
-  history row, as `totalPasses`, see [history output](process-tables.md#history-output). When the repeat ends,
+  history row, as `totalPasses`, see [history output](process-tables.md#history-output). A `while` repeat
+  checks its condition when it starts, and runs no pass when it is not true. When a `while` or `until` pass
+  ends, its transaction checks the condition, then `maxPasses`, `maxTime` and `Worker:MaxRepeatPasses`, and
+  only then inserts the next pass and starts it. A limit that is reached fails the pass's `end` step with
+  `limit`, so the repeat's `onError` entry for `limit` can take it. `maxTime` counts from the creation of the
+  first pass's row, by the database clock. When the repeat ends,
   the transaction cancels the passes still running, as under Cancelling.
 - **Gathering.** A pass that ends without a skip stores the value of `gather` in the `gathered` column
   of its path row. When the repeat ends, its transaction writes the values to the variable in the order
@@ -291,13 +318,26 @@ for it as written. This section says what changes when paths run at once.
 - **No error path.** A path whose step names no entry for its kind becomes `failed`. Its block then
   cancels the paths that still run, as under Cancelling, and takes its own `onError` for the same kind
   of failure. When the block has none, the path that waits on the block fails in turn. The root path
-  fails the instance, as [When a step fails](#when-a-step-fails) says.
+  fails the instance, as [When a step fails](#when-a-step-fails) says. A path failed by a timer resume that
+  throws, or by a cancelled child, takes no error path, and neither does its block, as
+  [When a step fails](#when-a-step-fails) says of the main line.
+- **Retry.** An operator's retry of an instance that failed inside a block runs again only the failed
+  path and the paths that its failure cancelled. Each becomes `running` at the step it was at, the
+  instance becomes `waiting` on the block again, and a path that had ended keeps its state, history
+  and tasks. See [Retry](process-operator-commands.md#retry).
 - **Limits.** Four limits keep an instance bounded, as [limits](process-blocks.md#limits) say. A limit
   at run time fails the step that would pass it with the error kind `limit`, so an `onError` entry can
   take it, and each has its [worker setting](#worker-settings):
-  - `Worker:MaxPathsAtOnce` bounds the paths that an instance runs at once, across all its blocks.
+  - `Worker:MaxPathsAtOnce` bounds the paths that an instance runs at once, across all its blocks. A
+    `parallel` step adds the instance's `running` and `waiting` paths to the branches it would start,
+    and the root path, which has no row, is not counted. A `repeat` step adds the passes it starts at
+    once, which is one pass, or `atOnce` passes, and not the passes waiting for their turn. Over the
+    limit, the step fails and starts no path.
   - `Worker:MaxRepeatItems` bounds the items of a `forEach` and the `times` of a repeat.
-  - `Worker:MaxRepeatPasses` bounds the passes of one repeat.
+  - `Worker:MaxRepeatPasses` bounds the passes of one repeat. A `repeat` step reads its items, then
+    checks the items limit and then the passes limit, before it writes a path. Over either, it fails
+    and starts no path. A `while` or `until` repeat has no list of items, so it checks this limit each
+    time another pass is due, after `maxPasses` and `maxTime`.
   - Depth has no worker setting. It is a compile check, `AXC0379` in
     [compile checks](process-blocks.md#compile-checks), because the publisher cannot read a worker's
     settings.
@@ -366,20 +406,17 @@ does not hold back the tenant's work items.
 | `Worker:Quantum`              | `10`                    | The work items a tenant of weight 1 runs in one turn, see [fair share](worker-scheduling.md#fair-share). It must be at least 1.                                                                                                                                                               |
 | `Worker:DeliveryAttempts`     | `5`                     | Failures of a delivery before it becomes a [dead letter](process-events.md#dead-letters). It must be at least 1.                                                                                                                                                                              |
 | `Worker:StatementTimeout`     | `00:01:00`              | The `statement_timeout` of every transaction a work item runs. A statement past it fails the attempt, so the item is retried like any other failure of its kind, and a delivery counts it toward its dead letter. A value that is not a duration of at least one millisecond stops the start. |
-| `Worker:MaxPathsAtOnce` _(planned for M38)_ | `100` | The paths one instance runs at once, across all its blocks, see [limits](#paths). It must be at least 1. |
-| `Worker:MaxRepeatItems` _(planned for M38)_ | `1000` | The items of a `forEach` repeat, and the `times` of a repeat, see [limits](#paths). It must be at least 1. |
-| `Worker:MaxRepeatPasses` _(planned for M38)_ | `1000` | The passes of one repeat, see [limits](#paths). It must be at least 1. |
+| `Worker:MaxPathsAtOnce` | `100` | The paths one instance runs at once, across all its blocks, see [limits](#paths). It must be at least 1. |
+| `Worker:MaxRepeatItems` | `1000` | The items of a `forEach` repeat, and the `times` of a repeat, see [limits](#paths). It must be at least 1. |
+| `Worker:MaxRepeatPasses` | `1000` | The passes of one repeat, see [limits](#paths). It must be at least 1. |
 | `Notifications:RetentionDays` | `90`                    | How many days the worker keeps [in-app notifications](notifications.md#in-app-notifications). A value that is not a whole number of at least 1 stops the worker at start.                                                                                                                    |
 | `Health:Urls`                 | `http://127.0.0.1:5208` | The address of the worker's health endpoints, `/health/live` and `/health/ready`. It serves nothing else.                                                                                                                                                                                     |
 
 As environment variables they are `Worker__LeaseDuration`, `Worker__PollInterval`,
 `Worker__IdlePollCeiling`, `Worker__Concurrency`, `Worker__Quantum`, `Worker__MetricsInterval`,
-`Worker__DeliveryAttempts`, `Worker__StatementTimeout`, `Notifications__RetentionDays` and
-`Health__Urls`. What the health endpoints answer is in
+`Worker__DeliveryAttempts`, `Worker__StatementTimeout`, `Worker__MaxPathsAtOnce`, `Worker__MaxRepeatItems`, `Worker__MaxRepeatPasses`,
+`Notifications__RetentionDays` and `Health__Urls`. What the health endpoints answer is in
 [health checks](../architecture.md#health-checks).
-
-**Limits.** _(planned for M38)_ As environment variables the three limits are `Worker__MaxPathsAtOnce`,
-`Worker__MaxRepeatItems` and `Worker__MaxRepeatPasses`.
 
 ### Worker metrics
 

@@ -41,6 +41,14 @@ step runs or a moment that an expression gives:
 - If the resume itself throws, the waiting instance is marked `failed`, with a history error and a
   `process.failed` audit record, because the deleted item would otherwise leave the instance waiting
   for ever. An operator retry then runs the timer step again.
+- **On a path.** A `timer` step on a branch of a `parallel` block sets only its path `waiting`. Its
+  `process.timer` item names the path in `path_id` and holds the path's revision in `revision`. The
+  item resumes that path at `next`, a step of the same branch, only while the path still waits at that
+  revision, and queues the path's next `process.step` item. The history row carries the path's id.
+  The instance stays `waiting` on the block and the other paths are not touched. If the resume throws,
+  the path becomes `failed`, with a history error and a `process.failed` audit record. The block's
+  other live paths are then cancelled and the instance fails, as when a step of a path fails. See
+  [paths](process-execution.md#paths).
 - A test scenario's `advanceTime` runs due `process.timer` items, as it runs
   other due work. A timer also runs after an action when its time has already
   passed on the scenario clock. A scenario never makes a timer due early.
@@ -94,22 +102,42 @@ Events are raised by `raiseEvent` steps and by an inbound endpoint call that nam
   match and resumes the instance at `next`.
 - **One use.** `axis.process_event_matches` holds one row per instance and
   occurrence, with a unique key on both. So an occurrence wakes an instance
-  once, also in a later pass of a loop.
+  once, also in a later pass of a loop. On paths, it wakes at most one path of an
+  instance, so two branches that wait for the same event on one record need two
+  occurrences.
 - **Timeout.** The `process.timer` item resumes the instance at
   `timeout.next`, by the same revision check, and writes the
   `process.stepCompleted` audit record as a timer resume does. An item that
   finds the instance moved on changes nothing. The event and the timeout race,
   and the first to commit wins.
-- **The first of several events.** _(planned for M38)_ A step may hold `events`, a list of
+- **On a path.** A `waitEvent` step on a branch of a `parallel` block goes on at once when it finds a
+  match, as above. Otherwise only its path waits, and the instance stays `waiting` on the block. With a
+  `timeout`, the `process.timer` item names the path and the path's revision. Event delivery also lists
+  the waiting paths of an instance that waits on a block, and resumes a path that waits for the
+  occurrence's event at the entry's `next`, a step of the same branch, only while the path waits in the same
+  step at the same revision. The timeout resumes the path at `timeout.next` by the same revision check.
+  The event and the timeout race on the path's revision, and the first to commit wins. The history
+  row carries the path's id. See [paths](process-execution.md#paths).
+- **The first of several events.** A step may hold `events`, a list of
   `{ "event", "when", "next" }`, in place of `event`, `when` and `next`. Each entry names an event about the
-  subject record, and each of its `when`s is checked as above. The step takes the earliest match across all
-  the entries and goes to that entry's `next`. Its history output adds the matched `event`. An event named
-  twice in `events` is `AXC0391`.
-- History output: `{ "state": "waiting" }` when it waits, `{ "next", "eventId" }` for a match and
-  `{ "next", "timeout": true }` for a timeout.
-- **Graph and Studio.** The instance graph shows the step as `waitEvent`, with a transition to `next`
-  and one marked `timeout`. Studio's palette offers the step, and a new step starts with an empty
-  `event` and `next`.
+  subject record, and each entry's `event` and `when` are checked as above, at `/steps/{i}/events/{j}/event`
+  and `/steps/{i}/events/{j}/when`. An entry's `next` names a step as `next` does, and a name that is no step is
+  `AXC0070` at `/steps/{i}/events/{j}/next`. The step takes the earliest match across all the entries and goes
+  to that entry's `next`. A `label` may sit beside `events`, as beside `event`. A step written with one `event`
+  is the same as a list with one entry.
+  - `AXC0391` is reported at `/steps/{i}` when the step has both `event` and `events`, or neither, when `events`
+    is empty, or when a `when` or `next` sits beside `events`.
+  - An event named by two entries, ignoring letter case, is `AXC0391` at the later entry,
+    `/steps/{i}/events/{j}`.
+  - A later occurrence of another listed event leaves the instance where it is, whether event delivery wakes it
+    or the step finds the occurrence when it runs, since the instance has gone on at the first match.
+- History output: `{ "state": "waiting" }` when it waits, `{ "next", "event", "eventId" }` for a match, where
+  `event` is the matched entry's event, and `{ "next", "timeout": true }` for a timeout.
+- **Graph and Studio.** The instance graph shows the step as `waitEvent`. A wait for one event has a
+  transition to `next` and, with a `timeout`, one marked `timeout`. A wait for two or more events has no
+  step-level event, one transition for each entry marked `event:<name>`, and then the timeout transition, see
+  [process inspection](process-inspection.md#instance-detail). Studio's palette offers the step, and a new step
+  starts with an empty `event` and `next`. Studio cannot edit `events` yet and draws no edges for its entries.
 
 ## Sub-process step
 
@@ -146,7 +174,10 @@ A `subProcess` step starts another process, its child, and waits until the child
   [start from a trigger](process-events.md#starts-from-triggers) does, as
   `system`, and sets the parent `waiting`. The child is pinned to the
   parent's release, not the active one. Its instance row holds
-  `parent_instance_id` and `parent_step`. The `process.started` audit record
+  `parent_instance_id` and `parent_step`. A step on a branch of a
+  [`parallel` block](process-blocks.md#parallel-step) also records its path in
+  `parent_path_id`, and sets that path `waiting` while the instance stays
+  `waiting` on the block. The `process.started` audit record
   adds `"parentInstanceId"`. The parent's waiting step writes no audit record
   of its own: the child's `process.started` record stands for it.
 - **Cannot start.** A child that already runs for that record, whose
@@ -155,8 +186,12 @@ A `subProcess` step starts another process, its child, and waits until the child
   value.
 - **End.** A child that completes queues a `process.resume` item for its
   parent. The item resumes the parent at `next`, by the revision check, and
-  writes the `process.stepCompleted` audit record as `system`. An item for a
-  parent that is not waiting on that child is logged and discarded.
+  writes the `process.stepCompleted` audit record as `system`. A child with a
+  `parent_path_id` resumes only that path, on `next` within the branch, and the
+  instance stays `waiting` on the block, see [Paths](process-execution.md#paths).
+  An item for a parent that is not waiting on that child is logged and
+  discarded, and so is one for a path that is no longer `waiting` on the step,
+  such as a path that its block cancelled.
 - **Failure.** A child that fails leaves the parent `waiting`, and an operator
   retries the child. When the retried child completes, the `process.resume`
   item resumes the parent at `next`. The inspector shows
@@ -164,14 +199,18 @@ A `subProcess` step starts another process, its child, and waits until the child
   when the parent is `waiting` on that step for this child. The error is
   fixed, `The sub-process of the step '{step}' was cancelled.`, and the
   history row's output is `{ "childInstanceId" }`. The audit record
-  `process.failed` is written as `system`.
+  `process.failed` is written as `system`. On a branch the cancelled child fails
+  its path with the same error, and through the path the block, as a failed
+  step of a path does: the block's live paths are cancelled with their open
+  tasks `closed`, and the instance fails.
 - **Cancel.** Cancelling the parent cancels its `running` and `waiting`
   children, in the same transaction, see
   [Cancel](process-operator-commands.md#cancel). The parent ends `cancelled`, not
   `failed`.
 - History output: `{ "state": "waiting", "childInstanceId" }`, then
   `{ "next", "childInstanceId" }`, or `{ "childInstanceId" }` with the error
-  when a cancelled child fails the step.
+  when a cancelled child fails the step. On a branch each row carries the
+  path's id.
 - The instance detail graph shows the step as an `operation` step.
 
 ## Loops
@@ -185,16 +224,17 @@ it. See [Compile checks](processes.md#compile-checks).
 - Each pass writes its own history rows, told apart by `revision`.
 - **Calls in a loop.** A step stages one connector call or one package call
   per pass. The unique index of `axis.connector_calls` and
-  `axis.package_calls` is on (`process_instance_id`, `step`,
+  `axis.package_calls` is on (`process_instance_id`, `path_id`, `step`,
   `staged_revision`), where `staged_revision` is the instance revision the
-  step ran at. An operator retry stages the latest call of the step again,
+  step ran at, for the root path. An operator retry stages the latest call of the step again,
   under the same operation identity, and sets its `staged_revision` to the
   revision the step runs at again. Resolve finds its call by id. The
   inspector lists every pass's calls, oldest first.
 - **Service desk.** A reopened ticket loops back to the agent's resolve task,
   and its status goes back to `assigned`.
-- **Repeats.** _(planned for M38)_ A [repeat step](process-blocks.md#repeat-step) needs no waiting step in
-  its loop, because its own limits end it.
+- **Repeats.** _(planned for M38)_ In a [repeat step](process-blocks.md#repeat-step)'s body, a transition
+  back to the body's `start` needs no waiting step, because the repeat's own limits end it. Any other
+  cycle in the body is a loop, as it is outside a block.
 
 ## Create record operation
 

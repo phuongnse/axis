@@ -14,7 +14,7 @@ namespace Axis.Processes.Instances;
 /// triggers on its event in the application's active release, then wakes the process instances that
 /// wait for it. A first transaction takes the record's event lock, then reads the occurrence, the
 /// active release with its triggers, and the instances <c>waiting</c> in a <c>waitEvent</c> step for
-/// the event on the occurrence's record. With no occurrence, or with neither a trigger nor a waiting
+/// the event on the occurrence's record, and the waiting paths of an instance that waits on a block that wait for it in such a step. With no occurrence, or with neither a trigger nor a waiting
 /// instance, the item is deleted with no other write. A missing active release gives no trigger and
 /// still wakes the waiting instances. Each trigger then gets its own transaction,
 /// which checks the claim and extends the lease, and inserts the trigger's receipt in
@@ -37,7 +37,9 @@ namespace Axis.Processes.Instances;
 /// <c>axis.process_event_matches</c> and resumes the instance at the step's <c>next</c>, with the
 /// history row, the <c>process.stepCompleted</c> audit record and the instance's next
 /// <c>process.step</c> item. A match that already exists skips the wake, so a delivery run again wakes
-/// nothing twice. An instance whose timeout resumed it first is no longer waiting and is skipped. A
+/// nothing twice. An instance or a path whose timeout resumed it first is no longer waiting and is skipped. A wake of a path
+/// resumes that path alone, at its revision, and the instance stays <c>waiting</c> on the block. An occurrence is used once per instance,
+/// so it wakes at most one of its paths. A
 /// wake that fails is counted like a trigger: after the failed transaction has rolled back, a
 /// transaction of its own counts it in <c>axis.delivery_failures</c> for the instance and the event.
 /// At the limit it writes an <c>open</c> dead letter that names the instance's process and the
@@ -333,7 +335,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
 
     /// <summary>
     /// Finds the instances that wait in a <c>waitEvent</c> step for the occurrence's event on its
-    /// record, earliest first. A step counts when its event is the occurrence's, ignoring letter case,
+    /// record, earliest first. A step counts when any of its events is the occurrence's, ignoring letter case,
     /// in the release the instance is pinned to. Only an instance created at or before the
     /// occurrence's <c>raised_at</c> counts, as a <c>waitEvent</c> step uses only occurrences raised
     /// at or after the instance's creation. An item that names an instance keeps that instance only.
@@ -371,16 +373,58 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
         foreach (var candidate in candidates)
         {
             var model = await models.GetAsync(context, candidate.ReleaseId, cancellationToken);
-            if (model.Processes.FirstOrDefault(process => process.Id == candidate.ProcessId) is { } process
-                && process.TryGetStep(candidate.Step, out var step)
-                && step is WaitEventStepModel waitStep
-                && string.Equals(waitStep.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase))
+            if (model.Processes.FirstOrDefault(process => process.Id == candidate.ProcessId) is not { } process
+                || !process.TryGetStep(candidate.Step, out var step))
             {
-                waiting.Add(candidate);
+                continue;
+            }
+
+            if (step is WaitEventStepModel waitStep)
+            {
+                if (WaitsFor(waitStep, occurrence))
+                {
+                    waiting.Add(candidate);
+                }
+            }
+            else if (step is ParallelStepModel or RepeatStepModel)
+            {
+                // An instance that waits on a block or a repeat waits for the events of its waiting paths. A path's own step and revision are what the wake checks.
+                foreach (var (pathId, pathStep, pathRevision) in await WaitingPathsAsync(context, candidate.Id, cancellationToken))
+                {
+                    if (process.TryFindStep(pathStep, out var onPath) && onPath is WaitEventStepModel pathWait && WaitsFor(pathWait, occurrence))
+                    {
+                        waiting.Add(candidate with { Step = pathStep, Revision = pathRevision, PathId = pathId });
+                    }
+                }
             }
         }
 
         return waiting;
+    }
+
+    private static bool WaitsFor(WaitEventStepModel step, StoredEvent occurrence) =>
+        step.Events.Any(entry => string.Equals(entry.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Lists the <c>waiting</c> paths of an instance, with the step and revision each waits at, in id order.</summary>
+    private static async Task<IReadOnlyList<(Guid Id, string Step, long Revision)>> WaitingPathsAsync(
+        WorkItemContext context,
+        Guid instanceId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT id, step, revision FROM axis.process_paths WHERE process_instance_id = @instance AND state = @waiting AND step IS NOT NULL ORDER BY id",
+            context.Connection,
+            context.Transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        var paths = new List<(Guid, string, long)>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            paths.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return paths;
     }
 
     private static async Task<HashSet<Guid>> DeadLetteredInstancesAsync(
@@ -457,9 +501,9 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
     }
 
     /// <summary>
-    /// Reloads the instance and, while it still waits in the listed step at the listed revision, evaluates the
-    /// step's <c>when</c> on the instance's release, records the match and resumes the instance at the
-    /// step's <c>next</c>. Returns the reason the wake was skipped, or the step it resumed at. A skip may leave writes
+    /// Reloads the instance, or the path of a wake of a path, and, while it still waits in the listed step at the listed revision, finds the
+    /// step's entry for the occurrence's event, evaluates its <c>when</c> on the instance's release, records
+    /// the match and resumes the instance or the path at the entry's <c>next</c>. Returns the reason the wake was skipped, or the step it resumed at. A skip may leave writes
     /// in the transaction, which the caller rolls back.
     /// </summary>
     private async Task<(string? Skipped, string? Next)> ResumeAsync(
@@ -469,22 +513,43 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
         CancellationToken cancellationToken)
     {
         var instance = await ProcessSteps.LoadAsync(context.Transaction, waiting.Id, cancellationToken);
-        if (instance is not { State: ProcessStarts.Waiting } || instance.Step != waiting.Step || instance.Revision != waiting.Revision)
+        LoadedPath? path = null;
+        if (waiting.PathId is { } pathId)
+        {
+            // The instance waits on the path's block, and the path waits in the listed step at the listed revision.
+            path = await ProcessPaths.LoadAsync(context.Transaction, pathId, cancellationToken);
+            if (instance is not { State: ProcessStarts.Waiting }
+                || path is not { State: ProcessStarts.Waiting }
+                || path.InstanceId != waiting.Id
+                || path.Step != waiting.Step
+                || path.Revision != waiting.Revision
+                || !string.Equals(path.Block, instance.Step, StringComparison.OrdinalIgnoreCase))
+            {
+                return ("the path no longer waits in the step", null);
+            }
+        }
+        else if (instance is not { State: ProcessStarts.Waiting } || instance.Step != waiting.Step || instance.Revision != waiting.Revision)
         {
             return ("the instance no longer waits in the step", null);
         }
 
         var model = await models.GetAsync(context, instance.ReleaseId, cancellationToken);
         if (model.Processes.FirstOrDefault(candidate => candidate.Id == instance.ProcessId) is not { } process
-            || !process.TryGetStep(instance.Step, out var step)
+            || !process.TryFindStep(waiting.Step, out var step)
             || step is not WaitEventStepModel waitStep)
         {
             return ("the step is not a waitEvent step", null);
         }
 
-        if (waitStep.When is { } when)
+        var entry = waitStep.Events.FirstOrDefault(candidate => string.Equals(candidate.Event, occurrence.Event, StringComparison.OrdinalIgnoreCase));
+        if (entry is null)
         {
-            var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, waitStep.Event, StringComparison.OrdinalIgnoreCase));
+            return ("the step does not wait for this event", null);
+        }
+
+        if (entry.When is { } when)
+        {
+            var awaited = model.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, entry.Event, StringComparison.OrdinalIgnoreCase));
             if (awaited is null)
             {
                 return ("the release has no such event", null);
@@ -496,27 +561,32 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             }
         }
 
-        if (!await ProcessEvents.TryInsertMatchAsync(context.Transaction, instance.Id, occurrence.Id, instance.Step, cancellationToken))
+        if (!await ProcessEvents.TryInsertMatchAsync(context.Transaction, instance.Id, occurrence.Id, waiting.Step, cancellationToken))
         {
             return ("the instance already used the occurrence", null);
         }
 
-        if (!await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, instance.Step, instance.Revision, waitStep.Next, cancellationToken))
+        // The path's revision guards the resume, so an event and a timeout that race on one path move it once.
+        var resumed = path is null
+            ? await ProcessSteps.TryResumeCallAsync(context.Transaction, instance.Id, instance.Step, instance.Revision, entry.Next, cancellationToken)
+            : await ProcessPaths.TryResumeAsync(context.Transaction, instance.Id, path.Id, waiting.Step, entry.Next, null, waiting.Revision, cancellationToken) is not null;
+        if (!resumed)
         {
-            return ("the instance moved on", null);
+            return (path is null ? "the instance moved on" : "the path moved on", null);
         }
 
         await ProcessSteps.InsertHistoryAsync(
             context.Transaction,
             new StepOccurrence(
                 instance.Id,
-                instance.Step,
-                instance.Revision,
+                waiting.Step,
+                waiting.Revision,
                 new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
-                new JsonObject { ["next"] = waitStep.Next, ["eventId"] = occurrence.Id },
+                new JsonObject { ["next"] = entry.Next, ["event"] = entry.Event, ["eventId"] = occurrence.Id },
                 null,
                 null,
-                instance.Now),
+                instance.Now,
+                PathId: path?.Id),
             cancellationToken);
         await AuditRecords.AppendAsync(
             context.Transaction,
@@ -527,7 +597,7 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
                 instance.SubjectEntityId,
                 instance.SubjectId,
                 instance.Id,
-                new JsonObject { ["step"] = instance.Step, ["next"] = waitStep.Next }),
+                new JsonObject { ["step"] = waiting.Step, ["next"] = entry.Next }),
             cancellationToken);
         await WorkItemQueue.EnqueueAsync(
             context.Connection,
@@ -536,8 +606,9 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
             ProcessStarts.StepWorkItemKind,
             DateTimeOffset.UtcNow,
             cancellationToken,
-            processInstanceId: instance.Id);
-        return (null, waitStep.Next);
+            processInstanceId: instance.Id,
+            pathId: path?.Id);
+        return (null, entry.Next);
     }
 
     /// <summary>
@@ -655,5 +726,8 @@ internal sealed partial class EventDeliveryHandler(ReleaseModelCache models, Del
     private partial void LogLostClaim(Guid itemId, Guid? eventId);
 }
 
-/// <summary>An instance <c>waiting</c> in a <c>waitEvent</c> step for an event, with the step and revision it waits at.</summary>
-internal sealed record WaitingInstance(Guid Id, Guid ProcessId, Guid ReleaseId, string Step, long Revision);
+/// <summary>
+/// An instance <c>waiting</c> in a <c>waitEvent</c> step for an event, with the step and revision it waits at. For a <c>waitEvent</c> step
+/// on a path of a block, <paramref name="PathId"/> names the path, and the step and revision are the path's.
+/// </summary>
+internal sealed record WaitingInstance(Guid Id, Guid ProcessId, Guid ReleaseId, string Step, long Revision, Guid? PathId = null);

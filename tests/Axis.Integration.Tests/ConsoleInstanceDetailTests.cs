@@ -28,7 +28,7 @@ public sealed class ConsoleInstanceDetailTests(TaskApiFixture fixture) : IClassF
         using var _ = body;
         var root = body.RootElement;
         Assert.Equal(
-            ["id", "process", "processTitleKey", "subjectEntity", "subjectId", "subjectLabel", "releaseId", "releaseNumber", "state", "step", "createdAt", "endedAt", "timerDueAt", "startedBy", "input", "result", "parent", "subProcesses", "graph", "path", "tasks", "calls", "commands", "studio"],
+            ["id", "process", "processTitleKey", "subjectEntity", "subjectId", "subjectLabel", "releaseId", "releaseNumber", "state", "step", "revision", "createdAt", "endedAt", "timerDueAt", "startedBy", "input", "result", "variables", "parent", "subProcesses", "graph", "path", "paths", "tasks", "calls", "commands", "studio"],
             root.EnumerateObject().Select(property => property.Name));
         Assert.Equal(instance, root.GetProperty("id").GetGuid());
         Assert.Equal("DepartmentOrder", root.GetProperty("process").GetString());
@@ -122,7 +122,13 @@ public sealed class ConsoleInstanceDetailTests(TaskApiFixture fixture) : IClassF
             ("process", shipLines.Id), ("entity", shipment.Id), ("subject", Guid.NewGuid()), ("id", instance));
         await fixture.ActivateEditedAsync(
             TenantA,
-            (path, content) => path is "entities/shipment.json" or "entities/shipment-line.json" or "processes/ship-lines.json" ? null : content,
+            (path, content) => path switch
+            {
+                "entities/shipment.json" or "entities/shipment-line.json" or "processes/ship-lines.json" or "processes/review-lines.json" or "processes/review-departments.json" or "forms/shipment-review.json" => null,
+                "policies/inspector-access.json" => content.Replace(
+                    "    { \"name\": \"reviewLinesReassign\", \"process\": \"ReviewLines\", \"actions\": [\"reassign\"] },\n", "", StringComparison.Ordinal),
+                _ => content,
+            },
             added: new Dictionary<string, string>
             {
                 ["migrations/0001-drop-shipment.json"] =

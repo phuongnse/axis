@@ -254,6 +254,33 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
     }
 
     [Fact]
+    public async Task A_fail_call_on_a_step_with_a_call_entry_fails_the_call_and_takes_the_error_path_with_the_instance_running()
+    {
+        var tenant = fixture.Tenant;
+        var (_, instanceId) = await fixture.StageAsync("PackageFailHandled", CancellationToken);
+        var callId = await CallIdAsync(instanceId);
+
+        Assert.Equal(WorkItemOutcome.Failed, await fixture.RunCallAsync(CancellationToken));
+
+        Assert.Equal((PackageCalls.Failed, 1, (string?)"System.FormatException", (string?)null), await CallAsync(callId));
+        Assert.Equal((ProcessStarts.Running, 3L, "handled", false), await tenant.InstanceAsync(instanceId));
+        var row = (await tenant.HistoryAsync(instanceId))[1];
+        Assert.Equal(("fail", 2L, "System.FormatException", "handled"), (row.Step, row.Revision, row.Error, row.Next));
+        JsonAssert.Equal(new JsonObject { ["code"] = "exception", ["values"] = new JsonObject() }, JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(new JsonObject { ["error"] = "call", ["next"] = "handled" }, JsonNode.Parse(row.Output!));
+        Assert.Equal(
+            new[] { AuditActions.OperationStaged, AuditActions.OperationCalled, AuditActions.ProcessErrorPathTaken }.Order(StringComparer.Ordinal),
+            (await tenant.SystemAuditActionsAsync(instanceId)).Order(StringComparer.Ordinal));
+        JsonAssert.Equal(
+            new JsonObject { ["step"] = "fail", ["error"] = "call", ["next"] = "handled" },
+            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.ProcessErrorPathTaken)));
+
+        // The next step's item was queued, and it ends the instance on the entry's step.
+        Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync(CancellationToken));
+        Assert.Equal((ProcessStarts.Completed, 4L, "handled", true), await tenant.InstanceAsync(instanceId));
+    }
+
+    [Fact]
     public async Task The_exception_message_and_the_stored_input_appear_nowhere_once_the_call_settles()
     {
         var tenant = fixture.Tenant;

@@ -1,0 +1,14 @@
+{
+  "id": "8e4a1c27-3b5d-4f69-a0d2-6c71e9b3f548",
+  "kind": "form",
+  "name": "ShipmentReview",
+  "formatVersion": 1,
+  "entity": "Shipment",
+  "sections": [
+    {
+      "name": "main",
+      "title": { "textKey": "shipmentReview.main" },
+      "fields": [{ "field": "title" }]
+    }
+  ]
+}

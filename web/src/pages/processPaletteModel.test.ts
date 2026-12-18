@@ -67,6 +67,13 @@ describe('the palette', () => {
       next: '',
       set: {},
     })
+    expect(newStep(entry('setVariables'), 's')).toEqual({
+      name: 's',
+      type: 'operation',
+      operation: 'setVariables',
+      next: '',
+      set: {},
+    })
     expect(newStep(entry('callConnector'), 'c')).toMatchObject({
       connector: { name: '', operation: '' },
       input: {},
@@ -91,6 +98,13 @@ describe('the palette', () => {
     expect(newStep(entry('subProcess'), 's')).toEqual({ name: 's', type: 'subProcess', process: '', next: '' })
     expect(newStep(entry('timer'), 't')).toEqual({ name: 't', type: 'timer', wait: '', next: '' })
     expect(newStep(entry('waitEvent'), 'w')).toEqual({ name: 'w', type: 'waitEvent', event: '', next: '' })
+    expect(newStep(entry('parallel'), 'p')).toEqual({
+      name: 'p',
+      type: 'parallel',
+      branches: [{ name: 'branch1', start: '', steps: [] }],
+      next: '',
+    })
+    expect(newStep(entry('repeat'), 'r')).toEqual({ name: 'r', type: 'repeat', start: '', steps: [], next: '' })
     expect(newStep(entry('end'), 'e')).toEqual({ name: 'e', type: 'end' })
   })
 

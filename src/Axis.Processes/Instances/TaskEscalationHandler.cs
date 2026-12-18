@@ -161,20 +161,31 @@ internal sealed partial class TaskEscalationHandler(ReleaseModelCache models, IT
             output["notificationId"] = notification.Id;
         }
 
-        // The instance keeps waiting on the step, so the row takes its current revision.
-        var instance = await ProcessSteps.LoadAsync(context.Transaction, task.ProcessInstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"The instance of task '{taskId}' is missing.");
+        // The instance, or the path of the task, keeps waiting on the step, so the row takes its current revision.
+        long revision;
+        if (task.PathId is { } pathId)
+        {
+            revision = (await ProcessPaths.LoadAsync(context.Transaction, pathId, cancellationToken))?.Revision
+                ?? throw new InvalidOperationException($"The path of task '{taskId}' is missing.");
+        }
+        else
+        {
+            revision = (await ProcessSteps.LoadAsync(context.Transaction, task.ProcessInstanceId, cancellationToken))?.Revision
+                ?? throw new InvalidOperationException($"The instance of task '{taskId}' is missing.");
+        }
+
         await ProcessSteps.InsertHistoryAsync(
             context.Transaction,
             new StepOccurrence(
                 task.ProcessInstanceId,
                 task.Step,
-                instance.Revision,
+                revision,
                 new JsonObject { ["subjectId"] = task.SubjectId, ["subjectVersion"] = null },
                 output,
                 null,
                 null,
-                await RecordQueries.TransactionTimeAsync(context.Connection, cancellationToken)),
+                await RecordQueries.TransactionTimeAsync(context.Connection, cancellationToken),
+                PathId: task.PathId),
             cancellationToken);
     }
 

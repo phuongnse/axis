@@ -1,0 +1,26 @@
+{
+  "id": "b4c8e1a6-3d52-4f97-8a0b-6e2d9c5f1a73",
+  "kind": "process",
+  "name": "Tally",
+  "title": { "textKey": "processes.tally.title" },
+  "formatVersion": 1,
+  "entity": "Request",
+  "variables": [
+    { "name": "heading", "type": "text" },
+    { "name": "phase", "type": "text" },
+    { "name": "copy", "type": "text" },
+    { "name": "unset", "type": "integer" },
+    { "name": "marks", "type": "text", "list": true }
+  ],
+  "start": "record",
+  "steps": [
+    {
+      "name": "record",
+      "type": "operation",
+      "operation": "setVariables",
+      "set": { "heading": "title", "phase": "status", "copy": "heading" },
+      "next": "done"
+    },
+    { "name": "done", "type": "end" }
+  ]
+}

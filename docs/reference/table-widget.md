@@ -21,7 +21,7 @@ label. A child collection and a `references` field have no column.
   column, an enum too, fits its content and does not wrap, see [tables](tables.md#tables). Every cell
   and the actions column line up at the top, so a row with wrapped text reads along its first line. Number columns sit
   on the right in tabular figures, see [shown values](frontend.md#shown-values).
-- **Updated and Updated by** _(planned, #6251)_. An entity table ends with both, right before its row actions. They
+- **Updated and Updated by.** An entity table ends with both, right before its row actions. They
   read the record's [system fields](record-api.md#system-fields). Both sort, and filter as a date and as text, and
   both move under their row first when room runs out. A data source table has neither, because its rows carry no
   system fields. The widget still has no Columns chooser, as D159 says.

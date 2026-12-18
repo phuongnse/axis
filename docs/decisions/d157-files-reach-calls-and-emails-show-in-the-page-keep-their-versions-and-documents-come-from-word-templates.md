@@ -22,9 +22,9 @@ and keeps every part of it that still holds.
   record write attaches it by its id, and only that user's pending file for that field.
 - **A download goes through the owner record.** It checks the read grant, the record filter and the
   field as a read of that record would.
-- **Images and PDFs show in the page,** with a thumbnail, from an origin of their own that runs no
-  script of Axis's, and every other file comes as an attachment with `nosniff`. SVG and HTML never
-  show inline.
+- **Images and PDFs show in the page,** _(planned for M40)_ with a thumbnail, from an origin of their
+  own that runs no script of Axis's, and every other file comes as an attachment with `nosniff`. SVG
+  and HTML never show inline.
 - **A file keeps its earlier versions.** Replacing a file keeps the one before, up to a number of
   versions, and a person who may update the record lists them and restores one.
 - **Bytes go where a `storage` binding says.** `storage` is a kind of

@@ -1,3 +1,4 @@
+using Axis.Configuration.Compilation;
 using Axis.Configuration.Model;
 using Axis.Expressions.Evaluation;
 using Axis.Expressions.Syntax;
@@ -11,7 +12,10 @@ namespace Axis.Data.Records;
 /// such as <c>department.manager.name</c> reads the records it names through
 /// <see cref="RecordQueries"/>. An aggregate over a <c>references</c> field reads the target
 /// records of the stored set. An aggregate over a path that ends at a collection, such as
-/// <c>count(type.steps)</c>, reads the rows of the record the path reaches.
+/// <c>count(type.steps)</c>, reads the rows of the record the path reaches. Given the pass of a <c>repeat</c> step,
+/// <c>&lt;as&gt;.number</c> and <c>&lt;as&gt;.item</c> are read, and a path through the item, such as
+/// <c>line.item.sku</c>, reads the item's record, once, see
+/// <see href="docs/reference/process-blocks.md#repeat-step">the repeat step</see>.
 /// </summary>
 public static class RecordExpressions
 {
@@ -38,11 +42,13 @@ public static class RecordExpressions
         ExpressionModel expression,
         DateTimeOffset now,
         CancellationToken cancellationToken = default) =>
-        EvaluateAsync(connection, application, entity, record, expression, now, null, cancellationToken);
+        EvaluateAsync(connection, application, entity, record, expression, now, null, null, cancellationToken: cancellationToken);
 
     /// <summary>
     /// Evaluates like the overload without <paramref name="accountability"/>, and
-    /// <c>accountableUser()</c> and <c>decisionTask()</c> give its values.
+    /// <c>accountableUser()</c> and <c>decisionTask()</c> give its values. The <paramref name="names"/> are more
+    /// values the expression reads by name, such as a process's variables. They come after the record's fields and
+    /// collections, and <c>id</c> still wins.
     /// </summary>
     public static async Task<ExpressionEvaluationResult> EvaluateAsync(
         NpgsqlConnection connection,
@@ -52,6 +58,8 @@ public static class RecordExpressions
         ExpressionModel expression,
         DateTimeOffset now,
         ExpressionAccountability? accountability,
+        IReadOnlyDictionary<string, object?>? names,
+        ExpressionPass? pass = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -83,6 +91,16 @@ public static class RecordExpressions
             return InexactRow(application, entity, errors);
         }
 
+        foreach (var (name, value) in names ?? new Dictionary<string, object?>())
+        {
+            subject[name] = (value, true);
+        }
+
+        if (pass is not null)
+        {
+            subject.TryAdd(pass.Name, (ExpressionPass.Key, true));
+        }
+
         // The record's own id comes last, so it wins over a field named id, as in the checker's scope.
         subject["id"] = (record.Id, true);
 
@@ -94,11 +112,44 @@ public static class RecordExpressions
 
         // A prefix is read before the paths that go through it.
         var chains = expression.Check.PathTargets.Keys
-            .Select(member => Chain(member.Target, expression.Check))
-            .DistinctBy(chain => string.Join('.', chain), StringComparer.OrdinalIgnoreCase)
-            .OrderBy(chain => chain.Count);
-        foreach (var chain in chains)
+            .Select(member => (Chain: Chain(member.Target, expression.Check), AtPass: pass is not null && StartsAtPass(member, expression.Check, pass)))
+            .DistinctBy(entry => string.Join('.', entry.Chain), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(entry => entry.Chain.Count);
+        foreach (var (chain, atPass) in chains)
         {
+            if (atPass && pass is not null)
+            {
+                // `line` alone has nothing to read. `line.item` is the pass's item, read as a reference's target is.
+                if (chain.Count == 1)
+                {
+                    continue;
+                }
+
+                if (chain.Count == 2)
+                {
+                    if (!string.Equals(chain[1], "item", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException($"'{chain[1]}' is not a reference of the pass '{pass.Name}'.");
+                    }
+
+                    if (pass.ItemEntity is { } itemEntity && pass.ItemId is { } itemId)
+                    {
+                        var (itemInexact, item) = await LoadAsync(connection, application, loaded, itemEntity, itemId, cancellationToken);
+                        if (itemInexact is not null)
+                        {
+                            return itemInexact;
+                        }
+
+                        if (item is { } itemHit)
+                        {
+                            reached[string.Join('.', chain)] = (itemEntity, itemHit.Row);
+                        }
+                    }
+
+                    continue;
+                }
+            }
+
             (EntityModel Entity, Record Row) owner;
             if (chain.Count == 1)
             {
@@ -123,25 +174,10 @@ public static class RecordExpressions
             var id = Guid.Parse(stored.GetValue<string>());
             var target = application.FindEntity(reference.Target!.Id)
                 ?? throw new InvalidOperationException("The application has no entity for the reference.");
-            if (!loaded.TryGetValue((target.Id, id), out var found))
+            var (inexactTarget, found) = await LoadAsync(connection, application, loaded, target, id, cancellationToken);
+            if (inexactTarget is not null)
             {
-                if (await RecordQueries.FindRowAsync(connection, target, id, null, cancellationToken) is { } row)
-                {
-                    var values = new List<KeyValuePair<string, object?>>();
-                    foreach (var field in RecordQueries.Columns(target))
-                    {
-                        if (!RecordClrValues.TryFromStored(field, row.Values.GetValueOrDefault(field.Name), out var value))
-                        {
-                            return Inexact(target.Name, field.Name);
-                        }
-
-                        values.Add(KeyValuePair.Create(field.Name, value));
-                    }
-
-                    found = (row, new ExpressionValues(values));
-                }
-
-                loaded[(target.Id, id)] = found;
+                return inexactTarget;
             }
 
             if (found is { } hit)
@@ -190,10 +226,13 @@ public static class RecordExpressions
         }
 
         // The checker gives each step's target as written, so the entity is found ignoring letter case.
+        // The target of a pass's name is not an entity, so the pass answers it.
         ExpressionValues? Resolve(string name, Guid id) =>
-            application.TryGetEntity(name, out var target) && loaded.TryGetValue((target.Id, id), out var found)
-                ? found?.Values
-                : throw new InvalidOperationException($"The record '{id}' of '{name}' was not read before the evaluation.");
+            pass is not null && pass.TryResolve(name, out var passValues)
+                ? passValues
+                : application.TryGetEntity(name, out var target) && loaded.TryGetValue((target.Id, id), out var found)
+                    ? found?.Values
+                    : throw new InvalidOperationException($"The record '{id}' of '{name}' was not read before the evaluation.");
 
         return ExpressionInterpreter.Evaluate(
             expression.Syntax,
@@ -203,6 +242,72 @@ public static class RecordExpressions
             now,
             application.TimeZone,
             accountability: accountability);
+    }
+
+    /// <summary>
+    /// Reads the record, or the row of a child entity, of <paramref name="target"/> with <paramref name="id"/> unless
+    /// <paramref name="loaded"/> has it, and keeps it there, also when there is none. The first value is the error of a stored decimal that cannot be held exactly.
+    /// </summary>
+    private static async Task<(ExpressionEvaluationResult? Inexact, (Record Row, ExpressionValues Values)? Found)> LoadAsync(
+        NpgsqlConnection connection,
+        ApplicationModel application,
+        Dictionary<(Guid Entity, Guid Id), (Record Row, ExpressionValues Values)?> loaded,
+        EntityModel target,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (loaded.TryGetValue((target.Id, id), out var found))
+        {
+            return (null, found);
+        }
+
+        // A pass's item can be a row of a child collection, which has no record columns of its own.
+        var read = application.IsChildEntity(target)
+            ? await RecordQueries.FindChildRowAsync(connection, target, id, null, cancellationToken)
+            : await RecordQueries.FindRowAsync(connection, target, id, null, cancellationToken);
+        if (read is { } row)
+        {
+            var values = new List<KeyValuePair<string, object?>>();
+            foreach (var field in RecordQueries.Columns(target))
+            {
+                if (!RecordClrValues.TryFromStored(field, row.Values.GetValueOrDefault(field.Name), out var value))
+                {
+                    return (Inexact(target.Name, field.Name), null);
+                }
+
+                values.Add(KeyValuePair.Create(field.Name, value));
+            }
+
+            found = (row, new ExpressionValues(values));
+        }
+
+        loaded[(target.Id, id)] = found;
+        return (null, found);
+    }
+
+    /// <summary>
+    /// Whether the path of <paramref name="member"/> starts at the name of <paramref name="pass"/>, going by the target the
+    /// checker recorded for the path's first step. A path that starts at <c>outer</c> never does.
+    /// </summary>
+    private static bool StartsAtPass(MemberNode member, ExpressionCheckResult check, ExpressionPass pass)
+    {
+        while (!check.OuterReads.Contains(member))
+        {
+            if (member.Target is NameNode)
+            {
+                return check.PathTargets.TryGetValue(member, out var target)
+                    && string.Equals(target, ExpressionScopes.PassTarget(pass.Name), StringComparison.Ordinal);
+            }
+
+            if (member.Target is not MemberNode inner)
+            {
+                return false;
+            }
+
+            member = inner;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -136,14 +136,14 @@ public sealed class ProcessStartFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// Inserts a running instance of the <c>Submit</c> process for <paramref name="subject"/>, with
+    /// Inserts a running instance of <paramref name="process"/>, which is <c>Submit</c> unless named, for <paramref name="subject"/>, with
     /// no start through the API, and returns its id. The subject need not be a record the user may
-    /// read, or a record at all.
+    /// read, or a record at all. A process without a subject keeps none.
     /// </summary>
-    public async Task<Guid> InsertInstanceAsync(Guid subject)
+    public async Task<Guid> InsertInstanceAsync(Guid? subject, string process = "Submit")
     {
-        Assert.True(Model.TryGetProcess("Submit", out var process));
-        Assert.True(Model.TryGetEntity(process.Entity!.Name, out var entity));
+        Assert.True(Model.TryGetProcess(process, out var model));
+        var entity = model.Entity is { } reference && Model.TryGetEntity(reference.Name, out var found) ? found : null;
         var id = Guid.CreateVersion7();
         await using var command = DataSource.CreateCommand(
             """
@@ -152,11 +152,11 @@ public sealed class ProcessStartFixture : IAsyncLifetime
             """);
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("application", Model.Manifest.Id);
-        command.Parameters.AddWithValue("process", process.Id);
-        command.Parameters.AddWithValue("entity", entity.Id);
-        command.Parameters.AddWithValue("subject", subject);
+        command.Parameters.AddWithValue("process", model.Id);
+        command.Parameters.AddWithValue("entity", (object?)entity?.Id ?? DBNull.Value);
+        command.Parameters.AddWithValue("subject", subject is { } value && entity is not null ? value : DBNull.Value);
         command.Parameters.AddWithValue("release", FirstReleaseId);
-        command.Parameters.AddWithValue("step", process.Start);
+        command.Parameters.AddWithValue("step", model.Start);
         await command.ExecuteNonQueryAsync();
         return id;
     }
@@ -177,6 +177,15 @@ public sealed class ProcessStartFixture : IAsyncLifetime
         await using var command = DataSource.CreateCommand("UPDATE axis.process_instances SET result = @result::jsonb WHERE id = @id");
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("result", json);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>Stores <paramref name="json"/> as the process variables of the instance <paramref name="id"/>, or none when it is null, as an instance from before the column has.</summary>
+    public async Task SetInstanceVariablesAsync(Guid id, string? json)
+    {
+        await using var command = DataSource.CreateCommand("UPDATE axis.process_instances SET variables = @variables::jsonb WHERE id = @id");
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("variables", (object?)json ?? DBNull.Value);
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 

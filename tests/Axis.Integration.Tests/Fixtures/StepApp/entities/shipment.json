@@ -7,6 +7,7 @@
   "fields": [
     { "name": "title", "type": "text", "required": true },
     { "name": "orderNumber", "type": "text" },
-    { "name": "lines", "type": "child-collection", "target": "ShipmentLine" }
+    { "name": "lines", "type": "child-collection", "target": "ShipmentLine" },
+    { "name": "departments", "type": "references", "target": "Department" }
   ]
 }

@@ -49,7 +49,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Wait for a length of time or until a moment | [Timer step](reference/process-flow.md#timer-step) |
 | Wait for an event about the record, with a timeout | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
 | Keep an event that comes before the case waits for it | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
-| Wait for the first of several events | [Wait for event step](reference/process-flow.md#wait-for-event-step) _(planned for M38)_ |
+| Wait for the first of several events | [Wait for event step](reference/process-flow.md#wait-for-event-step) |
 | Match an event to a case by a key other than its record | _(planned for M45)_ |
 | Count due dates, deadlines, escalations and timers in working hours, skipping holidays | [Durations in working time](reference/working-time.md#durations-in-working-time) _(planned for M39)_ |
 | Wait for a calendar month or year | [D156](decisions/d156-working-time-calendars-durations-in-working-hours-and-slas.md) |
@@ -61,7 +61,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Retry a call to another system on its own, with a wait between tries | [Step shape](reference/connector-and-package-calls.md#step-shape) |
 | Let an operator run a failed step again | [Retry](reference/process-operator-commands.md#retry) |
 | Settle a call whose outcome is unknown | [Resolve](reference/process-operator-commands.md#resolve) |
-| Take another path when a step fails | [Error paths](reference/processes.md#error-paths) _(planned for M38)_ |
+| Take another path when a step fails | [Error paths](reference/processes.md#error-paths) |
 | Redeliver work that failed too many times | [Dead letters](reference/process-events.md#dead-letters) |
 | Cancel a whole case and its sub-processes | [Cancel](reference/process-operator-commands.md#cancel) |
 | Cancel one path or one task while the case goes on | [Cancel one path or one task](reference/process-operator-commands.md#cancel-one-path-or-one-task) _(planned for M38)_ |

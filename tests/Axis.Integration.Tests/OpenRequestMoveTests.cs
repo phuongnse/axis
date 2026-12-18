@@ -148,7 +148,6 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
     }
 
     [Theory]
-    [InlineData("reviewing", "review")]
     [InlineData("fixing", "fix")]
     public async Task A_moved_request_in_a_model_state_is_claimed_by_the_next_turn_which_asks_the_engine_for_its_state_s_action_and_writes_that_step(string state, string step)
     {
@@ -164,11 +163,13 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
         Assert.StartsWith(stepsBefore + "," + step + ":", await StepKindsAsync(host.ConnectionString, id), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_moved_checking_request_is_claimed_by_the_next_turn_which_starts_the_engine_s_check_of_the_draft()
+    [Theory]
+    [InlineData("checking")]
+    [InlineData("reviewing")]
+    public async Task A_moved_checking_or_reviewing_request_is_claimed_by_the_next_turn_which_starts_the_engine_s_check_of_the_draft(string state)
     {
         await using var host = await BuildAsync();
-        var id = await InsertRequestAsync(host.ConnectionString, "checking", Plan, Guid.NewGuid(), round: 1, tokens: 500);
+        var id = await InsertRequestAsync(host.ConnectionString, state, Plan, Guid.NewGuid(), round: 1, tokens: 500);
         Assert.Equal((1, 0), await host.Move.MoveAsync("a", CancellationToken));
 
         var claimed = await host.Turn.RunTurnAsync("a", CancellationToken);

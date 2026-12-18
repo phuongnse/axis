@@ -62,10 +62,12 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   have `notRun`. `compile` has its `diagnostics`, and `scenarios` has its `request` id, its `diagnostics` and its `items`, the scenario
   results of the run. `packages` has its `items`, one for each package that the draft changed and still holds, each with its `package`,
   its `request` id, its `status`, its `diagnostics` and its `tests`, the test results of the package.
-  A `review` step has the `outcome` `passed`, `findings` or `unfinished`, see [reviewing](authoring-requests.md#states) and
+  A `review` step has the `outcome` `passed`, `findings`, `unfinished` or `notReviewed`, see [reviewing](authoring-requests.md#states) and
   [review calls](authoring-requests.md#budgets), and its `checks` holds `{ review }`, the review in
   [the review's shape](authoring-requests.md#states): `{ outcome, summary, findings, criteria, checklist, open }`. The `outcome` is `passed` or
   `findings`, and `open` holds the suggestions of a passed review. A review that is `unfinished` stores no `checks`.
+  A `notReviewed` step is an outside app's review that made no model call, because the author has not connected their AI,
+  see [outside apps](authoring-requests.md#states). It stores no `checks`, and its `tokens` are 0.
   An `accept` step has the `outcome` `accepted`, `refused`, `conflict` or `notAccepted`, see
   [accepting by the agent](authoring-requests.md#states) and [accepting time](authoring-requests.md#budgets), and it stores
   no `checks`. A `conflict` clears the request's `draft_id` in the commit that moves it to `working`. The publisher
@@ -77,7 +79,3 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   [retrying a conflict as the author](authoring-requests.md#routes). It has no `input_summary`, no `outcome` and no `checks`.
   A step that was stopped because its author was disabled has the `outcome` `authorDisabled`, see
   [disabled authors](authoring-requests.md#states).
-
-### New columns
-
-- **`axis.authoring_request_steps`.** A `review` step has the new outcome `notReviewed`.

@@ -43,6 +43,7 @@ test('a record of the E2E application is created and read through the record API
       lines: [],
     },
     // A collection whose rows have references holds one label object per row, none here.
-    labels: { lines: [] },
+    // `updatedBy` is the updater's profile name, from the realm's first and last name.
+    labels: { lines: [], updatedBy: 'Requester User' },
   })
 })

@@ -13,6 +13,12 @@ public sealed class ProcessStepHistoryRow
     /// <summary>The declared name of the step.</summary>
     public required string Step { get; init; }
 
+    /// <summary>The path the row belongs to, or <see langword="null"/> for the root path, see <c>docs/reference/process-tables.md#paths</c>.</summary>
+    public Guid? PathId { get; init; }
+
+    /// <summary>The <c>pass</c> of that path, or <see langword="null"/> when the path is not a pass, see <c>docs/reference/process-tables.md#paths</c>.</summary>
+    public int? Pass { get; init; }
+
     /// <summary>The instance revision the step ran at.</summary>
     public required long Revision { get; init; }
 

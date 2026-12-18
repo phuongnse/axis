@@ -33,9 +33,10 @@ This part is new:
   its own. Planning, approval, questions, fix and diagnosis rounds, the review's rules, splits,
   budgets, retries and when the author is needed are the engine's, and the
   [authoring requests](../reference/authoring-requests.md) page gives Axis's policies for them.
-  - **Through a protocol.** The engine runs as a program beside `axis-agent`, from the same images,
-    Compose file and Helm chart, at the version Axis pins. Axis never imports its code, so the
-    engine's language is not Axis's choice.
+  - **Through a protocol.** The engine runs as a separate container beside the agent host and the
+    server, from NexKit's own image at the version Axis pins, in the same Compose file and Helm
+    chart, see [the images](../reference/installation.md#images). Axis never imports its code, so
+    the engine's language is not Axis's choice.
   - **Axis's adapter, in C#.** Axis stores the engine's state with the request in the
     tenant database, and the agent host and the server share one client to the engine. The server sends it
     the events of Studio's routes, and the agent host those of the MCP server and its own turns. The agent host
@@ -60,7 +61,7 @@ This part is new:
 - Axis gains what NexKit's loop has and its own lacks: a plan that finds no change is needed,
   questions while the change is made, diagnosis rounds, findings followed from round to round,
   criteria the review could not verify, splits, and a pause at the author's usage limit.
-- The images hold one more program, the engine, with its own runtime.
+- The operator runs and mirrors one more image, NexKit's engine, at the version Axis pins.
 - The loop in Axis waits for the NexKit release whose GitHub host runs only through the engine.
 
 ## Alternatives

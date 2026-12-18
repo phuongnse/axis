@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Configuration.Releases;
+using Axis.Configuration.Resources;
 using Axis.Core.Telemetry;
 using Axis.Data.Audit;
 using Axis.Data.Records;
@@ -47,7 +48,10 @@ namespace Axis.Processes.Instances;
 /// with its times, its outcome class, its status and a fixed error text. A call found <c>sending</c>
 /// gets an attempt row with the outcome <c>unknown</c>. The call keeps the request its last sending attempt
 /// made, and each attempt keeps the response, as <see cref="KeptExchange"/> says. No secret value or token is
-/// stored or logged, and no request or response is copied to history, audit records or logs.
+/// stored or logged, and no request or response is copied to history, audit records or logs. A call of a step on a path of a
+/// <c>parallel</c> block waits on its path: the outcome needs the path still waiting on the step at the revision the attempt
+/// saw, a success moves only that path on, and a failure fails the path and the block, see
+/// <c>docs/reference/connector-and-package-calls.md</c>.
 /// </summary>
 internal sealed partial class ConnectorCallHandler(
     ReleaseModelCache models,
@@ -81,13 +85,12 @@ internal sealed partial class ConnectorCallHandler(
         await using (var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken))
         {
             var call = item.ConnectorCallId is { } callId ? await ConnectorCalls.LoadAsync(transaction, callId, cancellationToken) : null;
-            var instance = call is null ? null : await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-            if (call is not { State: ConnectorCalls.Pending or ConnectorCalls.Sending or ConnectorCalls.Unknown }
-                || instance is not { State: ProcessStarts.Waiting }
-                || instance.Step != call.Step)
+            var loaded = call is null ? null : await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
+            var wait = call is null ? null : await WaitAsync(transaction, call, loaded, cancellationToken);
+            if (call is not { State: ConnectorCalls.Pending or ConnectorCalls.Sending or ConnectorCalls.Unknown } || wait is null)
             {
-                // The call settled, or its instance moved on, so there is nothing to send.
-                LogDiscarded(item.Id, item.ConnectorCallId, call?.State, instance?.State);
+                // The call settled, or its instance or path moved on, so there is nothing to send.
+                LogDiscarded(item.Id, item.ConnectorCallId, call?.State, loaded?.State);
                 if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
                 {
                     await transaction.RollbackAsync(cancellationToken);
@@ -99,7 +102,8 @@ internal sealed partial class ConnectorCallHandler(
                 return WorkItemOutcome.Completed;
             }
 
-            attempt = new Attempt(call, instance.Revision, call.Attempts, instance.Now);
+            var instance = wait.Instance;
+            attempt = new Attempt(call, wait.Revision, call.Attempts, instance.Now);
             try
             {
                 target = await FindTargetAsync(new WorkItemContext(item, connection, transaction), call, instance, cancellationToken);
@@ -494,7 +498,7 @@ internal sealed partial class ConnectorCallHandler(
         var entity = instance.SubjectEntityId is { } entityId
             ? model.FindEntity(entityId) ?? throw new InvalidOperationException($"The release has no entity '{entityId}'.")
             : null;
-        if (!process.TryGetStep(call.Step, out var step) || step is not CallConnectorStepModel callStep)
+        if (!process.TryFindStep(call.Step, out var step) || step is not CallConnectorStepModel callStep)
         {
             throw new InvalidOperationException($"The process '{process.Name}' has no callConnector step '{call.Step}'.");
         }
@@ -871,15 +875,30 @@ internal sealed partial class ConnectorCallHandler(
         StepFailure? failure;
         await using (var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken))
         {
-            if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
+            // The root path deletes its item first. A path's call locks the instance before its item, as an operator's cancel does,
+            // so the two cannot wait for each other.
+            if (call.PathId is null && !await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 LogLostClaim(item.Id, call.Id);
                 return WorkItemOutcome.LostClaim;
             }
 
+            if (call.PathId is not null)
+            {
+                await ProcessPaths.LockInstanceAsync(transaction, call.ProcessInstanceId, cancellationToken);
+            }
+
             var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-            if (!IsWaitingAt(instance, call, attempt))
+            var wait = await WaitAsync(transaction, call, instance, cancellationToken);
+            if (call.PathId is not null && !await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                LogLostClaim(item.Id, call.Id);
+                return WorkItemOutcome.LostClaim;
+            }
+
+            if (wait is null || wait.Revision != attempt.Revision)
             {
                 LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
                 await transaction.CommitAsync(cancellationToken);
@@ -888,7 +907,7 @@ internal sealed partial class ConnectorCallHandler(
 
             try
             {
-                failure = await WriteSuccessAsync(item, transaction, instance!, attempt, target, status, values, row, cancellationToken);
+                failure = await WriteSuccessAsync(item, transaction, wait.Instance, attempt, target, status, values, row, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -955,7 +974,11 @@ internal sealed partial class ConnectorCallHandler(
             return new StepFailure("The step has outputs, but the process has no subject to write them to.", null);
         }
 
-        if (!await ProcessSteps.TryResumeCallAsync(transaction, instance.Id, call.Step, attempt.Revision, target.Step.Next, cancellationToken))
+        // A call on a path moves only its path on, and the instance stays waiting on the block.
+        var resumed = call.PathId is { } pathId
+            ? await ProcessPaths.TryResumeAsync(transaction, instance.Id, pathId, call.Step, target.Step.Next, null, attempt.Revision, cancellationToken) is not null
+            : await ProcessSteps.TryResumeCallAsync(transaction, instance.Id, call.Step, attempt.Revision, target.Step.Next, cancellationToken);
+        if (!resumed)
         {
             throw new InvalidOperationException($"The process instance '{instance.Id}' is no longer waiting on the step '{call.Step}'.");
         }
@@ -999,7 +1022,7 @@ internal sealed partial class ConnectorCallHandler(
         await CallAttempts.InsertAsync(transaction, CallAttempts.Connector, call.Id, row, Tags(item, attempt), cancellationToken);
         await ProcessSteps.InsertHistoryAsync(
             transaction,
-            new StepOccurrence(instance.Id, call.Step, attempt.Revision, input, output, null, null, attempt.StartedAt, Changes: changes),
+            new StepOccurrence(instance.Id, call.Step, attempt.Revision, input, output, null, null, attempt.StartedAt, Changes: changes, PathId: call.PathId),
             cancellationToken);
         if (recordAudit is not null)
         {
@@ -1049,7 +1072,8 @@ internal sealed partial class ConnectorCallHandler(
             ProcessStarts.StepWorkItemKind,
             DateTimeOffset.UtcNow,
             cancellationToken,
-            processInstanceId: instance.Id);
+            processInstanceId: instance.Id,
+            pathId: call.PathId);
         return null;
     }
 
@@ -1117,7 +1141,7 @@ internal sealed partial class ConnectorCallHandler(
         var call = attempt.Call;
         await using var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken);
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-        if (!IsWaitingAt(instance, call, attempt))
+        if (!await IsWaitingAtAsync(transaction, call, instance, attempt, cancellationToken))
         {
             if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
             {
@@ -1167,7 +1191,7 @@ internal sealed partial class ConnectorCallHandler(
         var lookup = FindLookup(target) is not null;
         await using var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken);
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-        var waiting = IsWaitingAt(instance, call, attempt);
+        var waiting = await IsWaitingAtAsync(transaction, call, instance, attempt, cancellationToken);
         var claimed = waiting && lookup
             ? await WorkItemQueue.RescheduleAsync(connection, transaction, item, TimeSpan.Zero, cancellationToken)
             : await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken);
@@ -1205,7 +1229,8 @@ internal sealed partial class ConnectorCallHandler(
                 null,
                 error,
                 attempt.StartedAt,
-                row.Problem),
+                row.Problem,
+                PathId: call.PathId),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         LogUnknown(call.Id, instance.Id, attempt.Attempts, status, error);
@@ -1231,7 +1256,7 @@ internal sealed partial class ConnectorCallHandler(
         var call = attempt.Call;
         await using var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken);
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-        if (!IsWaitingAt(instance, call, attempt))
+        if (!await IsWaitingAtAsync(transaction, call, instance, attempt, cancellationToken))
         {
             if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
             {
@@ -1263,7 +1288,9 @@ internal sealed partial class ConnectorCallHandler(
 
     /// <summary>
     /// Settles the call <c>failed</c> with <paramref name="error"/> and fails its instance, with a
-    /// history row and the audit records <c>connector.called</c> and <c>process.failed</c>. It writes
+    /// history row and the audit records <c>connector.called</c> and <c>process.failed</c>. A step with a <c>call</c> or an <c>any</c>
+    /// entry in its <c>onError</c> takes that error path instead: the instance goes on, and <c>process.errorPathTaken</c> replaces
+    /// <c>process.failed</c>, see <c>docs/reference/process-execution.md#when-a-step-fails</c>. It writes
     /// <paramref name="row"/> unless it is <see langword="null"/>, which means that no attempt was made.
     /// </summary>
     private async Task<WorkItemOutcome> FailAsync(
@@ -1277,6 +1304,11 @@ internal sealed partial class ConnectorCallHandler(
     {
         var call = attempt.Call;
         await using var transaction = await WorkItemQueue.BeginAsync(connection, item, cancellationToken);
+        if (call.PathId is not null)
+        {
+            return await FailPathAsync(item, connection, transaction, attempt, status, error, row, cancellationToken);
+        }
+
         if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -1285,34 +1317,57 @@ internal sealed partial class ConnectorCallHandler(
         }
 
         var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
-        if (!IsWaitingAt(instance, call, attempt)
-            || !await ProcessSteps.TryFailWaitingAsync(transaction, instance!.Id, call.Step, attempt.Revision, cancellationToken))
+        if (!await IsWaitingAtAsync(transaction, call, instance, attempt, cancellationToken))
         {
             LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
             await transaction.CommitAsync(cancellationToken);
             return WorkItemOutcome.Completed;
         }
 
-        await InstanceMetrics.RecordEndedAsync(models, new WorkItemContext(item, connection, transaction), instance, ProcessStarts.Failed, cancellationToken);
+        // A step with a call or an any entry goes on at it instead of failing its instance, see docs/reference/process-execution.md#when-a-step-fails.
+        var context = new WorkItemContext(item, connection, transaction);
+        var entry = await ErrorPaths.FindAsync(models, context, call.ReleaseId, instance!.ProcessId, call.Step, StepErrorDefinition.Call, cancellationToken);
+        var moved = entry is null
+            ? await ProcessSteps.TryFailWaitingAsync(transaction, instance.Id, call.Step, attempt.Revision, cancellationToken)
+            : await ProcessSteps.TryResumeCallAsync(transaction, instance.Id, call.Step, attempt.Revision, entry.Next, cancellationToken);
+        if (!moved)
+        {
+            LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
+            await transaction.CommitAsync(cancellationToken);
+            return WorkItemOutcome.Completed;
+        }
+
+        if (entry is null)
+        {
+            await InstanceMetrics.RecordEndedAsync(models, context, instance, ProcessStarts.Failed, cancellationToken);
+        }
+
         await ConnectorCalls.SettleAsync(transaction, call.Id, ConnectorCalls.Failed, status, error, attempt.Request?.ToJsonString(), cancellationToken);
         if (row is not null)
         {
             await CallAttempts.InsertAsync(transaction, CallAttempts.Connector, call.Id, row, Tags(item, attempt), cancellationToken);
         }
 
-        await ProcessSteps.InsertHistoryAsync(
-            transaction,
-            new StepOccurrence(
-                instance.Id,
-                call.Step,
-                attempt.Revision,
-                new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
-                new JsonObject { ["operationId"] = call.Id, ["outcome"] = ConnectorCalls.Failed },
-                null,
-                error,
-                attempt.StartedAt,
-                row?.Problem),
-            cancellationToken);
+        var occurrence = new StepOccurrence(
+            instance.Id,
+            call.Step,
+            attempt.Revision,
+            new JsonObject { ["subjectId"] = instance.SubjectId, ["subjectVersion"] = null },
+            new JsonObject { ["operationId"] = call.Id, ["outcome"] = ConnectorCalls.Failed },
+            null,
+            error,
+            attempt.StartedAt,
+            row?.Problem);
+        if (entry is not null)
+        {
+            await AuditRecords.AppendAsync(transaction, Called(instance, attempt, ConnectorCalls.Failed, status), cancellationToken);
+            await ErrorPaths.WriteAsync(connection, transaction, item.TenantId, instance, occurrence, entry, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            LogFailed(call.Id, instance.Id, status, error);
+            return WorkItemOutcome.Failed;
+        }
+
+        await ProcessSteps.InsertHistoryAsync(transaction, occurrence, cancellationToken);
         await AuditRecords.AppendAsync(transaction, Called(instance, attempt, ConnectorCalls.Failed, status), cancellationToken);
         await AuditRecords.AppendAsync(
             transaction,
@@ -1330,6 +1385,93 @@ internal sealed partial class ConnectorCallHandler(
         return WorkItemOutcome.Failed;
     }
 
+    /// <summary>
+    /// Settles the call of a path <c>failed</c>, and fails the path, the block and the instance with it, with a history row on the
+    /// path and the audit records <c>connector.called</c> and <c>process.failed</c>. The block's other live paths are cancelled first,
+    /// with their pending calls and these calls' items. The transaction takes the locks of an operator's cancel in its order: the
+    /// open tasks, the instance, then the paths of the block, and deletes the item only after them, see
+    /// <c>docs/reference/process-operator-commands.md#cancel</c>. A path that changed since the attempt, or an instance that no
+    /// longer waits on its block, writes nothing. The step takes no error path, as a step on a path takes none yet.
+    /// </summary>
+    private async Task<WorkItemOutcome> FailPathAsync(
+        ClaimedWorkItem item,
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Attempt attempt,
+        int? status,
+        string error,
+        CallAttempt? row,
+        CancellationToken cancellationToken)
+    {
+        var call = attempt.Call;
+        await ProcessTasks.LockOpenAsync(transaction, call.ProcessInstanceId, cancellationToken);
+        await ProcessPaths.LockInstanceAsync(transaction, call.ProcessInstanceId, cancellationToken);
+        var instance = await ProcessSteps.LoadAsync(transaction, call.ProcessInstanceId, cancellationToken);
+        var wait = await WaitAsync(transaction, call, instance, cancellationToken);
+        var current = wait is { Path: not null } && wait.Revision == attempt.Revision ? wait : null;
+        var siblings = current is { Path: { } own }
+            ? await ProcessPaths.LockBlockAsync(transaction, call.ProcessInstanceId, own.ParentPathId, own.Block, cancellationToken)
+            : null;
+        if (!await WorkItemQueue.CompleteAsync(connection, transaction, item, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            LogLostClaim(item.Id, call.Id);
+            return WorkItemOutcome.LostClaim;
+        }
+
+        if (current is not { Path: { } path } || siblings is null)
+        {
+            LogStale(call.Id, call.ProcessInstanceId, call.Step, attempt.Revision);
+            await transaction.CommitAsync(cancellationToken);
+            return WorkItemOutcome.Completed;
+        }
+
+        var failed = current.Instance;
+        var input = new JsonObject { ["subjectId"] = failed.SubjectId, ["subjectVersion"] = null };
+        if (!await ProcessPaths.TryFailWaitingAsync(transaction, path.Id, call.Step, attempt.Revision, cancellationToken)
+            || !await ProcessPaths.FailBlockAsync(transaction, failed.Id, path.Id, siblings, failed.Step, failed.Revision, input, attempt.StartedAt, cancellationToken))
+        {
+            throw new InvalidOperationException($"The locked path '{path.Id}' could not be failed.");
+        }
+
+        await InstanceMetrics.RecordEndedAsync(models, new WorkItemContext(item, connection, transaction), failed, ProcessStarts.Failed, cancellationToken);
+        await ConnectorCalls.SettleAsync(transaction, call.Id, ConnectorCalls.Failed, status, error, attempt.Request?.ToJsonString(), cancellationToken);
+        if (row is not null)
+        {
+            await CallAttempts.InsertAsync(transaction, CallAttempts.Connector, call.Id, row, Tags(item, attempt), cancellationToken);
+        }
+
+        await ProcessSteps.InsertHistoryAsync(
+            transaction,
+            new StepOccurrence(
+                failed.Id,
+                call.Step,
+                attempt.Revision,
+                input,
+                new JsonObject { ["operationId"] = call.Id, ["outcome"] = ConnectorCalls.Failed },
+                null,
+                error,
+                attempt.StartedAt,
+                row?.Problem,
+                PathId: path.Id),
+            cancellationToken);
+        await AuditRecords.AppendAsync(transaction, Called(failed, attempt, ConnectorCalls.Failed, status), cancellationToken);
+        await AuditRecords.AppendAsync(
+            transaction,
+            new AuditEntry(
+                AuditActors.System,
+                AuditActions.ProcessFailed,
+                failed.ApplicationId,
+                failed.SubjectEntityId,
+                failed.SubjectId,
+                failed.Id,
+                new JsonObject { ["step"] = call.Step }),
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        LogFailed(call.Id, failed.Id, status, error);
+        return WorkItemOutcome.Failed;
+    }
+
     private static CallTags Tags(ClaimedWorkItem item, Attempt attempt) =>
         new(item.TenantId, attempt.Application, AxisTelemetry.ConnectorTag, attempt.Call.Connector, attempt.Call.Operation);
 
@@ -1341,8 +1483,36 @@ internal sealed partial class ConnectorCallHandler(
     private static CallAttempt LookupRow(Attempt attempt, string outcome, int? status, string? error, StepProblem? problem = null) =>
         new(CallAttempts.Lookup, null, attempt.StartedAt, outcome, status, error, Problem: problem);
 
-    private static bool IsWaitingAt(LoadedInstance? instance, LoadedConnectorCall call, Attempt attempt) =>
-        instance is { State: ProcessStarts.Waiting } && instance.Step == call.Step && instance.Revision == attempt.Revision;
+    /// <summary>The instance and the path a call waits on, and the revision the call waits at: the instance's for the root path, the path's for a path.</summary>
+    private sealed record CallWait(LoadedInstance Instance, LoadedPath? Path, long Revision);
+
+    /// <summary>
+    /// Finds what the call waits on, or <see langword="null"/> when nothing does. A call of the root path needs the instance
+    /// <c>waiting</c> on the call's step. A call of a path needs the instance <c>waiting</c> on the path's block, and the path of
+    /// the same instance <c>waiting</c> on the call's step. See <c>docs/reference/connector-and-package-calls.md</c>.
+    /// </summary>
+    private static async Task<CallWait?> WaitAsync(NpgsqlTransaction transaction, LoadedConnectorCall call, LoadedInstance? instance, CancellationToken cancellationToken)
+    {
+        if (instance is not { State: ProcessStarts.Waiting })
+        {
+            return null;
+        }
+
+        if (call.PathId is not { } pathId)
+        {
+            return instance.Step == call.Step ? new CallWait(instance, null, instance.Revision) : null;
+        }
+
+        return await ProcessPaths.LoadAsync(transaction, pathId, cancellationToken) is { State: ProcessStarts.Waiting } path
+            && path.InstanceId == instance.Id
+            && path.Step == call.Step
+            && string.Equals(instance.Step, path.Block, StringComparison.OrdinalIgnoreCase)
+                ? new CallWait(instance, path, path.Revision)
+                : null;
+    }
+
+    private static async Task<bool> IsWaitingAtAsync(NpgsqlTransaction transaction, LoadedConnectorCall call, LoadedInstance? instance, Attempt attempt, CancellationToken cancellationToken) =>
+        await WaitAsync(transaction, call, instance, cancellationToken) is { } wait && wait.Revision == attempt.Revision;
 
     private static AuditEntry Called(LoadedInstance instance, Attempt attempt, string outcome, int? status) =>
         new(

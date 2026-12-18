@@ -476,6 +476,30 @@ public sealed class ModuleCompilerTests
     }
 
     [Fact]
+    public void A_module_process_waits_for_events_of_its_own_module_under_their_qualified_names()
+    {
+        using var modules = Modules("1.0.0")
+            .With("departments/1.0.0/DepartmentRenamed.json", DepartmentRenamed)
+            .With("departments/1.0.0/TextsEn.json", Texts(ModuleTextsEnId, "en", """{ "departments.watch": "Watch" }"""))
+            .With("departments/1.0.0/processes/RenameWatch.json", """
+                { "id": "6f8a0b12-3c4d-4e5f-8a6b-9c0d1e2f3a4c", "kind": "process", "name": "RenameWatch", "title": { "textKey": "departments.watch" }, "formatVersion": 1,
+                  "entity": "Department", "start": "wait",
+                  "steps": [
+                    { "name": "wait", "type": "waitEvent", "events": [{ "event": "DepartmentRenamed", "when": "name == 'x'", "next": "done" }] },
+                    { "name": "done", "type": "end" }
+                  ] }
+                """);
+        using var folder = Folder("""[{ "id": "departments", "version": "1.0.0" }]""")
+            .With("texts/en.json", PresentationCompilerTests.ProcessTitleTexts);
+
+        var result = ApplicationCompiler.Compile(folder.Path, null, ModuleCatalog.Load(modules.Path).Modules);
+
+        Assert.Empty(result.Diagnostics);
+        var wait = Assert.IsType<WaitEventStepModel>(Assert.Single(result.Model!.Processes).Steps[0]);
+        Assert.Equal("departments/DepartmentRenamed", Assert.Single(wait.Events).Event);
+    }
+
+    [Fact]
     public void An_application_event_trigger_can_name_a_module_event()
     {
         using var modules = Modules("1.0.0").With("departments/1.0.0/DepartmentRenamed.json", DepartmentRenamed).With("departments/1.0.0/TextsEn.json", DepartmentTexts);

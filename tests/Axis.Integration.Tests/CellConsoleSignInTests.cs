@@ -5,6 +5,10 @@ using System.Text.Json;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 using Axis.Server.Tests;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -18,7 +22,8 @@ namespace Axis.Integration.Tests;
 /// own, made for the test, with the role <c>cell-operator</c>, the confidential client <c>axis-cell-console</c> and two people:
 /// <c>operator</c> has the role and <c>stranger</c> has not. Each has a password and an authenticator. The platform has the
 /// tenants of <see cref="CellTestPlatform"/>, and tenant a is served at <c>localhost</c>. A test clock, which starts at the
-/// real time, replaces the server's clock, and the tests move it only after sign-in.
+/// real time, replaces the server's clock, and the tests move it only after sign-in. A cell host also registers the three
+/// authentication schemes of the cell console, and one test lists them.
 /// </summary>
 public sealed class CellConsoleSignInTests(PostgreSqlFixture database, KeycloakFixture keycloak)
     : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -362,6 +367,54 @@ public sealed class CellConsoleSignInTests(PostgreSqlFixture database, KeycloakF
         using var response = await client.GetAsync(new Uri("/api/cell/auth/sign-in", UriKind.Relative), CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cell_host_registers_the_operator_session_and_bearer_schemes_and_the_console_sign_in_only_with_the_secret_and_nothing_else(bool withSecret)
+    {
+        var (factory, _) = await StartAsync(withSecret: withSecret);
+        await using var _ = factory;
+        // Creating a client starts the host.
+        using var client = CreateClient(factory, _console);
+
+        var schemes = (await factory.Services.GetRequiredService<IAuthenticationSchemeProvider>().GetAllSchemesAsync())
+            .ToDictionary(scheme => scheme.Name, scheme => scheme.HandlerType, StringComparer.Ordinal);
+
+        var fixedSchemes = new Dictionary<string, Type>(StringComparer.Ordinal)
+        {
+            [EndpointCaller.Scheme] = typeof(PolicySchemeHandler),
+            [McpCaller.Scheme] = typeof(PolicySchemeHandler),
+            [PackageRunnerCaller.Scheme] = typeof(PolicySchemeHandler),
+            [EndpointCaller.RequestScheme] = typeof(PolicySchemeHandler),
+            [ServiceAccount.Scheme] = typeof(PolicySchemeHandler),
+            [Session.Scheme] = typeof(CookieAuthenticationHandler),
+            [CellOperatorSession.Scheme] = typeof(CookieAuthenticationHandler),
+            [CellOperator.Scheme] = typeof(JwtBearerHandler),
+        };
+        if (withSecret)
+        {
+            fixedSchemes[CellConsoleSignIn.Scheme] = typeof(OpenIdConnectHandler);
+        }
+
+        foreach (var (name, handler) in fixedSchemes)
+        {
+            Assert.True(schemes.TryGetValue(name, out var registered), $"The scheme {name} is missing.");
+            Assert.Equal(handler, registered);
+        }
+
+        Assert.Equal(withSecret, schemes.ContainsKey(CellConsoleSignIn.Scheme));
+
+        // The tenants' own schemes depend on the directory, so they are told by their prefixes.
+        foreach (var (name, handler) in schemes.Where(scheme => !fixedSchemes.ContainsKey(scheme.Key)))
+        {
+            var isBearer = new[] { EndpointCaller.SchemePrefix, McpCaller.SchemePrefix, PackageRunnerCaller.SchemePrefix, ServiceAccount.SchemePrefix }
+                .Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
+            Assert.True(
+                isBearer ? handler == typeof(JwtBearerHandler) : name.StartsWith(TenantSignIn.SchemePrefix, StringComparison.Ordinal) && handler == typeof(OpenIdConnectHandler),
+                $"The scheme {name} is not a known tenant scheme.");
+        }
     }
 
     [Fact]

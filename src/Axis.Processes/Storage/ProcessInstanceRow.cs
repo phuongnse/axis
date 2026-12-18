@@ -46,11 +46,26 @@ public sealed class ProcessInstanceRow
     /// </summary>
     public string? Result { get; init; }
 
+    /// <summary>
+    /// The JSON text of the process variables' values by declared name: <c>null</c> for a scalar and <c>[]</c> for a list at the start, and
+    /// <c>{}</c> when the process declares none. It is <see langword="null"/> for an instance that started before the engine kept variables, and
+    /// each variable then reads as its start value. See
+    /// <see href="docs/reference/process-tables.md#process-instances">process tables</see>.
+    /// </summary>
+    public string? Variables { get; init; }
+
     /// <summary>The instance of the process that started this one with a sub-process step, or <see langword="null"/> for any other start.</summary>
     public Guid? ParentInstanceId { get; init; }
 
     /// <summary>The declared name of the sub-process step in the parent that started this instance, or <see langword="null"/> when it has no parent.</summary>
     public string? ParentStep { get; init; }
+
+    /// <summary>
+    /// The path of the parent's <c>parallel</c> block whose sub-process step started this instance, or <see langword="null"/> for any
+    /// other instance, a child that a step on the root path started included. See
+    /// <see href="docs/reference/process-tables.md#process-instances">process tables</see>.
+    /// </summary>
+    public Guid? ParentPathId { get; init; }
 
     /// <summary>
     /// The user who answers for the instance's writes: its starter at the start, then the user of each task

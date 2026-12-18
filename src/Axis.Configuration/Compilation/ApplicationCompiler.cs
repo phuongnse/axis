@@ -729,6 +729,8 @@ public static partial class ApplicationCompiler
             key => [.. texts.Where(text => text.Texts.ContainsKey(key)).Select(text => (text.Locale, text.Texts[key]))],
             name => NamesDeclaredModule(name) ? FindProcess(name) : null,
             loaded.UnloadedProcessNames,
+            FindDataSource,
+            loaded.UnloadedDataSourceNames,
             moduleReferences,
             references,
             rules,
@@ -766,6 +768,8 @@ public static partial class ApplicationCompiler
                 key => [.. texts.Where(text => text.Texts.ContainsKey(key)).Select(text => (text.Locale, text.Texts[key]))],
                 name => Allowed(name) ? FindProcess(name) : null,
                 loaded.UnloadedProcessNames,
+                name => Allowed(name) ? FindDataSource(name) : null,
+                loaded.UnloadedDataSourceNames,
                 moduleReferences.For(moduleProcesses.First()),
                 references,
                 RulesFor(moduleProcesses.First()),
@@ -1035,7 +1039,7 @@ public static partial class ApplicationCompiler
             Seeds = allSeeds.Select(seed => BuildSeed(seed, entitiesByName, applicationId)).ToList(),
             DataSources = loaded.DataSources.Select(dataSource => BuildDataSource(
                 dataSourcesByName[dataSource.Name], entities, FilterRulesFor(dataSource), DeclaredModulesOf(dataSource))).ToList(),
-            Processes = loaded.Processes.Select(process => ProcessChecker.Build(processesByName[process.Name], FindEntity, FindForm, ConnectorsFor(process), FindEvent, FindAnyPackage, FindPage, FindProcess, RulesFor(process), DeclaredModulesOf(process), MapTaskRole(process))).ToList(),
+            Processes = loaded.Processes.Select(process => ProcessChecker.Build(processesByName[process.Name], FindEntity, FindForm, ConnectorsFor(process), FindEvent, FindAnyPackage, FindPage, FindProcess, FindDataSource, RulesFor(process), DeclaredModulesOf(process), MapTaskRole(process))).ToList(),
             Forms = loaded.Forms.Select(form => BuildForm(formsByName[form.Name], entitiesByName, IsModuleResource(form) ? [] : rules, IsModuleResource(form) ? null : declaredModules)).ToList(),
             Roles = loaded.Roles,
             Policies = loaded.Policies.Select(policy => PolicyChecker.Build(

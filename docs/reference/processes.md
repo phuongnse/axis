@@ -192,7 +192,7 @@ payment reference from the sample extension package, see
   that the steps read and set. See [Variables](#variables).
 - Transitions name the next step by its name: `next`, `branches[].next`, `otherwise` and a task's
   `outcomes[].next`.
-- **Blocks and error paths.** _(planned for M38)_ A `parallel` branch's `start`, a `repeat` body's `start`
+- **Blocks and error paths.** A `parallel` branch's `start`, a `repeat` body's `start`
   and an `onError` entry's `next` are transitions too. See [Process blocks](process-blocks.md#structure)
   and [Error paths](#error-paths).
 - `kind` is the resource kind. Steps use `type`, as fields and widgets do.
@@ -214,7 +214,7 @@ and operations, and where each is described:
 | `operation` with `createRecord`                         | Creates a record of another entity                                   | [Create record operation](process-flow.md#create-record-operation) |
 | `operation` with `notify`                               | Notifies users, roles or addresses in the site or by email           | [Notify operation](notifications.md#notify-operation)            |
 | `operation` with `makeDocument`                         | _(planned for M40)_ Makes a PDF or a Word file from a template and writes it to a `file` field | [Document step](document-templates.md#document-step)             |
-| `operation` with `setVariables`                         | _(planned for M38)_ Sets process variables                           | [Variables](#variables)                                          |
+| `operation` with `setVariables`                         | Sets process variables                                               | [Variables](#variables)                                          |
 | `timer`                                                 | Waits for a time                                                     | [Timer step](process-flow.md#timer-step)                         |
 | `waitEvent`                                             | Waits for an event about the subject record                          | [Wait for event step](process-flow.md#wait-for-event-step)       |
 | `subProcess`                                            | Starts another process and waits until it ends                       | [Sub-process step](process-flow.md#sub-process-step)             |
@@ -254,9 +254,11 @@ and operations, and where each is described:
     `otherwise`. The rules are `all`, `any`, `majority` and `count`, and `count` also needs a `count`, a
     positive whole number. `all` decides when every person chooses one outcome. `any` decides on the first
     answer. `majority` decides when more than half choose one outcome, and `count` when `count` people do.
-    `otherwise` names one of the task's outcomes, which is taken when no outcome can still win. The task is
+    `otherwise` names one of the task's outcomes, which is taken when no outcome can still win. A task takes
+    no `condition` rule, and takes `count` only with the rule `count`. The people counted are those with an
+    `open` or `completed` task, and `majority` needs more than half of them. The task is
     decided as soon as no answer still to come can change its outcome, and the open tasks of the others are
-    then closed.
+    then closed. It takes `otherwise` once no outcome can reach its rule's number with the open tasks left.
 
   The step's transaction evaluates the assignee, creates the task as `open` and sets the instance to
   `waiting`. A `user` expression that gives `null` or blank text fails the step. Completing the task
@@ -308,12 +310,10 @@ call's input follows.
 - **Setting.** The `setVariables` operation has a `set` that maps variable names to expressions, with the
   scope of a `when`. Each value must fit its variable's type. The step writes in its own transaction, and a
   later write replaces an earlier one.
-- **Checks.** A variable's declaration is checked with `AXC0387`. A `set` key that names no variable, or a
-  `gather.into` that is not a list variable, is `AXC0388`. A value of the wrong type is `AXC0048`.
+- **Checks.** A variable's declaration is checked with `AXC0387`. A `set` key that names no variable or a
+  variable that an earlier key of the step sets, or a `gather.into` that is not a list variable, is `AXC0388`. A value of the wrong type is `AXC0048`.
 
 ## Error paths
-
-_(planned for M38)_
 
 An error path lets a process take another route when a step fails for good. A step that still fails after
 its own retries takes the path for its kind of failure, instead of ending its path. A call to an ERP
@@ -334,10 +334,13 @@ system that cannot take an order is one case.
   - `any`: any failure that the other entries of the step do not name.
 - **Retries first.** An error path is taken only after the step's own retry policy runs out. See
   [connector calls](connector-and-package-calls.md#connector-calls).
-- **Next step.** `next` names a step of the same list, see [structure](process-blocks.md#structure). The
-  history keeps the error that was taken.
-- **No error path.** When no entry matches, the path fails. Its block then fails, and the instance fails.
-  Only an operator can retry it, see [retry](process-operator-commands.md#retry).
+- **Next step.** `next` names a step of the same list, see [structure](process-blocks.md#structure).
+- **History.** The history keeps the error that was taken.
+- **No error path.** When no entry matches, a step on the main line of steps fails the instance, and only
+  an operator can retry it, see [retry](process-operator-commands.md#retry).
+- **No error path in a block.** When no entry matches for a step on a path inside a
+  block, the path fails. Its block then takes its own `onError`, and otherwise fails too, see
+  [structure](process-blocks.md#structure).
 - **Checks.** `AXC0389` reports an unknown kind, a kind that the step already has, and an `onError` on an
   `end` step.
 
@@ -356,7 +359,7 @@ codes that a process reports are on the page of their topic.
   [Processes without a subject](process-flow.md#processes-without-a-subject).
 - Step names are unique within the process, ignoring letter case: a later step with a name already
   used is `AXC0069` at `/steps/{i}/name`, naming the first step.
-- `start`, every `next`, `otherwise`, outcome `next`, `deadline.next` and `timeout.next` name a step
+- `start`, every `next`, `otherwise`, outcome `next`, `deadline.next`, `timeout.next` and `onError[].next` name a step
   of the process, ignoring letter case (`AXC0070` at that property). A transition goes to the first
   step with its name.
 - Every step is reachable from `start` (`AXC0071` at `/steps/{i}`), which is not checked when `start`
@@ -367,7 +370,7 @@ codes that a process reports are on the page of their topic.
   transitions out of a `task`, a `timer` or a `waitEvent` step are not followed, so a cycle through
   one is allowed, see [Loops](process-flow.md#loops). The steps are walked in file order, with the
   branches, then `otherwise`, then `next`, then the outcomes, then the `deadline` and `timeout`
-  `next`.
+  `next`, then each `onError` entry's `next`.
 - A step whose name is already `AXC0069` is left out of `AXC0071`, `AXC0072` and `AXC0073`.
 - A decision has at least one branch (`AXC0004`). Each branch has a `name` (`AXC0004` when it is
   missing), and a later branch with a name already used in the decision, ignoring letter case, is
@@ -379,7 +382,7 @@ codes that a process reports are on the page of their topic.
   `AXC0047`. A problem is reported at `/startCondition/expression` or
   `/steps/{i}/branches/{j}/when` with its expression code. See
   [Scope in a process expression](expressions.md#names-and-references).
-- An operation names `updateRecord`, `callConnector`, `raiseEvent`, `createRecord`, `notify` or a
+- An operation names `updateRecord`, `setVariables`, `callConnector`, `raiseEvent`, `createRecord`, `notify` or a
   package operation written `<package>/<operation>`, matched exactly as a step `type` is (`AXC0078`
   at `/steps/{i}/operation`). The other properties of a step with an unknown operation are not
   checked.
@@ -431,16 +434,27 @@ codes that a process reports are on the page of their topic.
   `/steps/{i}/outcomes/{j}/label/textKey`).
 - Every expression gets the usual syntax, type and cost diagnostics, see
   [Diagnostics](expressions.md#diagnostics).
-- **Blocks.** _(planned for M38)_ A `parallel` or `repeat` step is checked as
+- **Blocks.** A `parallel` step is checked as [Compile checks](process-blocks.md#compile-checks) says, with
+  `AXC0378`–`AXC0381`.
+- **Repeat blocks.** _(planned for M38)_ A `repeat` step is checked as
   [Compile checks](process-blocks.md#compile-checks) says.
-- **Several assignees.** _(planned for M38)_ A task's `users` and its `completion` are checked with `AXC0390`
-  and `AXC0381`, see [Several assignees](#steps).
-- **Variables.** _(planned for M38)_ A variable's declaration is checked with `AXC0387`, and a `setVariables`
+- A task's `assignee.users` and its `completion` are checked as [Several assignees](#steps) describes:
+  - `AXC0390` at `/steps/{i}/assignee/users`: `from` is not a child collection or `references` field of
+    the subject, `users` sits beside `user` or `role` (then `AXC0081` is not reported), or the task has no
+    `completion`. It is `AXC0390` at `/steps/{i}/completion` when a task has a `completion` and no `users`.
+  - `AXC0381` at `/steps/{i}/completion`: the `rule` is missing or is not `all`, `any`, `majority` or
+    `count`, so `condition` is refused. `count` is missing, or is not a positive whole number, with the
+    rule `count`, or is set with another rule. `otherwise` is missing or names no outcome, ignoring
+    letter case.
+  - `users.user` gives `text` over the fields of one item of `from`. A problem is reported at
+    `/steps/{i}/assignee/users/user` with its expression code, such as `AXC0048` for a number.
+- **Variables.** A variable's declaration is checked with `AXC0387`, and a `setVariables`
   key with `AXC0388`, see [Variables](#variables).
-- **Error paths.** _(planned for M38)_ An `onError` entry is checked with `AXC0389`, see
+- **Error paths.** An `onError` entry is checked with `AXC0389`, see
   [Error paths](#error-paths).
-- **Waits for several events.** _(planned for M38)_ A `waitEvent` step with `events` is checked with
-  `AXC0391`, see [Wait for event step](process-flow.md#wait-for-event-step).
+- **Waits for several events.** A `waitEvent` step with `events` is checked with `AXC0391`, and each entry's
+  `event`, `when` and `next` as a single event's, at `/steps/{i}/events/{j}/...`, see
+  [Wait for event step](process-flow.md#wait-for-event-step).
 - **Assignment and exclusion checks.** _(planned for M43)_ A task's `assignee.users` with a bad data source,
   parameter or role is `AXC0393` at `/steps/{i}/assignee/users/...`. `give` on an assignee with no `role` is
   `AXC0394` at `/steps/{i}/assignee/give`. An `exclude` entry of no known shape, a `step` that names no task
@@ -462,13 +476,13 @@ codes that a process reports are on the page of their topic.
 | `end`                       | Nothing more                                     | `next`, `branches`, `otherwise`, `operation`, `set`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields`, `wait`, `until` and the task properties |
 | `timer`                     | `next`                                           | `branches`, `otherwise`, `operation`, `set`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `waitEvent`                 | `event` and `next`                               | Any property but `label`, `when` and `timeout`                                                                                           |
-| _(planned for M38)_ `parallel`                 | `branches` and `next`                            | Any property but `branches`, `completion` and `next`                                                                                     |
+| `waitEvent` with `events`   | `events`                                         | Any property but `label`, `events` and `timeout`                                                                                         |
+| `parallel`                  | `branches` and `next`                            | Any property but `label`, `branches`, `completion` and `next`                                                                            |
 | _(planned for M38)_ `repeat`                   | Exactly one of `forEach`, `times`, `while` and `until`, with `start`, `steps` and `next` | Any property not listed in [Repeat step](process-blocks.md#repeat-step)                  |
-| _(planned for M38)_ `operation` with `setVariables` | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
-| _(planned for M38)_ `waitEvent` with `events`  | `events`                                         | Any property but `events` and `timeout`                                                                                                  |
+| `operation` with `setVariables`                     | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `subProcess`                | `process` and `next`                             | Any property but `label`, `subject` and `parameters`                                                                                     |
 
-- **Error paths and skip.** _(planned for M38)_ Every step but `end` may have `onError`, see
+- **Error paths and skip.** Every step but `end` may have `onError`, see
   [Error paths](#error-paths). An `end` in a repeat body may have `skip`, see
   [Repeat step](process-blocks.md#repeat-step).
 

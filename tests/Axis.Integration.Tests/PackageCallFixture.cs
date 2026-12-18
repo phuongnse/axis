@@ -24,7 +24,7 @@ namespace Axis.Integration.Tests;
 /// One tenant database with a copy of the StepApp fixture that pins <c>test-package</c> 1.0.0. The
 /// copy adds a <c>total</c> field to <c>Request</c> and these processes: <c>PackageSum</c>, which runs
 /// <c>test-package/sum</c> on the divisor and the divisor plus one and writes the result to
-/// <c>total</c>, <c>PackageSumUnset</c>, which runs it with <c>total</c>, which a new request leaves null, as <c>a</c>, <c>PackageFail</c>, which runs <c>test-package/fail</c>, <c>PackageFlaky</c> and
+/// <c>total</c>, <c>PackageSumUnset</c>, which runs it with <c>total</c>, which a new request leaves null, as <c>a</c>, <c>PackageFail</c>, which runs <c>test-package/fail</c>, <c>PackageFailHandled</c>, the same with a <c>call</c> entry in its <c>onError</c>, <c>PackageFlaky</c> and
 /// <c>PackageFlakyShort</c>, which run <c>test-package/flaky</c> with the divisor as the number of
 /// failures and 3 or 2 attempts, <c>PackageSlow</c>, which runs <c>test-package/slow</c>,
 /// <c>PackageSlowIdempotent</c>, <c>PackageExit</c> and <c>PackageExitIdempotent</c>, which run the
@@ -117,6 +117,30 @@ public sealed class PackageCallFixture : IAsyncLifetime
               "next": "done"
             },
             { "name": "done", "type": "end" }
+          ]
+        }
+        """;
+
+    private const string FailHandledProcess = """
+        {
+          "id": "4f9d1b86-a2c3-4e70-b5d8-0c6e3a7f1d29",
+          "kind": "process",
+          "title": { "textKey": "processes.submit.title" },
+          "name": "PackageFailHandled",
+          "formatVersion": 1,
+          "entity": "Request",
+          "start": "fail",
+          "steps": [
+            {
+              "name": "fail",
+              "type": "operation",
+              "operation": "test-package/fail",
+              "input": { "a": "divisor" },
+              "onError": [{ "error": "call", "next": "handled" }],
+              "next": "done"
+            },
+            { "name": "done", "type": "end" },
+            { "name": "handled", "type": "end" }
           ]
         }
         """;
@@ -408,6 +432,7 @@ public sealed class PackageCallFixture : IAsyncLifetime
             .With("processes/package-sum.json", SumProcess)
             .With("processes/package-sum-unset.json", SumUnsetProcess)
             .With("processes/package-fail.json", FailProcess)
+            .With("processes/package-fail-handled.json", FailHandledProcess)
             .With("processes/package-flaky.json", Flaky("PackageFlaky", "b3f8a2c1-7d46-4e09-8a15-6c0d9e2f4b78", 3))
             .With("processes/package-flaky-short.json", Flaky("PackageFlakyShort", "a91c4e7d-2b58-4f36-9d80-5e3a7b1c6f24", 2))
             .With("processes/package-slow.json", SlowProcess)

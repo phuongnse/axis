@@ -21,6 +21,7 @@ namespace Axis.Processes.Work;
 /// <param name="EmailId">The outbox email a <c>notification.email</c> item sends, or <see langword="null"/> for other work.</param>
 /// <param name="WebhookDeliveryId">The webhook delivery a <c>webhook.deliver</c> item sends, or <see langword="null"/> for other work.</param>
 /// <param name="ClaimDelay">How long after its due time the item was claimed, by the clock of the claim.</param>
+/// <param name="PathId">The path a block started that a <c>process.step</c> item runs a step of, or <see langword="null"/> for the root path and other work.</param>
 /// <param name="StatementTimeout">
 /// The <c>statement_timeout</c> that <see cref="WorkItemQueue.BeginAsync"/> sets in each transaction of the item, or
 /// <see langword="null"/> to set none. The runner fills it in before a handler runs.
@@ -48,4 +49,5 @@ public sealed record ClaimedWorkItem(
     Guid? EmailId = null,
     TimeSpan ClaimDelay = default,
     Guid? WebhookDeliveryId = null,
-    TimeSpan? StatementTimeout = null);
+    TimeSpan? StatementTimeout = null,
+    Guid? PathId = null);
