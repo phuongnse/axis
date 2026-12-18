@@ -20,28 +20,30 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
 - **Steps name the step that follows.** The step types are `decision`, `task`
   ([D160](d160-people-work-together-on-records-and-tasks-and-work-reaches-the-right-person-when-they-are-away.md)), `operation`, `end`, `timer`, `waitEvent`
   and `subProcess`. Decisions route by expressions and named rules, so a threshold is configuration.
-- **Paths at once and repeats are blocks with a structure,** _(planned for M38)_ as AWS Step Functions
+- **Paths at once and repeats are blocks with a structure,** as AWS Step Functions
   and Power Automate shape them, not split and join gateways placed anywhere. A `parallel` step holds
   branches, and a `repeat` step holds a body, each a list of steps of its own. A path that starts in a
-  block ends in it, no step outside a block leads into it, and blocks nest. A block goes on to its
+  block ends in it, and no step outside a block leads into it. A block goes on to its
   `next` when its rule of completion holds, so no path is left waiting for a join that never comes.
-- **A parallel block is done when all its branches are,** _(planned for M38)_ or, as it says, when any
+- **Blocks nest.** _(planned for M38)_ A branch or a body may hold a block of its own.
+- **A parallel block is done when all its branches are,** or, as it says, when any
   of them is, when N of them are, or when a condition holds. A branch may have a `when`, so only the
   branches it chooses run. When the rule holds, the branches still running are cancelled, and the
   cancel is kept in the history.
-- **A repeat runs its body in one of four ways:** _(planned for M38)_ for each item of a list, such as
-  child rows, references or the rows of a data source; a number of times; while a condition holds,
-  checked before each pass; or until a condition holds, checked after each pass. A repeat for each item
-  or a number of times runs its passes in order, or at once up to a limit of passes at a time. A repeat
-  while or until a condition holds names a largest number of passes, and may name a longest time. Any
-  repeat may wait between passes and stop early when a condition holds, and a step of its body may skip
-  an item. A pass knows its item and its number, and gathers what its steps give. A repeat needs no
-  waiting step, because it ends by its own limits.
+- **A repeat runs its body for each item of a list or a number of times.** The list is child rows or
+  references. A repeat for each item or a number of times runs its passes in order, or at once up to a
+  limit of passes at a time. A step of its body may skip an item. A pass knows its item and its number,
+  and gathers what its steps give. A repeat needs no waiting step, because it ends by its own limits.
+- **A repeat may also run over the rows of a data source, or while or until a condition holds.** _(planned for M38)_
+  While a condition holds is checked before each pass, and until a condition holds after each pass.
+  A repeat while or until a condition holds names a largest number of passes, and may name a longest
+  time.
+- **Any repeat may wait between passes and stop early when a condition holds.** _(planned for M38)_
 - **A loop back to an earlier step passes through a waiting step:** a `task`, a `timer` or a
   `waitEvent`, so it cannot spin.
-- **An instance is at one or more steps at once.** _(planned for M38)_ Each path keeps its own
+- **An instance is at one or more steps at once.** Each path keeps its own
   position, revision and history, and only the first resume of a path at its revision counts.
-- **A task may go to several people,** _(planned for M38)_ chosen by an expression when it starts,
+- **A task may go to several people,** chosen by an expression when it starts,
   with a rule of completion: all of them, any of them, a majority, or N of them choosing the same
   outcome. The task is decided as soon as no answer still to come can change its outcome, and the open
   tasks of the others are then closed. Each person has a task of their own and each answer is kept.
@@ -56,7 +58,7 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
   ([D72](d72-a-delivery-limit-and-dead-letters.md)).
 - **A sub-process runs on its parent's release,** and the parent waits until it ends. Processes may not
   call each other in a cycle.
-- **A process keeps data of its own,** _(planned for M38)_ in typed variables it declares beside its
+- **A process keeps data of its own,** in typed variables it declares beside its
   subject, which its steps read and set and which inspection shows under the same rule of masking as a
   call's input.
 - **A step that still fails after the retries its own policy allows fails its instance,** and only an
@@ -67,7 +69,10 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
 - **A step may name an error path for a kind of failure,** and takes it instead of
   failing when its retries run out. Without one, the failure ends its path, and a block whose path
   failed fails.
-- **An operator may cancel one branch or one task** _(planned for M38)_ with a reason, as for an instance.
+- **An operator may cancel one open task of a task for several people** with a reason, as for an
+  instance.
+- **An operator may cancel one branch or one pass that a block started** _(planned for M38)_ with a
+  reason, as for an instance.
 - **A `createRecord` operation goes through the record command,** as `system` in the step's
   transaction, with every rule of a create.
 - **A worker host, `Axis.Worker`, runs the steps,** never the server.
