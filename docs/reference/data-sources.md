@@ -564,9 +564,9 @@ each binding.
     equals the entry's field, ignoring letter case, otherwise it is `AXC0240` at
     `/widgets/{i}/dataSource` or `/widgets/{i}/category`.
   - Each chart measure names a measure of the data source, ignoring letter case, and it is numeric,
-    otherwise it is `AXC0241` at `/widgets/{i}/measures/{j}/name`. A `count` and a `sum` are
-    numeric, and a `min` or `max` is numeric over an integer, a decimal or a money field, not over a
-    date or a date-time.
+    otherwise it is `AXC0241` at `/widgets/{i}/measures/{j}/name`. A `count`, a `countDistinct`, a
+    `sum` and an `avg` are numeric, and a `min` or `max` is numeric over an integer, a decimal or a
+    money field, not over a date or a date-time.
   - A `pie` has exactly one measure, otherwise it is `AXC0241` at `/widgets/{i}/measures`.
   - The `title` and the measure labels join `AXC0028`.
 - **KPI binding.** A [KPI](detail-chart-kpi-widgets.md) reads its data source's one total row.
