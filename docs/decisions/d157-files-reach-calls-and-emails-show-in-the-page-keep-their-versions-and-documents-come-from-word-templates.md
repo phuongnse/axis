@@ -40,11 +40,11 @@ and keeps every part of it that still holds.
   may send a file, in a multipart body or encoded in JSON. A package operation takes and gives files.
   A file that a call or a package gives back is written to a `file` field. A `notify` email carries
   files as attachments.
-- **Documents come from Word templates.** A `documentTemplate` resource holds a Word file with places
-  for values, tables that repeat over child rows, conditions and images, one for each language, as
-  Dynamics, Power Automate and Docmosis shape them. A process step makes a PDF or a Word file from a
-  record with it and writes the file to a field or sends it in an email, and a page offers it as a
-  download. The documents are made in a runner with a sandbox, never in the server.
+- **Documents come from Word templates.** _(planned for M40)_ A `documentTemplate` resource holds a
+  Word file with places for values, tables that repeat over child rows, conditions and images, one for
+  each language, as Dynamics, Power Automate and Docmosis shape them. A process step makes a PDF or a
+  Word file from a record with it and writes the file to a field or sends it in an email, and a page
+  offers it as a download. The documents are made in a runner with a sandbox, never in the server.
 - **A record page prints,** with a layout for paper, and a report gives a PDF through the same
   templates.
 - **Emails may be HTML.** An email template has an HTML body with a plain text one beside it, the
