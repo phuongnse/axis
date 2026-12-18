@@ -368,7 +368,7 @@ signatures, `n` is an integer or a decimal. Unless the table says otherwise, a f
 | `now()`                     | date-time             | date    | The start time of the current transaction. Not allowed in a computed field (`AXC0086`).                                                                                                                                                                                       | Yes |
 | `today()`                   | date                  | date    | The calendar date of the transaction's time in the application's time zone. Not allowed in a computed field (`AXC0086`).                                                                                                                                                      | Yes |
 | `toDate(date-time)`         | date                  | date    | The calendar date of an instant in the application's time zone. `null` gives `null`. Not allowed in a computed field (`AXC0086`).                                                                                                                                             | Yes |
-| `currentUser()`             | text                  | context | The signed-in user's id. Allowed only in a policy filter and in a data source `filter` (`AXC0095`). See [Current user](#current-user).                                                                                                                                        | Yes |
+| `currentUser()`             | text                  | context | The signed-in user's id. Allowed only in a policy filter, a data source `filter` and a contract ceiling filter (`AXC0095`). See [Current user](#current-user).                                                                                                                | Yes |
 | `previous(field)`           | type of the field     | context | The field's value before the write, `null` on a create. Allowed only in a module contract (`AXC0336`), and its argument must be an own field (`AXC0337`). See [previous values](module-contracts.md#previous-values).                                                         | No  |
 | `accountableUser()`         | text                  | context | The user who answers for the write, or `null`. Allowed only in a module contract's guard, core validation and effect value and in the `set` of an `updateRecord` or `createRecord` step (`AXC0341`). See [the accountable user](module-contracts.md#the-accountable-user).    | No  |
 | `decisionTask()`            | text                  | context | The id of the task whose completion the write follows, as a lowercase GUID with hyphens, or `null`. Allowed where `accountableUser()` is (`AXC0341`). See [the deciding task](module-contracts.md#the-deciding-task).                                                         | No  |
@@ -411,9 +411,10 @@ signatures, `n` is an integer or a decimal. Unless the table says otherwise, a f
 the user, such as `requester == currentUser()` or `department.manager == currentUser()`.
 
 - **Where.** It is allowed only in a [policy filter](roles-and-policies.md), including as an
-  argument of a rule call there, and in a [data source](data-sources.md#resource-shape) `filter`.
-  Anywhere else, including a measure `filter` and a rule body, it is `AXC0095`. A schedule trigger
-  over a data source that calls it is `AXC0363`.
+  argument of a rule call there, in a [data source](data-sources.md#resource-shape) `filter` and in a
+  module contract's [ceiling](module-contracts.md#grant-ceiling) `filter`. Anywhere else, including a
+  measure `filter` and a rule body, it is `AXC0095`. A schedule trigger over a data source that calls
+  it is `AXC0363`.
 - **SQL only.** Every expression that may call it runs as SQL, so the interpreter does not evaluate
   it. It becomes the named parameter `@currentUser`, which the record API and the data source
   endpoint bind as `text`. The id is never spliced into the SQL text.
@@ -748,9 +749,10 @@ module is on the [package and module diagnostic codes](diagnostic-codes-packages
 - **`AXC0086`.** A computed field calls `now()`, `today()` or `toDate`, including inside an
   aggregate's item expression, at the call. A stored value cannot depend on the current time or the
   application's time zone.
-- **`AXC0095`.** An expression that is not a policy filter or a data source `filter` calls
-  `currentUser()`, at the call. This includes a validation, a computed field, a measure filter, a
-  process expression and a rule body. A rule argument inside a policy filter may call it.
+- **`AXC0095`.** An expression that is not a policy filter, a data source `filter` or a module
+  contract's ceiling `filter` calls `currentUser()`, at the call. This includes a validation, a
+  computed field, a measure filter, a process expression and a rule body. A rule argument inside a
+  policy filter may call it.
 - **`AXC0336`.** An expression that is not a module contract's expression calls `previous`, at the
   call. This includes an entity validation, a computed field, a policy filter, a process expression
   and a rule body.
