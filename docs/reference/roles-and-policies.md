@@ -64,8 +64,8 @@ rules below: the data source endpoint adds the root entity's read filters to
 its query and refuses a data source that shows a field the user may not read.
 The purchase request sample uses the four policies below.
 Employees reach their own requests, department managers the requests of
-the departments they head, and finance reviewers the submitted requests and their
-outcomes. Operators inspect the approvals and change nothing:
+the departments they head and start budget approvals, and finance reviewers the
+submitted requests and their outcomes. Operators inspect the approvals and change nothing:
 
 ```json
 {
@@ -105,7 +105,8 @@ outcomes. Operators inspect the approvals and change nothing:
     { "name": "departmentsRead", "dataSource": "organization/Departments", "actions": ["read"] },
     { "name": "supplierRead", "entity": "Supplier", "actions": ["read"] },
     { "name": "purchaseRequestListRead", "dataSource": "PurchaseRequestList", "actions": ["read"] },
-    { "name": "requestsByDepartmentRead", "dataSource": "RequestsByDepartment", "actions": ["read"] }
+    { "name": "requestsByDepartmentRead", "dataSource": "RequestsByDepartment", "actions": ["read"] },
+    { "name": "budgetApprovalStart", "process": "department-budgets/BudgetApproval", "actions": ["start"] }
   ]
 }
 ```
