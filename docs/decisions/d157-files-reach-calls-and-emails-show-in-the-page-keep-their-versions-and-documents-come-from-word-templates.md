@@ -30,8 +30,10 @@ and keeps every part of it that still holds.
 - **Bytes go where a `storage` binding says.** `storage` is a kind of
   [deployment binding](d161-connector-calls-run-on-bindings-and-secrets-and-process-inspection-keeps-what-a-run-sent-and-answered-with-step-errors-as-codes.md), named by the application
   manifest's `fileStorage`. Its value is `database`, the default, which keeps the bytes in the tenant
-  database, or an object storage that speaks the S3 protocol, which keeps them outside it. A command
-  moves a tenant's files from one to the other.
+  database.
+- **An object storage may keep the bytes outside the database.** _(planned for M40)_ A `storage`
+  binding's value may instead be an object storage that speaks the S3 protocol. A command moves a
+  tenant's files from one to the other.
 - **No malware scanning in Axis.** Axis refuses executables and SVG. An operator that needs scanning
   puts a scanning proxy in front of the upload route.
 - **A file is a value that calls, packages and emails carry.** A connector input may send a file, in
