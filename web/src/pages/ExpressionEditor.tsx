@@ -458,7 +458,6 @@ export default function ExpressionEditor({
                       open: directoryOpen,
                       onToggle: () => setDirectoryOpen((was) => !was),
                       title: directoryTitle,
-                      summary: directorySummary(scope, rules.length, locale),
                     }}
                   >
                     <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
@@ -500,22 +499,6 @@ export default function ExpressionEditor({
     view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
-}
-
-/** Summarizes available data and callable items on the collapsed directory heading. */
-function directorySummary(scope: ExpressionScope | null, ruleCount: number, locale: string): string | undefined {
-  if (!scope) {
-    return undefined
-  }
-  const dataCount = scope.fields.length
-  const fnCount = scope.functions.length + ruleCount
-  return textIn(
-    {
-      en: `${dataCount} data, ${fnCount} functions`,
-      vi: `${dataCount} dữ liệu, ${fnCount} hàm`,
-    },
-    locale,
-  )
 }
 
 /** The parameter to show in bold for an argument: a repeating last parameter, `…`, takes every argument past the list. */
