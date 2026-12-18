@@ -8,13 +8,12 @@ import {
   ZoomOutOutlined,
 } from '@ant-design/icons'
 import { MiniMap, Panel } from '@xyflow/react'
-import { Dropdown, Flex } from 'antd'
+import { Flex } from 'antd'
 import { type ReactNode, useMemo } from 'react'
 import { ReferencePicker } from '../pages/ReferencePicker'
-import { AxisButton } from './AxisButton'
+import { AxisButton, AxisMenuButton } from './AxisButton'
 import { runStateTone, type RunState } from './inspection'
-import { menuOf } from './menuActions'
-import type { GraphStep } from './ProcessGraph'
+import type { ChoosableItem } from './processFrames'
 import { toneIconColours } from './statusTones'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -22,16 +21,16 @@ import { useGraphMoves } from './useGraphMoves'
 
 /**
  * The controls of a process graph, drawn inside its `ReactFlow`, in place of React Flow's own, see
- * docs/reference/process-inspector-widget.md#process-graph. At the top left, Find a step lists the `steps` in the order
- * given, as wide as a card. Choosing one moves the view to it and calls `onChoose` with its id. At the bottom left, icon
- * buttons zoom in and out, show the whole process, go to the `current` step, on an instance only, and go full screen.
- * Go to the current step also calls `onChoose` with the current step.
- * Each but Go to the current step names its key in `aria-keyshortcuts`. With `onDownload`, the last button is Download, a
- * menu of SVG and PNG with no key, see docs/reference/process-designer.md#download. The overview draws each step in the tone of its run state, and the muted
- * colour for a step not reached. The graph handles the keys.
+ * docs/reference/process-inspector-widget.md#process-graph. At the top left, Find a step lists the `items` in the
+ * order given, as wide as a card. Choosing one moves the view to it and calls `onChoose` with its id. At the bottom
+ * left, icon buttons zoom in and out, show the whole process, go to the `current` step, on an instance only, and go
+ * full screen. Go to the current step also calls `onChoose` with the current step. Each but Go to the current step
+ * names its key in `aria-keyshortcuts`. With `onDownload`, the last button is Download, an `AxisMenuButton` of SVG
+ * and PNG with no key, see docs/reference/process-designer.md#download. The overview draws each step in the tone of
+ * its run state, and the muted colour for a step not reached. The graph handles the keys.
  */
 export function ProcessGraphControls({
-  steps,
+  items,
   cardWidth,
   chosen,
   onChoose,
@@ -42,7 +41,7 @@ export function ProcessGraphControls({
   onDownload,
   downloading,
 }: {
-  steps: readonly GraphStep[]
+  items: readonly ChoosableItem[]
   /** The width of a card, in px, which Find a step is as wide as. */
   cardWidth: number
   chosen?: string
@@ -57,7 +56,7 @@ export function ProcessGraphControls({
   const t = useText()
   const { colour, spacing } = useDesignTokens()
   const moves = useGraphMoves()
-  const options = useMemo(() => steps.map((step) => ({ name: step.id, label: step.label })), [steps])
+  const options = useMemo(() => items.map((item) => ({ name: item.id, label: item.label })), [items])
   const findStep = t('shell.inspector.graph.findStep')
   const button = (nameKey: string, icon: ReactNode, key: string | undefined, onClick: () => void) => (
     <AxisButton role="subtle" nameKey={nameKey} icon={icon} aria-keyshortcuts={key} onClick={onClick} />
@@ -105,26 +104,15 @@ export function ProcessGraphControls({
             onFullScreen,
           )}
           {onDownload && (
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                ...menuOf(
-                  [
-                    { key: 'svg', labelKey: 'shell.inspector.graph.downloadSvg', onClick: () => onDownload('svg') },
-                    { key: 'png', labelKey: 'shell.inspector.graph.downloadPng', onClick: () => onDownload('png') },
-                  ],
-                  t,
-                ),
-                'aria-label': t('shell.inspector.graph.download'),
-              }}
-            >
-              <AxisButton
-                role="subtle"
-                nameKey="shell.inspector.graph.download"
-                icon={<DownloadOutlined />}
-                loading={downloading}
-              />
-            </Dropdown>
+            <AxisMenuButton
+              nameKey="shell.inspector.graph.download"
+              icon={<DownloadOutlined />}
+              loading={downloading}
+              actions={[
+                { key: 'svg', labelKey: 'shell.inspector.graph.downloadSvg', onClick: () => onDownload('svg') },
+                { key: 'png', labelKey: 'shell.inspector.graph.downloadPng', onClick: () => onDownload('png') },
+              ]}
+            />
           )}
         </Flex>
       </Panel>

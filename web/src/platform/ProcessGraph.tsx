@@ -44,6 +44,7 @@ import { designTokensFor, type DesignTokens } from './designTokens'
 import { saveFile } from './exports'
 import { graphSvg, svgToPng } from './graphImage'
 import { type RunState, stepTypeText } from './inspection'
+import { choosableItems, type ResolvedFrame, resolveFrames } from './processFrames'
 import { ProcessGraphControls } from './ProcessGraphControls'
 import {
   frameAncestors,
@@ -504,27 +505,6 @@ function blockMinWidth(frame: GraphFrame): number | undefined {
   return frame.headerControl !== undefined ? 420 : frame.note !== undefined ? 300 : undefined
 }
 
-/** A frame with what the canvas reads from the step it stands for: its label, its type and its frame. */
-interface ResolvedFrame {
-  frame: GraphFrame
-  label: string
-  type: string
-  parent?: string
-}
-
-/** The frames of a canvas, each block frame taking its label, type and parent from the step with its id. */
-function resolveFrames(steps: GraphStep[], frames: GraphFrame[]): ResolvedFrame[] {
-  return frames.map((frame) => {
-    const step = frame.kind === 'block' ? steps.find((candidate) => candidate.id === frame.id) : undefined
-    return {
-      frame,
-      label: step?.label ?? frame.label ?? frame.id,
-      type: step?.type ?? '',
-      parent: frame.parent ?? step?.parent,
-    }
-  })
-}
-
 /**
  * What ELK lays out: the steps that are drawn as cards, and the frames. A block step is not a node, because its frame
  * has its id. Without `frames`, the graph is flat.
@@ -780,9 +760,10 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
  * inside, the lanes of a block stack in the order given, and a frame is never narrower than its header needs. The
  * designer passes none.
  *
- * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. `current` is the step an
- * instance is at, which the view opens on and Go to the current step moves to, so that button shows only with `runStates`
- * and `current`. A graph without `current` opens on the whole process.
+ * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. Find a step offers the
+ * `choosableItems` of the steps and frames. `current` is the step an instance is at, which the view opens on and Go to
+ * the current step moves to, so that button shows only with `runStates` and `current`. A graph without `current` opens
+ * on the whole process.
  * While the focus is inside the graph, + and - zoom, 0 shows the whole process and F goes full screen, unless the focus
  * is in a text field. The graph takes the focus when clicked, and is no Tab stop.
  *
@@ -986,6 +967,7 @@ function Canvas({
   const layout = useGraphLayout(
     layoutInput(steps, transitions, frames === undefined ? undefined : resolveFrames(steps, frames)),
   )
+  const items = useMemo(() => choosableItems(steps, frames), [steps, frames])
   const moves = useGraphMoves()
   // An instance's graph opens on the step the instance is at, and any other graph opens whole.
   const fitViewOptions = useMemo(
@@ -1158,7 +1140,7 @@ function Canvas({
             onEdgeClick={onChooseTransition ? (_, edge) => onChooseTransition(edge.id) : undefined}
           >
             <ProcessGraphControls
-              steps={steps}
+              items={items}
               cardWidth={cardWidth}
               chosen={chosen}
               onChoose={onChoose}

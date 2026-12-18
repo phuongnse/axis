@@ -366,8 +366,8 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   Went to, are worked out for each path, falling back to the enclosing block for a branch's first run. When two or
   more steps are active inside one block, the Diagram opens framed on that block, never zoomed in past its own size.
   Go to the current step is then a menu of the active steps, each as "{label} ({branch})", that moves the view to the
-  step and chooses it. With one active step it stays a plain icon button. Download is a menu of the same widget,
-  `AxisMenuButton`, so both menus are one mechanism.
+  step and chooses it. With one active step it stays a plain icon button. The menu is an `AxisMenuButton`, as Download
+  is.
 - **Controls**. `ProcessGraphControls` gives each control a tooltip in the reader's language:
   - Zoom in and Zoom out.
   - Show the whole process.
@@ -384,7 +384,8 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
 - **Moves.** Every move of the view is animated over 300 ms. Under [reduced motion](frontend.md#reduced-motion), a
   move happens at once.
 - **Download.** In the process designer only, the controls also hold Download, see
-  [download](process-designer.md#download).
+  [download](process-designer.md#download). It is an `AxisMenuButton` of SVG and PNG, and its first entry takes the
+  focus when it opens.
 - **No React Flow controls.** React Flow's own controls and attribution are not drawn, as its MIT licence allows.
 
 ## Commands
