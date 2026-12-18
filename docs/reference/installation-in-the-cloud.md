@@ -258,8 +258,8 @@ The chart sets no `Ai:HostKeyFile`, so you mount that file and set the setting y
 Each host calls KMS Decrypt under its own AWS identity, which the AWS SDK finds through its default credential chain, such as an
 IAM role for a service account. Write the KMS key policy so that only each host's identity may decrypt, with the encryption
 context `axis:purpose` set to the key's purpose. CloudTrail then logs every unwrap. The chart gives no pod a service account of its
-own except the publisher in a cell, so all other pods run under the default service account of the namespace and share one AWS
-identity.
+own except the publisher in a cell with `cell.certificate.enabled`, so all other pods, including the publisher in a cell without
+the certificate, run under the default service account of the namespace and share one AWS identity.
 
 ### Values
 
