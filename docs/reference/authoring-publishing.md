@@ -7,9 +7,11 @@ activate an application, build one of its packages, list its releases and record
 ## Publishing
 
 An author validates, publishes, previews and tests an application from Studio, and activates any
-release of its history. The server holds no tenant schema connection and never activates in its own
-process: it stores a **publish request** in the tenant database, and a separate
-[publisher](publisher.md#publisher) runs it with the tenant's schema role. The tables are in
+release of its history. The server never runs a publish request in its own process: it stores a
+**publish request** in the tenant database, and a separate [publisher](publisher.md#publisher) runs
+it with the tenant's schema role. Under `Tenancy:Source=directory` the server holds no tenant schema
+connection at all. Under `Tenancy:Source=configuration` it uses one only for
+[startup activation](storage.md#database-roles). The tables are in
 [publish requests and release history](publish-request-storage.md#publish-requests-and-release-history).
 
 A request runs for the tenant of the author's session, so Studio on a tenant's host publishes to that

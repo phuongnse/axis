@@ -106,9 +106,11 @@ flowchart LR
   [D45](decisions/d45-tenant-backup-and-restore.md).
 - **The publisher**, `axis-admin publisher`, is a long-running command of `Axis.Admin`. It reads the
   tenants as the server does, connects to each tenant database with that tenant's schema role, and
-  runs the publish requests that Studio stores. It has no HTTP endpoint, and the server holds no
-  tenant schema connection. The production installs, `scripts/dev.sh`, Docker Compose and the E2E
-  script each start one. See [publisher](reference/publisher.md#publisher).
+  runs the publish requests that Studio stores. It has no HTTP endpoint. Under
+  `Tenancy:Source=directory` the server holds no tenant schema connection. Under
+  `Tenancy:Source=configuration` it uses the schema role only for startup activation, see
+  [tenant configuration](#tenant-configuration). The production installs, `scripts/dev.sh`, Docker
+  Compose and the E2E script each start one. See [publisher](reference/publisher.md#publisher).
 - **Axis.ControlPlane** is the service, apart from the cells, that runs sign-up, trials, the
   subscription's clock and the plans of Axis SaaS. It reaches a cell only through the provisioning API,
   see [control plane](reference/control-plane.md#what-it-is).
