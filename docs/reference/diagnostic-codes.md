@@ -7,15 +7,22 @@ where it is reported.
 
 ## Diagnostic shape
 
-A diagnostic carries `file`, `resourceId` when the file has a readable id, `path`, `code` and a
-message. Compile reports all diagnostics, not just the first, sorted by file and then path.
+A diagnostic carries `file`, `resourceId` when the file has a readable id, `path`, `code`,
+`severity` and a message. Compile reports all diagnostics, not just the first, sorted by file and
+then path.
 
 - **`file`** is relative to the application folder and uses `/` separators, or is empty when the
   diagnostic concerns the whole application folder.
 - **`path`** is a JSON Pointer (RFC 6901) into that file, such as `/fields/0/type`, or is empty when
   the problem concerns the whole file or the whole folder.
+- **`severity`** is `error` or `warning`. Only an error stops a compile or an activation. A warning,
+  such as `AXC0100` for a missing binding on a [preview tenant](host-settings.md#preview-tenants) or
+  `AXC0397` for a field with no label, is reported and stops nothing. See
+  [startup activation](host-settings.md#startup-activation) for when a failure stops the start.
 - **The message** never contains absolute paths or exception text, because it is shown to
   application authors.
+- **`line` and `column`** count from 1. They appear only on the diagnostic of a refused package
+  build, when the host gave the problem's place, see [diagnostics](authoring.md#diagnostics).
 
 ## Codes
 
