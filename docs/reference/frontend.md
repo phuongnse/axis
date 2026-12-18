@@ -73,8 +73,14 @@ component holds a number of its own.
   misses the Contrast rule is refused when compiled. The look is left to design reviews.
 - **Shadow.** The shadow group holds `overlay`, the only shadow. Dialogs, menus, pickers and popovers cast it, and
   widgets, cards, sections and buttons cast none.
-- **Type, spacing and radius.** Type has the body and code fonts and the font size, spacing runs from `spacing-xs` to
-  `spacing-xl`, and radius has the base radius.
+- **Type, spacing and radius.** Type has the body and code fonts, the body's font size and its 22 px line height, and
+  the type scale. Spacing runs from `spacing-xs` to `spacing-xl`, and radius has the base radius.
+- **Type scale.** The type group also holds `scale`, each step a font size and the line it sits on:
+  - `caption` (12 px on a 20 px line), for a field's help and the small text of a process graph and a steps bar.
+  - `sectionHeading` (16 px on a 24 px line), for a section part's heading.
+  - `panelTitle` (18 px on a 26 px line), for a side panel's title.
+  - `pageHeading` (20 px on a 28 px line), for a page's heading, the organization's name and a home tile's icon.
+  - `measure` (24 px on a 32 px line), for a KPI's measure.
 - **Sizes.** The size group holds `bar`, the height of the shell's header, a page's band and Studio's application row,
   `smallControl`, a small icon button and the line of text beside it, `inputLine`, the 22 px line an input's text
   holds, so an icon inside an input is as tall as it, `tableRow`, a table's row and header, and

@@ -119,14 +119,21 @@ export function PageHeading({
   line?: string | null
   setActionsSlot: (slot: HTMLElement | null) => void
 }) {
-  const { colour } = useDesignTokens()
+  const { colour, type } = useDesignTokens()
 
   return (
     <Flex justify="space-between" align="center" gap="middle" data-testid="page-heading">
       <Flex vertical style={{ minWidth: 0 }}>
         <Flex gap="small" align="center">
-          {/* Level one for the outline, at the 20px and 28px that a level-four heading has. */}
-          <Typography.Title level={1} style={{ margin: 0, fontSize: 20, lineHeight: '28px' }}>
+          {/* Level one for the outline, at the pageHeading step of the type scale, see docs/reference/frontend.md#design-tokens-and-previews. */}
+          <Typography.Title
+            level={1}
+            style={{
+              margin: 0,
+              fontSize: type.scale.pageHeading.fontSize,
+              lineHeight: `${type.scale.pageHeading.lineHeight}px`,
+            }}
+          >
             {title}
           </Typography.Title>
           {tags}

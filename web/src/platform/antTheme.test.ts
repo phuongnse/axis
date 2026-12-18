@@ -333,6 +333,8 @@ describe('theme values', () => {
     'a colour function': /\brgba?\(|\bhsla?\(/,
     'a font family': /fontFamily:\s*['"`](?!inherit)/,
     'a radius': /borderRadius:\s*\d/,
+    'a font size': /fontSize:\s*\d/,
+    'a line height in px': /lineHeight:\s*['"`]\d/,
     'an inline theme': /theme=\{\{/,
     'theme.useToken': /theme\.useToken/,
   }
@@ -615,6 +617,18 @@ describe('theme values', () => {
         .map(([what]) => `${file}: ${what}`),
     )
     expect(found).toEqual([])
+  })
+
+  it('catches a literal font size or pixel line height and not a read of a type token', () => {
+    const matched = (text: string) =>
+      Object.entries(forbidden)
+        .filter(([, pattern]) => pattern.test(text))
+        .map(([what]) => what)
+    expect(matched('<Typography.Title style={{ fontSize: 24 }}>')).toEqual(['a font size'])
+    expect(matched("<div style={{ lineHeight: '32px' }}>")).toEqual(['a line height in px'])
+    expect(matched('<div style={{ fontSize: type.scale.measure.fontSize }}>')).toEqual([])
+    expect(matched('<div style={{ lineHeight: `${type.lineHeight}px` }}>')).toEqual([])
+    expect(matched("<span style={{ fontSize: 'inherit', lineHeight: 1 }}>")).toEqual([])
   })
 })
 

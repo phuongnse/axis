@@ -49,10 +49,23 @@ export const shadowTokens = {
   },
 } as const satisfies Record<string, ColourValue>
 
+/**
+ * The body's font size and the line it sits on (`lineHeight`, 22 px), and the type scale: each step is a font size and
+ * the line it sits on, both in px. A component reads a step by its role, and a page cannot change the scale, see
+ * docs/reference/frontend.md#design-tokens-and-previews.
+ */
 export const typeTokens = {
   fontFamily: "'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   codeFontFamily: "'IBM Plex Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace",
   fontSize: 14,
+  lineHeight: 22,
+  scale: {
+    caption: { fontSize: 12, lineHeight: 20 },
+    sectionHeading: { fontSize: 16, lineHeight: 24 },
+    panelTitle: { fontSize: 18, lineHeight: 26 },
+    pageHeading: { fontSize: 20, lineHeight: 28 },
+    measure: { fontSize: 24, lineHeight: 32 },
+  },
 }
 
 export const spacingTokens = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32 }
@@ -175,6 +188,8 @@ export function designTokensFor(mode: ThemeMode, page: PageTokenValues = {}): De
       fontFamily: usableFont(page[pageTokenProperties.type.fontFamily]) ?? typeTokens.fontFamily,
       codeFontFamily: usableFont(page[pageTokenProperties.type.codeFontFamily]) ?? typeTokens.codeFontFamily,
       fontSize: typeTokens.fontSize,
+      lineHeight: typeTokens.lineHeight,
+      scale: typeTokens.scale,
     },
     spacing,
     radius: { base: usableLength(page[pageTokenProperties.radius.base]) ?? radiusTokens.base },

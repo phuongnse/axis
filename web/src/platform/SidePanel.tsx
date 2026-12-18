@@ -70,7 +70,7 @@ export function SidePanel({
   onEnded?: () => void
   children: ReactNode
 } & Closing) {
-  const { colour, spacing } = useDesignTokens()
+  const { colour, spacing, type } = useDesignTokens()
   const { width, min, max, set } = useSidePanelWidth()
   const narrow = useNarrowWidth()
   const panel = useRef<HTMLElement>(null)
@@ -114,7 +114,15 @@ export function SidePanel({
               <Flex vertical style={{ minWidth: 0 }}>
                 <Flex align="center" gap={spacing.sm}>
                   {/* Level two for the outline, at 18px and 26px, see docs/reference/shell.md#layout ('A side panel's title'). */}
-                  <Typography.Title level={2} style={{ margin: 0, fontSize: 18, lineHeight: '26px', fontWeight: 600 }}>
+                  <Typography.Title
+                    level={2}
+                    style={{
+                      margin: 0,
+                      fontSize: type.scale.panelTitle.fontSize,
+                      lineHeight: `${type.scale.panelTitle.lineHeight}px`,
+                      fontWeight: 600,
+                    }}
+                  >
                     {title}
                   </Typography.Title>
                   {status}

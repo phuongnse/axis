@@ -164,7 +164,7 @@ export function SectionPart({
     message?: ReactNode
     children?: ReactNode
   }) {
-  const { colour, spacing } = useDesignTokens()
+  const { colour, spacing, type } = useDesignTokens()
   const ruled = useContext(RuleAbove)
   const inset = useContext(ContentInsetContext)
   const level = useContext(SectionHeadingLevel)
@@ -189,7 +189,12 @@ export function SectionPart({
     <Typography.Title
       id={headingId}
       level={level}
-      style={{ margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 600 }}
+      style={{
+        margin: 0,
+        fontSize: type.scale.sectionHeading.fontSize,
+        lineHeight: `${type.scale.sectionHeading.lineHeight}px`,
+        fontWeight: 600,
+      }}
     >
       {heading?.title}
     </Typography.Title>

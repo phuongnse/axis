@@ -264,14 +264,23 @@ function FormField({
 }
 
 /**
- * A field's help, the one help line of a platform field: 12px in `textMuted` on a 20px line. Every help of a field, a
- * field group, a choice's option and a record form's field draws it, so its size and colour are one look, see
- * docs/reference/actions-and-controls.md#fields. `style` adds the space around it, which the field gives.
+ * A field's help, the one help line of a platform field: the `caption` step of the type scale, 12px in `textMuted` on a
+ * 20px line. Every help of a field, a field group, a choice's option and a record form's field draws it, so its size
+ * and colour are one look, see docs/reference/actions-and-controls.md#fields. `style` adds the space around it, which
+ * the field gives. The type scale is in docs/reference/frontend.md#design-tokens-and-previews.
  */
 export function FieldHelp({ id, children, style }: { id?: string; children: ReactNode; style?: CSSProperties }) {
-  const { colour } = useDesignTokens()
+  const { colour, type } = useDesignTokens()
   return (
-    <div id={id} style={{ fontSize: 12, lineHeight: '20px', color: colour.textMuted, ...style }}>
+    <div
+      id={id}
+      style={{
+        fontSize: type.scale.caption.fontSize,
+        lineHeight: `${type.scale.caption.lineHeight}px`,
+        color: colour.textMuted,
+        ...style,
+      }}
+    >
       {children}
     </div>
   )

@@ -69,7 +69,7 @@ export function SignInCard({
 }
 
 function ToolTile({ to, icon, title, description }: { to: string; icon: string; title: string; description: string }) {
-  const { colour, radius } = useDesignTokens()
+  const { colour, radius, type } = useDesignTokens()
   return (
     <Tile to={to}>
       <span
@@ -85,7 +85,10 @@ function ToolTile({ to, icon, title, description }: { to: string; icon: string; 
           borderRadius: radius.base,
         }}
       >
-        {createElement(navigationIcon(icon), { 'aria-hidden': true, style: { fontSize: 20 } })}
+        {createElement(navigationIcon(icon), {
+          'aria-hidden': true,
+          style: { fontSize: type.scale.pageHeading.fontSize },
+        })}
       </span>
       <Flex vertical style={{ minWidth: 0 }}>
         <Typography.Text strong style={{ color: colour.primaryText }}>

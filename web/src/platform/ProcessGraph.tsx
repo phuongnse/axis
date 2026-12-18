@@ -220,7 +220,7 @@ function stateColours(
  * button's name stays the step's label.
  */
 function StepCard({ data }: NodeProps<StepNode>) {
-  const { colour, radius, spacing } = useDesignTokens()
+  const { colour, radius, spacing, type } = useDesignTokens()
   const { step, chosen, connectable, testIdPrefix, onChoose, runState, instance } = data
   const colours = stateColours(colour, instance, runState)
   const style: CSSProperties = {
@@ -261,7 +261,7 @@ function StepCard({ data }: NodeProps<StepNode>) {
           <span
             style={{
               color: colour.textMuted,
-              fontSize: 12,
+              fontSize: type.scale.caption.fontSize,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -353,7 +353,8 @@ const frameHeaderHeight = { block: 52, lane: 36 }
  * step, and a group otherwise, named by the label. Its control is a sibling of that button, so no control holds another.
  */
 function FrameCard({ data }: NodeProps<FrameNode>) {
-  const { colour, radius, spacing } = useDesignTokens()
+  // The frame's own `type` is its step type, so the type tokens come in as `typeTokens`.
+  const { colour, radius, spacing, type: typeTokens } = useDesignTokens()
   const { frame, label, type, width, height, chosen, testIdPrefix, onChoose, runState, instance } = data
   const testId = `${testIdPrefix}-frame-${frame.id}`
   const colours = stateColours(colour, instance, runState)
@@ -388,7 +389,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
             gap: spacing.sm,
             padding: `${spacing.xs}px ${spacing.md}px`,
             color: frame.muted ? colour.textMuted : colour.text,
-            fontSize: 12,
+            fontSize: typeTokens.scale.caption.fontSize,
             fontWeight: 600,
           }}
         >
@@ -423,7 +424,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
       <StepTypeIcon type={type} iconColour={colours.icon} />
       <strong
         style={{
-          fontSize: 14,
+          fontSize: typeTokens.fontSize,
           minWidth: 0,
           overflow: 'hidden',
           textOverflow: 'ellipsis',
@@ -437,7 +438,7 @@ function FrameCard({ data }: NodeProps<FrameNode>) {
           style={{
             marginInlineStart: 'auto',
             color: colour.textMuted,
-            fontSize: 12,
+            fontSize: typeTokens.scale.caption.fontSize,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
