@@ -1,8 +1,8 @@
 {
-  "ai-eval-pass": 498,
-  "ai-eval-refusal": 294,
-  "compose": 206,
-  "dev-script": 358,
-  "images": 48,
-  "onprem": 206
+  "ai-eval-pass": 441,
+  "ai-eval-refusal": 319,
+  "compose": 166,
+  "dev-script": 408,
+  "images": 65,
+  "onprem": 220
 }
