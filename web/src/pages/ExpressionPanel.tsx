@@ -75,7 +75,6 @@ function entryKey(entry: PanelEntry): string {
  */
 export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cursorInside: boolean) => void }) {
   const t = useText()
-  const narrow = useNarrowWidth()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const entries = useMemo(
     () =>
@@ -93,13 +92,7 @@ export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cur
   return (
     <>
       <FocusRingStyle selector="[data-expression-chip]:focus-visible" />
-      <OperatorStrip
-        label={kindLabel('operator', locale, t)}
-        entries={entries}
-        locale={locale}
-        narrow={narrow}
-        onPick={onPick}
-      />
+      <OperatorStrip label={kindLabel('operator', locale, t)} entries={entries} locale={locale} onPick={onPick} />
     </>
   )
 }
@@ -199,25 +192,18 @@ export function ExpressionPanel({
           style={{
             display: 'grid',
             gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-            gap: spacing.lg,
+            columnGap: spacing.xl,
+            rowGap: spacing.lg,
             alignItems: 'start',
           }}
         >
-          {columnKinds.map((kind, columnIndex) => {
+          {columnKinds.map((kind) => {
             const title = kindLabel(kind, locale, t)
             const list = columnEntries[kind]
             const groups = groupEntries(kind, list, locale)
             const showSubGroups = !searching && (kind === 'function' || groups.length > 1)
             return (
-              <section
-                key={kind}
-                style={{
-                  minWidth: 0,
-                  ...(!narrow && columnIndex > 0
-                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.lg }
-                    : undefined),
-                }}
-              >
+              <section key={kind} style={{ minWidth: 0 }}>
                 {/* Proposed (#5032): match Axis's group-label + FieldHelp scale (`14px / 22px` medium muted + `12px / 20px` muted help). */}
                 <div style={{ marginBottom: spacing.xs }}>
                   <div style={{ fontSize: 14, lineHeight: '22px', fontWeight: 500, color: colour.textMuted }}>
@@ -245,13 +231,11 @@ function OperatorStrip({
   label,
   entries,
   locale,
-  narrow,
   onPick,
 }: {
   label: string
   entries: readonly PanelEntry[]
   locale: string
-  narrow: boolean
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const { colour, radius, spacing, type } = useDesignTokens()
@@ -267,25 +251,13 @@ function OperatorStrip({
   ].filter((row) => row.length > 0)
 
   return (
-    /* Proposed (#5032): compact 2-line Operator & Value link strip with inline group labels and hairline dividers. */
+    /* Proposed (#5032): compact 2-line Operator & Value link strip separated by spacing instead of partial vertical lines. */
     <div role="region" aria-label={label}>
       <Flex vertical gap={spacing.xs}>
         {rows.map((row, rowIndex) => (
-          <Flex key={rowIndex} wrap style={{ columnGap: spacing.md, rowGap: spacing.xs }} align="center">
-            {row.map((group, groupIndex) => (
-              <Flex
-                key={group.key}
-                wrap
-                gap={4}
-                align="center"
-                role="group"
-                aria-label={group.label}
-                style={
-                  !narrow && groupIndex > 0
-                    ? { borderLeft: `1px solid ${colour.borderSubtle}`, paddingLeft: spacing.md }
-                    : undefined
-                }
-              >
+          <Flex key={rowIndex} wrap style={{ columnGap: spacing.lg, rowGap: spacing.xs }} align="center">
+            {row.map((group) => (
+              <Flex key={group.key} wrap gap={4} align="center" role="group" aria-label={group.label}>
                 <span
                   style={{
                     fontSize: 12,
@@ -400,7 +372,7 @@ function EntryList({
   onPick: (text: string, cursorInside: boolean) => void
 }) {
   const t = useText()
-  const { colour, spacing, type } = useDesignTokens()
+  const { colour, radius, spacing, type } = useDesignTokens()
 
   if (entries.length === 0) {
     return <EmptyState text={t('shell.studio.expression.noMatch')} />
@@ -422,13 +394,7 @@ function EntryList({
         const typeText = displayType(entry.valueType)
 
         return (
-          <li
-            key={`${key}:${index}`}
-            style={{
-              minWidth: 0,
-              borderBottom: `1px solid ${colour.borderSubtle}`,
-            }}
-          >
+          <li key={`${key}:${index}`} style={{ minWidth: 0 }}>
             <EntryPickButton
               entry={entry}
               locale={locale}
@@ -438,7 +404,7 @@ function EntryList({
                 width: '100%',
                 padding: `6px ${spacing.xs}px`,
                 border: 0,
-                borderRadius: 0,
+                borderRadius: radius.base,
                 backgroundColor: hovered ? colour.fillSubtle : 'transparent',
                 color: colour.text,
                 font: 'inherit',
