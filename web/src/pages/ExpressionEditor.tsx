@@ -2,16 +2,16 @@ import { autocompletion, type CompletionContext } from '@codemirror/autocomplete
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
-import { ExpandAltOutlined } from '@ant-design/icons'
-import { Modal, Typography } from 'antd'
-import { Fragment, useContext, useEffect, useRef, useState } from 'react'
+import { BookOutlined, CloseOutlined, ExpandAltOutlined } from '@ant-design/icons'
+import { Flex, Modal, Tooltip, Typography } from 'antd'
+import { Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField } from '../platform/AxisField'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FieldHelpContext } from '../platform/fieldHelpContext'
-import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
+import { useNarrowWidth } from '../platform/useNarrowWidth'
 import {
   checkStudioExpression,
   fetchStudioExpressionScope,
@@ -120,6 +120,10 @@ export default function ExpressionEditor({
   const resolvedHelp = help ?? fieldHelp
   const { mode } = useThemeMode()
   const tokens = useDesignTokens()
+  const narrow = useNarrowWidth()
+  const keepsEditorInPlace = useFitsRightDrawer(
+    tokens.size.dialog.medium + tokens.size.sidePanel * 2 + tokens.spacing.xl * 2,
+  )
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   /** The texts the editor reported as edits and the value has not yet come back with, oldest first. */
@@ -392,93 +396,174 @@ export default function ExpressionEditor({
       {expanded &&
         (() => {
           const rules = options().filter((option) => option.type === 'rule')
+          const modalTitle = textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)!
           const directoryTitle = textIn({ en: 'Data and functions', vi: 'Dữ liệu và hàm' }, locale)!
+          const sideBySide = directoryOpen && !narrow
+          const headerHeight = 52
           return (
             <Modal
               open
-              width={tokens.size.dialog.large}
-              title={textIn({ en: 'Edit expression', vi: 'Chỉnh sửa biểu thức' }, locale)}
-              /* Proposed (#5032): frame the modal header, section rule, and footer with full-width borderSubtle lines, and keep natural height while Data and functions is folded. */
-              styles={{
-                ...(directoryOpen
-                  ? { container: { height: `min(600px, calc(100vh - ${2 * tokens.spacing.xl}px))` } }
-                  : {}),
-                header: {
-                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
-                  borderBottom: `1px solid ${tokens.colour.borderSubtle}`,
-                },
-                body: {
-                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
-                },
-                footer: {
-                  marginTop: 0,
-                  padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
-                  borderTop: `1px solid ${tokens.colour.borderSubtle}`,
-                },
-              }}
-              footer={
-                <DialogFooter
-                  finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
-                  cancelText={t('shell.studio.cancel')}
-                  onFinish={() => {
-                    onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
-                    setExpanded(false)
-                  }}
-                  onCancel={() => setExpanded(false)}
-                />
+              width={sideBySide ? tokens.size.dialog.large : tokens.size.dialog.medium}
+              title={null}
+              footer={null}
+              closable={false}
+              aria-label={modalTitle}
+              /* Proposed (#5032): keep the 560px dialog stationary on wide viewports when opening the 320px right Data and functions drawer. */
+              style={
+                sideBySide && keepsEditorInPlace
+                  ? { transform: `translateX(${tokens.size.sidePanel / 2}px)` }
+                  : undefined
               }
+              styles={{
+                container: { overflow: 'hidden' },
+                body: { padding: 0, overflow: narrow ? 'auto' : 'visible' },
+              }}
               onCancel={() => setExpanded(false)}
               destroyOnHidden
             >
-              <PartBoundary>
-                <ContentInsetContext.Provider value={tokens.spacing.lg}>
-                  <SectionParts>
-                    <SectionPart testId="studio-expression-dialog-editor">
-                      {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
-                      <AxisField label={name} help={resolvedHelp} required={required}>
-                        <ExpressionEditor
-                          application={application}
-                          resourceId={resourceId}
-                          path={path}
-                          name={name}
-                          value={dialogDraft}
-                          required={required}
-                          draft={draft}
-                          options={options}
-                          names={names}
-                          inDialog
-                          onView={(view) => (dialogView.current = view)}
-                          onChange={(_, next) => setDialogDraft(next ?? '')}
-                        />
-                      </AxisField>
-                      <div style={{ marginTop: tokens.spacing.md }}>
-                        <ExpressionOperatorStrip onPick={insertIntoDialog} />
-                      </div>
-                    </SectionPart>
-                    {/* Proposed (#5032): keep Data and functions folded by default so the dialog opens lightly on the editor and quick operations. */}
-                    <SectionPart
-                      testId="studio-expression-directory"
-                      heading={{
-                        title: directoryTitle,
-                        line: textIn(
-                          {
-                            en: 'Browse or search fields, parameters, functions and rules.',
-                            vi: 'Xem hoặc tìm trường, tham số, hàm và quy tắc.',
-                          },
-                          locale,
-                        )!,
-                      }}
-                      fold={{
-                        open: directoryOpen,
-                        onToggle: () => setDirectoryOpen((was) => !was),
-                        title: directoryTitle,
-                      }}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: sideBySide ? `${tokens.size.dialog.medium}px minmax(0, 1fr)` : 'minmax(0, 1fr)',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <Flex
+                    align="center"
+                    justify="space-between"
+                    gap={tokens.spacing.sm}
+                    style={{
+                      minHeight: headerHeight,
+                      padding: `${tokens.spacing.sm}px ${tokens.spacing.md}px ${tokens.spacing.sm}px ${tokens.spacing.lg}px`,
+                      borderBottom: `1px solid ${tokens.colour.borderSubtle}`,
+                    }}
+                  >
+                    <Typography.Title
+                      level={4}
+                      style={{ margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 600 }}
                     >
-                      <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
-                    </SectionPart>
-                  </SectionParts>
-                </ContentInsetContext.Provider>
-              </PartBoundary>
+                      {modalTitle}
+                    </Typography.Title>
+                    <Flex align="center" gap={tokens.spacing.xs}>
+                      <Tooltip title={directoryTitle} trigger={['hover', 'focus']}>
+                        <AxisButton
+                          role="subtle"
+                          size="small"
+                          selected={directoryOpen}
+                          data-testid="studio-expression-directory-toggle"
+                          aria-label={directoryTitle}
+                          onClick={() => setDirectoryOpen((was) => !was)}
+                        >
+                          <BookOutlined aria-hidden />
+                        </AxisButton>
+                      </Tooltip>
+                      {!sideBySide && (
+                        <AxisButton
+                          role="subtle"
+                          size="small"
+                          nameKey="shell.studio.close"
+                          icon={<CloseOutlined />}
+                          onClick={() => setExpanded(false)}
+                        />
+                      )}
+                    </Flex>
+                  </Flex>
+                  <div style={{ flex: '1 1 auto', padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px` }}>
+                    {/* Proposed (#5032): render the expanded editor inside AxisField so it keeps its label, required mark, and help text inside the dialog. */}
+                    <AxisField label={name} help={resolvedHelp} required={required}>
+                      <ExpressionEditor
+                        application={application}
+                        resourceId={resourceId}
+                        path={path}
+                        name={name}
+                        value={dialogDraft}
+                        required={required}
+                        draft={draft}
+                        options={options}
+                        names={names}
+                        inDialog
+                        onView={(view) => (dialogView.current = view)}
+                        onChange={(_, next) => setDialogDraft(next ?? '')}
+                      />
+                    </AxisField>
+                    <div style={{ marginTop: tokens.spacing.md }}>
+                      <ExpressionOperatorStrip onPick={insertIntoDialog} />
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: `${tokens.spacing.md}px ${tokens.spacing.lg}px`,
+                      borderTop: `1px solid ${tokens.colour.borderSubtle}`,
+                    }}
+                  >
+                    <DialogFooter
+                      finishText={textIn({ en: 'Apply', vi: 'Áp dụng' }, locale)!}
+                      cancelText={t('shell.studio.cancel')}
+                      onFinish={() => {
+                        onChange(path, dialogDraft === '' && !required ? undefined : dialogDraft)
+                        setExpanded(false)
+                      }}
+                      onCancel={() => setExpanded(false)}
+                    />
+                  </div>
+                </div>
+                {directoryOpen && (
+                  <div
+                    data-testid="studio-expression-directory"
+                    style={{
+                      position: 'relative',
+                      minWidth: 0,
+                      ...(narrow
+                        ? {
+                            borderTop: `1px solid ${tokens.colour.borderSubtle}`,
+                            height: 360,
+                            display: 'flex',
+                            flexDirection: 'column',
+                          }
+                        : { borderLeft: `1px solid ${tokens.colour.borderSubtle}` }),
+                    }}
+                  >
+                    <div
+                      style={
+                        narrow
+                          ? { display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }
+                          : { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }
+                      }
+                    >
+                      <Flex
+                        align="center"
+                        justify="space-between"
+                        gap={tokens.spacing.sm}
+                        style={{
+                          flex: 'none',
+                          minHeight: headerHeight,
+                          padding: `${tokens.spacing.sm}px ${tokens.spacing.md}px`,
+                          borderBottom: `1px solid ${tokens.colour.borderSubtle}`,
+                        }}
+                      >
+                        <Typography.Title
+                          level={5}
+                          style={{ margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 }}
+                        >
+                          {directoryTitle}
+                        </Typography.Title>
+                        {!narrow && (
+                          <AxisButton
+                            role="subtle"
+                            size="small"
+                            nameKey="shell.studio.close"
+                            icon={<CloseOutlined />}
+                            onClick={() => setExpanded(false)}
+                          />
+                        )}
+                      </Flex>
+                      <ContentInsetContext.Provider value={tokens.spacing.md}>
+                        <ExpressionPanel scope={scope} rules={rules} names={names} onPick={insertIntoDialog} />
+                      </ContentInsetContext.Provider>
+                    </div>
+                  </div>
+                )}
+              </div>
             </Modal>
           )
         })()}
@@ -514,6 +599,19 @@ export default function ExpressionEditor({
     view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
+}
+
+/** Whether the viewport has room to extend the medium dialog by the sidePanel width on its right without shifting it. */
+function useFitsRightDrawer(minWidth: number): boolean {
+  const query = `(min-width: ${minWidth}px)`
+  return useSyncExternalStore(
+    (onChange) => {
+      const list = window.matchMedia(query)
+      list.addEventListener('change', onChange)
+      return () => list.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia(query).matches,
+  )
 }
 
 /** The parameter to show in bold for an argument: a repeating last parameter, `…`, takes every argument past the list. */

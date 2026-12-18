@@ -1,10 +1,10 @@
 import { SearchOutlined } from '@ant-design/icons'
 import { Flex, Input, Tabs, Tooltip } from 'antd'
 import { useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { FieldHelp } from '../platform/AxisField'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { EmptyState } from '../platform/EmptyState'
 import { FocusRingStyle } from '../platform/FocusRingStyle'
+import { scrollArea } from '../platform/scrollArea'
 import { textIn, type ExpressionScope, type StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
 import { focusFollowsTab } from '../platform/tabFocus'
@@ -19,13 +19,6 @@ import { displayType, formatTypedSignature, rankEntries, ruleSignatureOf, signat
 import type { ScopeOption } from './expressionScope'
 
 const columnKinds = ['data', 'function'] as const satisfies readonly EntryKind[]
-
-/** Proposed (#5032): platform text keys to add/update in `Texts/{en,vi}.json` when building. */
-const kindHelpTexts: Record<EntryKind, Record<string, string>> = {
-  data: { en: 'Fields and parameters available here.', vi: 'Trường và tham số dùng được ở đây.' },
-  operator: { en: 'Compare, combine or write values.', vi: 'So sánh, kết hợp hoặc viết giá trị.' },
-  function: { en: 'Context, built-in functions and rules.', vi: 'Ngữ cảnh, hàm có sẵn và quy tắc.' },
-}
 
 const subGroupOrder: Record<EntryKind, readonly string[]> = {
   data: ['field', 'parameter', 'payload'],
@@ -108,7 +101,7 @@ export function ExpressionOperatorStrip({ onPick }: { onPick: (text: string, cur
 
 /**
  * The searchable Data (fields, parameters and event payload) and Functions directory for the expanded editor.
- * Proposed (#5032): render two spacious columns (Data | Functions) filtered in place by Search inside a collapsible SectionPart.
+ * Proposed (#5032): render Search + Axis Tabs (Data | Functions) above a single scrollable list inside the right pane.
  */
 export function ExpressionPanel({
   scope,
@@ -124,7 +117,7 @@ export function ExpressionPanel({
   const t = useText()
   const tokens = useDesignTokens()
   const { colour, spacing } = tokens
-  const inset = useContext(ContentInsetContext)
+  const inset = useContext(ContentInsetContext) || spacing.md
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'data' | 'function'>('data')
@@ -187,41 +180,46 @@ export function ExpressionPanel({
   const activeTitle = kindLabel(tab, locale, t)
   const activeGroups = groupEntries(tab, activeList, locale)
   const showSubGroups = !searching && (tab === 'function' || activeGroups.length > 1)
-  const { size, tabBarStyle } = workspaceTabRow(tokens, inset ? { bleed: inset } : {})
+  const { size, tabBarStyle } = workspaceTabRow(tokens, { bleed: inset })
 
   return (
-    <Flex vertical gap={spacing.md}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }}>
       <FocusRingStyle selector="[data-expression-row]:focus-visible" inset />
-      <Input
-        allowClear
-        prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        aria-label={searchLabel}
-        placeholder={searchLabel}
-      />
-      <Tabs
-        size={size}
-        tabBarStyle={{
-          ...tabBarStyle,
-          margin: inset ? `0 -${inset}px` : 0,
-        }}
-        activeKey={tab}
-        onChange={(key) => setTab(key as 'data' | 'function')}
-        items={columnKinds.map((kind) => ({
-          key: kind,
-          label: kindLabel(kind, locale, t),
-        }))}
-      />
-      <FieldHelp style={{ marginTop: -spacing.xs }}>{textIn(kindHelpTexts[tab], locale)}</FieldHelp>
-      {activeList.length === 0 ? (
-        <EmptyState text={t('shell.studio.expression.noMatch')} />
-      ) : showSubGroups ? (
-        <GroupedEntryList label={activeTitle} groups={activeGroups} locale={locale} inset={inset} onPick={onPick} />
-      ) : (
-        <EntryList label={activeTitle} entries={activeList} locale={locale} inset={inset} onPick={onPick} />
-      )}
-    </Flex>
+      <div style={{ flex: 'none', padding: `${spacing.md}px ${inset}px 0` }}>
+        <Input
+          allowClear
+          prefix={<SearchOutlined style={{ color: colour.textMuted }} />}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+        />
+        <Tabs
+          size={size}
+          tabBarStyle={{
+            ...tabBarStyle,
+            margin: `${spacing.xs}px -${inset}px 0`,
+          }}
+          activeKey={tab}
+          onChange={(key) => setTab(key as 'data' | 'function')}
+          items={columnKinds.map((kind) => ({
+            key: kind,
+            label: kindLabel(kind, locale, t),
+          }))}
+        />
+      </div>
+      <div style={{ flex: '1 1 auto', minHeight: 0, ...scrollArea }}>
+        {activeList.length === 0 ? (
+          <div style={{ padding: spacing.md }}>
+            <EmptyState text={t('shell.studio.expression.noMatch')} />
+          </div>
+        ) : showSubGroups ? (
+          <GroupedEntryList label={activeTitle} groups={activeGroups} locale={locale} inset={inset} onPick={onPick} />
+        ) : (
+          <EntryList label={activeTitle} entries={activeList} locale={locale} inset={inset} onPick={onPick} />
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -354,7 +352,7 @@ function GroupedEntryList({
   return (
     <ul aria-label={label} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {groups.map((group, index) => (
-        <li key={group.key} style={{ marginTop: index > 0 ? spacing.md : 0 }}>
+        <li key={group.key}>
           {/* Proposed (#5032): quiet sub-group label shared across Data and Functions. */}
           <div
             style={{
@@ -362,7 +360,8 @@ function GroupedEntryList({
               lineHeight: '18px',
               fontWeight: 600,
               color: colour.textMuted,
-              marginBottom: spacing.xs,
+              padding: `${index > 0 ? spacing.sm : spacing.xs}px ${inset}px ${spacing.xs}px`,
+              borderBottom: `1px solid ${colour.borderSubtle}`,
             }}
           >
             {group.label}
@@ -399,9 +398,8 @@ function EntryList({
       aria-label={label}
       style={{
         listStyle: 'none',
-        margin: inset ? `0 -${inset}px` : 0,
+        margin: 0,
         padding: 0,
-        borderTop: `1px solid ${colour.borderSubtle}`,
       }}
     >
       {entries.map((entry, index) => {
@@ -425,7 +423,7 @@ function EntryList({
               style={(hovered) => ({
                 display: 'block',
                 width: '100%',
-                padding: `6px ${inset || spacing.xs}px`,
+                padding: `6px ${inset}px`,
                 border: 0,
                 borderRadius: 0,
                 backgroundColor: hovered ? colour.fillSubtle : 'transparent',
