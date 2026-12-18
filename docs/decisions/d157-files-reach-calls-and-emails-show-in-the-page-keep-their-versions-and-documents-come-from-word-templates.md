@@ -45,8 +45,8 @@ and keeps every part of it that still holds.
   each language, as Dynamics, Power Automate and Docmosis shape them. A process step makes a PDF or a
   Word file from a record with it and writes the file to a field or sends it in an email, and a page
   offers it as a download. The documents are made in a runner with a sandbox, never in the server.
-- **A record page prints,** with a layout for paper, and a report gives a PDF through the same
-  templates.
+- **A record page prints,** _(planned for M40)_ with a layout for paper, and a report gives a PDF
+  through the same templates.
 - **Emails may be HTML.** _(planned for M40)_ An email template has an HTML body with a plain text
   one beside it, the site's logo and attachments, under a size limit, and its HTML is cleaned before
   it is sent.
