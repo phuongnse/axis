@@ -1,8 +1,7 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
-import { Annotation, Compartment, EditorState } from '@codemirror/state'
-import { EditorView, keymap } from '@codemirror/view'
+import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
+import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { ExpandAltOutlined } from '@ant-design/icons'
 import { Flex, Modal, Typography } from 'antd'
 import { Fragment, useContext, useEffect, useRef, useState } from 'react'
@@ -35,6 +34,25 @@ const checkDelay = 300
 
 /** Marks a change that came from the value, not from the author, so it is not reported as an edit. */
 const external = Annotation.define<boolean>()
+
+/* Proposed (#5032): underline the failing expression range without CodeMirror's lint hover tooltip, because the error already shows in plain words below the box. */
+const setErrorRange = StateEffect.define<{ from: number; to: number } | null>()
+const errorRangeMark = Decoration.mark({ class: 'cm-lintRange cm-lintRange-error' })
+const errorUnderline = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    let next = transaction.docChanged ? marks.map(transaction.changes) : marks
+    for (const effect of transaction.effects) {
+      if (effect.is(setErrorRange)) {
+        next = effect.value
+          ? Decoration.set([errorRangeMark.range(effect.value.from, effect.value.to)])
+          : Decoration.none
+      }
+    }
+    return next
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
 
 export interface ExpressionEditorProps {
   application: string
@@ -209,6 +227,7 @@ export default function ExpressionEditor({
         doc: initial.value,
         extensions: [
           expressionLanguage,
+          errorUnderline,
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           autocompletion({ override: [complete], compareCompletions: () => 0 }),
@@ -413,25 +432,21 @@ export default function ExpressionEditor({
   function show(view: EditorView, answer: ExpressionCheck) {
     const length = view.state.doc.length
     if (answer.diagnostics.length === 0) {
-      view.dispatch(setDiagnostics(view.state, []))
+      view.dispatch({ effects: setErrorRange.of(null) })
       setResult({ type: answer.type, error: null, reading: answer.reading ?? null })
       return
     }
-    const diagnostics: Diagnostic[] = answer.diagnostics.map((item) => {
-      let from = Math.min(Math.max(item.start, 0), length)
-      let to = Math.min(Math.max(item.end, 0), length)
-      if (from === to && length > 0) {
-        if (to < length) {
-          to++
-        } else {
-          from--
-        }
-      }
-      /* Proposed (#5032): keep the diagnostic code in the CodeMirror hover tooltip so the field error line stays plain words like every other AxisField. */
-      return { from, to, severity: 'error', message: `${item.code}: ${item.message}` }
-    })
-    view.dispatch(setDiagnostics(view.state, diagnostics))
     const first = answer.diagnostics[0]
+    let from = Math.min(Math.max(first.start, 0), length)
+    let to = Math.min(Math.max(first.end, 0), length)
+    if (from === to && length > 0) {
+      if (to < length) {
+        to++
+      } else {
+        from--
+      }
+    }
+    view.dispatch({ effects: setErrorRange.of(from < to ? { from, to } : null) })
     setResult({ type: null, error: first.message, reading: null })
   }
 }

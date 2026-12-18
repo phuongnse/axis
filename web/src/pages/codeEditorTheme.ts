@@ -1,6 +1,6 @@
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import type { Extension } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, tooltips } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import type { DesignTokens } from '../platform/designTokens'
 import type { ThemeMode } from '../platform/themeMode'
@@ -64,7 +64,7 @@ function buildCodeEditorTheme(
         '&.cm-focused': { outline: `2px solid ${colour.focusRing}` },
         '.cm-content': { caretColor: colour.text },
         '.cm-scroller': { fontFamily: 'inherit' },
-        /* Proposed (#5032): style CodeMirror tooltips and autocomplete popups with Axis surface, border, shadow and font tokens. */
+        /* Proposed (#5032): style CodeMirror tooltips and autocomplete popups with Axis surface, border, shadow and font tokens, above Ant Design modals (z-index 1000) when mounted on document.body. */
         '.cm-tooltip': {
           backgroundColor: colour.surface,
           color: colour.text,
@@ -73,6 +73,7 @@ function buildCodeEditorTheme(
           boxShadow: shadow.overlay,
           fontFamily: type.fontFamily,
           fontSize: `${type.fontSize}px`,
+          zIndex: 1070,
         },
         '.cm-tooltip.cm-tooltip-autocomplete': {
           minWidth: `${size.menu}px`,
@@ -152,6 +153,8 @@ function buildCodeEditorTheme(
       },
       { dark: mode === 'dark' },
     ),
+    /* Proposed (#5032): mount CodeMirror tooltips on document.body so CSS transforms on Ant Design Modals do not force absolute positioning inside a scrolling modal body and clip hover/completion popups. */
+    typeof document !== 'undefined' ? tooltips({ parent: document.body }) : [],
     syntaxHighlighting(codeHighlightStyle(colour)),
   ]
 }
