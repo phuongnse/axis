@@ -10,10 +10,15 @@ installation that ran them.
 
 ## Decision
 
-- **Four production images,** `axis-server`, `axis-worker`, `axis-agent` and `axis-admin`,
-  separate from the development images. They hold no sample and no credential, run as a non-root
-  user on a read-only root file system, and read settings only from the environment and secret
-  files. `axis-admin` holds the PostgreSQL client tools for backup and restore.
+- **Production images,** separate from the development images: the four host images `axis-server`,
+  `axis-worker`, `axis-agent` and `axis-admin`, and the package host images that run extension
+  packages, which [installation](../reference/installation.md#images) lists. They hold no sample and
+  no credential, run as a non-root user, and read settings only from the environment and secret
+  files. Except as the next bullet says, they run on a read-only root file system. `axis-admin`
+  holds the PostgreSQL client tools for backup and restore.
+- **`axis-package-host` also builds packages,** so its `build` command needs a writable root file
+  system: the build writes a temporary copy to `/tmp`, and Trivy writes its database to its cache.
+  Its `host` command runs on a read-only root.
 - **On premises, a Compose example** runs the hosts, with PostgreSQL outside it. Migrations run as
   the one-shot command `admin migrate`. A smoke test installs it, as the end-to-end proof of the
   images.
@@ -27,8 +32,10 @@ installation that ran them.
   [D107](d107-the-dependency-scan-runs-now-and-images-are-scanned-and-signed.md) says.
 - **A release workflow publishes the images** _(planned for M32)_, each signed, as D107 says.
 
-Several replicas are [D49](d49-several-server-replicas-behind-a-tls-proxy.md). The fifth production
-image, `axis-controlplane`, is the image of the [control plane](../reference/control-plane.md#image-and-chart),
+Several replicas are [D49](d49-several-server-replicas-behind-a-tls-proxy.md). The package host
+images are [D148](d148-packages-in-c-typescript-or-python-run-in-runners-that-axis-or-the-customer-hosts.md)
+and [D177](d177-the-package-hosts-that-run-an-installations-packages-carry-only-their-runtime-and-one-package-host-image-carries-every-runtime-with-the-build-tools.md).
+Another production image, `axis-controlplane`, is the image of the [control plane](../reference/control-plane.md#image-and-chart),
 which each region runs on a cluster of its own. It is not part of an installation, as
 [D168](d168-billing-is-the-operators-own-system-and-axis-keeps-plans-as-quotas-the-clock-and-a-billing-api.md) says. The steps and every setting are in
 [installation](../reference/installation.md).

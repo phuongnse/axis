@@ -10,9 +10,9 @@ import {
   attemptOutcomeTone,
   callStateText,
   callStateTone,
-  historyStateRank,
   processTitle,
   runParts,
+  runStateRank,
   runStates,
   runStateText,
   runStateTone,
@@ -306,7 +306,7 @@ export function InstanceHistory({
             )
         }
       },
-      sortValue: (row) => (row.kind === 'run' ? historyStateRank(row.run.state) : null),
+      sortValue: (row) => (row.kind === 'run' ? runStateRank[row.run.state] : null),
       filter: {
         kind: 'enum',
         value: (row) => (row.kind === 'run' ? row.run.state : null),

@@ -45,11 +45,13 @@ the instance's state, and the states below are those of a path that a block star
 | `running`   | The path has work that is ready or claimed by a worker.                                                                                                       |
 | `waiting`   | The path waits for one of the things an instance waits for, for the block it started, or, in a repeat, for its turn to start.                         |
 | `completed` | The path reached an `end` step. A pass that a skipping `end` ended is `completed` too, and it leaves its item out of the repeat's `gather`.                  |
-| `failed`    | A step of the path failed and named no error path for it. The error is in the history.                                                                        |
-| `cancelled` | The block that started the path cancelled it, or an operator cancelled the instance. It is an end state. When its block cancelled it, its open tasks are `closed`, and when an operator cancelled the instance, they are `cancelled`. _(planned for M38)_ An operator who cancels only the path leaves its open tasks `cancelled` too, see [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).                    |
+| `failed`    | A step of the path failed and named no error path for it. The error is in the history. An operator's retry sets it `running` again, see below.                |
+| `cancelled` | The block that started the path cancelled it, or an operator cancelled the instance. It is an end state, but a retry of the failed instance sets the path `running` again, see below. When its block cancelled it, its open tasks are `closed`, and when an operator cancelled the instance, they are `cancelled`. _(planned for M38)_ An operator who cancels only the path leaves its open tasks `cancelled` too, see [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).                    |
 
-The instance is `waiting` while its root path waits on a block. A `completed`, `failed` or `cancelled`
-path never runs again.
+The instance is `waiting` while its root path waits on a block. A `completed` path never runs again. A
+`failed` or `cancelled` path runs again only when an operator retries the instance and that failure ended
+the path: it becomes `running` again at the step it was at, and the instance waits on the block again, see
+[Retry](process-operator-commands.md#retry).
 
 ## Task states
 

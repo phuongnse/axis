@@ -50,7 +50,15 @@ export function stateText(t: (key: string) => string, state: string): string {
  * The run states of a step, the vocabulary of its state on the graph, see
  * docs/reference/process-inspector-widget.md#process-graph. A step not reached has none.
  */
-export const runStates = ['done', 'running', 'waitingForEvent', 'waitingForPerson', 'failed', 'cancelled'] as const
+export const runStates = [
+  'done',
+  'running',
+  'waitingForEvent',
+  'waitingForPerson',
+  'waiting',
+  'failed',
+  'cancelled',
+] as const
 
 /** The run state of a step. */
 export type RunState = (typeof runStates)[number]
@@ -60,6 +68,7 @@ const runTones: Record<RunState, StatusTone> = {
   running: 'progress',
   waitingForEvent: 'progress',
   waitingForPerson: 'attention',
+  waiting: 'neutral',
   failed: 'danger',
   cancelled: 'muted',
 }
@@ -94,7 +103,17 @@ export function attemptOutcomeText(t: (key: string) => string, outcome: string):
 }
 
 /** The types of a step, see docs/reference/process-inspection.md#instance-detail. */
-export const stepTypes = ['decision', 'task', 'operation', 'subProcess', 'timer', 'waitEvent', 'end'] as const
+export const stepTypes = [
+  'decision',
+  'task',
+  'operation',
+  'subProcess',
+  'timer',
+  'waitEvent',
+  'parallel',
+  'repeat',
+  'end',
+] as const
 
 /** The platform text of a step's type. A type this build does not know shows as sent. */
 export function stepTypeText(t: (key: string) => string, type: string): string {
@@ -209,23 +228,29 @@ export function taskStateText(t: (key: string) => string, state: string): string
 }
 
 /**
- * Where a run's state comes in History's State sort: Failed, then Waiting, Running and Done, see
- * docs/reference/process-inspector-widget.md#instance-page. A cancelled run comes last.
+ * How severe a run state is, the lowest first: failed, waiting for a person, waiting for an event, waiting, running, done
+ * and cancelled. History's State sort and a step's most severe state across paths read it, see
+ * docs/reference/process-inspector-widget.md#process-graph. History's order, Failed, Waiting, Running and Done, still
+ * holds, see docs/reference/process-inspector-widget.md#instance-page.
  */
-export function historyStateRank(state: RunState): number {
-  switch (state) {
-    case 'failed':
-      return 0
-    case 'waitingForPerson':
-    case 'waitingForEvent':
-      return 1
-    case 'running':
-      return 2
-    case 'done':
-      return 3
-    case 'cancelled':
-      return 4
-  }
+export const runStateRank: Record<RunState, number> = {
+  failed: 0,
+  waitingForPerson: 1,
+  waitingForEvent: 2,
+  waiting: 3,
+  running: 4,
+  done: 5,
+  cancelled: 6,
+}
+
+/** Whether a path or an instance in `state` is still active: it runs or waits. */
+export function isActivePathState(state: string): boolean {
+  return state === 'running' || state === 'waiting'
+}
+
+/** Whether a run in `state` is still open: it runs or waits, so it has no end. */
+export function isOpenRunState(state: RunState): boolean {
+  return state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson' || state === 'waiting'
 }
 
 /** The code of a failed step or attempt with its values, see docs/reference/process-inspection.md#step-errors-in-inspection. */
@@ -318,7 +343,7 @@ export interface GraphTransition {
 }
 
 /**
- * A step of the graph. `labelKey` is the key of the step's label, or `null` when it has none. `event` is the name of the
+ * A step of the graph, see docs/reference/process-inspection.md#instance-detail. `labelKey` is the key of the step's label, or `null` when it has none. `event` is the name of the
  * event a `waitEvent` step waits for or a `raiseEvent` step raises, and `eventLabelKey` the key of that event's label, or
  * `null` when it has none. Both are `null` for any other step, and for a `waitEvent` step with several events, whose
  * events are its transitions, see {@link transitionEvent}.
@@ -330,6 +355,12 @@ export interface GraphStep {
   event: string | null
   eventLabelKey: string | null
   transitions: GraphTransition[]
+  /** The `parallel` or `repeat` step this step sits in, or `null`/missing on the root path. */
+  block?: string | null
+  /** The branch of a `parallel` block this step sits in, or `null`/missing outside one. */
+  branch?: string | null
+  /** A `parallel` block's rule of completion, or `null`/missing for any other step. */
+  completion?: { rule: string; count?: number } | null
 }
 
 /** One field a run changed. A `hidden` change has no values, see docs/reference/process-inspection.md#values-and-masking. */
@@ -379,6 +410,10 @@ export interface PathEntry {
   read?: InstanceValue[] | null
   /** What the run made. A detail from before the API sent it has none. */
   made?: RunMade
+  /** The path the row ran on, or `null`/missing on the root path, see docs/reference/process-inspection.md#instance-detail. */
+  pathId?: string | null
+  /** The pass of a `repeat` the row ran in, or `null`/missing outside one. */
+  pass?: number | null
 }
 
 /**
@@ -398,6 +433,10 @@ export interface InstanceTask {
   createdAt: string
   dueAt: string | null
   completedAt: string | null
+  /** The path the task ran on, or `null`/missing on the root path, see docs/reference/process-inspection.md#instance-detail. */
+  pathId?: string | null
+  /** The pass of a `repeat` the task ran in, or `null`/missing outside one. */
+  pass?: number | null
 }
 
 /** The request of a connector call's last sending attempt. `body` is the text sent, `null` when none was. */
@@ -469,11 +508,27 @@ export interface InstanceCall {
   resolvable: boolean
   /** The outputs the operation declares. Only a resolvable call has them. */
   outputs?: CallOutput[]
+  /** The path the call ran on, or `null`/missing on the root path, see docs/reference/process-inspection.md#instance-detail. */
+  pathId?: string | null
+  /** The pass of a `repeat` the call ran in, or `null`/missing outside one. */
+  pass?: number | null
 }
 
 /** A named value of an instance's input or result. `value` is source text for a number, and `hidden` marks a value the reader may not read. */
 export interface InstanceValue {
   name: string
+  value: unknown
+  hidden: boolean
+}
+
+/**
+ * A process variable of an instance, with its value under the reader's masking, see
+ * docs/reference/process-inspection.md#instance-detail and docs/reference/process-inspection.md#values-and-masking.
+ */
+export interface InstanceVariable {
+  name: string
+  type: string
+  list: boolean
   value: unknown
   hidden: boolean
 }
@@ -510,6 +565,25 @@ export interface InstanceStartedBy {
 }
 
 /**
+ * A path that a `parallel` or `repeat` block started, see docs/reference/process-inspection.md#instance-detail. `branch`
+ * is the branch of a `parallel` block and `pass` the pass of a `repeat`, each `null` where it does not apply.
+ * `parentPathId` is the path of the block, `null` for a block on the root path.
+ */
+export interface InstancePath {
+  id: string
+  parentPathId: string | null
+  block: string
+  branch: string | null
+  pass: number | null
+  state: string
+  step: string
+  revision: number
+  createdAt: string
+  endedAt: string | null
+  commands: string[]
+}
+
+/**
  * One instance of a process, the graph of the release it is pinned to, its path, its tasks and its calls.
  * `parent` and `subProcesses` name only the instances whose process the user may inspect. `studio` is the
  * application and the resource that open the process in Studio, for a person who may author the application.
@@ -540,9 +614,13 @@ export interface InstanceDetail {
   input: InstanceValue[] | null
   /** The end step and the values the instance ended with once it is completed, else `null`. `values` is `null` for an instance that completed before the engine kept them. */
   result: { step: string; values: InstanceValue[] | null } | null
+  /** The process variables in declared order, or empty when the pinned release declares none. */
+  variables: InstanceVariable[]
   studio: { app: string; resource: string } | null
   graph: { start: string; steps: GraphStep[] }
   path: PathEntry[]
+  /** The paths that blocks started, in the order they began. A detail from before the API sent it has none. */
+  paths?: InstancePath[]
   tasks: InstanceTask[]
   calls: InstanceCall[]
   parent: InstanceParent | null
@@ -561,13 +639,28 @@ export interface StepRun {
   startedAt: string | null
   /** When the run ended, or `null` while it runs or waits. */
   finishedAt: string | null
+  /** The path the run is on, or `null` on the root path. */
+  pathId: string | null
+  /** The pass of a `repeat` the run is in, or `null` outside one. */
+  pass: number | null
 }
 
-/** The runs of an instance, the state of each step's latest run and the ids of the transitions taken. */
+/** A step the instance is at, on the path `pathId`, which is `null` for the root path. */
+export interface CurrentStep {
+  step: string
+  pathId: string | null
+}
+
+/**
+ * The runs of an instance, the state of each step on the graph, the ids of the transitions taken and the steps the
+ * instance is at.
+ */
 export interface InstanceRuns {
   runs: StepRun[]
   runStates: Map<string, RunState>
   taken: Set<string>
+  /** One step for each active path that waits on no other path, see {@link stepRuns}. */
+  currents: CurrentStep[]
 }
 
 /** The id of a step's transition on the graph, from the step's name and the transition's place among its transitions. */
@@ -576,32 +669,94 @@ export function transitionId(step: string, index: number): string {
 }
 
 /**
- * The runs of an instance, worked out from its path, see docs/reference/process-inspector-widget.md#process-graph. A run
- * starts at a path row whose step differs from the row before, or that follows a failed row of the same step, so a
- * task's created row and its completion row are one run. A run is failed when its last row has an error. The run at the
- * instance's current step takes the instance's state and has no end, and every other run is done. A current step with no
- * row yet has an open run of its own. A transition is taken when a run of its step is followed by a run of its target:
- * the only one to that target, else the one whose `on` is the run's last `decision` or, for a wait, the one its history
- * output names, else the first.
+ * A step's state on the graph: its latest run on each path, then the most severe of those by {@link runStateRank}. A
+ * step with no run has none. See docs/reference/process-inspector-widget.md#process-graph (a repeat block's pass switcher).
  */
-export function stepRuns(instance: InstanceDetail): InstanceRuns {
-  const grouped: PathEntry[][] = []
-  for (const entry of instance.path) {
-    const last = grouped.at(-1)
-    const before = last?.at(-1)
-    if (last && before && before.step === entry.step && !before.error) {
-      last.push(entry)
-    } else {
-      grouped.push([entry])
+export function runStatesForRuns(runs: readonly StepRun[]): Map<string, RunState> {
+  const latest = new Map<string, StepRun>()
+  for (const run of runs) {
+    latest.set(`${run.step}|${run.pathId ?? ''}`, run)
+  }
+  const states = new Map<string, RunState>()
+  for (const run of latest.values()) {
+    const state = states.get(run.step)
+    if (state === undefined || runStateRank[run.state] < runStateRank[state]) {
+      states.set(run.step, run.state)
     }
   }
+  return states
+}
+
+/**
+ * The ids of the transitions taken over `runs`: one is taken when a run of its step is followed, on the same path, by a
+ * run of its target, see {@link stepRuns}. The Diagram works it out again over the runs of one pass, see
+ * docs/reference/process-inspector-widget.md#process-graph (the pass switcher).
+ */
+export function takenForRuns(instance: InstanceDetail, runs: readonly StepRun[]): Set<string> {
+  const taken = new Set<string>()
+  const previous = new Map<string | null, StepRun>()
+  for (const run of runs) {
+    const from = previous.get(run.pathId)
+    if (from !== undefined) {
+      const place = takenPlace(instance, from, run.step)
+      if (place !== undefined) {
+        taken.add(transitionId(from.step, place))
+      }
+    }
+    previous.set(run.pathId, run)
+  }
+  return taken
+}
+
+/**
+ * The runs of an instance, worked out from its path and its paths, see
+ * docs/reference/process-inspection.md#instance-detail and docs/reference/process-inspector-widget.md#process-graph. The
+ * rows are grouped on each path alone. A run starts at a path row whose step differs from the row before on its path, or
+ * that follows a failed row of the same step, so a task's created row and its completion row are one run. A run is failed
+ * when its last row has an error. The last run of a path, at the path's step, takes the path's state and has no end,
+ * and every other run is done. The root path takes the instance's state and step. A path with no row at its step yet has
+ * an open run of its own. A block that waits on its paths is `waiting`. A transition is taken when a run of its step is
+ * followed, on the same path, by a run of its target: the only one to that target, else the one whose `on` is the run's
+ * last `decision` or, for a wait, the one its history output names, else the first. A step's state is its most severe
+ * run state across paths, see {@link runStatesForRuns}. The instance is at one step for each active path that no other
+ * active path is the parent of, which is its step alone for an instance with only a root path (Multiple active steps).
+ */
+export function stepRuns(instance: InstanceDetail): InstanceRuns {
+  const paths = instance.paths ?? []
+  const groups: { pathId: string | null; entries: PathEntry[] }[] = []
+  const openGroups = new Map<string | null, { pathId: string | null; entries: PathEntry[] }>()
+  for (const entry of instance.path) {
+    const pathId = entry.pathId ?? null
+    const last = openGroups.get(pathId)
+    const before = last?.entries.at(-1)
+    if (last && before && before.step === entry.step && !before.error) {
+      last.entries.push(entry)
+    } else {
+      const group = { pathId, entries: [entry] }
+      groups.push(group)
+      openGroups.set(pathId, group)
+    }
+  }
+
   const types = new Map(instance.graph.steps.map((step) => [step.name, step.type]))
-  const open = (step: string): RunState => {
-    switch (instance.state) {
+  const pathOf = new Map(paths.map((path) => [path.id, path]))
+  // The state and the step of each path: the root's are the instance's. A path the entry is missing for has ended.
+  const stateOf = (pathId: string | null): string =>
+    pathId === null ? instance.state : (pathOf.get(pathId)?.state ?? 'completed')
+  const stepOf = (pathId: string | null): string | undefined =>
+    pathId === null ? instance.step : pathOf.get(pathId)?.step
+  const open = (step: string, pathState: string): RunState => {
+    switch (pathState) {
       case 'running':
         return 'running'
-      case 'waiting':
-        return types.get(step) === 'task' ? 'waitingForPerson' : 'waitingForEvent'
+      case 'waiting': {
+        const type = types.get(step)
+        return type === 'parallel' || type === 'repeat'
+          ? 'waiting'
+          : type === 'task'
+            ? 'waitingForPerson'
+            : 'waitingForEvent'
+      }
       case 'failed':
         return 'failed'
       case 'cancelled':
@@ -610,45 +765,216 @@ export function stepRuns(instance: InstanceDetail): InstanceRuns {
         return 'done'
     }
   }
+
+  const lastOfPath = new Map<string | null, (typeof groups)[number]>()
+  for (const group of groups) {
+    lastOfPath.set(group.pathId, group)
+  }
   const counts = new Map<string, number>()
-  const runs = grouped.map((entries, index): StepRun => {
+  const runs = groups.map((group): StepRun => {
+    const { pathId, entries } = group
     const step = entries[0]!.step
     const number = (counts.get(step) ?? 0) + 1
     counts.set(step, number)
     const last = entries.at(-1)!
-    const current = index === grouped.length - 1 && step === instance.step
-    const state: RunState = current ? open(step) : last.error ? 'failed' : 'done'
-    const waiting = state === 'running' || state === 'waitingForEvent' || state === 'waitingForPerson'
+    const current = lastOfPath.get(pathId) === group && step === stepOf(pathId)
+    const state: RunState = current ? open(step, stateOf(pathId)) : last.error ? 'failed' : 'done'
     return {
       step,
       number,
       state,
       entries,
       startedAt: entries[0]!.startedAt,
-      finishedAt: waiting ? null : last.finishedAt,
+      finishedAt: isOpenRunState(state) ? null : last.finishedAt,
+      pathId,
+      pass: entries[0]!.pass ?? (pathId === null ? null : (pathOf.get(pathId)?.pass ?? null)),
     }
   })
-  if (runs.at(-1)?.step !== instance.step) {
-    runs.push({
-      step: instance.step,
-      number: (counts.get(instance.step) ?? 0) + 1,
-      state: open(instance.step),
-      entries: [],
-      startedAt: null,
-      finishedAt: null,
-    })
+  // A path that is at a step with no row yet has an open run of its own: the root first, then each path in order.
+  for (const pathId of [null, ...paths.map((path) => path.id)]) {
+    const step = stepOf(pathId)
+    if (step === undefined) {
+      continue
+    }
+    const last = [...runs].reverse().find((run) => run.pathId === pathId)
+    if (last?.step !== step) {
+      counts.set(step, (counts.get(step) ?? 0) + 1)
+      runs.push({
+        step,
+        number: counts.get(step)!,
+        state: open(step, stateOf(pathId)),
+        entries: [],
+        startedAt: null,
+        finishedAt: null,
+        pathId,
+        pass: pathId === null ? null : (pathOf.get(pathId)?.pass ?? null),
+      })
+    }
   }
 
-  const runStates = new Map(runs.map((run) => [run.step, run.state]))
-  const taken = new Set<string>()
-  runs.slice(1).forEach((run, index) => {
-    const from = runs[index]!
-    const place = takenPlace(instance, from, run.step)
-    if (place !== undefined) {
-      taken.add(transitionId(from.step, place))
+  // The instance is at each active path that no other active path is the child of: a block's own path waits on its inner ones.
+  const active = [
+    { id: null as string | null, parent: null as string | null, step: instance.step, state: instance.state },
+    ...paths.map((path) => ({
+      id: path.id as string | null,
+      parent: path.parentPathId,
+      step: path.step,
+      state: path.state,
+    })),
+  ].filter((path) => isActivePathState(path.state))
+  const parents = new Set(active.filter((path) => path.id !== null).map((path) => path.parent))
+  const leaves = active.filter((path) => !parents.has(path.id))
+  const currents: CurrentStep[] =
+    leaves.length > 0
+      ? leaves.map((path) => ({ step: path.step, pathId: path.id }))
+      : [{ step: instance.step, pathId: null }]
+  return { runs, runStates: runStatesForRuns(runs), taken: takenForRuns(instance, runs), currents }
+}
+
+/**
+ * The words of a path: "Pass {pass}" for a pass of a `repeat`, else its branch, else its block. The pass switcher and
+ * the run chooser use it, see docs/reference/process-inspector-widget.md#process-graph.
+ */
+export function pathName(t: (key: string) => string, path: InstancePath): string {
+  return path.pass !== null
+    ? fillText(t('shell.inspector.graph.passLabel'), { pass: path.pass })
+    : (path.branch ?? path.block)
+}
+
+/** A path as a choice, "{path} ({state})", such as "Pass 2 (Failed)". */
+export function pathOptionText(t: (key: string) => string, path: InstancePath): string {
+  return fillText(t('shell.inspector.run.pathOption'), { path: pathName(t, path), state: stateText(t, path.state) })
+}
+
+/**
+ * The paths a block started on the path `run` is on, in pass order: its passes when it is a `repeat`.
+ * `run` is the block's own run that shows, so the passes of another run of the block are left out.
+ */
+export function passesOf(
+  instance: Pick<InstanceDetail, 'paths'>,
+  block: string,
+  run: StepRun | undefined,
+): InstancePath[] {
+  return (instance.paths ?? [])
+    .filter((path) => path.block === block && (path.parentPathId ?? null) === (run?.pathId ?? null))
+    .sort((a, b) => (a.pass ?? 0) - (b.pass ?? 0))
+}
+
+/**
+ * The number of passes a `forEach` or `times` repeat will run, from the last row of its run whose `output` records
+ * `totalPasses`, see docs/reference/process-tables.md#history-output. The record reader keeps a JSON number as its
+ * source text, so numeric text counts. `null` for `while`, `until` and a run that has not recorded it.
+ */
+export function totalPasses(run: StepRun | undefined): number | null {
+  for (const entry of [...(run?.entries ?? [])].reverse()) {
+    const output = entry.output
+    if (typeof output !== 'object' || output === null) {
+      continue
     }
+    const total = (output as { totalPasses?: unknown }).totalPasses
+    const count = typeof total === 'string' && total.trim() !== '' ? Number(total) : total
+    if (typeof count === 'number' && Number.isInteger(count) && count >= 0) {
+      return count
+    }
+  }
+  return null
+}
+
+/**
+ * A repeat's pass progress, the note of its header, see docs/reference/process-inspector-widget.md#process-graph. A
+ * total shows only where the repeat recorded one. A pass is done when it completed, and active while it runs or waits.
+ * `undefined` for a block the instance never reached.
+ */
+export function repeatProgress(
+  t: (key: string) => string,
+  run: StepRun | undefined,
+  passes: readonly InstancePath[],
+): string | undefined {
+  if (run === undefined) {
+    return undefined
+  }
+  const done = passes.filter((path) => path.state === 'completed').length
+  const active = passes.filter((path) => isActivePathState(path.state)).length
+  const total = totalPasses(run)
+  if (passes.length === 0 && (total === null || total === 0)) {
+    return t('shell.inspector.graph.noPasses')
+  }
+  if (total !== null) {
+    return active > 0
+      ? fillText(t('shell.inspector.graph.passesOfTotalActive'), { done, total, active })
+      : fillText(t('shell.inspector.graph.passesOfTotal'), { done, total })
+  }
+  if (active > 0) {
+    return fillText(t('shell.inspector.graph.passesDoneActive'), { done, active })
+  }
+  if (isOpenRunState(run.state)) {
+    return fillText(t('shell.inspector.graph.passesDone'), { done })
+  }
+  return done === 1
+    ? t('shell.inspector.graph.onePassCompleted')
+    : fillText(t('shell.inspector.graph.passesCompleted'), { count: done })
+}
+
+/** A branch of a `parallel` block: its name, its latest path, and whether the block skipped it. */
+export interface BlockBranch {
+  name: string
+  path: InstancePath | undefined
+  skipped: boolean
+}
+
+/**
+ * The branches of a `parallel` block, see docs/reference/process-inspector-widget.md#process-graph and
+ * docs/reference/process-blocks.md#parallel-step. A branch's name is a distinct `branch` of the graph steps whose `block`
+ * is `block`, in graph order, which is the order the process declares them. Its `path` is the last entry of
+ * `instance.paths` with that block and branch. It is `skipped` when the block was reached and no path began, which is
+ * what a false `when` leaves.
+ */
+export function parallelBranches(instance: InstanceDetail, block: string, reached: boolean): BlockBranch[] {
+  const names = new Set<string>()
+  for (const step of instance.graph.steps) {
+    if (step.block === block && step.branch !== null && step.branch !== undefined) {
+      names.add(step.branch)
+    }
+  }
+  const paths = instance.paths ?? []
+  return [...names].map((name) => {
+    const path = paths.findLast((candidate) => candidate.block === block && candidate.branch === name)
+    return { name, path, skipped: reached && path === undefined }
   })
-  return { runs, runStates, taken }
+}
+
+/**
+ * The words of a `parallel` block's completion rule and, once a branch has run, its progress, see
+ * docs/reference/process-inspector-widget.md#process-graph. A skipped branch is left out of `total`, and a `count` is at
+ * most `total`, as docs/reference/process-blocks.md#parallel-step says. Only a completed branch is done. A `null`
+ * completion is `all`. `undefined` for a rule this build does not know.
+ */
+export function completionText(
+  t: (key: string) => string,
+  completion: GraphStep['completion'],
+  branches: readonly BlockBranch[],
+): string | undefined {
+  const started = branches.some((branch) => branch.path !== undefined)
+  // Before any branch has run, no branch is known to be skipped, so the total is every declared branch.
+  const total = started ? branches.filter((branch) => !branch.skipped).length : branches.length
+  const done = branches.filter((branch) => branch.path?.state === 'completed').length
+  const values = { done, total }
+  const word = (key: string, extra: Record<string, number> = {}) =>
+    fillText(t(`shell.inspector.graph.${key}${started ? 'Progress' : ''}`), { ...values, ...extra })
+  switch (completion?.rule ?? 'all') {
+    case 'all':
+      return word('needsAll')
+    case 'any':
+      return word('needsAny')
+    case 'count': {
+      const count = Math.min(completion?.count ?? 1, total)
+      return count === 1 ? word('needsOne') : word('needsCount', { count })
+    }
+    case 'condition':
+      return word('untilCondition')
+    default:
+      return undefined
+  }
 }
 
 /**
@@ -705,6 +1031,38 @@ export function takenTransition(instance: InstanceDetail, run: StepRun, next: st
     : instance.graph.steps.find((step) => step.name === run.step)?.transitions[place]
 }
 
+/**
+ * The run before `run` on its path, or for a path's first run the last run of the path's block on the path that holds the
+ * block, if it began before. `undefined` for the first run of the root path. See
+ * docs/reference/process-inspector-widget.md#process-graph (Multiple active steps).
+ */
+export function runBefore(instance: InstanceDetail, runs: readonly StepRun[], run: StepRun): StepRun | undefined {
+  const place = runs.indexOf(run)
+  const before = runs.slice(0, place).findLast((candidate) => candidate.pathId === run.pathId)
+  if (before !== undefined || run.pathId === null) {
+    return before
+  }
+  const path = instance.paths?.find((candidate) => candidate.id === run.pathId)
+  if (path === undefined) {
+    return undefined
+  }
+  return runs
+    .filter(
+      (candidate) =>
+        candidate.step === path.block &&
+        candidate.pathId === path.parentPathId &&
+        (candidate.startedAt === null ||
+          run.startedAt === null ||
+          Date.parse(candidate.startedAt) <= Date.parse(run.startedAt)),
+    )
+    .at(-1)
+}
+
+/** The run after `run` on its path, or `undefined` for the path's last run. */
+export function runAfter(runs: readonly StepRun[], run: StepRun): StepRun | undefined {
+  return runs.slice(runs.indexOf(run) + 1).find((candidate) => candidate.pathId === run.pathId)
+}
+
 /** The tasks, calls and sub-processes of one run, see {@link runParts}. */
 export interface RunParts {
   tasks: InstanceTask[]
@@ -719,7 +1077,8 @@ export interface RunParts {
  * its `createdAt`, and a call its first attempt's start. A call with no attempts yet belongs to the step's last run.
  */
 export function runParts(instance: InstanceDetail, runs: readonly StepRun[], run: StepRun): RunParts {
-  const own = runs.filter((candidate) => candidate.step === run.step)
+  const own = runs.filter((candidate) => candidate.step === run.step && candidate.pathId === run.pathId)
+  const onPath = (row: { pathId?: string | null }): boolean => (row.pathId ?? null) === run.pathId
   const place = own.indexOf(run)
   const after = own[place - 1]?.finishedAt ?? null
   const before = own[place + 1]?.startedAt ?? null
@@ -731,8 +1090,10 @@ export function runParts(instance: InstanceDetail, runs: readonly StepRun[], run
     return (after === null || at > Date.parse(after)) && (before === null || at < Date.parse(before))
   }
   return {
-    tasks: instance.tasks.filter((task) => task.step === run.step && inside(task.createdAt)),
-    calls: instance.calls.filter((call) => call.step === run.step && inside(call.attempts[0]?.startedAt)),
+    tasks: instance.tasks.filter((task) => task.step === run.step && onPath(task) && inside(task.createdAt)),
+    calls: instance.calls.filter(
+      (call) => call.step === run.step && onPath(call) && inside(call.attempts[0]?.startedAt),
+    ),
     subProcesses: instance.subProcesses.filter((child) => child.step === run.step && inside(child.createdAt)),
   }
 }
@@ -877,11 +1238,26 @@ export async function fetchInstance(
   }
   // A call's input holds field values, so every number is source text. The counts are numbers again.
   const detail = parseRecordJson<InstanceDetail>(await response.text())
+  const pass = <T extends { pass?: number | null }>(row: T): T =>
+    row.pass === undefined ? row : { ...row, pass: row.pass === null ? null : Number(row.pass) }
   return {
     ...detail,
     releaseNumber: detail.releaseNumber === null ? null : Number(detail.releaseNumber),
+    graph: {
+      ...detail.graph,
+      steps: detail.graph.steps.map((step) =>
+        step.completion?.count === undefined
+          ? step
+          : { ...step, completion: { ...step.completion, count: Number(step.completion.count) } },
+      ),
+    },
+    path: detail.path.map(pass),
+    ...(detail.paths === undefined
+      ? {}
+      : { paths: detail.paths.map((path) => ({ ...pass(path), revision: Number(path.revision) })) }),
+    tasks: detail.tasks.map(pass),
     calls: detail.calls.map((call) => ({
-      ...call,
+      ...pass(call),
       attempts: call.attempts.map((attempt) => ({
         ...attempt,
         number: Number(attempt.number),

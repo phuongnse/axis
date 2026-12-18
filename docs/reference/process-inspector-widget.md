@@ -93,13 +93,13 @@ wrong form show the not-found page, and the instance is not requested.
   in the address as `tab`, through `useAddressTab`. Its value is `history` or `data`, and Diagram, the first tab,
   is left out. Diagram shows the process's graph with the steps the instance ran, see [process graph](#process-graph).
 
-- **Data**. A `TermList` of Input and Output, each name above its value. Input is the parameters the instance
+- **Data**. A `TermList` of Input, Variables and Output, each name above its value. Input is the parameters the instance
   started with, as a `ValueTable`, or "It started with no input.". Output is the step that ended the instance and
   the values it ended with, as `result` gives them, or "The instance has not ended yet." while it runs or waits.
   Output reads Not set for an instance that failed or was cancelled. A hidden value follows
   [values and masking](process-inspection.md#values-and-masking).
 
-- **Variables.** _(planned for M38, #6116)_ The Data tab's facts read in the order the instance holds them, Input, then
+- **Variables.** The Data tab's facts read in the order the instance holds them, Input, then
   Variables ("Biến", `shell.inspector.variables`), then Output. Variables is a `ValueTable` over `namedValues` of the
   instance's `variables`, as Input is, in the order the pinned release declares the variables. A list reads its count,
   then one row for each item, and a value the reader may not read reads Hidden in the empty value's style. It shows
@@ -261,7 +261,8 @@ wrong form show the not-found page, and the instance is not requested.
 A process is drawn as one graph, with the same layout, cards and controls wherever it shows.
 
 - **One graph**. `ProcessGraphCanvas` draws a process on an instance's Diagram tab and in the process
-  designer. React Flow draws the graph, and ELK lays it out.
+  designer. React Flow draws the graph, and ELK lays it out. The canvas takes optional block frames and the lanes of a
+  block's branches, which hold their steps, and the designer passes none.
 - **Layout.** ELK's layered layout, `elkjs`, places the steps in the process's order from left to right. Every
   transition is routed in right angles with rounded corners, and no route crosses or runs through a step. A
   transition back to an earlier step goes round the other steps. No part of a route is shorter than 16 px. The graph
@@ -300,14 +301,14 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   {duration}". The run panel's Waits for lists every event of the wait, joined by the locale's "or" through
   `Intl.ListFormat`, as the waiting and timeout words do. The run words say which event arrived, from the `event` of
   the history output, by its label or its name.
-- **A `parallel` block's frame.** _(planned for M38, #6114)_ A `parallel` block is a compound frame on `surface` with a
+- **A `parallel` block's frame.** A `parallel` block is a compound frame on `surface` with a
   `borderSubtle` border and `radius-base` corners. ELK lays it out with its children inside it, so a transition into
   or out of the block connects to the block as a whole and never crosses its boundary. Its header sits at the top of
   the frame: the icon tile of the `parallel` step type, the block's label in bold on the left, and its completion rule
   with its progress on the right in `textMuted`, clear of the state badge at the top-right corner. A click on the
   header chooses the block and opens its run in the side panel. The frame's body takes no click, so the cards inside
   stay clickable.
-- **A `parallel` block's completion progress.** _(planned for M38, #6114)_ Before any branch runs, the header words the
+- **A `parallel` block's completion progress.** Before any branch runs, the header words the
   rule alone: "Needs all branches" ("Cần mọi nhánh"), "Needs any branch" ("Cần 1 nhánh bất kỳ"), "Needs 1 branch"
   ("Cần 1 nhánh") or "Needs {count} branches" ("Cần {count} nhánh"), or "Until condition" ("Khi đạt điều kiện"). Once
   branches run, it adds the progress: "Needs all branches, {done} of {total} done" ("Cần mọi nhánh, xong
@@ -317,30 +318,30 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   is left out of `total`, and `count` is at most `total`, as [the parallel step](process-blocks.md#parallel-step)
   says. Peers join with a comma, see [text](actions-and-controls.md#text). The rule is the step's `completion`, see
   [instance detail](process-inspection.md#instance-detail).
-- **Branch lanes.** _(planned for M38, #6114)_ Each branch of a `parallel` block is a lane inside the frame, full width,
+- **Branch lanes.** Each branch of a `parallel` block is a lane inside the frame, full width,
   on `fillSubtle` with a dashed `borderSubtle` border and `radius-base` corners, stacked top to bottom in the order the
   process declares the branches. A lane's header shows the branch's name, in `text` when the branch ran and in
   `textMuted` when it was cancelled or never reached, beside its state as a `StatusTag`: Waiting, Running, Completed,
   Failed or Cancelled in the tones that `stateTone` gives, or Skipped ("Đã bỏ qua") in the `muted` tone when the block
   ran and the branch has no path because its `when` was false. The steps in a lane keep room between their layers, so
   a transition's label shows whole.
-- **A block's state and a cancelled step.** _(planned for M38, #6114)_ A `parallel` or `repeat` block that waits on its
+- **A block's state and a cancelled step.** A `parallel` or `repeat` block that waits on its
   paths takes the `waiting` run state: Waiting ("Đang chờ"), the tone that `runStateTone` gives and a clock in `infoText`. The amber
   exclamation mark of waiting for a person stays on the human task steps inside its branches, so a reader sees where a
   person must act. A cancelled step or block is muted, its icon and title in `textMuted` and a grey minus on its badge,
   like a step the instance never reached, so a cancelled branch never looks done.
-- **A `repeat` block's frame.** _(planned for M38, #6114)_ A `repeat` block is a compound frame like a `parallel`
+- **A `repeat` block's frame.** A `repeat` block is a compound frame like a `parallel`
   block's, with the steps of its body directly inside it and no lanes. Its header has the icon tile of the `repeat`
   step type, the block's label in bold on the left, its pass progress on the right in `textMuted` and, when it has
   more than one pass, the pass switcher. The state badge sits at the top-right corner. A block's frame is never
   narrower than its header needs.
-- **A `repeat` block's pass progress.** _(planned for M38, #6114)_ When the repeat's history entry records
+- **A `repeat` block's pass progress.** When the repeat's history entry records
   `totalPasses`, as `forEach` and `times` do, the header shows "{done} of {total} done", or "{done} of {total} done,
   {active} active" while passes run or wait, and "0 passes" when the total is 0 and no pass ran. Without a total, as
   for `while` and `until`, it never implies one: "{done} done, {active} active" while passes are open, "{done} done"
   while the block waits, such as between passes, "{count} passes done" or "1 pass done" once it completed, and "0
   passes" when it ran no pass. The total is the `totalPasses` of the [history output](process-tables.md#history-output).
-- **The pass switcher.** _(planned for M38, #6114)_ A `repeat` block with more than one pass has a searchable choice in
+- **The pass switcher.** A `repeat` block with more than one pass has a searchable choice in
   its header. It offers "All {count} passes", the default, and each pass as "Pass {pass} ({state})", and its list
   scrolls for a block of many passes. An image that Download makes leaves the switcher out.
   - **All passes.** Each step inside shows its most severe state across the passes, in the order failed, waiting for a
@@ -357,7 +358,7 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
   that leads to the same step. A transition's label sits on the middle of the longest straight stretch of its route,
   so a bent route never puts its label on a corner's badge, and it cuts the line on `surface` between steps inside a
   block's frame.
-- **Block icons and nested frames.** _(planned for M38, #6114)_ A block's header takes the same icon tile as a step's
+- **Block icons and nested frames.** A block's header takes the same icon tile as a step's
   card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
   above its branch's lane. Only a `parallel` block stacks lanes.
 - **Multiple active steps.** _(planned for M38, #6114)_ Every active path marks its step, so an instance inside a block
@@ -487,11 +488,15 @@ The widget shows a failure where it happens, and its words come from the platfor
   command buttons, the dialog's labels, the reason errors, the retry warning and the resolve labels and
   errors.
 - **New texts of the run panel.** _(planned for M38, #6115)_ The platform texts under `shell.inspector.*` gain
-  `run.passOf`, `run.pathOption`, `run.runPathOption`, `run.error`, `run.branches`,
+  `run.passOf`, `run.runPathOption`, `run.error`, `run.branches`,
   `run.passes`, `run.branch` and `run.pass`. The cancel buttons of a branch and a pass are
   `shell.inspector.commands.cancelBranch` and `cancelPass`. The tabs stay Diagram, History and Data, and a path's
   `revision` shows nowhere.
-- **New texts of History and Data.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.variables`, and
-  `shell.inspector.commands.cancelTask` for Cancel task.
+- **New texts of the Data tab.** The platform texts under `shell.inspector.*` gain `shell.inspector.variables`, the
+  Variables fact.
+- **New texts of Cancel task.** _(planned for M38, #6116)_ The platform texts gain `shell.inspector.commands.cancelTask`,
+  for Cancel task.
 - **Page texts**. The tabs, the facts, the Data texts, the timeline's columns and sentences, and the step
-  run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run duration and the timeout's label.
+  run panel's tabs and terms are platform texts under `shell.inspector.*`, as are the graph's control names, a card's run
+  duration and the timeout's label. The pass switcher's and a repeat's progress words are platform texts under
+  `shell.inspector.graph.*`, and a pass as a choice is `shell.inspector.run.pathOption`.

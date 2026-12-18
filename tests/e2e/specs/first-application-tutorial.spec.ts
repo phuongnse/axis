@@ -22,6 +22,7 @@ import {
   processStepAction,
   writeLabel,
   pickEntityFieldType,
+  createInNewApplicationDialog,
 } from '../studio-resources'
 
 // Each step is a long Studio session, and the publish waits for the worker.
@@ -125,9 +126,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await page.goto(`${journeyURL}/studio`)
 
     await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-    const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(app)
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    await createInNewApplicationDialog(page, app)
     await expect(page).toHaveURL(new RegExp(`app=${app}$`))
   })
 

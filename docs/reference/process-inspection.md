@@ -158,8 +158,8 @@ in any state. The body has these parts:
     not apply. The `inspect` grant alone decides. The user may still get `404`
     when they open a child whose subject record they may not read.
 - `graph` is the graph of the release the instance is pinned to:
-  `{ "start", "steps": [ { "name", "type", "labelKey", "event", "eventLabelKey", "transitions" } ] }`.
-  - `type` is the step type: `decision`, `task`, `operation`, `timer`, `waitEvent` or `end`.
+  `{ "start", "steps": [ { "name", "type", "labelKey", "event", "eventLabelKey", "transitions", "block", "branch", "completion" } ] }`.
+  - `type` is the step type: `decision`, `task`, `operation`, `timer`, `waitEvent`, `parallel`, `repeat` or `end`.
   - `labelKey` is the key of the step's `label`, or `null` when it has none.
   - `event` is the name of the event a `waitEvent` step waits for, or a `raiseEvent` step raises. The event is found
     by its name, ignoring letter case, in the pinned release. `eventLabelKey` is the key of that event's `label`, or
@@ -180,21 +180,21 @@ in any state. The body has these parts:
     `after` is the timeout's duration as the process file writes it, such as `PT1H`, on a `waitEvent`
     step's `timeout` transition, and `null` on every other transition.
   - A `callConnector`, package, `raiseEvent` and `subProcess` step have type `operation`.
-  - **Blocks.** _(planned for M38)_ The steps inside a block follow the block in list order, after it. Each step
+  - **Blocks.** The steps inside a block follow the block in list order, after it. Each step
     has `block`, the name of its block step, and `branch`, the name of its branch, or `null` in a repeat. A block's
     `type` is `parallel` or `repeat`, and its transition is `{ "next", "on": null }`. Each `onError` entry adds a
     transition `{ "next", "on": "error:<kind>" }`, such as `error:call`. A top-level step has `block` and `branch`
     set to `null`.
-  - **Completion of a block.** _(planned for M38, #6114)_ A `parallel` block's step has `completion`, which is
+  - **Completion of a block.** A `parallel` block's step has `completion`, which is
     `{ "rule", "count"? }` with `rule` one of `all`, `any`, `count` and `condition`, and `count` only for `count`.
     It is `null` for a block that names no rule, which means `all`. The diagram words it with the block's progress,
     see [process graph](process-inspector-widget.md#process-graph).
-  - **Completion of a task for several people.** _(planned for M38, #6115)_ A `task` step with several assignees has
+  - **Completion of a task for several people.** A `task` step with several assignees has
     `completion` in the same shape, and its `rule` also takes `majority`. The run panel words it with the answers
     so far, see [a step's run](process-inspector-widget.md#instance-page). A step of any other kind has none.
 - `path` is the history rows of the instance, ordered by `finished_at`, then
   by `id`. Each is
-  `{ "step", "startedAt", "finishedAt", "decision", "output", "error", "problem", "traceId", "read", "made" }`.
+  `{ "step", "startedAt", "finishedAt", "decision", "output", "error", "problem", "traceId", "read", "made", "pathId", "pass" }`.
   - `decision` and `output` are the stored values, see
     [Tables](process-tables.md#tables). `output` holds no field values.
   - `error` is the stored error, see
@@ -206,17 +206,17 @@ in any state. The body has these parts:
     version, which the instance already has.
 - `tasks` are the tasks of the instance, ordered by `createdAt`, then by `id`.
   Each is
-  `{ "id", "step", "assigneeKind", "assignee", "state", "outcome", "completedBy", "createdAt", "completedAt", "commands" }`.
+  `{ "id", "step", "assigneeKind", "assignee", "state", "outcome", "completedBy", "createdAt", "completedAt", "commands", "pathId", "pass" }`.
   `assigneeKind` is `user` or `role`. `outcome`, `completedBy` and
   `completedAt` are `null` while the task is `open`. A task row holds no field
-  values. `commands` follows "Commands of paths and tasks" below.
+  values. `commands` follows "Commands of tasks" below.
 - `calls` are the connector and package calls of the instance, ordered by
   `createdAt`, then by `id`. Each is
-  `{ "id", "kind", "step", "connector" or "package" with "version" and "idempotent", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable", "outputs" }`.
+  `{ "id", "kind", "step", "connector" or "package" with "version" and "idempotent", "operation", "state", "attempts", "input", "inputHidden", "request", "returned", "resolvable", "pathId", "pass", "outputs" }`.
   - `kind` is `connector` or `package`. A connector call has `connector`. A
     package call has `package` and `version`, the version its release pins.
   - `state` is the call's state: `pending`, `sending`, `unknown`,
-    `succeeded` or `failed`.
+    `succeeded`, `failed` or `cancelled`.
   - `attempts` lists the rows of [Attempts](#attempts) for the call, ordered
     by `startedAt`, then by `id`. Each is
     `{ "kind", "number", "startedAt", "finishedAt", "outcome", "httpStatus", "error", "problem", "traceId", "response" }`,
@@ -332,7 +332,7 @@ in any state. The body has these parts:
   `input` hides is `null` too, so a reader cannot tell the two apart.
 - **Errors.** `problem` is `{ "code", "values" }` on a path entry and on an attempt, and
   `null` with no error. Its codes are in [step errors](#step-errors-in-inspection).
-- **Paths.** _(planned for M38)_ `revision` is the revision of the root path, which is the instance
+- **Paths.** `revision` is the revision of the root path, which is the instance
   itself. `paths` lists the paths that a block started, ordered by `createdAt`, then by `id`. Each is
   `{ "id", "parentPathId", "block", "branch", "pass", "state", "step", "revision", "createdAt", "endedAt", "commands" }`.
   - `parentPathId` is the path that reached the block that started this path, and `null` when the root
@@ -342,13 +342,16 @@ in any state. The body has these parts:
   - `state`, `step` and `revision` are the path's own, see [path states](process-states.md#path-states)
     and [paths](process-execution.md#paths). `item` and `gathered` are left out, because they can hold
     field values. The root path has no entry.
-- **Path, task and call rows.** _(planned for M38)_ Each `path` row, task and call has `pathId` and
+- **Path, task and call rows.** Each `path` row, task and call has `pathId` and
   `pass`. They name the path that the row belongs to and the pass of a repeat it ran on. Both are `null`
   for the root path.
-- **Commands of paths and tasks.** _(planned for M38)_ A path's `commands` holds `cancel` when the path is
+- **Commands of tasks.** A task's `commands` holds `cancel` when the task is `open`, it has a group, another
+  task of the group is `open` or `completed`, so the engine does not refuse the cancel, and the user holds the
+  `cancel` grant. An instance without a subject offers no commands. See
+  [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).
+- **Commands of paths.** _(planned for M38, #6353)_ A path's `commands` holds `cancel` when the path is
   `running` or `waiting`, the user holds the `cancel` grant, and no call of the path, of a path inside it
-  or of their child instances is `sending` or `unknown`. A task's `commands` holds `cancel` when the task
-  is `open`, it has a group, the cancel would not be refused, and the user holds the `cancel` grant. See
+  or of their child instances is `sending` or `unknown`. See
   [cancel one path or one task](process-operator-commands.md#cancel-one-path-or-one-task).
 - **Variables.** `variables` lists the instance's variables in the order that the
   pinned release declares them. Each is `{ "name", "type", "list", "value", "hidden" }`, and its `value`
@@ -366,6 +369,7 @@ in any state. The body has these parts:
   "releaseNumber": 7,
   "state": "waiting",
   "step": "registerPurchase",
+  "revision": 3,
   "createdAt": "2026-10-10T02:05:00.123456Z",
   "endedAt": null,
   "timerDueAt": null,
@@ -387,7 +391,10 @@ in any state. The body has these parts:
         "transitions": [
           { "next": "registerPurchase", "on": "approve", "branch": null, "labelKey": "task.approve", "after": null },
           { "next": "done", "on": "reject", "branch": null, "labelKey": "task.reject", "after": null }
-        ]
+        ],
+        "block": null,
+        "branch": null,
+        "completion": null
       },
       {
         "name": "registerPurchase",
@@ -395,9 +402,12 @@ in any state. The body has these parts:
         "labelKey": null,
         "event": null,
         "eventLabelKey": null,
-        "transitions": [{ "next": "done", "on": null, "branch": null, "labelKey": null, "after": null }]
+        "transitions": [{ "next": "done", "on": null, "branch": null, "labelKey": null, "after": null }],
+        "block": null,
+        "branch": null,
+        "completion": null
       },
-      { "name": "done", "type": "end", "labelKey": null, "event": null, "eventLabelKey": null, "transitions": [] }
+      { "name": "done", "type": "end", "labelKey": null, "event": null, "eventLabelKey": null, "transitions": [], "block": null, "branch": null, "completion": null }
     ]
   },
   "path": [
@@ -411,9 +421,12 @@ in any state. The body has these parts:
       "problem": null,
       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
       "read": null,
-      "made": { "changes": null, "event": null, "notified": null, "created": null }
+      "made": { "changes": null, "event": null, "notified": null, "created": null },
+      "pathId": null,
+      "pass": null
     }
   ],
+  "paths": [],
   "tasks": [
     {
       "id": "0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01",
@@ -428,7 +441,9 @@ in any state. The body has these parts:
       "createdAt": "2026-10-10T02:05:00.123456Z",
       "dueAt": "2026-10-12T02:05:00.123456Z",
       "completedAt": "2026-10-10T04:00:00.000000Z",
-      "commands": []
+      "commands": [],
+      "pathId": null,
+      "pass": null
     }
   ],
   "calls": [
@@ -454,7 +469,9 @@ in any state. The body has these parts:
       ],
       "input": null,
       "inputHidden": true,
-      "resolvable": false
+      "resolvable": false,
+      "pathId": null,
+      "pass": null
     }
   ],
   "commands": [],
@@ -462,7 +479,7 @@ in any state. The body has these parts:
 }
 ```
 
-The example shortens the lists. The graph, the steps of the path, the tasks, `subjectEntity`, `releaseNumber` and `timerDueAt` are the
+The example shortens the lists. The graph, the steps of the path, the tasks apart from their `commands`, `subjectEntity`, `releaseNumber` and `timerDueAt` are the
 same for every user who may inspect the instance. `subjectLabel`, `studio`, a call's `input`, the hidden values of `input`,
 `result`, and of the `read` and `made` of each path entry, `commands`, `parent` and `subProcesses`, and each call's `resolvable` and `outputs` differ between users.
 
@@ -474,8 +491,9 @@ rule hides them.
 **Variables by user.** The `variables` differ between users too, each value hidden by the rule in
 [values and masking](#values-and-masking).
 
-**Paths.** _(planned for M38)_ The `commands` of each path and task differ between users too. The rest of
-`paths` and `tasks` is the same for every user.
+**Tasks.** The `commands` of each task differ between users too.
+
+**Path commands.** _(planned for M38, #6353)_ The `commands` of each path differ between users too.
 
 ### Values and masking
 
@@ -567,14 +585,17 @@ evaluated input that the call sent, so it holds field values.
   sensitive field gives is stored with no value, so it is hidden for everyone, and so is an address that the
   engine could not check when it ran, such as one in a process without a subject. A user's id and a role's name are
   shown, as a task's assignee is.
-- **Variables.** _(planned for M38)_ A variable's `value` is shown only when the user may read every field
+- **Variables.** A variable's `value` is shown only when the user may read every field
   that each expression setting the variable reads. Those expressions are the `set` entries of each
-  `setVariables` step that sets it, and the `gather.value` of each repeat that gathers into it, both from
-  the pinned release. The rules above apply to them, and the rule fails closed, as a call's input does.
+  `setVariables` step that sets it, from the pinned release. The rules above apply to them, and the
+  rule fails closed, as a call's input does.
   - The rule follows the expressions through the other variables that they read, as it follows named
-    rules above. A pass item counts the fields that an expression reaches through it.
+    rules above.
+  - A variable that no `set` entry sets, and no repeat gathers into, reads no field, so its start value is shown.
   - An expression that reads a data source row hides the value. So does an instance without a subject,
     and a sensitive field in either release, as for a call's input.
+  - **Gathered lists.** _(planned for M38)_ The `gather.value` of each repeat that gathers into the variable
+    counts too. A pass item counts the fields that an expression reaches through it.
   - A hidden value is `null` with `hidden` `true`. `hidden` is `false` otherwise.
   - A value is never copied to history, audit records or logs, see
     [process instances](process-tables.md#process-instances).

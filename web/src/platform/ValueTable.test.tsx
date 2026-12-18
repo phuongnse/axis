@@ -28,6 +28,10 @@ describe('valueRows', () => {
     expect(valueRows(['a', 'b']).map((row) => row.name)).toEqual(['[0]', '[1]'])
   })
 
+  it('gives a null value the empty text of a row, not a word', () => {
+    expect(valueRows({ a: null })).toEqual([{ id: 0, name: 'a', text: '' }])
+  })
+
   it('shows a number by the digits it was written with', () => {
     expect(valueRows({ big: new JsonNumber('12345678901234567890') })[0].text).toBe('12345678901234567890')
   })
@@ -58,11 +62,10 @@ describe('ValueTable', () => {
     expect(within(row).getByRole('cell', { name: 'Paper' })).toBeInTheDocument()
   })
 
-  it('draws null, Empty, a count of fields or items and Hidden for a secret in the empty value style', () => {
-    renderTable({ none: null, object: {}, list: [], secret: '[secret]', pair: { a: 1, b: 2 }, three: [1, 2, 3] })
+  it('draws Empty, a count of fields or items and Hidden for a secret in the empty value style', () => {
+    renderTable({ object: {}, list: [], secret: '[secret]', pair: { a: 1, b: 2 }, three: [1, 2, 3] })
 
     const words = [
-      'null',
       text('shell.value.hidden'),
       text('shell.value.fields', { count: 2 }),
       text('shell.value.items', { count: 3 }),
@@ -74,6 +77,17 @@ describe('ValueTable', () => {
     for (const word of screen.getAllByText(text('shell.value.empty'))) {
       expect(word).toHaveStyle(emptyStyle)
     }
+  })
+
+  it('draws a null value and empty text as the muted dash, never the word null', () => {
+    renderTable({ none: null, blank: '' })
+
+    for (const name of ['none', 'blank']) {
+      const row = screen.getByRole('cell', { name }).closest('tr') as HTMLElement
+      const value = within(row).getAllByRole('cell')[1]
+      expect(within(value).getByText('—')).toHaveStyle(emptyStyle)
+    }
+    expect(screen.queryByText('null')).not.toBeInTheDocument()
   })
 
   it('reads one field or one item in the singular', () => {

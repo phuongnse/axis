@@ -71,11 +71,11 @@ stay on `axis.process_instances` and the root path has no row here.
 | `pass` | `integer`, null | The number of the pass, counted from 1. Null for a branch |
 | `item` | `jsonb`, null | The item of the pass: the id of a child row or a referenced record, or a row of a data source. Null for a branch and for a pass of `times`, `while` or `until` |
 | `state` | `text` | `running`, `waiting`, `completed`, `failed` or `cancelled`, see [path states](process-states.md#path-states) |
-| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a path that has ended |
+| `step` | `text`, null | The declared name of the step the path runs next. Null for a pass that waits for its turn and for a `completed` path. A `failed` or `cancelled` path keeps the step it was at |
 | `revision` | `bigint` | The path's revision. It starts at 1 and goes up each time the path changes, as an instance's does |
 | `gathered` | `jsonb`, null | The value that the pass gives to the repeat's `gather`. Null until the pass ends, and for a pass that skipped its item |
 | `created_at` | `timestamptz` | The start of the transaction that inserted the row, `now()` |
-| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before |
+| `ended_at` | `timestamptz`, null | When the path became `completed`, `failed` or `cancelled`. Null before, and again after an operator's retry sets the path `running`, see [Retry](process-operator-commands.md#retry) |
 
 An index on `process_instance_id` and `state` finds the paths that still run. A check keeps `state` to the five
 path states. The `revision` of a step history row, a work item and a call is that of its path, and the instance's
@@ -121,7 +121,7 @@ The `output` column holds what each step or event wrote:
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `end` step | `{ "state": "completed" }` |
 | `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
-| `forEach` or `times` `repeat` step that started its passes _(planned for M38, #6114)_ | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
+| `forEach` or `times` `repeat` step that started its passes | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
 | `parallel` step, or `repeat` step of any kind, that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
 | `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
 | Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |

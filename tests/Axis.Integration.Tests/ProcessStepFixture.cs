@@ -293,6 +293,29 @@ public sealed class ProcessStepFixture : IAsyncLifetime
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 
+    /// <summary>Sets the <c>quantity</c> of the line of the shipment <paramref name="shipmentId"/> that has the sku <paramref name="sku"/>.</summary>
+    public async Task SetLineQuantityAsync(Guid shipmentId, string sku, long quantity)
+    {
+        Assert.True(Model.TryGetEntity("ShipmentLine", out var line));
+        await using var command = DataSource.CreateCommand(
+            $"UPDATE {EntityNaming.QualifiedTable(EntityNaming.Table(line.Id))} SET {Column("quantity")} = @quantity "
+            + $"WHERE {EntityNaming.Quote(EntityNaming.OwnerColumn)} = @owner AND {Column("sku")} = @sku");
+        command.Parameters.AddWithValue("owner", shipmentId);
+        command.Parameters.AddWithValue("sku", sku);
+        command.Parameters.AddWithValue("quantity", quantity);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>Sets the <c>amount</c> of the request <paramref name="id"/>.</summary>
+    public async Task SetAmountAsync(Guid id, decimal amount)
+    {
+        await using var command = DataSource.CreateCommand(
+            $"UPDATE {RequestTable} SET {Column("amount")} = @amount WHERE {Column("id")} = @id");
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("amount", amount);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
     /// <summary>Sets the <c>divisor</c> of the request <paramref name="id"/>.</summary>
     public async Task SetDivisorAsync(Guid id, long divisor)
     {

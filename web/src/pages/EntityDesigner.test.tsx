@@ -1628,7 +1628,7 @@ describe('EntityDesigner', () => {
       const item = within(screen.getByTestId(`studio-field-${pointer}`))
       expect(
         item
-          .getAllByRole('button', { name: /^(Move up|Move down|Remove validation)$/ })
+          .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
           .map((button) => button.getAttribute('aria-label')),
       ).toEqual(['Move up', 'Move down', remove])
       expect(item.getByRole('button', { name: remove }).querySelector('.anticon-delete')).not.toBeNull()
@@ -2754,7 +2754,7 @@ describe('EntityDesigner', () => {
     ).toEqual(expect.arrayContaining(['Name', 'Message', 'Field']))
     expect(validationCells(0)).toEqual(['totalPositive', 'Total must be positive', 'Total'])
 
-    await itemAction('/validations/0', 'Remove validation')
+    await itemAction('/validations/0', 'Delete')
     expect(onChange).toHaveBeenLastCalledWith('/validations', [])
   })
 
@@ -3019,14 +3019,31 @@ describe('EntityDesigner', () => {
       )
 
       await openValidation(1)
-      await itemAction('/validations/0', 'Remove validation')
+      await itemAction('/validations/0', 'Delete')
       expect(content().validations).toHaveLength(2)
       expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue(
         'second',
       )
-      await itemAction('/validations/0', 'Remove validation')
+      await itemAction('/validations/0', 'Delete')
       await waitFor(() => expect(screen.queryByTestId('studio-validation-panel')).toBeNull())
       expect(validationNames()).toEqual(['third'])
+    })
+
+    it("closes a field's drawer when an index's panel opens, and the index's panel when a field's drawer opens", async () => {
+      const { router } = renderAddressed(entity({ indexes: [{ name: 'byTotal', fields: ['total'] }] }))
+
+      await openEntityField(0)
+      await openIndex(0)
+
+      expect(await screen.findByTestId('studio-index-panel')).toHaveAccessibleName('byTotal')
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(router.state.location.search).toBe('?index=byTotal')
+
+      await userEvent.click(entityFieldLinkOf(0))
+
+      expect(await screen.findByTestId('studio-field-drawer')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByTestId('studio-index-panel')).toBeNull())
+      expect(router.state.location.search).toBe('?field=total')
     })
   })
 
@@ -3137,7 +3154,7 @@ describe('EntityDesigner', () => {
         }),
       ).toBeNull()
       expect(table.queryByRole('button', { name: text('shell.table.dragToReorder') })).toBeNull()
-      for (const name of ['Move up', 'Move down', 'Remove validation']) {
+      for (const name of ['Move up', 'Move down', 'Delete']) {
         expect(table.queryByRole('button', { name })).toBeNull()
       }
       expect(validationNames()).toEqual(['first'])
@@ -3210,15 +3227,7 @@ describe('EntityDesigner', () => {
       expect(input).toBeDisabled()
     }
     expect(within(screen.getByTestId('studio-field-/label')).getByRole('textbox')).toHaveValue('Invoice')
-    for (const name of [
-      'Add field',
-      'Move up',
-      'Move down',
-      'Delete',
-      'Remove validation',
-      'Add index',
-      'Add validation',
-    ]) {
+    for (const name of ['Add field', 'Move up', 'Move down', 'Delete', 'Add index', 'Add validation']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     // A read-only designer has no row menu, so no row of its fields, index or validation has an Actions button.

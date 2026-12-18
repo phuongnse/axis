@@ -32,6 +32,7 @@ import {
   widgetRowAction,
   writeLabel,
   pickEntityFieldType,
+  createInNewApplicationDialog,
 } from '../studio-resources'
 
 // Typing the sample one key at a time is slow, and the journey server is shared with other specs.
@@ -133,11 +134,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.goto(`${journeyURL}/studio`)
 
     await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
-    const dialog = await waitForDialog(page)
-    await dialog
-      .getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true })
-      .fill('ServiceDesk')
-    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
+    await createInNewApplicationDialog(page, 'ServiceDesk')
     await expect(page).toHaveURL(/app=ServiceDesk$/)
   })
 

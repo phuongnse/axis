@@ -995,6 +995,7 @@ const instanceDetail: InstanceDetail = {
   startedBy: { kind: 'person', name: currentUser.displayName, id: currentUser.id, via: 'request.submit' },
   input: null,
   result: null,
+  variables: [],
   studio: null,
   graph: {
     start: 'checkBudget',
