@@ -1219,7 +1219,7 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
 
     /// <summary>
     /// A <c>repeat</c> step on the main line runs only the kinds <c>forEach</c> over a child collection or a <c>references</c> field, <c>times</c>,
-    /// <c>while</c> and <c>until</c>, with no <c>waitBetween</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
+    /// <c>while</c> and <c>until</c>. Any other repeat fails the step with a fixed text that has no problem code, as a nested block does,
     /// see <c>docs/reference/process-blocks.md#repeat-step</c>.
     /// </summary>
     private static void RequireRunnableRepeat(RepeatStepModel repeat, LoadedInstance instance, JsonObject input)
@@ -1232,11 +1232,6 @@ internal sealed partial class ProcessStepHandler(ReleaseModelCache models, PathL
         if (repeat.ForEachDataSource is not null)
         {
             throw Failure($"The engine does not run the repeat '{repeat.Name}' over a data source yet.", instance, input);
-        }
-
-        if (repeat.WaitBetween is not null)
-        {
-            throw Failure($"The engine does not run the option 'waitBetween' of the repeat '{repeat.Name}' yet.", instance, input);
         }
     }
 

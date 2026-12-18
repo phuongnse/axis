@@ -49,6 +49,9 @@ step runs or a moment that an expression gives:
   the path becomes `failed`, with a history error and a `process.failed` audit record. The block's
   other live paths are then cancelled and the instance fails, as when a step of a path fails. See
   [paths](process-execution.md#paths).
+- **Between passes.** A `repeat` step with `waitBetween` waits on the same kind of item after a pass
+  ends, and its resume starts the next pass instead of a `next`. See
+  [repeat step](process-blocks.md#repeat-step) and [paths](process-execution.md#paths).
 - A test scenario's `advanceTime` runs due `process.timer` items, as it runs
   other due work. A timer also runs after an action when its time has already
   passed on the scenario clock. A scenario never makes a timer due early.

@@ -121,6 +121,33 @@ internal static class ProcessPaths
     }
 
     /// <summary>
+    /// Whether a pass of a <c>repeat</c> block waits for its turn: a <c>waiting</c> path with no step, which
+    /// <see cref="TryStartNextPassAsync"/> would start. See <c>docs/reference/process-execution.md#paths</c>.
+    /// </summary>
+    public static async Task<bool> HasWaitingPassAsync(
+        NpgsqlTransaction transaction,
+        Guid instanceId,
+        Guid? parentPathId,
+        string block,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM axis.process_paths
+                WHERE process_instance_id = @instance AND parent_path_id IS NOT DISTINCT FROM @parent AND block = @block
+                  AND state = @waiting AND step IS NULL)
+            """,
+            Connection(transaction),
+            transaction);
+        command.Parameters.AddWithValue("instance", instanceId);
+        command.Parameters.Add(new NpgsqlParameter("parent", NpgsqlDbType.Uuid) { Value = (object?)parentPathId ?? DBNull.Value });
+        command.Parameters.AddWithValue("block", block);
+        command.Parameters.AddWithValue("waiting", ProcessStarts.Waiting);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    /// <summary>
     /// Starts the waiting pass of a <c>repeat</c> block with the lowest number: it becomes <c>running</c> at <paramref name="start"/> with the
     /// next revision. Returns its id, or <see langword="null"/> when no pass waits for its turn. The caller holds the lock of
     /// <see cref="LockBlockAsync"/>, so two passes that end together never start one pass twice.
