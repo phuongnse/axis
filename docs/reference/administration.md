@@ -219,7 +219,8 @@ code 2.
   encrypted, before it calls the identity provider: the secret of the `axis` client, which is the
   entry's `OidcClientSecret`, and those of `axis-activation`, `axis-users` and `axis-agent`. It saves the entry's
   `Oidc` authority and client id `axis` at the same time, so a stop between the save and the call
-  never loses a secret. The realm's name and its display name are the tenant id. The step signs in to
+  never loses a secret. The realm's name is the tenant id, and the realm has no display name, see
+  [realms](identity-provider.md#realms). The step signs in to
   the `master` realm with the admin client, creates the realm with sessions of at most 8 hours, `en`
   and `vi` and the four clients, and gives the activation client `manage-realm` among its rights,
   and the realm its mail server, see

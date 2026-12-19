@@ -45,8 +45,8 @@ sign-in. Tenants share nothing in it, as they share no database. `tenant create`
   site and the agent host's client `axis-agent`.
 - **Display name.** Every sign-in page shows the realm's display name, the organization's name, above
   its card, and Axis while the realm has none, see [theme](#theme). `tenant create` gives the realm no
-  display name, and a rerun clears one that holds the tenant id, so the pages never name the tenant
-  id.
+  display name. Every rerun clears the display name, even an organization's name set in the realm by
+  hand, so the pages show Axis.
 - **MCP sign-in.** The realm holds what an outside MCP client needs to sign a person in: the client
   scope `axis:authoring`, whose audiences are the `/mcp` URLs of the tenant's hosts, a client policy
   that requires PKCE of every public client, access tokens of 5 minutes and refresh tokens that work
@@ -209,12 +209,12 @@ the server checks the answer again.
   see [hosts](tenant-setting-commands.md#hosts). The `configuration` tenant source gives a host to a
   site with `Tenants:{id}:SiteHosts`, see [host settings](host-settings.md#tenancy-settings).
   - That host serves only the site: the SPA at `/` and at the site's pages, except under the paths the
-    platform keeps for itself (`/health`, `/assets`, `/studio`, `/account` and `/users`), the web root's
-    static files, sign-in (`/api/auth/*`), `GET /api/me`, the SPA shell's `/api/site`,
+    platform keeps for itself (`/health`, `/assets`, `/studio`, `/account`, `/users` and `/licences`),
+    the web root's static files, sign-in (`/api/auth/*`), `GET /api/me`, the SPA shell's `/api/site`,
     `/api/texts/{locale}` and `/api/about`, `/api/sites/{path}` and below for that site, and
     `/api/apps/{app}` for the site's application. Everything else is a `404` problem there, such as
-    `/api/sites`, other sites and applications, Studio, the users page, the account page and
-    `/api/me/sessions`. The refusal comes before authentication, so it renews no session.
+    `/api/sites`, other sites and applications, Studio, the users page, the account page, the licences
+    page and `/api/me/sessions`. The refusal comes before authentication, so it renews no session.
   - **Table views and columns.** That host also serves `/api/me/tables/{key}` and the routes under
     it for keys that start with `site.{its site's path}.`, see [table views and columns](frontend.md#table-views-and-columns).
     Any other key is a `404` problem there, before authentication.
