@@ -38,6 +38,8 @@ public sealed partial class RateLimitRouteTests
         "/api/studio/apps/{application}/preview",
         "/api/studio/apps/{application}/drafts/{draft}/preview",
         "/api/studio/apps/{application}/test",
+        "/api/studio/apps/{application}/build",
+        "/api/studio/apps/{application}/run",
         "/api/studio/apps/{application}/releases/{id}/activate",
     ];
 
