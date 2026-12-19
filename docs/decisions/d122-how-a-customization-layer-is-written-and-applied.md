@@ -18,10 +18,11 @@ still never let a change go around the module's contract.
   that a layer can change lacks one, in modules and applications alike. Lists with a natural key keep
   it, such as a form section's fields by `field` and seed records by `id`. Lists of plain values and
   expressions are one value, replaced whole.
-- **Objects merge by property, lists by key.** `"remove": true` removes an element, and an added or
-  changed element goes last, or `after` or `before` a named element. An element whose key the
-  module's list lacks is an added element. A remove of a key that the module lacks, or an anchor
-  that names no element of the merged list, is a diagnostic, never a silent change.
+- **Objects merge by property, lists by key.** `"remove": true` removes an element. An added element
+  goes last, and a changed element keeps its place. Either may name `after` or `before` an element to
+  move there. An element whose key the module's list lacks is an added element. A remove of a key
+  that the module lacks, or an anchor that names no element of the merged list, is a diagnostic,
+  never a silent change.
 - **Lifecycles grow, protected states stay closed.** A layer adds states and transitions to a
   module's lifecycle, with its own guards, and never changes or removes the module's. The contract
   marks the states its promise is about as `protected`, and only the contract's own transitions enter
