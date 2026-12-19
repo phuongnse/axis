@@ -68,13 +68,13 @@ and behind any proxy.
 The server limits how often a caller may repeat a request, with the ASP.NET Core rate limiter, so that one caller
 cannot use up a replica.
 
-| Partition  | Routes                                                        | Counted by           | Setting                 |
-| ---------- | ------------------------------------------------------------- | -------------------- | ----------------------- |
+| Partition  | Routes                                                                                                                                                                 | Counted by           | Setting                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------- |
 | Sign-in    | `GET /api/auth/sign-in` and `GET /api/auth/callback`, and the [cell console](cell-console.md#sign-in)'s `GET /api/cell/auth/sign-in` and `GET /api/cell/auth/callback` | Client address       | `RateLimits:SignIn`     |
-| Session    | Every other route that takes a session                        | Tenant and user      | `RateLimits:Session`    |
-| Bearer     | Inbound endpoints, [service accounts](security.md#service-accounts) and [customer-hosted runners](package-runners.md#customer-hosted-runners) | Tenant and caller id | `RateLimits:Bearer`     |
-| Publishing | Studio validate, publish, preview, activate and test requests | Tenant and user      | `RateLimits:Publishing` |
-| MCP        | `/mcp`, the [MCP server](mcp-server.md)                       | Tenant and client id | `RateLimits:Mcp`        |
+| Session    | Every other route that takes a session                                                                                                                                 | Tenant and user      | `RateLimits:Session`    |
+| Bearer     | Inbound endpoints, [service accounts](security.md#service-accounts) and [customer-hosted runners](package-runners.md#customer-hosted-runners)                          | Tenant and caller id | `RateLimits:Bearer`     |
+| Publishing | Studio validate, publish, preview, draft preview, test, build, run and activate requests                                                                               | Tenant and user      | `RateLimits:Publishing` |
+| MCP        | `/mcp`, the [MCP server](mcp-server.md)                                                                                                                                | Tenant and client id | `RateLimits:Mcp`        |
 
 ### How a limit counts
 

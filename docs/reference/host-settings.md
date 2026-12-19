@@ -475,13 +475,13 @@ These server settings cap how many requests one caller makes, each as a number o
 minute for one replica. The rules of the limits are in
 [rate limits](headers-and-rate-limits.md#rate-limits).
 
-| Setting                 | Default | Meaning                                                                  |
-| ----------------------- | ------- | ------------------------------------------------------------------------ |
-| `RateLimits:SignIn`     | 300     | Sign-in and its callback, by client address                              |
-| `RateLimits:Session`    | 1200    | Every other route that takes a session, by tenant and user               |
-| `RateLimits:Bearer`     | 1200    | Requests with a bearer token, by tenant and caller id                    |
-| `RateLimits:Publishing` | 60      | Studio validate, publish, preview, activate and test, by tenant and user |
-| `RateLimits:Mcp`        | 600     | Calls to `/mcp`, by tenant and client id                                 |
+| Setting                 | Default | Meaning                                                                                             |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `RateLimits:SignIn`     | 300     | Sign-in and its callback, by client address                                                         |
+| `RateLimits:Session`    | 1200    | Every other route that takes a session, by tenant and user                                          |
+| `RateLimits:Bearer`     | 1200    | Requests with a bearer token, by tenant and caller id                                               |
+| `RateLimits:Publishing` | 60      | Studio validate, publish, preview, draft preview, test, build, run and activate, by tenant and user |
+| `RateLimits:Mcp`        | 600     | Calls to `/mcp`, by tenant and client id                                                            |
 
 - **Environment variables.** `RateLimits__SignIn`, `RateLimits__Session`, `RateLimits__Bearer`,
   `RateLimits__Publishing` and `RateLimits__Mcp`.
