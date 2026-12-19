@@ -6,7 +6,7 @@ and, in [upgrade](upgrade.md), the upgrade order. The Compose and Helm steps are
 [installation on premises](installation-on-premises.md) and [installation in the cloud](installation-in-the-cloud.md).
 In this page, "database role" always means the PostgreSQL role.
 
-An installation runs four hosts, from four production images. The Compose example runs a fifth, a sixth and a seventh container, the C#, the Python and the Node.js package hosts, each from its own image, and the Helm chart runs the C#, the Python and the Node.js package hosts from their own images and, when `applicationPackageHost.enabled` is set, an application package host from the Node.js image, see [on premises](installation-on-premises.md#on-premises) and [in the cloud](installation-in-the-cloud.md#in-the-cloud):
+An installation runs four hosts, from four production images. The Compose example also runs the C#, the Python and the Node.js package hosts, each from its own image. When the `application-packages` profile is on, it also runs `application-package-host` from `axis-package-host` under gVisor (`runtime: runsc`). The Helm chart runs the C#, the Python and the Node.js package hosts from their own images. When `applicationPackageHost.enabled` is set, it also runs the application package host from `axis-package-host` under the gVisor RuntimeClass, see [on premises](installation-on-premises.md#on-premises) and [in the cloud](installation-in-the-cloud.md#in-the-cloud):
 
 | Host                     | Image         | What it does                                                                                                                                                                                                                                                               |
 | ------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,7 +112,7 @@ from a secret store of the platform, never from a committed file.
 | `Kestrel:Endpoints:Https:Url` | `Kestrel__Endpoints__Https__Url` | server | no | The Compose example and the Helm chart set `https://+:8443`. A Kestrel endpoint replaces `ASPNETCORE_HTTP_PORTS`, so the server serves HTTPS only. |
 | `Kestrel:Endpoints:Https:Certificate:Path`, `Kestrel:Endpoints:Https:Certificate:KeyPath` | `Kestrel__Endpoints__Https__Certificate__Path`, `Kestrel__Endpoints__Https__Certificate__KeyPath` | server | no | The Compose example and the Helm chart set `/server-tls/tls.crt` and `/server-tls/tls.key`. The key is a private key, so the folder is a mounted volume and never a setting. See [TLS](#tls). |
 | `Kestrel:Endpoints:Internal:Url` | `Kestrel__Endpoints__Internal__Url` | server | no | A cell's internal listener, with its own certificate under `Kestrel:Endpoints:Internal:Certificate:Path` and `:KeyPath`. See [the internal listener](tenant-lifecycle.md#provisioning-api). |
-| `OTEL_*` | `OTEL_*` | server, worker | maybe | Optional. See [telemetry export](host-settings.md#telemetry-export). A collector token in the headers is secret. |
+| `OTEL_*` | `OTEL_*` | server, worker, admin (`cell backup`, `cell restore-check`) | maybe | Optional. See [telemetry export](host-settings.md#telemetry-export). A collector token in the headers is secret. |
 
 The rules of each setting are in [tenancy settings](host-settings.md#tenancy-settings) and
 [admin settings](host-settings.md#admin-settings). Three of them matter most for an installation:
@@ -178,8 +178,10 @@ their addresses.
 - **Mail.** Outside Development the worker sends no email while `Email:Smtp:UseTls` is off, and
   `tenant email set` refuses `--tls false`. Both name the setting. See
   [mail settings](notifications.md#mail-settings).
-- **Telemetry export.** Outside Development every OTLP endpoint that is set must be an `https` URL, or
-  the server and the worker stop at start. See [telemetry export](host-settings.md#telemetry-export).
+- **Telemetry export.** Outside Development every OTLP endpoint that is set must be an `https` URL. The
+  server and the worker stop at start when one is not. The admin tool's `cell backup` and
+  `cell restore-check` refuse a non-https endpoint too, and exit with code 2. See
+  [telemetry export](host-settings.md#telemetry-export).
 - **Proxy to server.** The server serves HTTPS only and has no plain HTTP listener, so traffic between
   the proxy and the server never falls back to unencrypted. The certificate comes from you. The
   Compose proxy connects over TLS, checks that the certificate is for the name `servers` and trusts
