@@ -56,7 +56,10 @@ entry when the user may inspect it.
   records of one transaction share one time, so their order among themselves follows their ids,
   which may differ from the order they were written in.
 - **Items.** Each item has its `id`, `occurredAt`, `actor`, `actorName`, `action`,
-  `processInstanceId` and `details`, as stored. `actorName` is the display name in the actor's
+  `processInstanceId` and `details`. `details` is as stored, except that its `fields` lists only
+  the fields the user may read, see [fields on reads](security.md#policies). This filtering stays
+  until the M41 rule of [fields the user may not read](#the-history-route) replaces it. `actorName`
+  is the display name in the actor's
   [user profile](notifications.md#user-profiles), else the name that an older audit record stored
   with it, else `null`. So it is `null` for a caller with no profile, such as a service account,
   and always `null` for `system` and `anonymous`.
