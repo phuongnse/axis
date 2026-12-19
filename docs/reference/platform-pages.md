@@ -547,12 +547,12 @@ choice, and "Apps with consent" still loads. Its texts are `shell.users.connecte
 - **A failed save.** The section says "The setting was not saved." above the mode and keeps the edited values on screen. A `502` says "The
   setting was stored, but the identity provider did not apply it. Save again to apply it.", because the server keeps the
   stored change when the identity provider fails.
-- **Apps with consent.** Below the switch, a table headed "Apps with consent" lists each outside MCP client that people
-  consented to, from `GET /api/tenant/connected-apps`: its "Name", its "Client ID", the "People who consented" and
-  "Last used". Each person shows the display name and, when there is one, the email. A client with no name and a client
-  that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
-  consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
-  loaded." in place of the rows, and the switch above still works.
+- **Apps with consent.** Below the mode choice, a table headed "Apps with consent" lists each outside MCP client that
+  people consented to, from `GET /api/tenant/connected-apps`: its "Name", its "Client ID", the "People who consented"
+  and "Last used". Each person shows the display name and, when there is one, the email. A client with no name and a
+  client that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
+  consent when they connect an MCP client." A list that does not load says "The apps with consent could not be loaded."
+  in place of the rows, and the mode choice above still works.
 - **Updated and Updated by**. Updated is the newest consent of the client's people, and Updated
   by is that person, drawn with `PersonName`. Neither sorts, because the table is small.
 - **Revoke**. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
