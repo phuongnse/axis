@@ -44,9 +44,9 @@ of the platform still hold.
   version, the new one and the layer three ways, property by property, with an expression as one
   property, and the author resolves each conflict before the next publish. A change to a contract is
   a new major version of the module.
-- **Extension points are stable seams, not limits.** A module may mark rule slots and process slots
-  as extension points, where a change never conflicts on an upgrade within a major version. A change
-  elsewhere is still allowed and may need a merge.
+- **Extension points are stable seams, not limits.** _(planned for M29)_ A module may mark rule slots
+  and process slots as extension points, where a change never conflicts on an upgrade within a major
+  version. A change elsewhere is still allowed and may need a merge.
 - **Eject is the last way out.** An application may copy a module into its own resources, as a
   template copy does. The copy gets no upgrades and no contract.
 - **A business customizes in Studio.** A business analyst or an administrator changes a module in
