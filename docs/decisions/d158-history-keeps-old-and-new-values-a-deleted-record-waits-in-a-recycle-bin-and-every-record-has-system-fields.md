@@ -26,7 +26,7 @@ transaction as the change. Event sourcing was weighed and not taken, for the rea
   field, and history still keeps user ids, not names.
 - **History shows a value only to a person who may read its field.** Anyone else who may read the
   record's history sees that the field changed, not its values.
-- **A record can be seen as it was at a time,** rebuilt from its history.
+- **A record can be seen as it was at a time,** _(planned for M41)_ rebuilt from its history.
 - **A tenant administrator searches and exports the tenant's audit,** every audit record of data
   changes, sign-ins, administration, publishes and operator commands, by person, entity, record and
   time.
