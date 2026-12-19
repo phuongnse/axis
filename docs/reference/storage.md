@@ -202,12 +202,21 @@ read it. The design is in [tenant directory](../architecture.md#tenant-directory
   decrypts with neither stops the start, and the error names the setting or settings it tried. A
   replica with another `Platform:SecretKey`, and no previous key that matches, fails this way.
 - **The writers.** `Axis.Admin` writes the directory over `ConnectionStrings:PlatformSchema`, see
-  [administration](administration.md). The server also writes
-  `PUT /api/cell/tenants/{id}/quotas` and `PUT /api/cell/tenants/{id}/operator-terms` over it, on an unpooled connection for that write alone, and
-  writes a person's secrets, `POST`, `PUT` and `DELETE /api/me/secrets`, and a person's AI connections, `POST`, `PUT` and `DELETE /api/me/ai-connections`, over it in the same way, and
-  uses it for nothing else but the platform migrations at start. `platform rekey`
-  is the one writer that updates encrypted keys, over the schema role, see
-  [installation key](tenant-setting-commands.md#installation-key).
+  [administration](administration.md). `platform rekey` is the one writer that updates encrypted keys,
+  over the schema role, see [installation key](tenant-setting-commands.md#installation-key). The server
+  writes over the schema role in the cases below, each on a connection of its own that is never pooled:
+  - the platform migrations at start;
+  - the provisioning API: `PUT /api/cell/tenants/{id}/quotas`, `/operator-terms` and `/subscription`,
+    where the subscription copy writes no record, and `GET /api/cell/tenants/{id}/exports/{exportId}`,
+    which records a download;
+  - a tenant administrator's routes: `PUT /api/tenant/application-packages`, `/ai-authoring` and
+    `/outside-clients`, which set the tenant row; `POST /api/tenant/exports`, which queues an export
+    job; `GET /api/tenant/exports/{exportId}`, which records a download; and
+    `POST /api/tenant/connected-apps/{clientId}/revoke`, which records a revoke;
+  - the platform audit records of these routes, except the subscription copy, and of an outside
+    client's first call after consent, which the request pipeline writes;
+  - a person's secrets and their data keys, `POST`, `PUT` and `DELETE /api/me/secrets`, and a person's
+    AI connections, `POST`, `PUT` and `DELETE /api/me/ai-connections`.
 
 Every table of the tenant directory refers to `platform.tenants` by tenant id, and a preview tenant refers
 to its main tenant through `preview_of`. The tables without a foreign key are left out of the diagram:
@@ -466,8 +475,9 @@ runs on one host with one database role:
 | Directory writes                                                                                    | `Axis.Admin`                                 | `ConnectionStrings:PlatformSchema` |
 | Platform migrations, at start, under both tenant sources                                            | Server                                       | `ConnectionStrings:PlatformSchema` |
 | Platform migrations, before the tenants are migrated                                                | `Axis.Admin migrate`                         | `ConnectionStrings:PlatformSchema` |
-| Platform audit records                                                                              | `Axis.Admin`, server (quotas)                | `ConnectionStrings:PlatformSchema` |
-| A person's secrets and their data keys                                                              | Server                                       | `ConnectionStrings:PlatformSchema` |
+| Platform audit records, of `Axis.Admin` and of the server's routes that write one                   | `Axis.Admin`, server                         | `ConnectionStrings:PlatformSchema` |
+| Tenant settings and export jobs that the server's routes write                                      | Server                                       | `ConnectionStrings:PlatformSchema` |
+| A person's secrets and their data keys, and a person's AI connections                               | Server                                       | `ConnectionStrings:PlatformSchema` |
 | Grants, EF Core migrations, compile, store and activate                                             | `Axis.Admin`                                 | The tenant's schema role           |
 | Seeding and schedule trigger state                                                                  | `Axis.Admin`                                 | The tenant's runtime role          |
 | Claim, run and finish a publish request: compile, store, activate, release history and audit record | `axis-admin publisher`                       | The tenant's schema role           |
@@ -482,8 +492,10 @@ runs on one host with one database role:
 - **No tenant schema connection.** The server holds no tenant schema connection, and runs no tenant
   migration and no grant step. The worker holds none either. When Studio publishes, the server only
   inserts a request over the runtime role, and `axis-admin publisher` runs it with the tenant's
-  schema role. The server still holds `ConnectionStrings:PlatformSchema`, for the platform
-  migrations at start and the quotas write of the provisioning API.
+  schema role. The server still holds `ConnectionStrings:PlatformSchema`, for the platform migrations
+  at start and for the writes that [the writers](#platform-database) lists: the provisioning API's
+  settings, a tenant administrator's switches and exports, platform audit records, and a person's
+  secrets and AI connections.
 - **The publisher.** It reads the tenants from the directory as the server does and holds the schema
   role of every active tenant, which makes it the most valuable host to attack. Run it apart from
   the server and give it no inbound network. It has no HTTP endpoint, see
