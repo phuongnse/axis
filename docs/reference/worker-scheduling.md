@@ -40,9 +40,11 @@ The worker runs weighted deficit round-robin over the tenants that have work due
   [work at once](tenant-quotas.md#work-at-once). With no lease free, the tenant's turn passes to the
   next tenant, and the tenant keeps its place in the list. The tenant is idle until one of its items
   ends in that worker, or until the next poll.
-- **Housekeeping.** Deleting expired sessions, sweeping files and clearing old notifications and
-  import files run on a timer of their own for each tenant, at most every 5 minutes, outside the
-  round.
+- **Housekeeping.** Each clean-up runs on a timer of its own for each tenant, outside the round.
+  Deleting expired sessions, sweeping files and clearing old import files run at most every 5
+  minutes. Deleting old notifications, and clearing the model messages of old authoring steps, see
+  [durable requests](authoring-requests.md#durable-requests), run at most every 24 hours. In a cell,
+  the worker also samples the tenant's [usage](tenant-quotas.md#usage) every hour.
 - **What a weight buys.** A tenant of weight 2 runs twice as many items in a round as a tenant of
   weight 1 when both have a backlog. A tenant alone in the list runs at full speed, whatever its
   weight.
