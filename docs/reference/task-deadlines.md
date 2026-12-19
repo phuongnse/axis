@@ -104,7 +104,7 @@ instance, for a task on the root path, and the path of its branch, for a task in
 task that is no longer `open` is left alone. If the handler fails, it logs the error type and does
 not fail the instance, since it can fail only when the stored data is inconsistent.
 
-**A task for several people.** _(planned for M38)_ The deadline is the group's, see
+**A task for several people.** The deadline is the group's, see
 [a task for several people](task-api.md#a-task-for-several-people). Its `task.deadline` item sits on
 the group's first task by id. When the item runs, it locks the whole group in id order and acts on the
 group, even when that first task was already answered. Every `open` task of the group becomes
@@ -129,7 +129,7 @@ An expired task leaves every inbox and cannot be completed: the task API answers
 with the `409` it gives for a completed task. It reads with `state` `expired`, and the API does not
 return `expired_at`.
 
-**Closed.** _(planned for M38)_ A `closed` task leaves every inbox and cannot be completed: the task
+**Closed.** A `closed` task leaves every inbox and cannot be completed: the task
 API answers a completion of it with the `409` it gives for a completed task. It reads with `state`
 `closed`.
 
@@ -244,7 +244,7 @@ Content-Type: application/json
   [user profile](notifications.md#user-profiles), as for a reassign, otherwise it is a `400` keyed
   `/user`. A person who already has a task in the group is a `409` titled "This person already has this
   task.".
-- **Effect.** The route locks the group's tasks, then the instance, in the order of the task API. It does not lock the path, because tasks do not record their path yet.
+- **Effect.** The route locks the group's tasks, then the instance, in the order of the task API. It does not lock the path, because adding a task decides nothing, so the path does not move.
   It inserts an `open` task for the user with the group's `group_id`, step, form, path, pass and
   `due_at`, and the rule of completion then counts one more person. The task is not decided by being
   added to. The added task gets no escalation items. The group's deadline item covers it.
