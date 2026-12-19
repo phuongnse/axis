@@ -155,7 +155,7 @@ grids and forms. The result is inconsistent and hard to secure.
 
 **Axis rule:** the human task is a first-class step. It has:
 
-- an assignee: a user, a role or a queue
+- an assignee: a user, a role or several users
 - a pinned form
 - a due date
 - allowed outcomes
