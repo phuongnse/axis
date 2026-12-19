@@ -270,9 +270,9 @@ maps the slots works.
   It also reads the data sources `MyRequests` and `RequestDecisions`. `MyRequests` keeps only the
   requests whose requester is the reader, so a member's My requests page never lists another
   member's request.
-- **`AdminAccess`** gives the `admin` slot every action on request types, read and export on requests and
-  decisions, and inspect on `RequestApproval`. It also reads and exports the data sources `Requests`,
-  `RequestTypes` and `Decisions`, and reads `RequestDecisions`. A member has no grant on `Requests`,
+- **`AdminAccess`** gives the `admin` slot read, create, update and delete on request types, read and export
+  on requests and decisions, and inspect on `RequestApproval`. It also reads and exports the data sources
+  `Requests`, `RequestTypes` and `Decisions`, and reads `RequestDecisions`. A member has no grant on `Requests`,
   `RequestTypes` or `Decisions`, so those pages and data sources answer a member with `403`.
 
 ### Pages
