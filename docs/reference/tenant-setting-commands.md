@@ -115,12 +115,12 @@ and the public key as a PEM.
 - **The key id.** The key id is the [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) JWK
   thumbprint of the public key, with SHA-256, in base64url. Axis works it out from the key, so the
   same key always has the same key id. The command prints it, with the public key as a PEM. An operator
-  whose tenant signs in through an outside identity provider uses both there. The client assertion carries it as its `kid`.
+  whose tenant has no realm details uses both at its identity provider. The client assertion carries it as its `kid`.
 - **Client key rotation.** A tenant holds at most two client keys. After its next refresh the server
   signs every client assertion with the newest key. For a tenant that signs in through its own realm,
   the command registers the keys in the realm itself, see the next bullet. The order is: run
   `--client-key`, wait for the servers' refresh, then run `--retire-client-key <old kid>`. For a tenant
-  that signs in through an outside identity provider, the operator registers the new public key there
+  without realm details, the operator registers the new public key there
   first, because Axis has no JWKS address. If the key is added before that identity provider knows it,
   sign-in fails until it is registered or the new key is retired. Keycloak's admin console imports one
   public key per client. To let it hold two, give the client a JWKS, set through the admin API or a
@@ -133,8 +133,8 @@ and the public key as a PEM.
   id. Under `fapi2` they authenticate with `private_key_jwt` and require PAR, PKCE `S256` and
   DPoP-bound tokens. Under `standard` they use the client secret again and require neither PAR nor
   DPoP. Activation keeps a site client in step with `axis`, see
-  [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). A tenant that signs in
-  through an outside identity provider has no realm, so nothing changes there.
+  [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). A tenant without
+  realm details has no realm, so nothing changes there.
 - **Retiring a key.** `--retire-client-key <kid>` removes the key with that key id. When it removes
   the newest key, the other key becomes the one the server signs with.
 - **The tenant after the change.** The checks look at the tenant as it will be after the whole run,
@@ -350,8 +350,8 @@ keep the tenant's realm in step.
   client `axis` in the realm of each tenant it changed, so a move rewrites two realms. The client holds the callback,
   web origin and post-logout address of exactly the tenant's current hosts, and the realm's scope `axis:authoring` holds the `/mcp` URL
   of each of them as its audiences, see
-  [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). A preview tenant, and a tenant that signs in
-  through an outside identity provider, have no realm details, so the command calls no identity provider for them. When the
+  [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). A preview tenant, and a tenant without
+  realm details, have no realm details, so the command calls no identity provider for them. When the
   identity provider fails, the host change stays stored and the command prints `<id> realm failed: <step and status>` and exits
   with code 1. Any later host command for the tenant writes the realm again.
 - **Settings.** The commands read `Platform:SecretKey`, to decrypt the realm's activation secret, even for a tenant without a realm.

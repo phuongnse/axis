@@ -171,7 +171,7 @@ public sealed class ConfigurationTenantCatalogTests
         var entry = Assert.Single(Load(
             [
                 .. Valid(),
-                "Tenants:default:Oidc:Authority=https://idp.example.test/realm",
+                "Tenants:default:Oidc:Authority=https://idp.example.test/realms/default",
                 "Tenants:default:Oidc:ClientId=client",
                 $"Tenants:default:Oidc:ClientSecret={ClientSecret}",
                 "Tenants:default:Oidc:EndpointAudience=axis-endpoints",
@@ -187,7 +187,7 @@ public sealed class ConfigurationTenantCatalogTests
             ]).Tenants);
 
         var oidc = Assert.IsType<TenantOidc>(entry.Oidc);
-        Assert.Equal("https://idp.example.test/realm", oidc.Authority);
+        Assert.Equal("https://idp.example.test/realms/default", oidc.Authority);
         Assert.Equal("client", oidc.ClientId);
         Assert.Equal(ClientSecret, oidc.ClientSecret?.Reveal());
         Assert.Equal("axis-endpoints", oidc.EndpointAudience);
@@ -212,7 +212,7 @@ public sealed class ConfigurationTenantCatalogTests
         var catalog = Load(
             [
                 .. PreviewPair(),
-                "Tenants:main:Oidc:Authority=https://idp.example.test/realm",
+                "Tenants:main:Oidc:Authority=https://idp.example.test/realms/main",
                 "Tenants:main:Oidc:ClientId=client",
                 $"Tenants:main:Oidc:ClientSecret={ClientSecret}",
                 "Tenants:main:Oidc:EndpointAudience=axis-endpoints",
@@ -236,7 +236,7 @@ public sealed class ConfigurationTenantCatalogTests
         Assert.Equal("axis-services", main.Oidc?.ServiceAudience);
         Assert.Equal("main", preview.PreviewOf);
         var oidc = Assert.IsType<TenantOidc>(preview.Oidc);
-        Assert.Equal("https://idp.example.test/realm", oidc.Authority);
+        Assert.Equal("https://idp.example.test/realms/main", oidc.Authority);
         Assert.Equal("client", oidc.ClientId);
         Assert.Equal(ClientSecret, oidc.ClientSecret?.Reveal());
         Assert.Equal("preferred_username", oidc.UserIdClaim);
@@ -432,17 +432,40 @@ public sealed class ConfigurationTenantCatalogTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void A_blank_activation_secret_gives_no_realm_whatever_the_authority(string secret)
+    public void A_blank_activation_secret_gives_no_realm(string secret)
     {
         var entry = Assert.Single(Load(
             [
                 .. Valid(),
-                "Tenants:default:Oidc:Authority=https://idp.example.test/realm",
+                "Tenants:default:Oidc:Authority=https://idp.example.test/realms/default",
                 "Tenants:default:Realm:Name=default",
                 $"Tenants:default:Realm:ActivationClientSecret={secret}",
             ]).Tenants);
 
         Assert.Null(entry.Realm);
+    }
+
+    [Theory]
+    [InlineData("https://idp.example.test/realm")]
+    [InlineData("https://idp.example.test/realms/")]
+    [InlineData("ftp://idp.example.test/realms/default")]
+    [InlineData("not-an-address")]
+    public void A_main_tenant_whose_authority_is_not_a_realm_stops_the_load_and_names_the_setting(string authority)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Load([.. Valid(), $"Tenants:default:Oidc:Authority={authority}"]));
+
+        Assert.Contains("Tenants:default:Oidc:Authority", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("idp.example.test", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("not-an-address", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_realm_authority_without_a_Realm_block_loads_with_no_realm_details()
+    {
+        var entry = Assert.Single(Load([.. Valid(), "Tenants:default:Oidc:Authority=https://idp.example.test/realms/acme"]).Tenants);
+
+        Assert.Null(entry.Realm);
+        Assert.Equal("https://idp.example.test/realms/acme", entry.Oidc?.Authority);
     }
 
     public static TheoryData<string, string[], string> InvalidRealms() => new()
@@ -459,6 +482,16 @@ public sealed class ConfigurationTenantCatalogTests
                 "Tenants:default:Oidc:Authority=https://idp.example.test/realms/other",
                 "Tenants:default:Realm:Name=default",
                 $"Tenants:default:Realm:ActivationClientSecret={ActivationSecret}",
+            ],
+            "Tenants:default:Oidc:Authority must be an http or https address that ends in /realms/default"
+        },
+        {
+            "name of another realm and a blank secret",
+            [
+                .. Valid(),
+                "Tenants:default:Oidc:Authority=https://idp.example.test/realms/other",
+                "Tenants:default:Realm:Name=default",
+                "Tenants:default:Realm:ActivationClientSecret=",
             ],
             "Tenants:default:Oidc:Authority must be an http or https address that ends in /realms/default"
         },
@@ -510,12 +543,12 @@ public sealed class ConfigurationTenantCatalogTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void A_blank_UsersClientSecret_gives_no_realm_users_whatever_the_authority(string secret)
+    public void A_blank_UsersClientSecret_gives_no_realm_users(string secret)
     {
         var entry = Assert.Single(Load(
             [
                 .. Valid(),
-                "Tenants:default:Oidc:Authority=https://idp.example.test/realm",
+                "Tenants:default:Oidc:Authority=https://idp.example.test/realms/default",
                 $"Tenants:default:Oidc:UsersClientSecret={secret}",
             ]).Tenants);
 
@@ -572,12 +605,12 @@ public sealed class ConfigurationTenantCatalogTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void A_blank_AgentClientSecret_gives_no_realm_agent_whatever_the_authority(string secret)
+    public void A_blank_AgentClientSecret_gives_no_realm_agent(string secret)
     {
         var entry = Assert.Single(Load(
             [
                 .. Valid(),
-                "Tenants:default:Oidc:Authority=https://idp.example.test/realm",
+                "Tenants:default:Oidc:Authority=https://idp.example.test/realms/default",
                 $"Tenants:default:Oidc:AgentClientSecret={secret}",
             ]).Tenants);
 

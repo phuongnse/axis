@@ -504,9 +504,8 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
 
     /// <summary>
     /// The realm details of a tenant row, or <c>null</c> when the row has none: a preview tenant, a row without an
-    /// activation client secret, or a row whose <c>Oidc</c> authority does not end in <c>realms/</c> and the tenant id,
-    /// such as one that signs in with an outside identity provider. The realm name is the tenant id. The secret stays
-    /// encrypted until it is revealed.
+    /// activation client secret, or a row whose <c>Oidc</c> authority does not end in <c>realms/</c> and the tenant id.
+    /// The realm name is the tenant id. The secret stays encrypted until it is revealed.
     /// </summary>
     public static TenantRealmAccess? Realm(TenantRow row, TenantSecretCipher cipher)
     {
