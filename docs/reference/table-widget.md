@@ -321,7 +321,7 @@ metadata. The answers:
 | `403`     | shows "You may not delete this record.", such as when the record filter denies the row                                                              |
 | `404`     | shows "This record no longer exists."                                                                                                               |
 | `409`     | shows "This record is in use and cannot be deleted.", for a record that another record references and for a record held by a running process        |
-| Any other | shows the generic platform error                                                                                                                    |
+| Any other | shows "The record could not be deleted.", also when the request fails, such as on a network error                                                   |
 
 On a failure the row stays. The success and the failure messages show above the table.
 
