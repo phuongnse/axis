@@ -91,7 +91,12 @@ does not change it.
 ## 6. Build the approval process
 
 Create a process named `ExpenseApproval` for the entity `Expense`. Type **Expense approval** into its
-**Title**, the name people see for the process. The process runs the following steps, in this order:
+**Title**, the name people see for the process.
+
+A new process starts with one end step, named `End`. Choose **Delete** on that step before you add the
+steps below with **Add step**.
+
+The process runs the following steps, in this order:
 
 | Step           | Type      | What it does                                                                                    |
 | -------------- | --------- | ----------------------------------------------------------------------------------------------- |
