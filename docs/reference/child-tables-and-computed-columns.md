@@ -25,6 +25,9 @@ is an ordinary column that Axis writes. How activation creates and checks child 
 - **Computed column.** A computed field is an ordinary column of its type. It is never `NOT NULL`,
   because a computed field cannot be `required`. It is written in the same transaction as the
   record, and for a child row before the owner's computed fields.
-- **Existing rows.** A computed field added to a table that has rows is filled at activation, as
-  [recomputing computed fields](migrations.md#recomputing-computed-fields) says. A row whose
-  expression fails gets `NULL` and an error row, and activation goes on.
+- **Existing rows.** A computed field added to a table that has rows is computed for those rows, as
+  [recomputing computed fields](migrations.md#recomputing-computed-fields) says. When few rows are
+  affected, activation recomputes them in its own transaction. When more rows are affected than the
+  inline limit allows, activation marks the field pending and touches no row, and the worker
+  recomputes the rows in batches, while reads answer as [while pending](migrations.md#while-pending)
+  says. A row whose expression fails gets `NULL` and an error row, and the recompute goes on.
