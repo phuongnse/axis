@@ -59,7 +59,7 @@ another.
 Take one change at a time. Start the next only after the owner has seen it.
 What the build must do beyond the docs goes in the design issue's body, with
 `gh issue edit`, which plans the issue again if it has a plan. A change outside the subject goes
-where the owner chooses, as Start step 2 says. The step goes on without it. A step changes no test file and runs no test suite, as [Design changes](../../../docs/delivery.md#design-changes) says. A test its change breaks stays as it is. Its checks are steps 8 and 9.
+where the owner chooses, as step 2 and [the subject of a change](changing-a-part.md#the-subject-of-a-change) say. The step goes on without it. A step changes no test file and runs no test suite, as [Design changes](../../../docs/delivery.md#design-changes) says. A test its change breaks stays as it is. Its checks are steps 8 and 9.
 
 1. Follow [merging-main.md](merging-main.md), so the prototype stands on the
    current `main`.
