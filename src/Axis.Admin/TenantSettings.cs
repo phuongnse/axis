@@ -623,7 +623,7 @@ internal static class TenantSettings
 
     /// <summary>
     /// After a stored host change, rewrites the platform client's redirect addresses in the realm of each changed tenant from its hosts.
-    /// A tenant without a realm of its own, such as a preview tenant or one that signs in through an outside identity provider, has nothing to
+    /// A tenant without realm details, such as a preview tenant, has nothing to
     /// write. The stored change stays when the identity provider fails: any later host command for the tenant brings the realm in step.
     /// </summary>
     private static async Task<int> HostRealmsAsync(AdminRun run, Setup setup, List<string> ids, TenantSettingResult result)

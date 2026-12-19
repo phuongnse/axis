@@ -10,8 +10,8 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// <c>tenant create</c> and <c>tenant host add</c>, <c>remove</c> and <c>move</c> set the redirect addresses, web origins and
 /// post-logout redirect addresses of the platform client <c>axis</c> in a real Keycloak realm from the tenant's hosts, and keep its
-/// other attributes. They also keep the audiences of the client scope <c>axis:authoring</c> equal to the <c>/mcp</c> URLs of those hosts. The next activation copies them to the site clients. A preview tenant, and a tenant that signs in through an
-/// outside identity provider, leave every realm as it is.
+/// other attributes. They also keep the audiences of the client scope <c>axis:authoring</c> equal to the <c>/mcp</c> URLs of those hosts. The next activation copies them to the site clients. A preview tenant, and a tenant without realm details,
+/// leave every realm as it is.
 /// </summary>
 public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {

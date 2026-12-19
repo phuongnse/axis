@@ -22,10 +22,10 @@ that use Axis.
 - The realm brokers to the identity providers that the tenant's applications declare. A person of an
   organization that uses Microsoft Entra ID clicks "Continue with Microsoft" on the Axis page, signs in
   there, and comes back through Axis's identity provider to Axis.
-- A tenant's `Oidc` block can also point at an identity provider that runs outside Axis, as
-  [sign-in settings](security.md#sign-in-settings) describe, such as a tenant restored with its
-  archive's own sign-in, see [tenant restore](tenant-backup-and-restore.md#tenant-restore).
-  `tenant create` always points it at the tenant's realm.
+- Under `configuration`, startup refuses a main tenant whose `Oidc:Authority` is not a realm, see
+  [tenant realm](host-settings.md#tenant-realm). `tenant create` always points the tenant at its own
+  realm. A restored tenant whose archive had no realm details keeps the archive's sign-in, see
+  [tenant restore](tenant-backup-and-restore.md#tenant-restore).
 
 ## Realms
 
@@ -405,8 +405,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
     ask for it. It also sets the scope's consent text to the theme message
     `axisAuthoringScopeConsentText`, whether the scope is new or already exists.
   - The command signs in to the realm as `axis-activation`, so it reads `Platform:SecretKey` to decrypt
-    the activation secret. A preview tenant, and a tenant whose sign-in points at an identity provider
-    outside Axis, have no realm to write and no identity provider is called. When the identity provider
+    the activation secret. A preview tenant, and a tenant without realm details, have no realm to write and no identity provider is called. When the identity provider
     fails, the host change stays stored and the command exits with code 1, and any later host command
     for the tenant writes the realm again.
 - **Realm sync:** the realm sync signs in to the realm as `axis-activation` and makes the realm's
@@ -505,7 +504,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   - The `Axis.Admin` `activate` command, and the publisher's `publish`, `publish` with target
     `preview` and `activate` requests, update the realm, with its mail server and legal settings, inside their `activate` step,
     after the activation has committed. A tenant without an activation secret, such as a preview tenant
-    or one that signs in through an outside identity provider, skips the update.
+    or a tenant without realm details, skips the update.
   - A failure of the identity provider fails the step with a line that names the identity provider step
     and its status code, and the new release stays active, see [activate](administration.md#activate).
   - A `validate` and a `test` never update the realm. The server's startup activation updates it too,
@@ -556,7 +555,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   with ES256 and require PAR, PKCE `S256` and DPoP-bound tokens, see
   [FAPI 2.0 profile](fapi2-profile.md). Under `standard` they use `client-secret` and require neither
   PAR nor DPoP. A failure of the identity provider fails the command and changes nothing in the tenant
-  directory. A tenant that signs in through an outside identity provider is unchanged.
+  directory. A tenant without realm details is unchanged.
 
 ## Preview tenants
 

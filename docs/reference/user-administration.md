@@ -81,7 +81,7 @@ Four routes read users, their roles and the tenant's usage. When the identity pr
   of each person in `axis.audit_records`, so it needs no column of its own. A service account is not listed. The
   route checks in order
   and answers `401` with nobody signed in, `403` without `Users:AdministratorRole`, `404` on a preview tenant and
-  on a tenant that has no users client, such as one that signs in through an outside identity provider, and then
+  on a tenant that has no users client, such as one without realm details, and then
   `400` for the parameters. Each item has these fields:
 
   | Field            | Value                                                                                                                                                                                                                                                                        |

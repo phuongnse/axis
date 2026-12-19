@@ -328,13 +328,15 @@ activation and `Axis.Admin` activation use it, see
 - **Under `configuration`.** The tenant settings `Tenants:{id}:Realm:Name` and
   `Tenants:{id}:Realm:ActivationClientSecret` give it, as the environment variables
   `Tenants__<id>__Realm__Name` and `Tenants__<id>__Realm__ActivationClientSecret`. A blank
-  `ActivationClientSecret` means the tenant has no realm details, and then `Name` and the authority
-  are not checked.
+  `ActivationClientSecret` means the tenant has no realm details, and then `Name` is optional.
 - **Under `directory`.** `tenant create` stores the secret, and the realm name is the tenant id. A
-  tenant whose stored authority does not end in `realms/<id>` has no realm details, because it signs
-  in with an outside identity provider.
-- **Authority.** With a secret, the tenant needs a `Name`, and `Tenants:{id}:Oidc:Authority` must be
-  an http or https address that ends in `/realms/<Name>`. The identity provider's address is the
+  tenant whose stored authority does not end in `realms/<id>` has no realm details.
+- **Authority.** Sign-in is always through the realm, so a main tenant's `Tenants:{id}:Oidc:Authority`
+  must be an http or https address that ends in `/realms/<realm>`, and in `/realms/<Name>` when the
+  tenant sets `Name`, with or without a secret. With a secret, the tenant also needs a `Name`. Any other
+  authority stops the start, in the server and in the worker, see
+  [D100](../decisions/d100-identity-providers-per-application-and-sign-in-per-site.md). A tenant with
+  no authority set is not checked here. The identity provider's address is the
   authority without that ending. A message names the setting and never shows a value.
 - **Platform client secret.** Under `configuration` it is `Tenants:{id}:Oidc:ClientSecret`, and under
   `directory` it is the stored platform secret. It is optional, and a tenant without it keeps the
@@ -355,7 +357,7 @@ activation and `Axis.Admin` activation use it, see
   It follows the authority rule of the users client: a secret with an authority that does not end in
   `/realms/<name>` stops the start, and the message never shows the secret. Under `directory` the
   server decrypts the stored `realm_agent_client_secret`, and the realm name is the tenant id. A row
-  without the secret, and a tenant that signs in with an outside identity provider, has no agent
+  without the secret, and a tenant without realm details, has no agent
   client.
 - **Preview tenants.** A preview tenant has no realm details of its own, and a `Realm` block on one
   stops the start. It has no users client or agent client either, so it does not copy

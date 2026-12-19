@@ -79,8 +79,10 @@ public sealed class ConfigurationTenantCatalog : ITenantCatalog
         return new ConfigurationTenantCatalog(Entries(options, section));
     }
 
-    // A blank ActivationClientSecret means the tenant has no realm details. With a secret, the realm needs its Name and an
-    // Oidc authority that ends in /realms/<Name>. A message names a setting and never holds a value.
+    // D100: sign-in is always through the realm, so a main tenant's Oidc authority must end in /realms/<realm>, see
+    // docs/reference/host-settings.md#tenant-realm. When the tenant names its realm in Realm:Name the authority must end
+    // in that name, even with a blank ActivationClientSecret. A secret needs the Name. A tenant with no authority set is
+    // not checked here. A message names a setting and never holds a value.
     private static void AddRealmProblems(IConfigurationSection tenant, string id, string? previewOf, List<string> problems)
     {
         var realm = tenant.GetSection("Realm");
@@ -95,18 +97,25 @@ public sealed class ConfigurationTenantCatalog : ITenantCatalog
             return;
         }
 
-        if (Blank(realm["ActivationClientSecret"]) is null)
+        var (name, secret, authority) = (Blank(realm["Name"]), Blank(realm["ActivationClientSecret"]), Blank(tenant["Oidc:Authority"]));
+        if (name is null)
         {
+            if (secret is not null)
+            {
+                problems.Add($"Tenant '{id}' sets {prefix}:Realm:ActivationClientSecret but has no {prefix}:Realm:Name.");
+            }
+            else if (authority is not null && TenantRealmAddress.Split(authority) is null)
+            {
+                problems.Add($"Tenant '{id}' signs in through its realm, so {prefix}:Oidc:Authority must be an http or https address that ends in /realms/<realm>.");
+            }
+
             return;
         }
 
-        if (Blank(realm["Name"]) is not { } name)
+        if ((secret is not null || authority is not null) && TenantRealmAddress.BaseOf(authority, name) is null)
         {
-            problems.Add($"Tenant '{id}' sets {prefix}:Realm:ActivationClientSecret but has no {prefix}:Realm:Name.");
-        }
-        else if (TenantRealmAddress.BaseOf(tenant["Oidc:Authority"], name) is null)
-        {
-            problems.Add($"Tenant '{id}' sets {prefix}:Realm:ActivationClientSecret, so {prefix}:Oidc:Authority must be an http or https address that ends in /realms/{Uri.EscapeDataString(name)}.");
+            var cause = secret is not null ? $"sets {prefix}:Realm:ActivationClientSecret" : "names its realm";
+            problems.Add($"Tenant '{id}' {cause}, so {prefix}:Oidc:Authority must be an http or https address that ends in /realms/{Uri.EscapeDataString(name)}.");
         }
     }
 

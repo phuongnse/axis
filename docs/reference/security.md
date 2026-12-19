@@ -97,7 +97,8 @@ sequenceDiagram
 Each tenant in the [`Tenants` section](../architecture.md#tenant-configuration) has an `Oidc` block
 that names its identity provider, its client and the claims that Axis reads. Only the server reads
 and checks the block. The worker reads the same `Tenants` section but signs nobody in, so it ignores
-`Oidc`.
+`Oidc`, except that the tenant catalog checks at load that a main tenant's `Authority` ends in
+`/realms/<realm>`, in the server and in the worker, see [tenant realm](host-settings.md#tenant-realm).
 
 ```json
 "default": {

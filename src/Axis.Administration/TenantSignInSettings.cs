@@ -93,7 +93,7 @@ public static class TenantSignInSettings
     /// When <paramref name="identityProvider"/> is given, the change sets the profile or the client keys and the tenant signs in
     /// through its own realm, the realm's <c>axis</c> and site clients are updated with <see cref="RealmClientProfile"/> after
     /// the record and before the row is saved. A realm that cannot be updated saves nothing, so running the command again
-    /// completes the change. A tenant that signs in through an outside identity provider has no realm to update.
+    /// completes the change. A tenant without realm details has no realm to update.
     /// </remarks>
     public static async Task<TenantSignInResult> SetAsync(
         TenantSecretCipher cipher,

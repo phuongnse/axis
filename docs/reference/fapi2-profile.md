@@ -88,9 +88,9 @@ which takes the place of the client secret.
   `--retire-client-key` change the keys, see
   [tenant setting commands](tenant-setting-commands.md#sign-in-settings). For a tenant that signs in
   through its own realm, the command registers each key in the realm's clients and removes a retired
-  one, so the operator only adds, waits for the refresh and retires. For a tenant that signs in through
-  an identity provider outside Axis, such as a restored one, the operator registers the public keys
-  there.
+  one, so the operator only adds, waits for the refresh and retires. For a tenant
+  without realm details, such as a restored one, the operator registers the public keys at its
+  identity provider.
 
 ## Verification
 
