@@ -92,7 +92,8 @@ One transaction then does the rest:
    A field the mapping leaves out gets its default, so a required field with
    a default needs no mapping. The creator field gets the caller's id, and a
    [matched reference](resource-files.md#matched-references) is set after it. Errors are a `400` keyed
-   `/values/<field>`, and a unique-value conflict is a `409`.
+   `/values/<field>`, and a unique-value conflict is a `409`. It then writes
+   the audit record `record.created`.
 3. It starts the processes of the [data change triggers](process-events.md#starts-from-triggers)
    on `create` for the entity, as `system`, in the order of the release. A
    skipped trigger start does not fail the call.
@@ -100,8 +101,9 @@ One transaction then does the rest:
    is a `400` keyed `/input`, with the condition's message text key. Steps 4 and 5 run only when
    the endpoint has a `process`.
 5. It inserts the instance, pinned to the active release, with its first
-   work item, as the [process start](processes.md#start-endpoint) does. An
-   instance already running for the record is a `409`.
+   work item and the audit record `process.started`, as the
+   [process start](processes.md#start-endpoint) does. An instance already
+   running for the record is a `409`.
 6. With an `event`, it raises the event for the new record,
    as a [raise event step](process-events.md#raise-event-step) does: it stores
    the occurrence with the active release and with the instance of step 5 as the one that raised
@@ -109,7 +111,6 @@ One transaction then does the rest:
    the `event.deliver` work item and stages the event's
    [webhook deliveries](outbound-webhooks.md#webhook-delivery). A run-time error in an expression
    is a `400` keyed `/event/fields/<key>`.
-7. It writes the audit records `record.created` and, with a `process`, `process.started`.
 
 When any part fails, nothing is written. After the commit, an endpoint with
 `wait` checks the instance's state until it completes or `wait` runs out.
@@ -120,7 +121,7 @@ When any part fails, nothing is written. After the commit, an endpoint with
 - **Failure ends the wait.** A failed instance never completes, so the call
   stops waiting as soon as it reads `failed`.
 
-The audit records of step 7 name the caller and the endpoint:
+The audit records of steps 2 and 5 name the caller and the endpoint:
 
 - **Actor.** The actor of both audit records is the caller's id, from the
   token's user id claim (`sub`). They store no display name, see
