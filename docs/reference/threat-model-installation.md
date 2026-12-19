@@ -7,7 +7,8 @@ This page holds the threats to an installation of Axis, the **I** scope of the
 ## The installation
 
 The operator installs Axis from its images, with Docker Compose, the Helm chart or on premises. The
-overview shows the parts of an install. Each part has its own table below.
+install uses eight images: the four host images and the four package host images, see [Images](installation.md#images).
+The overview shows the parts of an install. Each part has its own table below.
 
 ```mermaid
 flowchart LR
@@ -15,13 +16,14 @@ flowchart LR
         Person[Operator]
     end
     subgraph registry [Registry]
-        Images[Images axis-server, axis-worker, axis-agent and axis-admin]
+        Images[Images axis-server, axis-worker, axis-agent, axis-admin, axis-package-host, axis-package-host-dotnet, axis-package-host-node and axis-package-host-python]
     end
     subgraph hosts [Hosts]
         Proxy[TLS proxy]
         Servers[Server replicas]
         Worker[Worker and publisher]
         Agent[Agent host]
+        PackageHosts[Package hosts]
     end
     subgraph secrets [Secrets]
         Files[Secret files or Kubernetes Secrets]
@@ -36,6 +38,7 @@ flowchart LR
     Images -->|starts| Servers
     Images -->|starts| Worker
     Images -->|starts| Agent
+    Images -->|starts| PackageHosts
     Files -->|read at start| Servers
     Files -->|read at start| Worker
     Files -->|read at start| Agent
@@ -75,12 +78,16 @@ Spoofing, tampering and denial of service do not apply to the operator's own ste
 
 ### Images and registry
 
-The images travel from a registry to each host, where Compose or the Helm chart starts them.
+The images travel from a registry to each host, where Compose or the Helm chart starts them. The rows cover the
+eight production images of an installation: `axis-server`, `axis-worker`, `axis-agent` and `axis-admin`, and the package
+host images `axis-package-host`, `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python`,
+see [Images](installation.md#images). `scripts/images.test.mjs` also checks the image `axis-controlplane`, which is not part
+of an installation, so the evidence of I7 names it, see [image and chart](control-plane.md#image-and-chart).
 
 ```mermaid
 flowchart LR
     subgraph registry [Registry]
-        Images[axis-server, axis-worker, axis-agent and axis-admin images]
+        Images[axis-server, axis-worker, axis-agent, axis-admin, axis-package-host, axis-package-host-dotnet, axis-package-host-node and axis-package-host-python images]
     end
     subgraph host [Host or cluster]
         Pull[Compose or Helm pulls the image]
