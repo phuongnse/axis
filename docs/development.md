@@ -194,7 +194,7 @@ See [how the docs stay correct](writing-docs.md#how-the-docs-stay-correct).
 
 `scripts/test.sh` finds the scripts' own tests by name, so a new test file runs without a change to the script.
 It runs every `*.test.mjs` file under `scripts/`, except those under `scripts/fixtures/`. It also runs the
-`*.test.ts` and `*.test.mjs` files at the top of `tests/e2e/` and `tests/load/`. Each file runs in its own
+`*.test.ts` files at the top of `tests/e2e/` and the `*.test.mjs` files at the top of `tests/load/`. Each file runs in its own
 `node --test` call, one after another. It skips the smoke tests that `scripts/smoke.sh` names, because the
 [smoke tests](#smoke-tests) run those.
 
