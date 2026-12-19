@@ -511,7 +511,7 @@ untracked files included, with `--base REF`, else `NEXKIT_BASE_SHA`, else the me
   or through other modules. Only relative imports count.
 - **Not listed:** a key built at run time, the Vite and Playwright configs, `web/src/test/setup.ts`, the
   package files, SPA code that a spec only drives in the browser, and the .NET, integration and scripts'
-  own tests. NexKit's checks still run every suite in full.
+  own tests. NexKit's checks still run every suite that a change can affect, see [skipped suites](#skipped-suites).
 
 ### Skipped suites
 
