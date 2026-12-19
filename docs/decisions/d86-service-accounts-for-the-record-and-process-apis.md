@@ -16,8 +16,9 @@ user directory ([D23](d23-sign-in-through-oidc-and-the-bff-session.md)) to hold 
 - **It reaches** the record API, data source rows, process start, process inspection and the
   operator commands, besides the endpoints of [D27](d27-inbound-endpoints.md).
 - **Never tasks.** A task asks a person to decide.
-- **The header picks the scheme.** A request with an `Authorization` header never falls back to the
-  cookie, and needs no CSRF header.
+- **The header picks the scheme.** On a route a service account reaches, a request with an
+  `Authorization: Bearer` or `Authorization: DPoP` header never falls back to the cookie, and needs
+  no CSRF header. Every other route ignores the token and needs a session.
 - **Same checks as a person:** the endpoint token checks, DPoP under `fapi2`
   ([D83](d83-the-fapi-20-profile-per-tenant.md)), the same policies
   ([D12](d12-authorization-is-server-side-and-default-deny.md)) and the bearer rate limit
