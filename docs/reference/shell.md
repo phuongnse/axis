@@ -466,10 +466,10 @@ The `application` manifest and each `site` may have a `description`, one line of
 
 ## Session ended
 
-A `401` from any API call shows the sign-in prompt, a dialog titled "Your session has ended" that reads
-"Sign in again to continue.", with a Sign in button. It shows when a signed-out person opens an
-application page, and over the current page when a session ends during use, such as at the
-re-authentication that Axis asks for every 8 hours.
+A `401` from an API call shows the sign-in prompt, except for the quiet calls below. The prompt is a dialog
+titled "Your session has ended" that reads "Sign in again to continue.", with a Sign in button. It shows
+when a signed-out person opens an application page, and over the current page when a session ends during
+use, such as at the re-authentication that Axis asks for every 8 hours.
 
 - **Only the click.** The button starts the same sign-in as the [account button](#account-button), with
   the current path and query string as `returnUrl`. Only the click starts it, so a live session at the
@@ -478,10 +478,19 @@ re-authentication that Axis asks for every 8 hours.
   page. It sits at the root of the platform, above every route, so it shows even when the site itself
   fails to load with a `401`, and then nothing shows behind it, in place of the error that the site
   could not be loaded.
-- **Exempt calls.** Four calls never show the prompt. `GET /api/me` answers `401` when nobody is signed
-  in, so the header shows the Sign in button and no app switcher. The home page's `GET /api/sites`
-  answers `401` too, and the home page then starts sign-in, see [signed out](#signed-out). The
-  notification bell's calls and Studio's readiness checks stay quiet as well.
+- **Quiet calls.** A call whose `401` the page handles itself never shows the prompt. These calls are:
+  - `GET /api/me`, which answers `401` when nobody is signed in, so the header shows the Sign in button
+    and no app switcher. Studio's reconnect polls it too, and the reloads after it show the prompt, see
+    [reconnect](studio.md#reconnect).
+  - The home page's `GET /api/sites`. The home page then starts sign-in, see [signed out](#signed-out).
+  - The notification bell's calls, see [the bell](notifications.md#the-bell).
+  - Studio's expression check and expression scope, so the draft stays, see
+    [the expression editor](studio.md#expression-editor).
+  - Every tenant administration read through `readTenantRoute`, which counts a `401` as a failed read.
+    `GET /api/tenant/connected-apps` is quiet too.
+  - The table choices and saved views read, `GET /api/me/tables/{key}`.
+  - `GET /api/licences` and `GET /api/about`, because the Licences page loads without a session.
+  - Every call of the cell console, which has its own sign-in, see [sign-in](cell-console.md#sign-in).
 - **Texts.** The platform texts are `shell.signInPrompt.title` and `shell.signInPrompt.message`. The
   button reuses `shell.account.signIn`.
 
