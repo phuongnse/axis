@@ -393,6 +393,7 @@ A deletion can be undone during its grace window, and not after.
    tenant stays `suspended` until it is resumed. A cancel after `delete_after` has passed fails its job
    and keeps the date. A cancel of a tenant with no scheduled deletion succeeds and changes nothing.
    An export can still run in the window.
+   `activate --tenant` refuses the tenant until its deletion is cancelled.
 3. **Purge.** After `delete_after`, the [publisher](publisher.md#publisher) in a cell queues a
    `purge` job for each main tenant, never for a preview tenant, and runs it, see the
    [purge job](publisher.md#purge-job). The job's actor is the actor of the tenant's latest

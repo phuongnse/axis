@@ -388,6 +388,16 @@ internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisp
         await context.SaveChangesAsync(CancellationToken);
     }
 
+    /// <summary>Schedules the deletion of a tenant as the cell does: stored <c>suspended</c> with <c>delete_after</c> 7 days ahead.</summary>
+    public async Task ScheduleDeletionAsync(string id)
+    {
+        await using var context = NewContext();
+        var row = await context.Tenants.SingleAsync(tenant => tenant.Id == id, CancellationToken);
+        row.Status = "suspended";
+        row.DeleteAfter = DateTimeOffset.UtcNow.AddDays(7);
+        await context.SaveChangesAsync(CancellationToken);
+    }
+
     public async Task SetStatusAsync(string id, string status)
     {
         await using var context = NewContext();

@@ -372,7 +372,7 @@ running server serves the new release at its next request, with no restart.
 | Option          | Meaning                                                                                                                       |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `<folder>`      | The application folder. A relative path is resolved against the working directory.                                            |
-| `--tenant <id>` | Activate for this tenant only. It may be `active`, `readOnly` or `suspended`. Without it, activate for every `active` tenant. |
+| `--tenant <id>` | Activate for this tenant only. It may be `active`, `readOnly` or `suspended`, but not scheduled for deletion, see [deleting a tenant](tenant-lifecycle.md#deleting-a-tenant). Without it, activate for every `active` tenant. |
 
 It uses the same compile diagnostics, extension packages, modules, recompute limit and seeding as
 [startup activation](host-settings.md#startup-activation).
@@ -432,7 +432,7 @@ activation builds a missing index again.
 
 **Exit codes.** `0` when every tenant succeeded, also when none is `active`. `1` when at least one
 tenant failed. `2` for a folder that does not exist, an unknown `--tenant`, a `--tenant` that is
-`provisioning`, a bad option, a missing or bad setting, or `platform` tables that do not exist. Start
+`provisioning` or scheduled for deletion, a bad option, a missing or bad setting, or `platform` tables that do not exist. Start
 the server once under `Tenancy:Source=directory`, which creates them. Unlike [migrate](#migrate),
 which exits `0` without them, `activate` does not treat this as nothing to do.
 
