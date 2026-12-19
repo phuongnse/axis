@@ -23,7 +23,7 @@ One process runs these loops:
 | Loop         | What it does                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Requests     | Claims and runs `publish`, `validate`, `activate` and `accept` requests, see [claiming](#claiming). Only this loop reads the tenants again.                                                                                                                                                                                                                                                      |
-| Tests        | Claims and runs `test` requests, which run an application's [test scenarios](test-scenarios.md) from Studio, and `build` requests, see [test](authoring-publishing.md#test) and [build](authoring-publishing.md#build).                                                                                                                                                                                                                                                  |
+| Tests        | Claims and runs `test` requests, which run an application's [test scenarios](test-scenarios.md) from Studio, and `build` and `run` requests, which use its packages, see [test](authoring-publishing.md#test), [build](authoring-publishing.md#build) and [package runners](package-runners.md#an-applications-packages).                                                                                                                                                                                                                                                  |
 | Jobs         | Under `Tenancy:Source=directory`, runs the jobs of `platform.jobs`, see [provisioning API](tenant-lifecycle.md#provisioning-api). It claims each job with a lease, runs one job at a time for each tenant and lets a running job finish when it is stopped. A job that it ends writes one [platform audit record](tenant-setting-commands.md#platform-audit-records) that names the job's actor. |
 | Host checks  | Checks the pending [host requests](tenant-lifecycle.md#hosts) against DNS every `Cell:HostCheckInterval`, `00:10:00` by default, and adds a verified host to its tenant. It also creates the host's cert-manager `Certificate` when `Cell:HostCertificateIssuer` is set, and the host's Ingress when `Cell:HostRouteService` is set. The record of that add is named `tenant host verify` and names the operator or the tenant administrator who asked for the host.                     |
 | Export sweep | Runs only when the `Cell:ExportStorage` settings are set. Every hour it deletes each ZIP under `exports/` in that bucket that was stored more than 7 days ago, see [exporting a tenant](tenant-lifecycle.md#exporting-a-tenant), and writes one line for each deletion. A failed round writes one line, and the next round tries again.                                                          |
@@ -219,6 +219,15 @@ tenant's schema role unless it says otherwise.
    `<tenant> build ok` or, for each diagnostic, `<tenant> build failed: <code> <message>`, then stores `output` and
    the status over the tenant's schema role. It needs no scenario server.
 
+   A `run` request runs only the step `run`. It builds the named package as a `build` does, then starts one runner
+   from the built files through the publisher's own egress proxy. It sends one `run` with the request's input and
+   the tenant's `url` and `secret` bindings that the operation declares. It stores the call as `run` and the lines
+   the host wrote as `output`, with no release and no audit record. It writes `<tenant> run ok` or
+   `<tenant> run failed: …`. The stored fields and the error codes are in
+   [an application's packages](package-runners.md#an-applications-packages). In a cell it adds the call's CPU
+   seconds to the tenant's [package run time a day](tenant-quotas.md#package-run-time-a-day), and a count that
+   fails does not fail the run. It needs no scenario server.
+
 8. For `accept`: the steps are `draft`, `version`, `contracts`, `validate`, `test` and `accept`, in the order
    of [accepting a draft](revisions-and-drafts.md#accepting-a-draft), and the publisher holds the
    folder's write lock from `draft` to `accept`. It reads the folder named by `Studio:Folders` and
@@ -250,8 +259,10 @@ tenant's schema role unless it says otherwise.
    `ready` authoring request of its draft to `accepted`, erases its refresh token and writes an
    `authoringRequest.accepted` audit record, see [accepting](authoring-requests.md#accepting). The
    diagnostics are all of them, warnings included, as in the [authoring API](authoring.md#diagnostics). A
-   request that fails with an exception rather than diagnostics, such as a lost connection, stores only the
-   diagnostics gathered so far, which can be none.
+   request whose processing throws an exception, such as on a lost connection, stores no status and no
+   diagnostics. The publisher writes `<tenant> claim failed: …`, ends the request's lease at once and writes
+   `<tenant> claim released: the request runs again in the next round.`, so the next round claims it again.
+   Once its three claims are used, it ends `failed` with `AXC0215`, as the [lease](#claiming) says.
 
 Activating the same content hash twice changes nothing, so a request that runs again does no harm,
 and an activation of the release that is already active adds no history row.
@@ -292,10 +303,11 @@ because it is stored on the request.
   tenant that has a realm, so it must reach it and trust its certificate.
 - **Stopping.** On `SIGTERM` or Ctrl+C the publisher stops claiming, finishes the request it is
   running, then exits. A `publish`, `validate`, `activate` or `accept` finishes first, and so do the contract
-  scenarios of a `publish`, `validate` or `accept`, and the test scenarios of an `accept`. A running `test` or `build` request is the exception, because a test
+  scenarios of a `publish`, `validate` or `accept`, and the test scenarios of an `accept`. A running `test`, `build` or `run` request is the exception, because a test
   may run for 10 minutes, which is longer than the stop grace period of both installs: the publisher
-  stops it at once, the running scenario fails, its scenario database is dropped, and the request
-  ends `failed` with `AXC0220`. The step writes `<tenant> test failed: AXC0220 …`, or `<tenant> build failed: AXC0220 …` for a `build`.
+  stops it at once. A running scenario fails and its scenario database is dropped, or a running package
+  build or call is cut short, and the request ends `failed` with `AXC0220`. The step writes `<tenant> test failed: AXC0220 …`, `<tenant> build failed: AXC0220 …` for a `build`,
+  or `<tenant> run failed: AXC0220 …` for a `run`.
 - **A stop mid-request.** It leaves a lease that runs out, and another publisher then claims the
   request again. So the platform's shutdown grace period must be longer than the longest `publish`,
   `validate`, `activate` or `accept`, or the request is claimed twice.
