@@ -25,9 +25,11 @@ running, a restored tenant must read its own values, and a backup key must not l
 - **Keys exist first.** `tenant create`, `tenant restore` and `migrate` make them, and a host without
   one never writes a sensitive value in clear.
 - **A flag change runs in the activation's transaction.**
-- **A backup key file.** The backup key, 32 random bytes in base64, comes from `--backup-key-file`,
-  never from the command line. The whole archive is encrypted in chunks, and carries the tenant's
-  keys.
+- **A backup key from a file, or the tenant's own.** Outside a cell, the backup key, 32 random bytes
+  in base64, comes from `--backup-key-file`, never from the command line. In a cell, it is the
+  tenant's own backup key, which [D123](d123-how-an-axis-saas-cell-keeps-tenants-apart-measured-and-recoverable.md)
+  agrees to, and `--backup-key-file` is refused. The whole archive is encrypted in chunks, and
+  carries the tenant's keys.
 - **Restore refuses** an unencrypted archive or a wrong key before anything changes.
 
 The detail is in [data encryption](../reference/data-encryption.md).
