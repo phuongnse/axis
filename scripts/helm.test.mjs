@@ -404,7 +404,7 @@ describe('the Axis Helm chart', () => {
       assert.doesNotMatch(another, /custom-host/)
     })
 
-    test(`the ${label} package host admits only worker pods on TCP 5310 and sends only to worker pods`, () => {
+    test(`the ${label} package host admits only worker pods on TCP 5310 and sends only to worker pods on TCP 5311`, () => {
       // The application package host is on too, and no publisher pod may reach a package host of a runtime.
       const policy = find(renderOk('--set', 'applicationPackageHost.enabled=true'), 'NetworkPolicy', name)
       assert.doesNotMatch(policy, /component: publisher/)
@@ -418,10 +418,12 @@ describe('the Axis Helm chart', () => {
           new RegExp(`- ${direction}:\\n\\s+- podSelector:\\n\\s+matchLabels:\\n\\s+app\\.kubernetes\\.io/name: axis\\n\\s+app\\.kubernetes\\.io/instance: axis\\n\\s+app\\.kubernetes\\.io/component: worker\\n`),
         )
       }
-      assert.equal(policy.match(/port: /g)?.length, 1)
-      assert.match(policy, /ports:\n\s+- protocol: TCP\n\s+port: 5310\n/)
-      // The egress rule has no ports, so it covers any port of a worker pod, and DNS is not allowed.
-      assert.match(policy, /egress:\n\s+- to:\n(?:\s+.*\n)+?\s*$/)
+      assert.equal(policy.match(/port: /g)?.length, 2)
+      const [ingress, egress] = policy.split(/^  egress:$/m)
+      assert.match(ingress, /ports:\n\s+- protocol: TCP\n\s+port: 5310\n/)
+      // The egress rule names the worker only, on the proxy port only, and DNS is not allowed.
+      assert.match(egress, /^\n\s+- to:\n\s+- podSelector:\n(?:\s+.*\n)+?\s+ports:\n\s+- protocol: TCP\n\s+port: 5311\n\s*$/)
+      assert.doesNotMatch(egress, /port: 5310/)
       assert.doesNotMatch(policy, /ipBlock|namespaceSelector|port: 53\b/)
     })
 
@@ -536,7 +538,7 @@ describe('the Axis Helm chart', () => {
       assert.match(node, /memory: 1Gi\n/)
     })
 
-    test('admits worker and publisher pods on TCP 5310 and sends to worker pods, and to publisher pods on TCP 5311 only', () => {
+    test('admits worker and publisher pods on TCP 5310 and sends to worker and publisher pods on TCP 5311 only', () => {
       const policy = find(renderOk(...on), 'NetworkPolicy', name)
       assert.match(policy, /podSelector:\n\s+matchLabels:\n\s+app\.kubernetes\.io\/name: axis\n\s+app\.kubernetes\.io\/instance: axis\n\s+app\.kubernetes\.io\/component: application-package-host\n/)
       assert.match(policy, /policyTypes:\n\s+- Ingress\n\s+- Egress\n/)
@@ -547,15 +549,15 @@ describe('the Axis Helm chart', () => {
       assert.equal(ingress.match(/- podSelector:/g)?.length, 2)
       assert.match(ingress, new RegExp(`- from:\\n\\s+${selector('worker')}\\s+${selector('publisher')}`))
       assert.match(ingress, /ports:\n\s+- protocol: TCP\n\s+port: 5310\n/)
-      // The first egress rule names the worker only and has no ports, so it covers any port of a worker pod.
+      // The first egress rule names the worker only, on the proxy port only.
       assert.equal(egress.match(/- podSelector:/g)?.length, 2)
       const [toWorker, toPublisher] = egress.split(/^    - to:$/m).slice(1)
-      assert.match(toWorker, new RegExp(`^\\n\\s+${selector('worker')}\\s*$`))
-      assert.doesNotMatch(toWorker, /component: publisher|ports:/)
+      assert.match(toWorker, new RegExp(`^\\n\\s+${selector('worker')}\\s+ports:\\n\\s+- protocol: TCP\\n\\s+port: 5311\\n\\s*$`))
+      assert.doesNotMatch(toWorker, /component: publisher/)
       // The second names the publisher only, on the proxy port only.
       assert.match(toPublisher, new RegExp(`^\\n\\s+${selector('publisher')}\\s+ports:\\n\\s+- protocol: TCP\\n\\s+port: 5311\\n\\s*$`))
       assert.doesNotMatch(toPublisher, /component: worker/)
-      assert.equal(policy.match(/port: /g)?.length, 2)
+      assert.equal(policy.match(/port: /g)?.length, 3)
       assert.doesNotMatch(policy, /ipBlock|namespaceSelector|port: 53\b/)
     })
 

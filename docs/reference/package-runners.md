@@ -22,7 +22,7 @@ package reaches nothing of the host and no binding of another call.
   NetworkPolicy, with the command `host` and a read-only root file system apart from `/tmp`. It has no env entry, no secret and no
   service link, and the worker is pointed at its Service with `Extensions__Runners__Dotnet`, `Extensions__Runners__Node` and `Extensions__Runners__Python`. Its CPU and memory limits come from
   `packageHost.dotnet.resources`, `packageHost.node.resources` and `packageHost.python.resources`, and rendering fails without them. Each NetworkPolicy admits only worker pods, on TCP 5310, lets the host send traffic only to worker
-  pods and allows no DNS. It holds only where the network plugin enforces NetworkPolicy, see
+  pods, on TCP 5311, the port of the worker's egress proxy, and allows no DNS. It holds only where the network plugin enforces NetworkPolicy, see
   [in the cloud](installation-in-the-cloud.md#in-the-cloud). With `applicationPackageHost.enabled`, the chart also runs
   `<release>-application-package-host` from the same templates, under gVisor, see
   [the sandbox](#an-applications-packages).
@@ -79,7 +79,7 @@ package reaches nothing of the host and no binding of another call.
   on an `internal` network of their own. The Helm chart gives a
   NetworkPolicy that admits traffic to the hosts only from the worker, and to
   the application package host from the publisher too, and lets the hosts reach
-  only the proxy port, which the application package host reaches on the publisher's pods as well as on the worker's. Every other route is closed, DNS included,
+  worker pods only on TCP 5311, the default of `Extensions:Runners:ProxyPort`, which the chart does not set. The application package host reaches the publisher's pods on that port too. Every other route is closed, DNS included,
   because the proxy resolves hosts. A library that ignores the proxy variables
   reaches nothing.
 - **Timeout.** The operation's `timeout` starts when the worker sends the `run`. At the `timeout` the
