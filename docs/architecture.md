@@ -99,8 +99,9 @@ flowchart LR
   tenant's runtime role. With AI authoring off, it starts idle.
 - **Axis.Admin** is the console host that the platform operator runs. It creates tenants, migrates
   tenant databases, activates releases, and backs up and restores tenants. It is the only host that
-  writes the [tenant directory](#tenant-directory), holds an admin connection to the database server,
-  and holds a tenant's schema database role under `Tenancy:Source=directory`. See
+  creates, migrates, provisions and restores tenants, holds an admin connection to the database server,
+  and holds a tenant's schema database role under `Tenancy:Source=directory`. The server also writes
+  the tenant settings its routes change, see [tenant configuration](#tenant-configuration). See
   [administration](reference/administration.md),
   [D43](decisions/d43-tenant-provisioning-and-migrations-across-tenant-databases.md) and
   [D45](decisions/d45-tenant-backup-and-restore.md).
@@ -253,8 +254,14 @@ startup activation, and there is no fallback to one connection string. The worke
 [database roles](reference/storage.md#database-roles), and the reasons in
 [D31](decisions/d31-separate-database-roles.md). Under `Tenancy:Source=directory` there is no
 `SchemaConnectionString`: the server and the worker hold only runtime roles for tenant databases.
-The server's `ConnectionStrings:PlatformSchema` serves the platform migrations, the quotas write of
-the provisioning API and the writes of a person's secrets and AI connections, see [tenancy settings](reference/host-settings.md#tenancy-settings).
+The server's `ConnectionStrings:PlatformSchema` serves the platform migrations at start. It also serves
+the server's routes that change the platform database when they answer, not through a publisher run.
+The provisioning API sets a tenant's quotas, operator terms and subscription copy. A tenant
+administrator sets the application packages, AI authoring and outside clients switches, starts and
+downloads exports, and revokes a connected app. Most of these writes also write a platform audit
+record, and so does an outside client's first call after consent. A person's secrets and AI
+connections are written over it too. Each write opens a connection of its own that is never pooled.
+See [the writers](reference/storage.md#platform-database) for the full list.
 
 The development settings, Docker Compose, `scripts/dev.sh` and the E2E server give the main tenant
 `default` `axis_schema` in `SchemaConnectionString` and `ConnectionStrings:PlatformSchema`, and
@@ -309,7 +316,9 @@ live and the checks are in
 The tenant directory is the list of tenants in the `platform` schema of the platform database, with
 each tenant's status, hosts, database settings, OIDC settings and bindings, as
 [D42](decisions/d42-tenant-directory-in-the-platform-database.md) agrees.
-[`Axis.Admin`](reference/administration.md) writes it, and the server and the worker read it under
+[`Axis.Admin`](reference/administration.md) creates, migrates and provisions the tenants in it. The
+server writes the tenant settings its routes change, see
+[the writers](reference/storage.md#platform-database), and the server and the worker read it under
 `Tenancy:Source=directory`. The server creates the `platform` tables at start under both tenant
 sources. The settings are in [tenancy settings](reference/host-settings.md#tenancy-settings), and the
 tables in [platform database](reference/storage.md#platform-database).
@@ -319,9 +328,10 @@ tables in [platform database](reference/storage.md#platform-database).
   deployment bindings and sign-in do not know the source. Under `directory` both hosts ignore a
   `Tenants` section and log a warning when one is present, and a non-empty `ActivateOnStartup` stops
   the server's start.
-- **Read only.** The hosts read the directory over `ConnectionStrings:Platform`, a role that may read
-  the `platform` schema, and the server may also insert its data protection keys. The worker never
-  reads `ConnectionStrings:PlatformSchema`.
+- **Two platform roles.** The hosts read the directory over `ConnectionStrings:Platform`. That role may
+  read the `platform` schema and write only the tables that [write grants](reference/storage.md#platform-database)
+  lists. The server's other platform writes go over `ConnectionStrings:PlatformSchema`, as the
+  paragraph above says. The worker never reads `ConnectionStrings:PlatformSchema`.
 - **Served tenants.** The hosts use the `active` tenants for host matching, tenant connections,
   deployment bindings and sign-in. The worker runs each tenant's work on the tenant's own database,
   with its decrypted runtime password.
