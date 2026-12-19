@@ -343,9 +343,9 @@ the active release. See [migrations](migrations.md#migrations).
 - **Expressions.** A `convert` or `fill` question asks for the expression in a plain text box, a required
   field whose help is the question's hint. The button that adds it stays on, and a click
   [checks the field](actions-and-controls.md#fields): with the box empty it asks for a value and
-  answers nothing. A Skip button adds nothing for that field, and Cancel stops the whole
-  save and keeps the draft. Studio does not check the expression, and the save's diagnostics report a
-  bad value at `/changes/{i}/value`.
+  answers nothing. The `convert` question's Skip button and the `fill` question's Leave nulls
+  button add nothing for that field. Cancel stops the whole save and keeps the draft. Studio does
+  not check the expression, and the save's diagnostics report a bad value at `/changes/{i}/value`.
 - **Warnings.** A loaded field that switches to or from `enum`, or gains `unique`, shows a warning as
   soon as the author edits it in its panel, at the top of the panel, and the save adds no migration
   for it.
