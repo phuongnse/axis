@@ -8,7 +8,8 @@ the audit records of publishing. The other system tables are in [storage](storag
 Studio publishes by storing a request that the [publisher](publisher.md#publisher) runs, and
 every activation adds a row to the release history, from which a release can be activated again.
 `Axis.Configuration` owns both tables, in the `axis` schema of each tenant database. The server
-inserts `validate`, `publish`, `activate` and `test` requests through the
+inserts `validate`, `publish`, `activate`, `test`, [`build`](authoring-publishing.md#build) and
+[`run`](package-runners.md#an-applications-packages) requests through the
 [authoring API](authoring-publishing.md#publishing), and a preview is a `publish` request with the target
 `preview`. It also inserts `test` requests through the MCP server's `run_scenarios` and `test_package`, see
 [tools](mcp-server.md#tools), and `accept` requests through the accept route of an
