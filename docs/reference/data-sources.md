@@ -552,10 +552,12 @@ each binding.
   - A required data source parameter that is not bound is `AXC0060` at `/widgets/{i}/dataSource`.
     A chart or a KPI has no filter input, so every parameter that its `parameters` leaves unbound
     must be optional, otherwise it is `AXC0060` at `/widgets/{i}/dataSource`, naming the parameter.
-  - A page parameter named `page`, `pageSize`, `sort`, `search` or `filter`, or with the same name
-    as an unbound parameter of its table, ignoring letter case, is `AXC0231` at
-    `/parameters/{i}/name`, because both live in the same URL query. A chart and a KPI have no
-    filter input, so this check applies only to a table.
+  - A page parameter named `page`, `pageSize`, `sort`, `search` or `filter`, ignoring letter case, is
+    `AXC0231` at `/parameters/{i}/name` on every page, whatever its widgets. These names share the
+    URL query with a table, so the compiler refuses them on any page.
+  - A page parameter with the same name as an unbound parameter of its table, ignoring letter case,
+    is also `AXC0231`, because both live in the same URL query. Only this clash applies to a table
+    alone. A chart and a KPI have no filter input, so they cannot clash.
   - `parameters` on any widget that is not a table, a chart or a KPI over a data source is
     `AXC0060` at `/widgets/{i}/parameters`.
 - **Chart binding.** A [chart](detail-chart-kpi-widgets.md) reads only grouped data. Besides the
