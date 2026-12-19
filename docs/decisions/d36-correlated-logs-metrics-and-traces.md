@@ -13,9 +13,9 @@ sampled telemetry as the record.
 
 - **OpenTelemetry.** The server and the worker emit traces, metrics and logs with OpenTelemetry and
   W3C trace context, exported over OTLP as the standard variables set, and always log to the console.
-- **Axis adds spans** for activation, a work item run, a process step, a connector call attempt, a
-  lookup and a package call. A work item's run starts a new trace with a link to the one that queued
-  it, not a child span, and connector calls send `traceparent`.
+- **Axis adds spans** for the server's activation at startup, a work item run, a process step, a
+  connector call attempt, a lookup and a package call. A work item's run starts a new trace with a
+  link to the one that queued it, not a child span, and connector calls send `traceparent`.
 - **The stored history carries the trace id.** Step history and call attempt rows store the
   `trace_id` of their run, every problem details answer carries `traceId`, and the process inspector
   shows it.

@@ -51,6 +51,10 @@ Axis adds its own spans for the work that the standard instrumentation does not 
 | `axis.connector.lookup`  | worker            | `axis.tenant`, `axis.application`, `axis.connector`, `axis.operation`, `axis.outcome`         |
 | `axis.package.call`      | worker            | `axis.tenant`, `axis.application`, `axis.package`, `axis.operation`, `axis.outcome`           |
 
+- **Activation.** Only the server's activation at startup has an `axis.activation` span. Axis.Admin
+  exports no traces, so an activation that the publisher or another Axis.Admin command runs, such as a
+  Studio publish, has no span. Its request row and audit record are its history, see
+  [the publisher](publisher.md#publisher).
 - **Outcomes.** A call span's `axis.outcome` is a call outcome class: `succeeded`, `retryable`,
   `failed` or `unknown`, see [call outcomes](connector-and-package-calls.md#call-outcomes). A work item run's
   outcome is `completed`, `failed` or `fenced`.
