@@ -86,7 +86,7 @@ lists the reached Vitest tests and Playwright specs. For .NET tests, choose the 
 
 Run `scripts/build.sh` and `scripts/lint.sh` before you finish. Run `scripts/test.sh`,
 `scripts/integration.sh` or `scripts/e2e.sh` without arguments at most once, at the end, and only
-when the change can reach tests you did not run. NexKit's checks run every suite in full after the
-session, in parallel jobs. None of this holds on a `design/` prototype branch, whose rules [design changes](docs/delivery.md#design-changes) gives.
+when the change can reach tests you did not run. After the session, NexKit's checks run, in parallel
+jobs, every suite that the change can affect, see [skipped suites](docs/development.md#skipped-suites). None of this holds on a `design/` prototype branch, whose rules [design changes](docs/delivery.md#design-changes) gives.
 
 Formatting fixes: `dotnet format Axis.slnx` and `npm run format --prefix web`.
