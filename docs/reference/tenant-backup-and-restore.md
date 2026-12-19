@@ -183,18 +183,22 @@ Each refusal happens before anything changes, exits `2` and names what is missin
 - The archive is not an encrypted backup. The message is `the archive is not an encrypted backup`.
 - The backup key does not open the archive. The first chunk does not decrypt, so the key is wrong or
   the file is cut or changed. The message is `the backup key does not open the archive`.
+- The archive's `schemaVersion` is missing, newer than this build's, or is not the id of one of this
+  build's migrations. A missing one has the message `the archive has no schema version`.
+- The archive's OIDC authority is not an absolute `http` or `https` URL, or its OIDC client id is
+  blank. The messages are `the OIDC authority of the archive is not an absolute http or https URL` and
+  `the OIDC client id of the archive is blank`. Both checks are skipped for a preview archive.
 - The archive holds an unsafe Studio path, in a cell or not. A `studio/` entry is unsafe when it is not
   a regular file, when its path is empty or rooted, holds a backslash or a control character, or has an
   empty, `.` or `..` segment, or when its name repeats. `tenant backup` never writes one. The message
   is `the archive holds an unsafe Studio path: <name>`, one line for each.
-- The archive's `schemaVersion` is newer than this build's, or is not the id of one of its migrations.
+- In a cell, the archive holds Studio files and `Studio:ApplicationsPath` is not set. The message is
+  `the archive holds Studio files and the setting Studio:ApplicationsPath is not set`.
 - The tenant id exists in the directory as `active` or `suspended`.
 - A host belongs to another tenant, ignoring letter case.
 - The archive is of a preview tenant. Preview data is disposable, so the operator creates the preview
   again with [`tenant create --preview-of`](administration.md#tenant-create). An archive without
   `previewOf` is recognised as a preview by its empty OIDC authority and client id.
-- A package version with `required` set to `true` is not installed under `Extensions:Path`. The message
-  lists every missing version, not only the first.
 - The archive's `realm` is `true` and `IdentityProvider:Url` is not set, or the identity provider
   cannot say whether the realm exists.
 - The tenant gets a new realm and the archive's `realm.json` is larger than 64 MiB, or is not a valid
@@ -203,20 +207,22 @@ Each refusal happens before anything changes, exits `2` and names what is missin
   `the archive's realm.json is larger than 64 MiB`, which is decided from the entry's length before
   anything is read, and `the archive's realm.json is not valid`. Neither shows any content of the file.
   A restore that keeps the archive's realm never uses the file, so it never refuses it.
-- In a cell, the archive holds Studio files and `Studio:ApplicationsPath` is not set. The message is
-  `the archive holds Studio files and the setting Studio:ApplicationsPath is not set`.
+- A package version with `required` set to `true` is not installed under `Extensions:Path`. The message
+  lists every missing version, not only the first.
 - The restored tenant keeps the archive's sign-in and `AXIS_OIDC_CLIENT_SECRET` is missing. This one is
-  written to standard error, before any `check` line.
+  not a `check failed` line. It is written to standard error, and only when no other check fails.
 
 Every failed check is reported, not only the first. Each one is a `<id> check failed: <message>` line
-on standard output, in the order of the list above. A refusal of the archive, the tenant id, the hosts
+on standard output. These lines follow the order of the list above. The standard-error refusal of the
+client secret is not one of them. A refusal of the archive, the OIDC settings, the tenant id, the hosts
 or the packages is written this way. The message names the cause: the tenant id, the host as the
 operator typed it (it does not say which tenant holds it), the schema version and whether it is newer
 than this build's or unknown to it, or the package id and version.
 
 - **An archive that cannot be trusted.** When the archive is unreadable, is not encrypted, is not
-  opened by the key, or its format is unknown, the schema version and package checks are skipped,
-  because the manifest cannot be trusted. The tenant id and host checks still run.
+  opened by the key, or its format is unknown, the schema version, OIDC, preview, realm and package
+  checks are skipped, because the manifest cannot be trusted. The tenant id, host and Studio path
+  checks still run.
 - **Standard error.** A missing or invalid setting, a missing `pg_restore`, a missing or malformed
   `--backup-key-file`, and a usage error go to standard error. In a cell so do a `--backup-key-file`, a
   missing `--from`, a missing or unreadable `Cell:BackupKeyFile` and a `--from` tenant with no backup
