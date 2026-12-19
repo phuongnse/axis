@@ -195,18 +195,22 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
     }
 
     [Fact]
-    public async Task Activate_with_a_missing_folder_an_unknown_or_provisioning_tenant_a_bad_path_or_a_bad_option_exits_2_and_changes_no_directory_row()
+    public async Task Activate_with_a_missing_folder_an_unknown_provisioning_or_deleting_tenant_a_bad_path_or_a_bad_option_exits_2_and_changes_no_directory_row()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var active = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
+        var deleting = scenario.NewTenantId();
         (await scenario.CreateAsync(active, Host(active))).AssertExit(0);
         await StopCreateAsync(scenario, provisioning);
+        (await scenario.CreateAsync(deleting, Host(deleting))).AssertExit(0);
+        await scenario.ScheduleDeletionAsync(deleting);
         var before = await scenario.SnapshotAsync();
 
         var missing = await scenario.RunAsync(["activate", Path.Combine(Path.GetTempPath(), $"axis-missing-{Guid.NewGuid():N}")]);
         var unknown = await scenario.RunAsync(["activate", _sample, "--tenant", "nobody"]);
         var notReady = await scenario.RunAsync(["activate", _sample, "--tenant", provisioning]);
+        var scheduled = await scenario.RunAsync(["activate", _sample, "--tenant", deleting]);
         var packages = await scenario.RunAsync(
             ["activate", _sample], extra: new Dictionary<string, string?> { ["Extensions:Path"] = Path.Combine(Path.GetTempPath(), $"axis-nopackages-{Guid.NewGuid():N}") });
         var modules = await scenario.RunAsync(
@@ -218,7 +222,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         var two = await scenario.RunAsync(["activate", _sample, _sample]);
         var option = await scenario.RunAsync(["activate", _sample, "--all"]);
 
-        Assert.All([missing, unknown, notReady, packages, modules, limit, timeout, none, repeated, two, option], result =>
+        Assert.All([missing, unknown, notReady, scheduled, packages, modules, limit, timeout, none, repeated, two, option], result =>
         {
             result.AssertExit(2);
             Assert.Empty(result.Output);
@@ -226,6 +230,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         Assert.Contains("does not exist", missing.Error[0], StringComparison.Ordinal);
         Assert.Contains("does not exist", unknown.Error[0], StringComparison.Ordinal);
         Assert.Contains("provisioning", notReady.Error[0], StringComparison.Ordinal);
+        Assert.Contains("scheduled for deletion", scheduled.Error[0], StringComparison.Ordinal);
         Assert.Contains("Extensions:Path", packages.Error[0], StringComparison.Ordinal);
         Assert.DoesNotContain("axis-nopackages", packages.Error[0], StringComparison.Ordinal);
         Assert.Contains("Modules:Path", modules.Error[0], StringComparison.Ordinal);

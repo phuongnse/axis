@@ -1311,6 +1311,13 @@ internal static partial class AdminCommands
                     return 2;
                 }
 
+                // A tenant scheduled for deletion is stored as suspended with delete_after set, see docs/reference/tenant-lifecycle.md#deleting-a-tenant.
+                if (found.DeleteAfter is not null)
+                {
+                    error.WriteLine($"The tenant '{request.Tenant}' is scheduled for deletion. Cancel the deletion first.");
+                    return 2;
+                }
+
                 tenants = [found];
             }
             else
