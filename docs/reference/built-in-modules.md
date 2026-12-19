@@ -199,10 +199,11 @@ once**, whatever process change a business makes.
   - `RequestType/validations/hasStepForEveryAmount`, described under [request types](#request-types).
 - **Ceilings**, the named points `Request/ceiling/admin`, `Request/ceiling/member`,
   `Decision/ceiling/admin` and `Decision/ceiling/member`:
-  - `member` reads the requests they submitted, the ones they are to decide, and the ones they
-    decide for someone else. They create, update and delete only their own, and only the fields of
-    the request form and `status`. A member may write `status` on their own request so that they
-    can cancel it. The lifecycle still refuses a self-decision, with a `409`.
+  - `member` reads the requests they submitted, the ones they are to decide, themselves or as a
+    delegate, and the ones a delegate decides on their behalf. They create, update and delete
+    only their own, and only the fields of the request form and `status`. A member may write
+    `status` on their own request so that they can cancel it. The lifecycle still refuses a
+    self-decision, with a `409`.
   - `admin` reads and exports every request.
   - Nobody writes a `Decision` through a grant: only the process writes them. A `member` reads the
     decisions on their own requests and the ones they made, and `admin` reads and exports every
@@ -260,9 +261,10 @@ that size relaxes `Request/transitions/approve` with its reason.
 maps the slots works.
 
 - **`MemberAccess`** gives the `member` slot the ceiling of `Request`: read the requests they submitted, the
-  ones they are to decide and the ones they decide for someone else, and create, update and delete their
-  own, with the fields `type`, `title`, `description`, `amount` and `status`. It also reads request types
-  and the decisions on their own requests or made by them, and starts `RequestApproval`. A request that
+  ones they are to decide, themselves or as a delegate, and the ones a delegate decides on their
+  behalf, and create, update and delete their own, with the fields `type`, `title`, `description`,
+  `amount` and `status`. It also reads request types and the decisions on their own requests or made
+  by them, and starts `RequestApproval`. A request that
   is not theirs is outside their read filter, so starting the process on it is refused with a `400`
   at `subjectId`.
   It also reads the data sources `MyRequests` and `RequestDecisions`. `MyRequests` keeps only the
