@@ -128,7 +128,7 @@ internal static partial class AuthEndpoints
         await httpContext.SignOutAsync(Session.Scheme);
 
         // The browser drops the site's HTTP cache and storage once it receives this answer (ASVS V14.3.1).
-        httpContext.Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+        httpContext.Response.Headers["Clear-Site-Data"] = SecurityHeaders.ClearSiteData;
 
         var tenant = tenants.Current ?? throw new InvalidOperationException("No tenant context is set.");
         if (idpSessionId is not null

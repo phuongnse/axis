@@ -11,6 +11,9 @@ internal static class SecurityHeaders
 
     public const string StrictTransportSecurity = "max-age=31536000; includeSubDomains";
 
+    /// <summary>The value of <c>Clear-Site-Data</c> that the sign-out answers send, see ASVS V14.3.1 and docs/reference/headers-and-rate-limits.md#security-headers.</summary>
+    public const string ClearSiteData = "\"cache\", \"storage\"";
+
     /// <summary>
     /// Sets the security headers on every response, including error answers, <c>401</c>, <c>403</c> and the tenant
     /// <c>404</c>. The headers are written when the response starts, so the forwarded headers have set the scheme by
