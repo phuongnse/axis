@@ -38,7 +38,7 @@ widget has no heading, so it is not a part, and no rule sits above it.
 ## Sections
 
 A `section` is a part of the page, as [shell layout](shell.md#layout) sets out. Its title is a heading drawn at the
-`heading5` size, straight on `surface`, with its widgets under it, and no panel, border or Ant Design `Collapse`. The
+`sectionHeading` size, straight on `surface`, with its widgets under it, and no panel, border or Ant Design `Collapse`. The
 section is a region named by its title. A `borderSubtle` rule sits above a section that follows another widget in the
 same list, and none above the first.
 

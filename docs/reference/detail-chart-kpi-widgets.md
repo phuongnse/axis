@@ -98,7 +98,7 @@ as the [widget binding](data-sources.md#widget-binding) says.
   writes a value as the chart library does. `Chart` draws the table that only screen readers reach, so every chart
   that uses it has one.
 - **A tile.** A chart is a tile: on `surface` with a `borderSubtle` border, `radius-base` corners and
-  `spacing-md` padding, as a home page tile is. Its title is a heading at the `heading5` size, `spacing-sm` above the
+  `spacing-md` padding, as a home page tile is. Its title is a heading at the `sectionHeading` size, `spacing-sm` above the
   chart, with no header bar and no rule.
 - **Loading the library.** The SPA loads the chart library lazily in its own chunk, as it loads React Flow, so a page
   without a chart never loads it. `scripts/build.sh` prints the chunk's size and fails when the chunk is missing or
