@@ -62,7 +62,6 @@ This part is new:
   questions while the change is made, diagnosis rounds, findings followed from round to round,
   criteria the review could not verify, splits, and a pause at the author's usage limit.
 - The operator runs and mirrors one more image, NexKit's engine, at the version Axis pins.
-- The loop in Axis waits for the NexKit release whose GitHub host runs only through the engine.
 
 ## Alternatives
 
