@@ -34,11 +34,11 @@ A `detail` widget shows one record read-only, read through the record API, and w
   it, keeps the page's heading and shows the missing-record line and its link, see
   [routing](frontend.md#routing).
 - **Fields.** With a `form`, the widget shows its sections in order under their titles. Without one, it shows every
-  readable field in declaration order. Every value is read-only and formatted as a table cell shows it. A `references`
-  field shows its labels in order, or a record's id where it has no label. An empty value, an empty set of
-  references and a file that is not set among them, shows "Not set" in muted italics, see
-  [shown values](frontend.md#shown-values). The widget ignores `visibleWhen`, `requiredWhen`, `readOnlyWhen` and
-  `steps`.
+  readable field in declaration order. Every value is read-only and formatted as a table cell shows it. A
+  child-collection field shows its rows in a read-only table, see [child collections](form-widget.md#child-collections).
+  A `references` field shows its labels in order, or a record's id where it has no label. An empty value, an empty set
+  of references and a file that is not set among them, shows "Not set" in muted italics, see [shown
+  values](frontend.md#shown-values). The widget ignores `visibleWhen`, `requiredWhen`, `readOnlyWhen` and `steps`.
 - **Reference links**. A `reference` value is a link to its record page, and so is each entry of a
   `references` field, see [opening things](actions-and-controls.md#opening-things).
 - **A references field's links in one line**. Its links read as one line with ", " between them, drawn by
