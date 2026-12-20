@@ -120,6 +120,29 @@ export function stepTypeText(t: (key: string) => string, type: string): string {
   return textOf(t, 'shell.inspector.stepTypes.', stepTypes, type)
 }
 
+/**
+ * The kinds of error an `onError` entry names, see docs/reference/process-inspector-widget.md#process-graph (Error paths).
+ */
+export const errorPathKinds = ['call', 'record', 'expression', 'limit', 'any'] as const
+
+const errorPrefix = 'error:'
+
+/**
+ * The kind of error a transition's `on` names, such as `call` for `error:call`, or `undefined` when `on` names no error.
+ * See docs/reference/process-inspector-widget.md#process-graph (Error paths).
+ */
+export function errorPathKind(on: string | null): string | undefined {
+  return on !== null && on.startsWith(errorPrefix) ? on.slice(errorPrefix.length) : undefined
+}
+
+/**
+ * The platform text of an error kind, such as "Call error". A kind this build does not know shows as sent. See
+ * docs/reference/process-inspector-widget.md#process-graph (Error paths).
+ */
+export function errorPathText(t: (key: string) => string, kind: string): string {
+  return textOf(t, 'shell.inspector.errorPaths.', errorPathKinds, kind)
+}
+
 /** The kinds of a start that no person made, see docs/reference/process-inspection.md#instance-detail. */
 export const startKinds = ['trigger', 'endpoint', 'schedule', 'parent'] as const
 
@@ -716,8 +739,9 @@ export function takenForRuns(instance: InstanceDetail, runs: readonly StepRun[])
  * when its last row has an error. The last run of a path, at the path's step, takes the path's state and has no end,
  * and every other run is done. The root path takes the instance's state and step. A path with no row at its step yet has
  * an open run of its own. A block that waits on its paths is `waiting`. A transition is taken when a run of its step is
- * followed, on the same path, by a run of its target: the only one to that target, else the one whose `on` is the run's
- * last `decision` or, for a wait, the one its history output names, else the first. A step's state is its most severe
+ * followed, on the same path, by a run of its target: the only one to that target, else the error path its history output
+ * `{ error, next }` names (`error:<kind>`, then `error:any`), else the one whose `on` is the run's last `decision` or, for
+ * a wait, the one its history output names, else the first. A step's state is its most severe
  * run state across paths, see {@link runStatesForRuns}. The instance is at one step for each active path that no other
  * active path is the parent of, which is its step alone for an instance with only a root path (Multiple active steps).
  */
@@ -1008,19 +1032,43 @@ function sameOn(transitionOn: string | null, on: string | null): boolean {
 }
 
 /**
+ * The error kind a run's last history output records for the step `next`, from its `{ error, next }`. `undefined` for any
+ * other output, or when the output leads to another step.
+ */
+function errorOutputKind(run: StepRun, next: string): string | undefined {
+  const output = run.entries.at(-1)?.output
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return undefined
+  }
+  const { error, next: target } = output as { error?: unknown; next?: unknown }
+  return typeof error === 'string' && target === next ? error : undefined
+}
+
+/**
  * The place among its step's transitions of the one `run` took to the step `next`: the only one to that target, else the
- * one whose `on` is the run's last `decision` or, for a wait, the one its history output names, else the first.
- * `undefined` when the step has none to `next`.
+ * error path its history output names, `error:<kind>` and then `error:any`, see
+ * docs/reference/process-inspector-widget.md#process-graph (Error paths). Else the one whose `on` is the run's last
+ * `decision` or, for a wait, the one its history output names, else the first. `undefined` when the step has none to `next`.
  */
 function takenPlace(instance: InstanceDetail, run: StepRun, next: string): number | undefined {
   const transitions = instance.graph.steps.find((step) => step.name === run.step)?.transitions ?? []
   const leading = transitions.flatMap((transition, place) => (transition.next === next ? [place] : []))
+  if (leading.length === 1) {
+    return leading[0]
+  }
+  const kind = errorOutputKind(run, next)
+  if (kind !== undefined) {
+    const onKind = leading.find((candidate) => transitions[candidate]!.on === `${errorPrefix}${kind}`)
+    const onAny = leading.find((candidate) => transitions[candidate]!.on === `${errorPrefix}any`)
+    const onError = onKind ?? onAny
+    if (onError !== undefined) {
+      return onError
+    }
+  }
   const wait = waitOutput(run)
   const waitOn = wait?.timeout ? 'timeout' : wait?.event !== undefined ? `${eventPrefix}${wait.event}` : undefined
   const on = run.entries.at(-1)?.decision ?? waitOn ?? null
-  return leading.length === 1
-    ? leading[0]
-    : (leading.find((candidate) => sameOn(transitions[candidate]!.on, on)) ?? leading[0])
+  return leading.find((candidate) => sameOn(transitions[candidate]!.on, on)) ?? leading[0]
 }
 
 /** The transition `run` took to the step `next`, chosen as {@link stepRuns} chooses the transitions taken. */

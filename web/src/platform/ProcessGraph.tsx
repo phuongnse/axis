@@ -132,6 +132,11 @@ export interface GraphTransition {
   target: string
   name: string
   label?: string
+  /**
+   * Whether an `onError` entry makes the transition. A taken one is drawn in `dangerText`, see
+   * docs/reference/process-inspector-widget.md#process-graph (Error paths).
+   */
+  error?: boolean
 }
 
 type StepCardData = {
@@ -705,7 +710,13 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
     .map((transition): RouteEdge => {
       const current = transition.id === chosenTransition
       const dimmed = instance && !taken?.has(transition.id)
-      const stroke = current ? colour.primary : instance && !dimmed ? colour.successText : colour.textMuted
+      const stroke = current
+        ? colour.primary
+        : instance && !dimmed
+          ? transition.error
+            ? colour.dangerText
+            : colour.successText
+          : colour.textMuted
       // A label takes the surface of the block that holds both its steps, see
       // docs/reference/process-inspector-widget.md#process-graph.
       const holder = commonContainer(transition.source, transition.target, parentOf)
@@ -743,7 +754,7 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
  * docs/reference/process-inspector-widget.md#process-graph. `label` names the graph. A chosen step has a `primary`
  * border, and `onChoose` makes each card a button that chooses its step. Given the run state of each step reached, the
  * graph is an instance's: a reached step has its state badge, the steps run and the `taken` transitions are in
- * `successText`, and the rest are muted, with dashed and thinner transitions. The graph shows while its layout is
+ * `successText`, a taken error transition in `dangerText`, and the rest are muted, with dashed and thinner transitions. The graph shows while its layout is
  * computed again, with the previous one. A transition is drawn along its route only while its ends are those the layout
  * was computed for, and as a straight line otherwise.
  *

@@ -349,6 +349,55 @@ function detailLooping() {
   })
 }
 
+/**
+ * The instance whose `call` step failed and took its `onError` entry for a `call` error to `notify`, which ran to `done`.
+ * The `error:any` entry leads to `notify` too, and is not taken.
+ */
+function detailErrorPath() {
+  const detail = JSON.parse(detailWithRelatives()) as Record<string, unknown>
+  const run = (step: string, second: number, extra = {}) => ({
+    step,
+    startedAt: `2026-10-10T02:05:${String(second).padStart(2, '0')}Z`,
+    finishedAt: `2026-10-10T02:05:${String(second + 1).padStart(2, '0')}Z`,
+    decision: null,
+    output: null,
+    error: null,
+    problem: null,
+    traceId: null,
+    ...extra,
+  })
+  const step = (name: string, type: string, transitions: Record<string, unknown>[]) => ({
+    name,
+    type,
+    labelKey: null,
+    event: null,
+    eventLabelKey: null,
+    transitions,
+  })
+  const move = (next: string, extra = {}) => ({ next, on: null, branch: null, labelKey: null, after: null, ...extra })
+  return JSON.stringify({
+    ...detail,
+    state: 'completed',
+    step: 'done',
+    endedAt: '2026-10-10T02:05:05Z',
+    parent: null,
+    subProcesses: [],
+    graph: {
+      start: 'call',
+      steps: [
+        step('call', 'operation', [
+          move('done'),
+          move('notify', { on: 'error:call' }),
+          move('notify', { on: 'error:any' }),
+        ]),
+        step('notify', 'operation', [move('done')]),
+        step('done', 'end', []),
+      ],
+    },
+    path: [run('call', 0, { error: 'x', output: { error: 'call', next: 'notify' } }), run('notify', 2), run('done', 4)],
+  })
+}
+
 /** The instance waiting for the event `OrderShipped` at its only wait, whose event has the label key `eventLabelKey`, or none. */
 function detailWaitingForEvent(eventLabelKey: string | null) {
   const detail = JSON.parse(detailText) as Record<string, unknown>
@@ -808,6 +857,21 @@ describe('ProcessInstancePage', () => {
     expect(screen.getByText(text('shell.inspector.graph.after', { duration: '1 hr' }))).toBeInTheDocument()
     expect(screen.getByText('order.shipped')).toBeInTheDocument()
     expect(screen.getByLabelText('check to done')).toBeInTheDocument()
+  })
+
+  it('draws the error path the run took in the danger colour with its kind, and the untaken one dashed', async () => {
+    stubApi({ detail: { status: 200, body: detailErrorPath() } })
+
+    const { container } = renderPage()
+
+    await screen.findByTestId('rf__node-call')
+    expect(screen.getByText(text('shell.inspector.errorPaths.call'))).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.errorPaths.any'))).toBeInTheDocument()
+    const taken = container.querySelector<SVGPathElement>('[data-testid="rf__edge-call|1"] .react-flow__edge-path')
+    expect(taken?.style.stroke).toBe('rgb(207, 34, 46)')
+    expect(taken?.style.strokeDasharray).toBe('')
+    const untaken = container.querySelector<SVGPathElement>('[data-testid="rf__edge-call|2"] .react-flow__edge-path')
+    expect(untaken?.style.strokeDasharray).toBe('4 4')
   })
 
   it('shows the em dash in the Duration cell of a task that has not ended', async () => {
