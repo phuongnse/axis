@@ -248,8 +248,6 @@ instance's release, the instance fails too, and an operator can retry it.
 
 ## Paths
 
-_(planned for M38)_
-
 An instance is at one step, or at several when a [block](process-blocks.md) starts paths. A path is one
 line of steps that runs on its own. A process without blocks has one path, and every rule above holds
 for it as written. This section says what changes when paths run at once.
@@ -281,7 +279,7 @@ for it as written. This section says what changes when paths run at once.
   and the actor `system`, and the next item. A block with no branch to run does the same at once, and so does a
   `repeat` step with no pass to run.
 - **Cancelling.** The transaction that finds the rule holding also cancels the paths of the block that
-  still run. Each live sibling path and its descendants become `cancelled`, their open tasks become
+  still run. Each live sibling path becomes `cancelled`, their open tasks become
   `closed`, their `pending` calls become `cancelled`, their work items are deleted, and one history row
   with the output `{ "state": "cancelled", "block" }` is written for each cancelled path. A call that
   is `sending` or `unknown` settles on its call row and in the audit as it does for a cancelled
@@ -289,6 +287,9 @@ for it as written. This section says what changes when paths run at once.
   [Cancel](process-operator-commands.md#cancel): the open tasks, then the instance, then the paths, parents
   before children. A path that ends locks the same way, so two paths that end at once queue and exactly
   one of them sees the rule hold.
+- **Nested paths.** _(planned for M38)_ When a block cancels a path, the live paths that
+  [nested blocks](process-blocks.md#structure) started inside it are cancelled with it, in the same
+  transaction and as under Cancelling.
 - **Passes.** A `repeat` step's transaction reads its items once and inserts one path row for each item
   of a `forEach` or each pass of `times`, and one pass at a time for `while` and `until`. In order, the
   first pass runs, and the end of a pass starts the next one after the repeat's checks of `stopWhen`,
