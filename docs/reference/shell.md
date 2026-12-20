@@ -538,7 +538,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Saved record save failed, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Cell console tenant, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Saved record save failed, Record not found, Task, Task not found, Dashboard, Process instance, Process instance parallel, Process instance repeat, Console instance parallel block, Console instance repeat history, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Cell console tenant, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -621,15 +621,15 @@ to the frame shows in every state. How previews work is in
   draws, so the preview's platform pages cannot drift from the real ones.
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture
   site's Approvals page, on its Diagram. It uses fixtures of the instance detail and of the instance's release texts.
-- **Process instance parallel.** _(planned for M38, #6114)_ The `shell` preview gains Process instance parallel, an
-  instance inside a `parallel` block that needs 2 branches. One branch is `completed`, one is `waiting` with two active
-  paths, one of them after a completed step, and one is `cancelled`. The Diagram shows the block's frame with its
-  progress, a lane for each branch with its state, the cancelled branch muted, and Go to the current step as a menu of
-  the active steps.
-- **Process instance repeat.** _(planned for M38, #6114)_ The `shell` preview gains Process instance repeat, an instance
-  inside a `forEach` repeat of five passes. The passes cover the happy path, a call error that took its error path to
-  Notify buyer, waiting tasks and an active call to the ERP. The Diagram shows the repeat's progress against its total, its
-  pass switcher and the taken error transition with its label.
+- **Process instance parallel.** The `shell` preview gains Process instance parallel, an instance inside a `parallel`
+  block that needs 2 branches. One branch is `completed`, one is `waiting` with two active paths, and one is `cancelled`.
+  The two active paths are the branches of a nested `parallel` block inside the waiting branch. The Diagram shows the
+  block's frame with its progress, a lane for each branch with its state, the cancelled branch muted, and Go to the
+  current step as a menu of the active steps.
+- **Process instance repeat.** The `shell` preview gains Process instance repeat, an instance inside a `forEach` repeat
+  of five passes. The passes cover the happy path, a call error that took its error path to Notify buyer, waiting tasks
+  and an active call to the ERP. The Diagram shows the repeat's progress against its total, its pass switcher and the
+  taken error transition with its label.
 - **Process instance repeat's failed run.** _(planned for M38, #6115)_ The same state opens the run of Check ERP stock in
   Pass 2, which failed. The run panel shows Error, then Error path as Call error, then Came from beside Went to
   Notify buyer, with no tab bar.
@@ -638,10 +638,11 @@ to the frame shows in every state. How previews work is in
   Approve, one task is open past the group's Due, and one is cancelled. The Tasks table shows each person with their
   state and outcome, and Completion and Due show once for the group. The diagram's Legal review is a decided task of
   three people with a Closed row and no Overdue.
-- **Console instance states.** _(planned for M38, #6114)_ The `shell` preview gains Console instance parallel block and Console
-  instance repeat history, the operator console's instance at `/console/instances/{id}` over the same instances as
-  Process instance parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en`
-  with the texts that a site's `?release=` route answers, so the heading, the steps and the run panel show labels.
+- **Console instance states.** The `shell` preview gains Console instance parallel block and Console instance repeat
+  history, the operator console's instance at `/console/instances/{id}` over the same instances as Process instance
+  parallel and Process instance repeat. They answer `GET /api/console/releases/{releaseId}/texts/en` with the texts that
+  a site's `?release=` route answers, so the heading, the steps and the run panel show labels. The repeat's state opens
+  on History.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
   through the shell over fixtures of the purchase request sample, in thirty-three states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,

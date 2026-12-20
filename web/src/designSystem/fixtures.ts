@@ -9,7 +9,18 @@ import type { OwnAiConnection } from '../platform/ownAiConnections'
 import type { OwnSecret } from '../platform/ownSecrets'
 import type { OwnSessions } from '../platform/ownSessions'
 import type { HistoryPage, RecordItem, RecordPage } from '../platform/records'
-import type { DeadLetterPage, InstanceDetail, InstancePage } from '../platform/inspection'
+import type {
+  CallAttempt,
+  DeadLetterPage,
+  GraphStep,
+  GraphTransition,
+  InstanceCall,
+  InstanceDetail,
+  InstancePage,
+  InstancePath,
+  PathEntry,
+} from '../platform/inspection'
+import { consoleInstancesPath } from '../platform/console'
 import type {
   ApplicationSite,
   DataSourceMetadata,
@@ -1239,6 +1250,492 @@ const instanceDetail: InstanceDetail = {
   commands: ['cancel'],
 }
 
+/** The waiting instance of the Process instance parallel state, see {@link parallelInstanceDetail}. */
+export const parallelInstanceId = '7a1f3c5e-2b4d-4e6f-8a9b-0c1d2e3f4a5b'
+/** The waiting instance of the Process instance repeat state, see {@link repeatInstanceDetail}. */
+export const repeatInstanceId = '8b2e4d6f-3c5a-4f7b-9b0c-1d2e3f4a5b6c'
+// Each of the two instances is pinned to a release of its own, because each release has its own graph and texts.
+const parallelReleaseId = '4e3d2c1b-0a9f-4e8d-7c6b-5a4f3e2d1c0b'
+const repeatReleaseId = '5f4e3d2c-1b0a-4f9e-8d7c-6b5a4f3e2d1c'
+
+/** The texts of the parallel state's release: its title and its steps' labels, in English, under the step names. */
+const parallelTexts: Record<string, string> = {
+  'process.approve.title': 'Purchase approval',
+  'process.approve.registerOrder': 'Register the order',
+  'process.approve.prepareOrder': 'Prepare the order',
+  'process.approve.legalReview': 'Legal review',
+  'process.approve.financeCheck': 'Check the finances',
+  'process.approve.financeApprovals': 'Finance approvals',
+  'process.approve.checkBudgetLine': 'Check the budget line',
+  'process.approve.budgetApproval': 'Approve the budget',
+  'process.approve.creditApproval': 'Approve the credit',
+  'process.approve.supplierCheck': 'Check the supplier',
+  'process.approve.confirmOrder': 'Confirm the order',
+  'process.approve.done': 'Done',
+  'process.approve.outcome.approve': 'Approve',
+}
+
+/** The texts of the repeat state's release, read the same way as {@link parallelTexts}. */
+const repeatTexts: Record<string, string> = {
+  'process.approve.title': 'Purchase approval',
+  'process.approve.receiveOrder': 'Receive the order',
+  'process.approve.checkOrderLines': 'Check order lines',
+  'process.approve.checkErpStock': 'Check ERP stock',
+  'process.approve.confirmLine': 'Confirm the line',
+  'process.approve.notifyBuyer': 'Notify buyer',
+  'process.approve.done': 'Done',
+}
+
+/** A release's texts as its route answers them: the site's texts with the release's own, for the fixture locale. */
+const releaseTexts = (texts: Record<string, string>) => ({ locale, texts: { ...siteTexts, ...texts } })
+
+/** A clock time on the fixture day, as the instance's rows and paths give it. */
+const at = (clock: string) => `2026-03-06T${clock}.000000Z`
+
+/** A step of a graph, labelled by `process.approve.{name}` in the release's texts. */
+const graphStep = (
+  name: string,
+  type: string,
+  transitions: GraphTransition[],
+  extra: Pick<GraphStep, 'block' | 'branch' | 'completion'> = {},
+): GraphStep => ({
+  name,
+  type,
+  labelKey: `process.approve.${name}`,
+  event: null,
+  eventLabelKey: null,
+  transitions,
+  ...extra,
+})
+
+/** A transition to `target` on `on`: `null` for the plain next step, an outcome, or an error kind such as `error:call`. */
+const moveTo = (target: string, on: string | null = null, labelKey: string | null = null): GraphTransition => ({
+  next: target,
+  on,
+  branch: null,
+  labelKey,
+  after: null,
+})
+
+/** A history row that ran from `start` to `finish`, on the root path unless its extra fields say otherwise. */
+const historyRow = (step: string, start: string, finish: string, extra: Partial<PathEntry> = {}): PathEntry => ({
+  step,
+  startedAt: at(start),
+  finishedAt: at(finish),
+  decision: null,
+  output: null,
+  error: null,
+  problem: null,
+  traceId: null,
+  ...extra,
+})
+
+const parallelPathIds = {
+  legal: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+  finance: '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a',
+  supplier: '3e4f5a6b-7c8d-4e9f-8a0b-2c3d4e5f6a7b',
+  budget: '4f5a6b7c-8d9e-4f0a-9b1c-3d4e5f6a7b8c',
+  credit: '5a6b7c8d-9e0f-4a1b-8c2d-4e5f6a7b8c9d',
+}
+
+/**
+ * The waiting instance that the Process instance parallel state opens. Its `prepareOrder` block needs 2 of its 3 branches:
+ * `legal` completed, `supplier` was cancelled, and `finance` waits in a nested `parallel` block, whose branches `budget`
+ * and `credit` are the two active paths the Diagram marks as the current steps.
+ */
+const parallelInstanceDetail: InstanceDetail = {
+  id: parallelInstanceId,
+  process: 'Approve',
+  processTitleKey: 'process.approve.title',
+  subjectId: requestId,
+  subjectEntity: 'Request',
+  subjectLabel: 'Standing desks for the new office',
+  releaseId: parallelReleaseId,
+  releaseNumber: 4,
+  state: 'waiting',
+  step: 'prepareOrder',
+  timerDueAt: null,
+  createdAt: at('08:00:00'),
+  endedAt: null,
+  startedBy: { kind: 'person', name: currentUser.displayName, id: currentUser.id, via: 'request.submit' },
+  input: null,
+  result: null,
+  variables: [],
+  studio: null,
+  graph: {
+    start: 'registerOrder',
+    steps: [
+      graphStep('registerOrder', 'operation', [moveTo('prepareOrder')]),
+      graphStep('prepareOrder', 'parallel', [moveTo('confirmOrder')], { completion: { rule: 'count', count: 2 } }),
+      graphStep('legalReview', 'task', [], { block: 'prepareOrder', branch: 'legal' }),
+      graphStep('financeCheck', 'operation', [moveTo('financeApprovals')], {
+        block: 'prepareOrder',
+        branch: 'finance',
+      }),
+      graphStep('financeApprovals', 'parallel', [], {
+        block: 'prepareOrder',
+        branch: 'finance',
+        completion: { rule: 'all' },
+      }),
+      graphStep('checkBudgetLine', 'operation', [moveTo('budgetApproval')], {
+        block: 'financeApprovals',
+        branch: 'budget',
+      }),
+      graphStep('budgetApproval', 'task', [], { block: 'financeApprovals', branch: 'budget' }),
+      graphStep('creditApproval', 'task', [], { block: 'financeApprovals', branch: 'credit' }),
+      graphStep('supplierCheck', 'operation', [], { block: 'prepareOrder', branch: 'supplier' }),
+      graphStep('confirmOrder', 'task', [moveTo('done', 'approve', 'process.approve.outcome.approve')]),
+      graphStep('done', 'end', []),
+    ],
+  },
+  path: [
+    historyRow('registerOrder', '08:00:00', '08:00:01'),
+    historyRow('prepareOrder', '08:00:01', '08:00:01', { output: { state: 'waiting' } }),
+    historyRow('legalReview', '08:00:01', '08:00:01', {
+      pathId: parallelPathIds.legal,
+      output: { state: 'waiting', taskId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' },
+    }),
+    historyRow('legalReview', '08:10:00', '08:10:00', {
+      pathId: parallelPathIds.legal,
+      output: { state: 'completed', taskId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' },
+    }),
+    historyRow('financeCheck', '08:00:01', '08:00:02', { pathId: parallelPathIds.finance }),
+    historyRow('financeApprovals', '08:00:02', '08:00:02', {
+      pathId: parallelPathIds.finance,
+      output: { state: 'waiting' },
+    }),
+    historyRow('supplierCheck', '08:00:01', '08:00:02', { pathId: parallelPathIds.supplier }),
+    historyRow('checkBudgetLine', '08:00:20', '08:00:21', { pathId: parallelPathIds.budget }),
+    historyRow('budgetApproval', '08:00:21', '08:00:21', {
+      pathId: parallelPathIds.budget,
+      output: { state: 'waiting', taskId: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e' },
+    }),
+    historyRow('creditApproval', '08:00:21', '08:00:21', {
+      pathId: parallelPathIds.credit,
+      output: { state: 'waiting', taskId: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f' },
+    }),
+  ],
+  paths: [
+    {
+      id: parallelPathIds.legal,
+      parentPathId: null,
+      block: 'prepareOrder',
+      branch: 'legal',
+      pass: null,
+      state: 'completed',
+      step: 'legalReview',
+      revision: 3,
+      createdAt: at('08:00:01'),
+      endedAt: at('08:10:00'),
+      commands: [],
+    },
+    {
+      id: parallelPathIds.finance,
+      parentPathId: null,
+      block: 'prepareOrder',
+      branch: 'finance',
+      pass: null,
+      state: 'waiting',
+      step: 'financeApprovals',
+      revision: 2,
+      createdAt: at('08:00:01'),
+      endedAt: null,
+      commands: ['cancel'],
+    },
+    {
+      id: parallelPathIds.supplier,
+      parentPathId: null,
+      block: 'prepareOrder',
+      branch: 'supplier',
+      pass: null,
+      state: 'cancelled',
+      step: 'supplierCheck',
+      revision: 2,
+      createdAt: at('08:00:01'),
+      endedAt: at('08:30:00'),
+      commands: [],
+    },
+    {
+      id: parallelPathIds.budget,
+      parentPathId: parallelPathIds.finance,
+      block: 'financeApprovals',
+      branch: 'budget',
+      pass: null,
+      state: 'waiting',
+      step: 'budgetApproval',
+      revision: 2,
+      createdAt: at('08:00:20'),
+      endedAt: null,
+      commands: ['cancel'],
+    },
+    {
+      id: parallelPathIds.credit,
+      parentPathId: parallelPathIds.finance,
+      block: 'financeApprovals',
+      branch: 'credit',
+      pass: null,
+      state: 'waiting',
+      step: 'creditApproval',
+      revision: 2,
+      createdAt: at('08:00:21'),
+      endedAt: null,
+      commands: ['cancel'],
+    },
+  ],
+  tasks: [
+    {
+      id: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+      step: 'legalReview',
+      assigneeKind: 'role',
+      assignee: 'Manager',
+      assigneeId: currentUser.id,
+      state: 'completed',
+      outcome: 'approve',
+      completedBy: currentUser.displayName,
+      completedById: currentUser.id,
+      createdAt: at('08:00:01'),
+      dueAt: '2026-03-07T17:00:00.000000Z',
+      completedAt: at('08:10:00'),
+      pathId: parallelPathIds.legal,
+      pass: null,
+    },
+    {
+      id: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
+      step: 'budgetApproval',
+      assigneeKind: 'role',
+      assignee: 'Finance',
+      assigneeId: null,
+      state: 'open',
+      outcome: null,
+      completedBy: null,
+      completedById: null,
+      createdAt: at('08:00:21'),
+      dueAt: '2026-03-08T17:00:00.000000Z',
+      completedAt: null,
+      pathId: parallelPathIds.budget,
+      pass: null,
+    },
+    {
+      id: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f',
+      step: 'creditApproval',
+      assigneeKind: 'role',
+      assignee: 'Finance director',
+      assigneeId: null,
+      state: 'open',
+      outcome: null,
+      completedBy: null,
+      completedById: null,
+      createdAt: at('08:00:21'),
+      dueAt: '2026-03-08T17:00:00.000000Z',
+      completedAt: null,
+      pathId: parallelPathIds.credit,
+      pass: null,
+    },
+  ],
+  calls: [],
+  parent: null,
+  subProcesses: [],
+  commands: ['cancel'],
+}
+
+/** The path of each pass of the repeat state, in pass order. */
+const passIds = [
+  '6e5d4c3b-2a19-4f08-9e7d-6c5b4a3f2e1d',
+  '7f6e5d4c-3b2a-4f19-8e8d-7c6b5a4f3e2d',
+  '80f7e6d5-4c3b-4a2f-9f9e-8d7c6b5a4f3e',
+  '91a08f7e-5d4c-4b3a-8a0f-9e8d7c6b5a4f',
+  'a2b19a08-6e5d-4c4b-9b1a-0f9e8d7c6b5a',
+]
+
+/** The ERP stock call of each pass, in pass order. */
+const stockCallIds = [
+  '3f4a5b6c-7d8e-4f9a-9b0c-2d3e4f5a6b7c',
+  '4a5b6c7d-8e9f-4a0b-8c1d-3e4f5a6b7c8d',
+  '5b6c7d8e-9f0a-4b1c-9d2e-4f5a6b7c8d9e',
+  '6c7d8e9f-0a1b-4c2d-8e3f-5a6b7c8d9e0f',
+  '7d8e9f0a-1b2c-4d3e-9f4a-6b7c8d9e0f1a',
+]
+
+/** A row of one pass, on the pass's path. */
+const passRow = (pass: number, step: string, start: string, finish: string, extra: Partial<PathEntry> = {}) =>
+  historyRow(step, start, finish, { pathId: passIds[pass - 1], pass, ...extra })
+
+/** The path of one pass of the repeat block, which runs from the block's first pass to its state. */
+const passPath = (pass: number, state: string, step: string, endedAt: string | null): InstancePath => ({
+  id: passIds[pass - 1]!,
+  parentPathId: null,
+  block: 'checkOrderLines',
+  branch: null,
+  pass,
+  state,
+  step,
+  revision: 2,
+  createdAt: at(`08:05:0${pass}`),
+  endedAt: endedAt === null ? null : at(endedAt),
+  commands: state === 'completed' ? [] : ['cancel'],
+})
+
+/** The ERP stock call of one pass, on the pass's path, with the attempts it made. */
+const stockCall = (pass: number, state: string, attempts: CallAttempt[]): InstanceCall => ({
+  id: stockCallIds[pass - 1]!,
+  kind: 'connector',
+  step: 'checkErpStock',
+  connector: 'ERP',
+  operation: 'checkStock',
+  state,
+  attempts,
+  input: { sku: 'DESK-120', quantity: 4 },
+  inputHidden: false,
+  resolvable: false,
+  pathId: passIds[pass - 1],
+  pass,
+})
+
+/** The one attempt of a stock call, from `start` to `finish`, with the status the ERP answered. */
+const stockAttempt = (start: string, finish: string, outcome: string, httpStatus: number): CallAttempt => ({
+  kind: 'attempt',
+  number: 1,
+  startedAt: at(start),
+  finishedAt: at(finish),
+  outcome,
+  httpStatus,
+  error: outcome === 'succeeded' ? null : 'The ERP refused the stock check.',
+  problem: null,
+  traceId: null,
+})
+
+/**
+ * The waiting instance that the Process instance repeat state opens. Its `checkOrderLines` repeat has five passes, which
+ * the instance detail records as `totalPasses` 5: pass 1 and pass 2 completed, pass 2 by its call error's path to Notify
+ * buyer, passes 3 and 4 wait at Confirm the line, and pass 5 has an ERP call in flight.
+ */
+const repeatInstanceDetail: InstanceDetail = {
+  id: repeatInstanceId,
+  process: 'Approve',
+  processTitleKey: 'process.approve.title',
+  subjectId: requestId,
+  subjectEntity: 'Request',
+  subjectLabel: 'Standing desks for the new office',
+  releaseId: repeatReleaseId,
+  releaseNumber: 5,
+  state: 'waiting',
+  step: 'checkOrderLines',
+  timerDueAt: null,
+  createdAt: at('08:04:55'),
+  endedAt: null,
+  startedBy: { kind: 'person', name: currentUser.displayName, id: currentUser.id, via: 'request.submit' },
+  input: null,
+  result: null,
+  variables: [],
+  studio: null,
+  graph: {
+    start: 'receiveOrder',
+    steps: [
+      graphStep('receiveOrder', 'operation', [moveTo('checkOrderLines')]),
+      graphStep('checkOrderLines', 'repeat', [moveTo('done')]),
+      graphStep('checkErpStock', 'operation', [moveTo('confirmLine'), moveTo('notifyBuyer', 'error:call')], {
+        block: 'checkOrderLines',
+      }),
+      graphStep('confirmLine', 'task', [], { block: 'checkOrderLines' }),
+      graphStep('notifyBuyer', 'operation', [], { block: 'checkOrderLines' }),
+      graphStep('done', 'end', []),
+    ],
+  },
+  path: [
+    historyRow('receiveOrder', '08:04:55', '08:04:56'),
+    historyRow('checkOrderLines', '08:05:00', '08:05:00', { output: { state: 'waiting', totalPasses: 5 } }),
+    passRow(1, 'checkErpStock', '08:05:01', '08:05:02', { output: { state: 'succeeded' } }),
+    passRow(1, 'confirmLine', '08:05:02', '08:05:02', {
+      output: { state: 'waiting', taskId: '0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' },
+    }),
+    passRow(1, 'confirmLine', '08:20:00', '08:20:00', {
+      output: { state: 'completed', taskId: '0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' },
+    }),
+    passRow(2, 'checkErpStock', '08:05:03', '08:05:03', { output: { state: 'waiting', operationId: stockCallIds[1] } }),
+    passRow(2, 'checkErpStock', '08:05:04', '08:05:05', {
+      error: 'The ERP refused the stock check.',
+      output: { error: 'call', next: 'notifyBuyer' },
+    }),
+    passRow(2, 'notifyBuyer', '08:05:05', '08:05:06'),
+    passRow(3, 'checkErpStock', '08:05:07', '08:05:08', { output: { state: 'succeeded' } }),
+    passRow(3, 'confirmLine', '08:05:08', '08:05:08', {
+      output: { state: 'waiting', taskId: '1d2e3f4a-5b6c-4d7e-9f8a-0b1c2d3e4f5a' },
+    }),
+    passRow(4, 'checkErpStock', '08:05:09', '08:05:10', { output: { state: 'succeeded' } }),
+    passRow(4, 'confirmLine', '08:05:10', '08:05:10', {
+      output: { state: 'waiting', taskId: '2e3f4a5b-6c7d-4e8f-8a9b-1c2d3e4f5a6b' },
+    }),
+    passRow(5, 'checkErpStock', '08:05:11', '08:05:11', { output: { state: 'waiting', operationId: stockCallIds[4] } }),
+  ],
+  paths: [
+    passPath(1, 'completed', 'confirmLine', '08:20:00'),
+    passPath(2, 'completed', 'notifyBuyer', '08:05:06'),
+    passPath(3, 'waiting', 'confirmLine', null),
+    passPath(4, 'waiting', 'confirmLine', null),
+    passPath(5, 'running', 'checkErpStock', null),
+  ],
+  tasks: [
+    {
+      id: '0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+      step: 'confirmLine',
+      assigneeKind: 'role',
+      assignee: 'Operator',
+      assigneeId: currentUser.id,
+      state: 'completed',
+      outcome: 'approve',
+      completedBy: currentUser.displayName,
+      completedById: currentUser.id,
+      createdAt: at('08:05:02'),
+      dueAt: '2026-03-07T17:00:00.000000Z',
+      completedAt: at('08:20:00'),
+      pathId: passIds[0],
+      pass: 1,
+    },
+    {
+      id: '1d2e3f4a-5b6c-4d7e-9f8a-0b1c2d3e4f5a',
+      step: 'confirmLine',
+      assigneeKind: 'role',
+      assignee: 'Operator',
+      assigneeId: null,
+      state: 'open',
+      outcome: null,
+      completedBy: null,
+      completedById: null,
+      createdAt: at('08:05:08'),
+      dueAt: '2026-03-07T17:00:00.000000Z',
+      completedAt: null,
+      pathId: passIds[2],
+      pass: 3,
+    },
+    {
+      id: '2e3f4a5b-6c7d-4e8f-8a9b-1c2d3e4f5a6b',
+      step: 'confirmLine',
+      assigneeKind: 'role',
+      assignee: 'Operator',
+      assigneeId: null,
+      state: 'open',
+      outcome: null,
+      completedBy: null,
+      completedById: null,
+      createdAt: at('08:05:10'),
+      dueAt: '2026-03-07T17:00:00.000000Z',
+      completedAt: null,
+      pathId: passIds[3],
+      pass: 4,
+    },
+  ],
+  calls: [
+    stockCall(1, 'succeeded', [stockAttempt('08:05:01', '08:05:02', 'succeeded', 200)]),
+    stockCall(2, 'failed', [stockAttempt('08:05:03', '08:05:04', 'failed', 422)]),
+    stockCall(3, 'succeeded', [stockAttempt('08:05:07', '08:05:08', 'succeeded', 200)]),
+    stockCall(4, 'succeeded', [stockAttempt('08:05:09', '08:05:10', 'succeeded', 200)]),
+    stockCall(5, 'sending', []),
+  ],
+  parent: null,
+  subProcesses: [],
+  commands: ['cancel'],
+}
+
 /**
  * The first task of the inbox as the task page reads it: open, claimed by the signed-in person and overdue. Its subject
  * is the shell's request, with Urgent unchecked, as `shellRecord` says.
@@ -1834,6 +2331,7 @@ export const fixtureScopes = [
   '/api/tenant/',
   '/api/agent-host/',
   '/api/cell',
+  '/api/console/',
 ] as const
 
 /** A person's table choices when nothing is kept. */
@@ -2066,6 +2564,15 @@ export const routes: Record<string, FixtureRoute> = {
   [`${tasksPath}/${missingTaskId}`]: () => new Response(null, { status: 404 }),
   [instancesPath]: () => instancePage,
   [`${instancesPath}/${instanceId}`]: () => instanceDetail,
+  [`${instancesPath}/${parallelInstanceId}`]: () => parallelInstanceDetail,
+  [`${instancesPath}/${repeatInstanceId}`]: () => repeatInstanceDetail,
+  [`${consoleInstancesPath}/${parallelInstanceId}`]: () => parallelInstanceDetail,
+  [`${consoleInstancesPath}/${repeatInstanceId}`]: () => repeatInstanceDetail,
+  // The release texts of the two states, read by a site's `?release=` route and by the console's release route.
+  [`/api/sites/${sitePath}/texts/${locale}?release=${parallelReleaseId}`]: () => releaseTexts(parallelTexts),
+  [`/api/sites/${sitePath}/texts/${locale}?release=${repeatReleaseId}`]: () => releaseTexts(repeatTexts),
+  [`/api/console/releases/${parallelReleaseId}/texts/${locale}`]: () => releaseTexts(parallelTexts),
+  [`/api/console/releases/${repeatReleaseId}/texts/${locale}`]: () => releaseTexts(repeatTexts),
   [deadLettersPath]: () => deadLetterPage,
   [requestsByStatusPath]: () => requestsByStatusPage,
   [requestTotalsPath]: () => requestTotalsPage,
