@@ -24,7 +24,8 @@ internal static class TenantStatus
 
     internal const string SuspendedMessage = "the tenant is suspended. Resume it first.";
 
-    private static readonly string[] _header = ["id", "status", "hosts", "schema version", "preview of"];
+    /// <summary>The columns of <c>tenant list</c>, which docs/reference/tenant-status-commands.md#tenant-list documents.</summary>
+    internal static readonly string[] ListHeader = ["id", "status", "hosts", "schema version", "preview of"];
 
     public static Task<int> SuspendAsync(string connectionString, string id, TenantAudit audit, TextWriter output, TextWriter error, CancellationToken cancellationToken) =>
         SetAsync(connectionString, id, [Active, ReadOnly], Suspended, audit, output, error, cancellationToken);
@@ -168,7 +169,7 @@ internal static class TenantStatus
 
         var table = new List<string[]>()
         {
-            _header,
+            ListHeader,
         };
         table.AddRange(tenants.Select(tenant => new[]
         {
@@ -179,7 +180,7 @@ internal static class TenantStatus
             tenant.PreviewOf ?? "-",
         }));
 
-        var widths = Enumerable.Range(0, _header.Length).Select(column => table.Max(row => row[column].Length)).ToArray();
+        var widths = Enumerable.Range(0, ListHeader.Length).Select(column => table.Max(row => row[column].Length)).ToArray();
         foreach (var row in table)
         {
             output.WriteLine(string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
