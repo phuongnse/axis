@@ -34,11 +34,12 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
   references. A repeat for each item or a number of times runs its passes in order, or at once up to a
   limit of passes at a time. A step of its body may skip an item. A pass knows its item and its number,
   and gathers what its steps give. A repeat needs no waiting step, because it ends by its own limits.
-- **A repeat may also run over the rows of a data source, or while or until a condition holds.** _(planned for M38)_
-  While a condition holds is checked before each pass, and until a condition holds after each pass.
-  A repeat while or until a condition holds names a largest number of passes, and may name a longest
-  time.
-- **Any repeat may wait between passes and stop early when a condition holds.** _(planned for M38)_
+- **A repeat may also run while or until a condition holds.** While a condition holds is checked
+  before each pass, and until a condition holds after each pass. A repeat while or until a condition
+  holds names a largest number of passes, and may name a longest time.
+- **A repeat may also run over the rows of a data source.** _(planned for M38)_ Its `forEach` may name
+  a loaded data source, and each of its rows is one item.
+- **Any repeat may wait between passes and stop early when a condition holds.**
 - **A loop back to an earlier step passes through a waiting step:** a `task`, a `timer` or a
   `waitEvent`, so it cannot spin.
 - **An instance is at one or more steps at once.** Each path keeps its own
@@ -79,8 +80,8 @@ puts this work first. This decision replaces D19 and D69 and keeps every part of
 - **Each step is one transaction** with its business writes, its path's state and revision, its
   history, its audit records and the next work item.
 - **Workers claim work with leases and fencing.**
-- **Limits keep an instance bounded:** _(planned for M38)_ the paths it runs at once, the items of a
-  repeat, the passes of a repeat and the depth of blocks.
+- **Limits keep an instance bounded:** the paths it runs at once, the items of a repeat, the passes
+  of a repeat and the depth of blocks.
 
 The detail is in [processes](../reference/processes.md),
 [process flow](../reference/process-flow.md) and
@@ -92,10 +93,10 @@ The detail is in [processes](../reference/processes.md),
 - The one-running-instance rule stops a record from being submitted twice, and stops triggers from
   looping ([D26](d26-events-and-triggers.md)).
 - A long wait costs a row and a work item, not a thread, and a loop cannot spin.
-- **A call is known by its step, its path and its pass,** _(planned for M38)_ because a call step in a
+- **A call is known by its step, its path and its pass,** because a call step in a
   loop or a repeat stages a call on every pass.
 - A child keeps the contract the compiler checked, even after a newer release is activated.
-- **The compiler checks every block,** _(planned for M38)_ that it is closed and that its rules and
+- **The compiler checks every block,** that it is closed and that its rules and
   limits hold, so no instance waits for a path that cannot come.
 - **Every path shows.** _(planned for M38)_ An instance can be at several steps, so the designer draws
   blocks as frames, and the inspector, the instance page and the operator console show every path that
