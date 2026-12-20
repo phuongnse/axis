@@ -60,6 +60,9 @@ and behind any proxy.
   an unknown host, and the exact `Content-Type` with its charset on those answers and on a `403`. They check that HSTS
   is missing on plain http and in `Development`, and that HSTS follows the forwarded scheme only from a named proxy.
 - **A unit test** shows which types get a charset.
+- **The header table.** A unit test reads the table above and compares each header and its value with the headers
+  that the server sets on an https answer under `/api`, and with the sign-out `Clear-Site-Data`. It fails on a header
+  or value that one side lacks.
 - **The Playwright run** uses the shared `test` of `tests/e2e/test.ts`, which fails any test whose pages report a
   Content Security Policy violation.
 
