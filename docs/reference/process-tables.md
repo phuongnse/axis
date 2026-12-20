@@ -95,7 +95,7 @@ for the root path.
 | `revision` | `bigint` | The instance revision the step ran at |
 | `input` | `jsonb` | `{ "subjectId", "subjectVersion" }`: the subject record and the version the step read. For a task completion, the version its values were written over, or `null` without values. It holds no field values |
 | `output` | `jsonb`, null | What the step wrote, by step and event, as [History output](#history-output) lists. Null for a failed step |
-| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. For the answer that decided a task for several people _(planned for M38)_ it is the decided outcome, which under `otherwise` differs from the person's own answer, and it is null for an answer that did not decide. Null for other steps and failed steps |
+| `decision` | `text`, null | The branch a decision took: its zero-based index, such as `0`, or `otherwise`. The outcome's declared name for a task completion, and `deadline` for a task its deadline expired. For the answer that decided a task for several people it is the decided outcome, which under `otherwise` differs from the person's own answer, and it is null for an answer that did not decide. Null for other steps and failed steps |
 | `error` | `text`, null | The error of a failed step. The exception type, or a fixed text that names the step, part, field pointer or message key. Never the exception message or a value, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `problem` | `jsonb`, null | The error of a failed step as a code with its values, see [Step errors](process-inspection.md#step-errors-in-inspection) |
 | `read` | `jsonb`, null | `[{ "name", "value" }]` for a decision run: the subject fields that the conditions of its branches name, in the entity's field order, with the values the run saw. A field that the pinned release marks sensitive, and a `file` field, holds its name and no value. Null for other steps, for a decision of a process without a subject, and for rows that existed before the column. It is never copied to `output`, audit records or logs. Inspection shows it only under the [masking rule](process-inspection.md#values-and-masking) |
@@ -114,21 +114,21 @@ The `output` column holds what each step or event wrote:
 | `decision` | `{ "next" }` |
 | `updateRecord` operation | `{ "next", "subjectVersion" }`, with the version it wrote |
 | `task` step | `{ "state": "waiting", "taskId" }`, with the task it created |
-| `task` step for several people _(planned for M38)_ | `{ "state": "waiting", "groupId", "taskIds" }`, with the group and its tasks in the order their people first appear in `from` |
+| `task` step for several people | `{ "state": "waiting", "groupId", "taskIds" }`, with the group and its tasks in the order their people first appear in `from` |
 | Task completion | `{ "taskId", "outcome", "next" }`, plus `subjectVersion` when it wrote values |
 | Task whose deadline expired it | `{ "taskId", "next" }` |
-| Task for several people whose deadline expired it _(planned for M38)_ | `{ "groupId", "taskIds", "next" }`, with the tasks it expired in id order |
+| Task for several people whose deadline expired it | `{ "groupId", "taskIds", "next" }`, with the tasks it expired in id order |
 | Task escalation | `{ "escalation" }`, the escalation's index, plus `notificationId` when it notified, see [Escalations and deadline](task-deadlines.md#escalations-and-deadline) |
 | `end` step | `{ "state": "completed" }` |
-| `parallel` step, and `while` or `until` `repeat` step, that started its paths _(planned for M38)_ | `{ "state": "waiting" }` |
+| `parallel` step, and `while` or `until` `repeat` step, that started its paths | `{ "state": "waiting" }` |
 | `forEach` or `times` `repeat` step that started its passes | `{ "state": "waiting", "totalPasses" }`, with the number of passes the repeat will run, which the inspector shows as the total of its progress |
-| `parallel` step, or `repeat` step of any kind, that goes on to its `next` _(planned for M38)_ | `{ "next" }` |
-| `end` step that ends a path _(planned for M38)_ | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
-| Path that its block cancelled _(planned for M38)_ | `{ "state": "cancelled", "block" }`, with the name of the block |
+| `parallel` step, or `repeat` step of any kind, that goes on to its `next` | `{ "next" }` |
+| `end` step that ends a path | `{ "state": "completed" }`, plus `"skipped": true` for an `end` that skips its pass |
+| Path that its block cancelled | `{ "state": "cancelled", "block" }`, with the name of the block |
 | Step that took an error path | `{ "error", "next" }` |
 | `setVariables` operation | `{ "next", "variables" }`, with the names of the variables it set and no value |
-| Task answer that did not decide a task for several people _(planned for M38)_ | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
-| Task answer that decided it _(planned for M38)_ | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |
+| Task answer that did not decide a task for several people | `{ "taskId", "outcome" }`, plus `subjectVersion` when it wrote values |
+| Task answer that decided it | `{ "taskId", "outcome", "decided": true, "next" }`, plus `subjectVersion` when it wrote values. `outcome` is the person's own answer and `next` is the step of the decided outcome |
 | `callConnector` or package operation step that staged its call | `{ "state": "waiting", "operationId" }` |
 | Call that succeeds | `{ "operationId", "outcome", "next" }`, plus `subjectVersion` when it wrote output fields |
 | Call that fails | `{ "operationId", "outcome": "failed" }` |
@@ -139,8 +139,8 @@ The `output` column holds what each step or event wrote:
 | `waitEvent`, `subProcess` and `createRecord` steps | As [process flow](process-flow.md) says for each step |
 | Operator cancel | `{ "command": "cancel" }` |
 | Operator retry | `{ "command": "retry" }` |
-| Operator cancel of one task _(planned for M38)_ | `{ "command": "cancel", "taskId" }` |
-| Operator cancel of one task that decided it _(planned for M38)_ | `{ "command": "cancel", "taskId", "decided": true, "next" }`, with the decided outcome as the row's `decision` |
+| Operator cancel of one task | `{ "command": "cancel", "taskId" }` |
+| Operator cancel of one task that decided it | `{ "command": "cancel", "taskId", "decided": true, "next" }`, with the decided outcome as the row's `decision` |
 | Call an operator resolved as succeeded | `{ "operationId", "outcome", "next", "resolved": true }`, plus `subjectVersion` when it wrote output fields |
 | Call an operator resolved as failed | `{ "operationId", "outcome": "failed", "resolved": true }` |
 | Failed step | Null |
@@ -213,17 +213,17 @@ assignee finds the open tasks of a user id or a role name.
 | `step` | `text` | The declared name of the task step |
 | `path_id` | `uuid`, null | The [path](#paths) the task step ran on. Null for the root path |
 | `pass` | `integer`, null | The `pass` of that path. Null when the path is not a pass |
-| `group_id` _(planned for M38)_ | `uuid`, null | The id that the tasks of one task step for several people share, see [a task for several people](task-api.md#a-task-for-several-people). Null for a task for one person or one role. An index on it finds a group's tasks |
+| `group_id` | `uuid`, null | The id that the tasks of one task step for several people share, see [a task for several people](task-api.md#a-task-for-several-people). Null for a task for one person or one role. An index on it finds a group's tasks |
 | `subject_entity_id` | `uuid` | The subject entity |
 | `subject_id` | `uuid` | The subject record |
 | `assignee_kind` | `text` | `user` or `role` |
 | `assignee` | `text` | The user id that the `user` expression gave, or the role name |
 | `form_id` | `uuid` | The id of the step's form |
 | `due_at` | `timestamptz`, null | `created_at` plus `dueIn`, or null when the step has no `dueIn` |
-| `state` | `text` | `open`, `completed`, `cancelled` or `expired`. _(planned for M38)_ Also `closed`, see [task states](process-states.md#task-states) |
-| `outcome` | `text`, null | The outcome the task was completed with. Null while it is `open`, and for a `cancelled` or `expired` task |
-| `completed_by` | `text`, null | The user who completed the task. Null while it is `open`, and for a `cancelled` or `expired` task |
-| `completed_at` | `timestamptz`, null | When the task was completed. Null while it is `open`, and for a `cancelled` or `expired` task |
+| `state` | `text` | `open`, `completed`, `cancelled`, `expired` or `closed`, see [task states](process-states.md#task-states) |
+| `outcome` | `text`, null | The outcome the task was completed with. Null while it is `open`, and for a `cancelled`, `expired` or `closed` task |
+| `completed_by` | `text`, null | The user who completed the task. Null while it is `open`, and for a `cancelled`, `expired` or `closed` task |
+| `completed_at` | `timestamptz`, null | When the task was completed. Null while it is `open`, and for a `cancelled`, `expired` or `closed` task |
 | `expired_at` | `timestamptz`, null | When the deadline expired the task. Null unless the task is `expired`. The task API does not return it |
 | `claimed_by` | `text`, null | The user who claimed the task. Null when unclaimed |
 | `claimed_at` | `timestamptz`, null | When it was claimed |
