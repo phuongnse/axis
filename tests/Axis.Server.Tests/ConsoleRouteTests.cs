@@ -12,6 +12,8 @@ namespace Axis.Server.Tests;
 /// The operator console only reads, apart from the operator commands: discard and redeliver a dead letter, and retry,
 /// cancel and resolve on an instance. The routes come from the server's endpoint
 /// data source, so a route added to the console later is checked without anyone adding it here.
+/// The API table of <c>docs/reference/operator-console.md</c> must list the mapped console routes, apart from the
+/// planned ones, so a route added or removed on one side fails here. See <c>docs/writing-docs.md#how-the-docs-stay-correct</c>.
 /// </summary>
 public sealed class ConsoleRouteTests
 {
@@ -58,6 +60,72 @@ public sealed class ConsoleRouteTests
         await using var factory = CreateFactory();
 
         Assert.Contains("GET /api/console/applications/{id}/publishing", ConsoleRoutes(factory));
+    }
+
+    [Fact]
+    public async Task The_API_table_of_the_operator_console_page_lists_exactly_the_mapped_console_routes()
+    {
+        await using var factory = CreateFactory();
+        var path = Path.Combine(RouteTableDocTests.RepositoryRoot(), "docs", "reference", "operator-console.md");
+        Assert.True(File.Exists(path), $"{path} is missing. The API table must stay on that page.");
+
+        var mapped = ConsoleRoutes(factory).Select(NormalizedRoute).ToHashSet(StringComparer.Ordinal);
+        var documented = RouteTableDocTests.DocumentedRoutes(File.ReadAllLines(path))
+            .Where(route => route.Route.Contains(" /api/console/", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(mapped);
+        Assert.NotEmpty(documented);
+
+        var differences = TableDifferences(mapped, documented);
+        Assert.True(differences.Count == 0, string.Join(Environment.NewLine, differences));
+    }
+
+    [Fact]
+    public void A_route_on_one_side_only_is_named_in_the_table_differences()
+    {
+        var differences = TableDifferences(
+            new HashSet<string>(["GET /api/console/a", "GET /api/console/b"], StringComparer.Ordinal),
+            [("GET /api/console/a", 31), ("GET /api/console/c", 40)]);
+
+        string[] expected =
+        [
+            "GET /api/console/b is mapped but not in the API table of docs/reference/operator-console.md",
+            "GET /api/console/c at docs/reference/operator-console.md:40 is not a mapped console route",
+        ];
+        Assert.Equal(expected, differences);
+    }
+
+    [Fact]
+    public void A_planned_row_of_the_API_table_is_not_a_documented_route()
+    {
+        string[] lines =
+        [
+            "| Route | What it does |",
+            "| ----- | ------------ |",
+            "| `GET /api/console/tenant` | Answers the tenant of the host. |",
+            "| `POST /api/console/instances/{id}/paths/{pathId}/cancel` _(planned for later)_ | Runs the cancel. |",
+        ];
+
+        string[] expected = ["GET /api/console/tenant"];
+        Assert.Equal(expected, RouteTableDocTests.DocumentedRoutes(lines).Select(route => route.Route).ToArray());
+    }
+
+    internal static List<string> TableDifferences(ISet<string> mapped, IEnumerable<(string Route, int Line)> documented)
+    {
+        const string page = "docs/reference/operator-console.md";
+        var documentedRoutes = documented.Select(entry => entry.Route).ToHashSet(StringComparer.Ordinal);
+        var unlisted = mapped.Where(route => !documentedRoutes.Contains(route))
+            .Select(route => $"{route} is mapped but not in the API table of {page}");
+        var unmapped = documented.Where(entry => !mapped.Contains(entry.Route))
+            .Select(entry => $"{entry.Route} at {page}:{entry.Line} is not a mapped console route");
+        return unlisted.Concat(unmapped).Order(StringComparer.Ordinal).ToList();
+    }
+
+    // The endpoint's route text, such as "GET /api/console/instances/{id}", with its parameters written {} as the docs' rows are.
+    private static string NormalizedRoute(string route)
+    {
+        var space = route.IndexOf(' ', StringComparison.Ordinal);
+        return $"{route[..space]} {RouteTableDocTests.Normalize(route[(space + 1)..])}";
     }
 
     private static IEnumerable<string> ConsoleRoutes(WebApplicationFactory<Program> factory) =>

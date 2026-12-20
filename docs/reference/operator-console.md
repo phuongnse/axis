@@ -194,7 +194,9 @@ header, as the other session routes do. They are checked on the server whatever 
   new route is checked without a list. It expects `401` signed out, `403` without the role and, for a
   write, `403` without the CSRF header. Every read must answer the operator `200` without a seeded
   sensitive value, secret, binding value or webhook body. `ConsoleRouteGuardSelfTests` shows that the
-  guard reports a route that breaks each rule.
+  guard reports a route that breaks each rule. `ConsoleRouteTests` compares the routes of the table above,
+  apart from those marked planned, with the mapped `/api/console/` routes, so a route added or removed on
+  one side fails it.
 
 ## Views
 
