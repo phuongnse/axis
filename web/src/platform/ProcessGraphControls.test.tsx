@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { RunState } from './inspection'
-import { ProcessGraphCanvas } from './ProcessGraph'
+import { type GraphFrame, type GraphStep, ProcessGraphCanvas } from './ProcessGraph'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { expectNothingHappened } from '../test/nothingHappened'
@@ -23,6 +23,18 @@ const transitions = [
   { id: 'a-b', source: 'a', target: 'b', name: 'Submit request to Check the amount' },
   { id: 'b-c', source: 'b', target: 'c', name: 'Check the amount to Pay the supplier' },
   { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Concluded' },
+]
+
+/** A parallel block with a lane for each branch, and a step in each lane. */
+const laneSteps: GraphStep[] = [
+  { id: 'p', label: 'Check in parallel', type: 'parallel' },
+  { id: 'a1', label: 'Check stock', type: 'operation', parent: 'p/a' },
+  { id: 'b1', label: 'Check credit', type: 'operation', parent: 'p/b' },
+]
+const laneFrames: GraphFrame[] = [
+  { id: 'p', kind: 'block' },
+  { id: 'p/a', kind: 'lane', parent: 'p', label: 'Stock' },
+  { id: 'p/b', kind: 'lane', parent: 'p', label: 'Credit' },
 ]
 
 function Providers({ children }: { children: ReactNode }) {
@@ -172,6 +184,57 @@ describe('ProcessGraphControls', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.current') }))
 
+    expect(onChoose).toHaveBeenCalledWith('b')
+  })
+
+  it('offers each current step of an instance at several as a menu named with its branch, and choosing one chooses it', async () => {
+    const onChoose = vi.fn()
+    render(
+      <Providers>
+        <ProcessGraphCanvas
+          steps={laneSteps}
+          transitions={[]}
+          frames={laneFrames}
+          label="Flow"
+          runStates={
+            new Map<string, RunState>([
+              ['a1', 'running'],
+              ['b1', 'waiting'],
+            ])
+          }
+          current={['a1', 'b1']}
+          onChoose={onChoose}
+        />
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.current') }))
+    expect(screen.getByRole('menuitem', { name: 'Check stock (Stock)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Check credit (Credit)' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Check credit (Credit)' }))
+
+    expect(onChoose).toHaveBeenCalledWith('b1')
+  })
+
+  it('keeps Go to the current step a plain button for one current step, which opens no menu', async () => {
+    const onChoose = vi.fn()
+    render(
+      <Providers>
+        <ProcessGraphCanvas
+          steps={steps}
+          transitions={transitions}
+          label="Flow"
+          runStates={new Map<string, RunState>([['b', 'waiting']])}
+          current={['b']}
+          onChoose={onChoose}
+        />
+      </Providers>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.current') }))
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(onChoose).toHaveBeenCalledWith('b')
   })
 

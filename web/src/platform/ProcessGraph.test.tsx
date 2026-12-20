@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { saveFile } from './exports'
 import { type GraphFrame, type GraphStep, ProcessGraphCanvas } from './ProcessGraph'
 import { labelPoint } from './processLayout'
-import { choosableItems } from './processFrames'
+import { choosableItems, sharedBlock } from './processFrames'
 import type { RunState } from './inspection'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
@@ -439,6 +439,11 @@ describe('ProcessGraphCanvas', () => {
         { id: 'b1', label: 'Check credit', branch: 'Credit' },
         { id: 'after', label: 'Ship the order' },
       ])
+    })
+
+    it('finds the block that holds two steps in its lanes, and none when a step is outside it', () => {
+      expect(sharedBlock(['a1', 'b1'], blockSteps, lanes)).toBe('p')
+      expect(sharedBlock(['a1', 'before'], blockSteps, lanes)).toBeUndefined()
     })
 
     it('chooses a block by its header, draws a lane for each branch and keeps the cards inside clickable', async () => {

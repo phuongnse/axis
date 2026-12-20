@@ -398,6 +398,76 @@ function detailErrorPath() {
   })
 }
 
+/** The instance waiting at a `review` block of two branches, legal and finance, each waiting at its own task. */
+function detailParallel() {
+  const detail = JSON.parse(detailWithRelatives()) as Record<string, unknown>
+  const run = (step: string, second: number, extra = {}) => ({
+    step,
+    startedAt: `2026-10-10T02:05:${String(second).padStart(2, '0')}Z`,
+    finishedAt: `2026-10-10T02:05:${String(second + 1).padStart(2, '0')}Z`,
+    decision: null,
+    output: null,
+    error: null,
+    problem: null,
+    traceId: null,
+    ...extra,
+  })
+  const step = (name: string, type: string, transitions: Record<string, unknown>[], extra = {}) => ({
+    name,
+    type,
+    labelKey: null,
+    event: null,
+    eventLabelKey: null,
+    block: null,
+    branch: null,
+    completion: null,
+    transitions,
+    ...extra,
+  })
+  const move = (next: string, extra = {}) => ({ next, on: null, branch: null, labelKey: null, after: null, ...extra })
+  const inBranch = (branch: string) => ({ block: 'review', branch })
+  const path = (id: string, branch: string, pathStep: string) => ({
+    id,
+    parentPathId: null,
+    block: 'review',
+    branch,
+    pass: null,
+    state: 'waiting',
+    step: pathStep,
+    revision: 1,
+    createdAt: '2026-10-10T02:05:00Z',
+    endedAt: null,
+    commands: [],
+  })
+  return JSON.stringify({
+    ...detail,
+    state: 'waiting',
+    step: 'review',
+    endedAt: null,
+    parent: null,
+    tasks: [],
+    calls: [],
+    subProcesses: [],
+    graph: {
+      start: 'intake',
+      steps: [
+        step('intake', 'operation', [move('review')]),
+        step('review', 'parallel', [move('done')], { completion: { rule: 'all' } }),
+        step('legalApprove', 'task', [move('done')], inBranch('legal')),
+        step('financeApprove', 'task', [move('done')], inBranch('finance')),
+        step('done', 'end', []),
+      ],
+    },
+    paths: [path('p1', 'legal', 'legalApprove'), path('p2', 'finance', 'financeApprove')],
+    path: [
+      run('intake', 0),
+      run('review', 1, { output: { state: 'waiting' } }),
+      run('legalApprove', 2, { pathId: 'p1', output: { state: 'waiting' } }),
+      run('financeApprove', 2, { pathId: 'p2', output: { state: 'waiting' } }),
+    ],
+  })
+}
+
 /** The instance waiting for the event `OrderShipped` at its only wait, whose event has the label key `eventLabelKey`, or none. */
 function detailWaitingForEvent(eventLabelKey: string | null) {
   const detail = JSON.parse(detailText) as Record<string, unknown>
@@ -872,6 +942,16 @@ describe('ProcessInstancePage', () => {
     expect(taken?.style.strokeDasharray).toBe('')
     const untaken = container.querySelector<SVGPathElement>('[data-testid="rf__edge-call|2"] .react-flow__edge-path')
     expect(untaken?.style.strokeDasharray).toBe('4 4')
+  })
+
+  it('offers Go to the current step as a menu of the two branches waiting in a parallel block, each named with its branch', async () => {
+    stubApi({ detail: { status: 200, body: detailParallel() } })
+
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.current') }))
+    expect(screen.getByRole('menuitem', { name: 'legalApprove (legal)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'financeApprove (finance)' })).toBeInTheDocument()
   })
 
   it('shows the em dash in the Duration cell of a task that has not ended', async () => {

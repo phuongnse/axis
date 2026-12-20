@@ -44,7 +44,7 @@ import { designTokensFor, type DesignTokens } from './designTokens'
 import { saveFile } from './exports'
 import { graphSvg, svgToPng } from './graphImage'
 import { type RunState, stepTypeText } from './inspection'
-import { choosableItems, type ResolvedFrame, resolveFrames } from './processFrames'
+import { choosableItems, type ResolvedFrame, resolveFrames, sharedBlock } from './processFrames'
 import { ProcessGraphControls } from './ProcessGraphControls'
 import {
   commonContainer,
@@ -771,10 +771,12 @@ function flowElements(layout: GraphLayout, options: FlowOptions, colour: DesignT
  * inside, the lanes of a block stack in the order given, and a frame is never narrower than its header needs. The
  * designer passes none.
  *
- * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. Find a step offers the
- * `choosableItems` of the steps and frames. `current` is the step an instance is at, which the view opens on and Go to
- * the current step moves to, so that button shows only with `runStates` and `current`. A graph without `current` opens
- * on the whole process.
+ * `ProcessGraphControls` draws the graph's controls, Find a step and overview, see its own doc. Find a step and Go to the
+ * current step both offer the `choosableItems` of the steps and frames. `current` is the step, or the steps, an instance
+ * is at. With one, Go to the current step is a button that moves the view to it. With several, it is a menu of them, each
+ * as "{label} ({branch})", and the view opens framed on their nearest shared block, or on all of them when no block holds
+ * them all, see docs/reference/process-inspector-widget.md#process-graph. A graph without `current` opens on the whole
+ * process.
  * While the focus is inside the graph, + and - zoom, 0 shows the whole process and F goes full screen, unless the focus
  * is in a text field. The graph takes the focus when clicked, and is no Tab stop.
  *
@@ -798,7 +800,8 @@ interface ProcessGraphProps {
   label: string
   chosen?: string
   onChoose?: (id: string) => void
-  current?: string
+  /** The step the instance is at, or each step it is at, in any order. */
+  current?: string | readonly string[]
   runStates?: ReadonlyMap<string, RunState>
   taken?: ReadonlySet<string>
   chosenTransition?: string
@@ -979,15 +982,20 @@ function Canvas({
     layoutInput(steps, transitions, frames === undefined ? undefined : resolveFrames(steps, frames)),
   )
   const items = useMemo(() => choosableItems(steps, frames), [steps, frames])
+  // The distinct steps the instance is at, in the order of the steps.
+  const currents = useMemo(() => {
+    const wanted = new Set(current === undefined ? [] : typeof current === 'string' ? [current] : current)
+    return items.filter((item) => wanted.has(item.id))
+  }, [current, items])
   const moves = useGraphMoves()
-  // An instance's graph opens on the step the instance is at, and any other graph opens whole.
-  const fitViewOptions = useMemo(
-    () => ({
-      maxZoom: 1,
-      ...(current !== undefined && steps.some((step) => step.id === current) && { nodes: [{ id: current }] }),
-    }),
-    [current, steps],
-  )
+  // An instance's graph opens framed on the block that holds its steps, or on the steps themselves. Any other graph
+  // opens whole.
+  const fitViewOptions = useMemo(() => {
+    const ids = currents.map(({ id }) => id)
+    const block = sharedBlock(ids, steps, frames)
+    const nodes = block !== undefined ? [{ id: block }] : ids.map((id) => ({ id }))
+    return { maxZoom: 1, ...(nodes.length > 0 && { nodes }) }
+  }, [currents, steps, frames])
   const [fullScreen, setFullScreen] = useState(false)
   const [imaging, setImaging] = useState<'svg' | 'png' | null>(null)
   const [failed, setFailed] = useState(false)
@@ -1155,7 +1163,7 @@ function Canvas({
               cardWidth={cardWidth}
               chosen={chosen}
               onChoose={onChoose}
-              current={current}
+              currents={currents}
               runStates={runStates}
               fullScreen={fullScreen}
               onFullScreen={toggleFullScreen}

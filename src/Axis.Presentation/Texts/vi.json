@@ -1003,6 +1003,7 @@
   "shell.inspector.graph.zoomOut": "Thu nhỏ",
   "shell.inspector.graph.showAll": "Xem toàn bộ quy trình",
   "shell.inspector.graph.current": "Tới bước hiện tại",
+  "shell.inspector.graph.currentStep": "{label} ({branch})",
   "shell.inspector.graph.fullScreen": "Toàn màn hình",
   "shell.inspector.graph.exitFullScreen": "Thoát toàn màn hình",
   "shell.inspector.graph.findStep": "Tìm bước",
