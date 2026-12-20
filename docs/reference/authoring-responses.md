@@ -49,6 +49,9 @@ templates answers no `404` and no `409`. The other routes differ:
 | Validate                                    | Unknown application                                                                         | The manifest has no UUID `id`                                                                            |
 | Publish                                     | Unknown application                                                                         | The manifest has no UUID `id`                                                                            |
 | Preview                                     | Unknown application                                                                         | This tenant has no served preview tenant, or the manifest has no UUID `id`                               |
+| Test                                        | Unknown application, or a body's `package` with no file in the working folder               | The manifest has no UUID `id`                                                                            |
+| Build                                       | Unknown application, or a `package` with no file in the working folder                      | The manifest has no UUID `id`                                                                            |
+| Run                                         | Unknown application, or a `package` with no file in the working folder                      | The manifest has no UUID `id`                                                                            |
 | Activate                                    | Unknown application, or a release not in the tenant's history                               | Not used                                                                                                 |
 | Request status                              | Unknown application or request                                                              | Not used                                                                                                 |
 | Release history                             | Unknown application                                                                         | Not used                                                                                                 |
@@ -70,5 +73,5 @@ Some answers have titles of their own:
 `400` is a bad body (`invalid-request`), `415` a body of the wrong content type
 (`unsupported-media-type`), `428` a missing `If-Match` (`version-required`) and `503` a write lock
 that cannot be taken (`write-lock-unavailable`), as [Order of checks](authoring.md#order-of-checks) says. A successful `validate`,
-`publish`, `preview`, `test` or `activate` answers `202`, see [Publishing](authoring-publishing.md#publishing).
+`publish`, `preview`, `test`, `build`, `run` or `activate` answers `202`, see [Publishing](authoring-publishing.md#publishing).
 
