@@ -12,8 +12,9 @@ Studio runs the application's [test scenarios](test-scenarios.md) through the
   Both run the saved files, not an unsaved draft, as Validate does.
 - **Who sees them.** Both show only when `GET /api/me` answers `studioTest: true`, and not when it
   answers `false` or fails. They are off while a request runs and while the reconnect message shows.
-- **The status line** shows queued, running and the outcome, as for Validate: Tests passed or Tests
-  failed, and never a release number.
+- **The status line** shows queued and running as for Validate, then the outcome in texts of its own:
+  "Every test scenario passed." when every scenario passes, and "Tests failed. See the test results and the
+  problems." when the run fails. It never shows a release number.
 - **Test results.** Each result reads as [a scenario's result](ai-authoring-in-studio.md#scenario-results)
   does. Each scenario of the request's `scenarios` field shows its tag in a column of its own: Passed (`success`),
   Failed (`danger`) or Skipped (`muted`). Then come its name, its kind and its time. A failure reads as one
