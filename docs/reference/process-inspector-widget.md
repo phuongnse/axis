@@ -362,10 +362,11 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
 - **Block icons and nested frames.** A block's header takes the same icon tile as a step's
   card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
   above its branch's lane. Only a `parallel` block stacks lanes.
-- **Multiple active steps.** _(planned for M38, #6114)_ Every active path marks its step, so an instance inside a block
+- **Multiple active steps.** Every active path marks its step, so an instance inside a block
   shows one marked step for each running or waiting path. The transitions taken, and the run panel's Came from and
   Went to, are worked out for each path, falling back to the enclosing block for a branch's first run. When two or
   more steps are active inside one block, the Diagram opens framed on that block, never zoomed in past its own size.
+  When no block holds them all, it opens with all of them in view.
   Go to the current step is then a menu of the active steps, each as "{label} ({branch})", that moves the view to the
   step and chooses it. With one active step it stays a plain icon button. The menu is an `AxisMenuButton`, as Download
   is.

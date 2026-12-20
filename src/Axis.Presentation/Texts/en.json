@@ -1003,6 +1003,7 @@
   "shell.inspector.graph.zoomOut": "Zoom out",
   "shell.inspector.graph.showAll": "Show the whole process",
   "shell.inspector.graph.current": "Go to the current step",
+  "shell.inspector.graph.currentStep": "{label} ({branch})",
   "shell.inspector.graph.fullScreen": "Full screen",
   "shell.inspector.graph.exitFullScreen": "Exit full screen",
   "shell.inspector.graph.findStep": "Find a step",

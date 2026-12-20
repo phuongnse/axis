@@ -46,10 +46,10 @@ interface InstanceDiagramProps {
  * state of each step reached, the transitions taken and the labels of the transitions, see
  * docs/reference/process-inspector-widget.md#process-graph. A card shows the duration of its step's last run, and the
  * count of its runs where there are two or more, such as "2 runs, last 2 sec". An open run has no duration. The page
- * chooses the step, so it can open that step's run in the side panel. The step the instance is at is in view when the page
- * opens. A `parallel` block is a frame that holds its branches, each a lane with its path state, see
- * docs/reference/process-blocks.md#parallel-step. It fills the frame that holds it, and the page loads it in its own
- * chunk, so React Flow stays out of the first load.
+ * chooses the step, so it can open that step's run in the side panel. Each step the instance is at is marked, and the
+ * page opens framed on their shared block, or on all of them when no block holds them all. A `parallel` block is a frame
+ * that holds its branches, each a lane with its path state, see docs/reference/process-blocks.md#parallel-step. It fills
+ * the frame that holds it, and the page loads it in its own chunk, so React Flow stays out of the first load.
  *
  * A `repeat` block is a frame that holds its body steps. Its header shows the pass progress, with a total only where the
  * repeat recorded one. A block of more than one pass has a switcher: All passes shows each step's most severe state across
@@ -59,7 +59,7 @@ interface InstanceDiagramProps {
  */
 export default function InstanceDiagram({
   instance,
-  runs: { runs, runStates, taken },
+  runs: { runs, runStates, taken, currents },
   chosen,
   onChoose,
   stepLabel,
@@ -69,6 +69,8 @@ export default function InstanceDiagram({
 
   const [chosenPass, setChosenPass] = useState<Record<string, string>>({})
   const paths = instance.paths
+  // Each step the instance is at, once, so Go to the current step offers each of them.
+  const current = useMemo(() => [...new Set(currents.map((item) => item.step))], [currents])
   const { framed, parentOf } = useMemo(() => diagramFrames(instance.graph.steps), [instance.graph.steps])
 
   // The paths that the chosen pass of each block hides: its sibling passes and everything under them.
@@ -222,7 +224,7 @@ export default function InstanceDiagram({
       testIdPrefix="inspector-graph"
       chosen={chosen}
       onChoose={onChoose}
-      current={instance.step}
+      current={current}
       runStates={shownStates}
       taken={shownTaken}
       frames={frames.length > 0 ? frames : undefined}
