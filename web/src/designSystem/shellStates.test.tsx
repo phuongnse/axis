@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { selectRoot } from '../test/antd'
 import { text } from '../test/texts'
 import { installFixtureFetch } from './fixtureFetch'
 import { categoryId, createdPackageRunner, fixtureScopes, requestId, routes } from './fixtures'
@@ -430,6 +431,62 @@ describe('the design-system shell states', () => {
       await screen.findByText('createPurchaseOrder (ERP) succeeded on attempt 3.', {}, { timeout: 15000 }),
     ).toBeVisible()
     expect(screen.getByText('Started Delivery.')).toBeVisible()
+  }, 30000)
+
+  it('shows a parallel block with its completion progress, and the menu of its two active steps', async () => {
+    render(<Preview states={[state('Process instance parallel')]} />)
+
+    expect(
+      await screen.findByText(
+        text('shell.inspector.graph.needsCountProgress', { count: 2, done: 1 }),
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.inspector.graph.current') }))
+
+    expect(screen.getByRole('menuitem', { name: 'Approve the budget (budget)' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Approve the credit (credit)' })).toBeVisible()
+  }, 30000)
+
+  it('shows a repeat with its pass progress, its pass switcher and the taken Call error transition', async () => {
+    render(<Preview states={[state('Process instance repeat')]} />)
+
+    expect(
+      await screen.findByText(
+        text('shell.inspector.graph.passesOfTotalActive', { done: 2, total: 5, active: 3 }),
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeVisible()
+    expect(
+      selectRoot(screen.getByRole('combobox', { name: text('shell.inspector.graph.choosePass') })),
+    ).toHaveTextContent(text('shell.inspector.graph.allPasses', { count: 5 }))
+    expect(screen.getByText(text('shell.inspector.errorPaths.call'))).toBeVisible()
+  }, 30000)
+
+  it.each(['Console instance parallel block', 'Console instance repeat history'])(
+    'opens %s under the labels of its instance release',
+    async (caption) => {
+      render(<Preview states={[state(caption)]} />)
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Purchase approval' }, { timeout: 15000 }),
+      ).toBeVisible()
+    },
+    30000,
+  )
+
+  it('opens the console instance of the repeat on its History tab', async () => {
+    render(<Preview states={[state('Console instance repeat history')]} />)
+
+    expect(
+      await screen.findByRole(
+        'tab',
+        { name: text('shell.inspector.tabs.history'), selected: true },
+        { timeout: 15000 },
+      ),
+    ).toBeVisible()
   }, 30000)
 
   describe('Users page section states', () => {

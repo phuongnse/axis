@@ -177,6 +177,25 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         exact: true,
         level: 1,
       }),
+    "Process instance parallel": (state) =>
+      state.getByText("Needs 2 branches, 1 done", { exact: true }),
+    "Process instance repeat": (state) =>
+      state.getByRole("combobox", {
+        name: text("shell.inspector.graph.choosePass"),
+        exact: true,
+      }),
+    "Console instance parallel block": (state) =>
+      state.getByRole("heading", {
+        name: "Purchase approval",
+        exact: true,
+        level: 1,
+      }),
+    "Console instance repeat history": (state) =>
+      state.getByRole("heading", {
+        name: "Purchase approval",
+        exact: true,
+        level: 1,
+      }),
     "Platform site": (state) =>
       state.getByText(
         "Runs the company's purchases, from the request to approval and ordering.",
