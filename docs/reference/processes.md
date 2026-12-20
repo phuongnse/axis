@@ -15,7 +15,7 @@ The rest of the process reference is on these pages:
 | [Task deadlines and claims](task-deadlines.md) | Escalations, deadlines, overdue tasks, claim, release and reassign                               |
 | [Working time and SLAs](working-time.md)      | Calendars, days off and make-up days, durations in working time, SLAs                            |
 | [Process flow](process-flow.md)               | Timer, wait for event and sub-process steps, loops, `createRecord`, processes without a subject |
-| [Process blocks](process-blocks.md)           | _(planned for M38)_ Parallel and repeat steps, their structure, limits and compile checks        |
+| [Process blocks](process-blocks.md)           | Parallel and repeat steps, their structure, limits and compile checks                            |
 | [Notifications](notifications.md)             | The `notify` operation, in-app notifications and email                                           |
 | [Process execution](process-execution.md)     | How the worker runs steps, paths, worker settings and metrics                                   |
 | [Connector and package calls](connector-and-package-calls.md)| Connector calls, package operations, their staging, outcomes and reconciliation, files in calls |
@@ -188,7 +188,7 @@ payment reference from the sample extension package, see
 - `steps` is an array of step objects. Each has a `name` and a `type`, and its other properties
   depend on the type, see [Steps](#steps). A [customization layer](customization-layers.md#list-keys)
   finds a step, a branch or a task's outcome by its `name`.
-- **`variables`.** _(planned for M38)_ A list of `{ "name", "type" }`, with `"list": true` for a list,
+- **`variables`.** A list of `{ "name", "type" }`, with `"list": true` for a list,
   that the steps read and set. See [Variables](#variables).
 - Transitions name the next step by its name: `next`, `branches[].next`, `otherwise` and a task's
   `outcomes[].next`.
@@ -218,8 +218,8 @@ and operations, and where each is described:
 | `timer`                                                 | Waits for a time                                                     | [Timer step](process-flow.md#timer-step)                         |
 | `waitEvent`                                             | Waits for an event about the subject record                          | [Wait for event step](process-flow.md#wait-for-event-step)       |
 | `subProcess`                                            | Starts another process and waits until it ends                       | [Sub-process step](process-flow.md#sub-process-step)             |
-| `parallel`                                              | _(planned for M38)_ Runs branches at once and goes on when its rule of completion holds | [Parallel step](process-blocks.md#parallel-step) |
-| `repeat`                                                | _(planned for M38)_ Runs its body for each item, a number of times, while or until a condition | [Repeat step](process-blocks.md#repeat-step) |
+| `parallel`                                              | Runs branches at once and goes on when its rule of completion holds | [Parallel step](process-blocks.md#parallel-step) |
+| `repeat`                                                | Runs its body for each item, a number of times, while or until a condition | [Repeat step](process-blocks.md#repeat-step) |
 | `end`                                                   | Completes the instance                                               | Below                                                            |
 
 - **Labels.** Every step may have an optional `label`, a text resource, and so may each
@@ -246,11 +246,11 @@ and operations, and where each is described:
     people before that. See [Escalations and deadline](task-deadlines.md#escalations-and-deadline).
   - `outcomes` is an array of `{ "name", "label": { "textKey" }, "next" }`, such as `approve`,
     `return` and `reject`. Each names the step taken when the task is completed with it.
-  - **Several assignees.** _(planned for M38)_ In place of `user` or `role`, `assignee` may hold `users`,
+  - **Several assignees.** In place of `user` or `role`, `assignee` may hold `users`,
     an object `{ "from", "user" }`. `from` is a child collection or a `references` field of the subject
     record, and `user` is an expression that gives the user id of each item. Each person gets a task of
     their own, and each answer is kept.
-  - **Completion.** _(planned for M38)_ A task with `users` needs a `completion`, which has a `rule` and an
+  - **Completion.** A task with `users` needs a `completion`, which has a `rule` and an
     `otherwise`. The rules are `all`, `any`, `majority` and `count`, and `count` also needs a `count`, a
     positive whole number. `all` decides when every person chooses one outcome. `any` decides on the first
     answer. `majority` decides when more than half choose one outcome, and `count` when `count` people do.
@@ -286,8 +286,6 @@ and operations, and where each is described:
 - **`end`.** The instance is `completed` when it reaches an `end` step, which has no `next`.
 
 ## Variables
-
-_(planned for M38)_
 
 A process keeps data of its own in variables. A variable belongs to the instance, so every path of the
 instance reads and sets the same one. Inspection shows a variable's value under the masking rule that a
@@ -436,7 +434,7 @@ codes that a process reports are on the page of their topic.
   [Diagnostics](expressions.md#diagnostics).
 - **Blocks.** A `parallel` step is checked as [Compile checks](process-blocks.md#compile-checks) says, with
   `AXC0378`–`AXC0381`.
-- **Repeat blocks.** _(planned for M38)_ A `repeat` step is checked as
+- **Repeat blocks.** A `repeat` step is checked as
   [Compile checks](process-blocks.md#compile-checks) says.
 - A task's `assignee.users` and its `completion` are checked as [Several assignees](#steps) describes:
   - `AXC0390` at `/steps/{i}/assignee/users`: `from` is not a child collection or `references` field of
@@ -478,7 +476,7 @@ codes that a process reports are on the page of their topic.
 | `waitEvent`                 | `event` and `next`                               | Any property but `label`, `when` and `timeout`                                                                                           |
 | `waitEvent` with `events`   | `events`                                         | Any property but `label`, `events` and `timeout`                                                                                         |
 | `parallel`                  | `branches` and `next`                            | Any property but `label`, `branches`, `completion` and `next`                                                                            |
-| _(planned for M38)_ `repeat`                   | Exactly one of `forEach`, `times`, `while` and `until`, with `start`, `steps` and `next` | Any property not listed in [Repeat step](process-blocks.md#repeat-step)                  |
+| `repeat`                    | Exactly one of `forEach`, `times`, `while` and `until`, with `start`, `steps` and `next` | Any property not listed in [Repeat step](process-blocks.md#repeat-step)                  |
 | `operation` with `setVariables`                     | `set` with at least one variable and `next`  | `branches`, `otherwise`, `connector`, `input`, `output`, `retry`, `event`, `entity`, `fields` and the task properties |
 | `subProcess`                | `process` and `next`                             | Any property but `label`, `subject` and `parameters`                                                                                     |
 
@@ -721,7 +719,7 @@ These limits apply to every process, and an author should know them when writing
 - **Loops only through a waiting step.** A process may not contain a cycle that has no `task`,
   `timer` or `waitEvent` step, because it would run for ever (`AXC0073`). See
   [Loops](process-flow.md#loops).
-- **Repeats end by their own limits.** _(planned for M38)_ A repeat needs no waiting step in its loop,
+- **Repeats end by their own limits.** A repeat needs no waiting step in its loop,
   because its own limits end it. See [limits](process-blocks.md#limits).
 - **No user check on an assignee.** The user id that a `user` assignee gives is not checked against
   any list of users, so a wrong id creates a task that nobody sees. A
