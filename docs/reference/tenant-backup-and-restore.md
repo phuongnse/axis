@@ -85,7 +85,7 @@ The command runs these steps in order, and each writes its own line.
 `manifest.json` says what the archive holds, so that a restore can check it before it changes
 anything. It holds these fields:
 
-| Field           | Meaning                                                                                                                                                                                                                                           |
+| Manifest field  | Meaning                                                                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format`        | The archive format version. It is `1`.                                                                                                                                                                                                            |
 | `tenantId`      | The id of the backed-up tenant.                                                                                                                                                                                                                   |
@@ -100,7 +100,7 @@ anything. It holds these fields:
 
 `directory` holds these fields:
 
-| Field              | Meaning                                                                                                                                                             |
+| Directory field    | Meaning                                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status`           | The status at backup, `active`, `readOnly` or `suspended`.                                                                                                         |
 | `previewOf`        | The id of the main tenant for a [preview tenant](../architecture.md#preview-tenants), or `null` for a main tenant.                                                 |
