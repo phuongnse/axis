@@ -61,6 +61,32 @@ public sealed class DocumentationTests
         Assert.Contains("reference/diagnostic-codes-expressions.md", problems[0], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Publish requests", "publish_requests")]
+    [InlineData("Release history", "release_activations")]
+    public void Column_table_matches_the_columns_of_ConfigurationDbContext(string heading, string table)
+    {
+        const string docs = "docs/reference/publish-request-storage.md";
+        var page = DocsFiles().Single(file => file.EndsWith(Path.Combine("reference", "publish-request-storage.md"), StringComparison.Ordinal));
+        using var context = new ConfigurationDbContext(new DbContextOptionsBuilder<ConfigurationDbContext>().UseNpgsql("Host=unused").Options);
+        var declared = context.Model.GetEntityTypes().Single(type => type.GetTableName() == table).GetProperties().Select(property => property.GetColumnName()!).ToList();
+
+        var problems = ColumnTableProblems(docs, File.ReadAllLines(page), heading, table, declared);
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void Column_table_reports_a_column_that_one_side_lacks()
+    {
+        var page = new[] { "### Things", "", "| Column | Type | Meaning |", "| --- | --- | --- |", "| `id` | `uuid` | Key |", "| `extra` | `text` | Gone |" };
+
+        var problems = ColumnTableProblems("docs/reference/things.md", page, "Things", "things", new List<string> { "id", "added" });
+
+        Assert.Equal(2, problems.Count);
+        Assert.Single(problems, problem => problem.Contains("added", StringComparison.Ordinal));
+        Assert.Single(problems, problem => problem.Contains("extra", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void System_tables_table_matches_the_tables_of_ConfigurationDbContext()
     {
@@ -365,6 +391,57 @@ public sealed class DocumentationTests
         if (undeclared.Count > 0)
         {
             problems.Add($"Not in DiagnosticCodes or ExpressionDiagnosticCodes: {string.Join(", ", undeclared)}. Mark the row _(planned for Mx)_ or declare the code.");
+        }
+
+        return problems;
+    }
+
+    // What is wrong with one column table of a page, given the declared columns of its table. The table is the one
+    // '| Column | Type | Meaning |' table under the '### {heading}' section. Each column that only one side has is one problem.
+    internal static List<string> ColumnTableProblems(string page, string[] lines, string heading, string table, IReadOnlyCollection<string> declared)
+    {
+        var problems = new List<string>();
+        var start = Array.IndexOf(lines, $"### {heading}");
+        if (start < 0)
+        {
+            problems.Add($"Expected a '### {heading}' heading in {page}.");
+            return problems;
+        }
+
+        var section = lines.Skip(start + 1).TakeWhile(line => !IsHeadingAtOrAbove(line, 3)).ToArray();
+        var headers = Enumerable.Range(0, section.Length)
+            .Where(i => Regex.IsMatch(section[i], @"^\|\s*Column\s*\|\s*Type\s*\|\s*Meaning\s*\|"))
+            .ToList();
+        if (headers.Count != 1)
+        {
+            problems.Add($"Expected one table with header '| Column | Type | Meaning |' under '### {heading}' in {page}, found {headers.Count}.");
+            return problems;
+        }
+
+        // The separator row '| --- |' has no backticked name in its first cell, so it is skipped.
+        var documented = new List<string>();
+        for (var i = headers[0] + 1; i < section.Length && section[i].StartsWith('|'); i++)
+        {
+            var match = Regex.Match(section[i].Split('|')[1], @"^\s*`([a-z_]+)`\s*$");
+            if (match.Success)
+            {
+                documented.Add(match.Groups[1].Value);
+            }
+        }
+
+        foreach (var column in declared.Except(documented))
+        {
+            problems.Add($"Missing from the column table under '### {heading}' in {page}: {column}.");
+        }
+
+        foreach (var column in documented.Except(declared))
+        {
+            problems.Add($"Not a column of {table} in ConfigurationDbContext: {column}.");
+        }
+
+        foreach (var column in documented.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key))
+        {
+            problems.Add($"{column} is on more than one row under '### {heading}' in {page}.");
         }
 
         return problems;
