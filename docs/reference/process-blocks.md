@@ -1,7 +1,5 @@
 # Process blocks
 
-_(planned for M38)_
-
 A block is a step that holds steps of its own. A `parallel` step runs its branches at once, and a
 `repeat` step runs its body again and again. This page holds the rules of both blocks, how their steps
 must be shaped, and their limits. The other steps are in [processes](processes.md#steps), and the choice
@@ -9,8 +7,6 @@ behind blocks is in
 [D155](../decisions/d155-processes-run-paths-at-once-repeat-steps-give-tasks-to-many-people-and-take-error-paths.md).
 
 ## Parallel step
-
-_(planned for M38)_
 
 A `parallel` step runs paths at once, and goes on to its `next` when its rule of completion holds. Legal
 and finance can read a contract side by side, and the process moves on when both reviews are in.
@@ -53,8 +49,6 @@ and finance can read a contract side by side, and the process moves on when both
 
 ## Repeat step
 
-_(planned for M38)_
-
 A `repeat` step runs its body for each item of a list, a number of times, while a condition holds, or
 until one does. Each pass of the body runs on its own path. A repeat needs no waiting step inside its
 loop, because its own limits end it.
@@ -74,11 +68,14 @@ loop, because its own limits end it.
 ```
 
 - **Kinds.** A repeat has exactly one of these:
-  - `forEach` names the items. It is a child collection of the subject record, a `references` field, or
-    `{ "dataSource": "<name>" }` for a loaded data source. The items are read once, when the repeat starts.
+  - `forEach` names the items. It is a child collection of the subject record or a `references` field.
+    The items are read once, when the repeat starts.
   - `times` is an integer expression, read once when the repeat starts. A number below 1 runs no pass.
   - `while` is a boolean expression, checked before each pass. When it is false at the start, no pass runs.
   - `until` is a boolean expression, checked after each pass. The body therefore runs at least once.
+- **Items from a data source.** _(planned for M38)_ `forEach` may also be `{ "dataSource": "<name>" }`, for a
+  loaded data source. Each row of the data source is one item, and the rows are read once, when the repeat
+  starts.
 - **Order.** Passes run in order, one after another, unless `atOnce` is set. With `atOnce`, up to that many
   passes run at the same time. `atOnce` is a positive whole number, and it is allowed with `forEach` and
   `times` only.
@@ -114,8 +111,6 @@ loop, because its own limits end it.
 
 ## Structure
 
-_(planned for M38)_
-
 Blocks keep the paths of a process easy to follow. A path that starts in a block ends in it, so the
 compiler can check that every path ends.
 
@@ -123,8 +118,8 @@ compiler can check that every path ends.
   and so does each `onError` entry in it. A path leaves a block only by reaching an `end` step of its list.
 - **Nothing outside leads in.** No step outside a block leads into it. A path enters a branch or a body at
   its `start`.
-- **Blocks nest.** A branch or a body may hold a block of its own, up to a fixed depth. A deeper block does
-  not compile, see [compile checks](#compile-checks).
+- **Blocks nest.** _(planned for M38)_ A branch or a body may hold a block of its own, up to a fixed
+  depth. A deeper block does not compile, see [compile checks](#compile-checks).
 - **An end ends its path.** An `end` inside a branch or a body ends that path, not the instance. An `end`
   in a repeat body may skip its pass, see [repeat step](#repeat-step).
 - **Names are unique.** Step names are unique across the whole process, blocks and their steps included.
@@ -142,8 +137,6 @@ compiler can check that every path ends.
 
 ## Limits
 
-_(planned for M38)_
-
 Limits keep one instance bounded, so that one process cannot hold the worker for ever.
 
 - **Run-time limits.** An instance runs a bounded number of paths at once, and a repeat has bounded items
@@ -155,8 +148,6 @@ Limits keep one instance bounded, so that one process cannot hold the worker for
   author sets in the process. See [repeat step](#repeat-step).
 
 ## Compile checks
-
-_(planned for M38)_
 
 The compiler reports each problem of a block as a diagnostic, at the path of the element, in the same pass
 as the rest of the process. The block codes are on the [process diagnostic codes](diagnostic-codes-processes.md) page.
