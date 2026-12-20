@@ -147,7 +147,7 @@ public sealed partial class RouteTableDocTests
         return next < lines.Count && PlannedMarker().IsMatch(lines[next]);
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Axis.slnx")))
