@@ -93,6 +93,6 @@ The worker's metrics show whether the shares stay fair and what idle tenants cos
 
 | Metric | Instrument | Attributes | What it shows |
 | --- | --- | --- | --- |
-| `axis.work_items.claim_delay` | As in the [worker metrics](process-execution.md#worker-metrics) | `axis.tenant` | The [cell load test](performance.md#cell-load-test) checks it for every tenant but the one with the backlog, not only the busy ones |
+| `axis.work_items.claim_delay` | As in the [worker metrics](process-execution.md#worker-metrics) | `axis.tenant`, `axis.work_item.kind` | The [cell load test](performance.md#cell-load-test) checks it for every tenant but the one with the backlog, not only the busy ones |
 | `axis.worker.active_tenants` | Gauge | None | The length of the active list |
 | `axis.worker.polls` | Counter | `axis.poll.found`, `true` or `false`, and no tenant | The polls of a tenant, so the cost of idle tenants shows |
