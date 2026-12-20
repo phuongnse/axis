@@ -23,10 +23,12 @@ key rests, and how a person's own secret is kept.
   and it opens the value in memory for the call that needs it. The server, the worker and the admin tool
   cannot.
 - **A key service as the root of trust.** In SaaS the hosts' private keys and the installation key are
-  wrapped by the cloud's key service (AWS KMS, Azure Key Vault, Google Cloud KMS or HashiCorp Vault).
-  Its policy lets only each host's own identity unwrap its key, and it logs every unwrap, so no person
-  decrypts a secret unseen. On premises the customer chooses a key file, as before, or their own key
-  service. Every secret of the installation rests on it, not only a person's, so there is one mechanism.
+  wrapped by the cloud's key service, AWS KMS. Its policy lets only each host's own identity unwrap its
+  key, and it logs every unwrap, so no person decrypts a secret unseen. On premises the customer chooses
+  a key file, as before, or their own key service. Every secret of the installation rests on it, not
+  only a person's, so there is one mechanism.
+- **Other key services.** _(planned for M32)_ Azure Key Vault, Google Cloud KMS and HashiCorp Vault
+  wrap the same keys, with the same policy and the same log.
 - **Each secret its own data key.** This is envelope encryption: removing a secret destroys its data
   key, so no copy, backup included, opens again.
 - **One purpose.** An AI key goes only to its provider's API host, and never into a prompt, a log, a
@@ -36,7 +38,9 @@ key rests, and how a person's own secret is kept.
   a spending limit at the provider, which the person can revoke there at any time.
 - **Said in public.** The docs say which hosts can open which secret and which cannot, and the threat
   model lists the threats with their tests. The limit is said too: code that uses a key touches it while
-  it uses it, which signed images and the review of the agent host's changes guard.
+  it uses it, which the review of the agent host's changes guards.
+- **Signed images.** _(planned for M32)_ Signed images guard the code that uses a key too, as
+  [D107](d107-the-dependency-scan-runs-now-and-images-are-scanned-and-signed.md) says.
 
 The rules are in [key policy](../reference/keys-and-data-protection.md#key-policy),
 [which host opens which secret](../reference/keys-and-data-protection.md#which-host-opens-which-secret),
