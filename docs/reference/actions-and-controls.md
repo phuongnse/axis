@@ -38,6 +38,9 @@ widget names a role, never an Ant Design button type.
   of any the caller passes.
 - **No button looks like a link**. A borderless button is in the text colour, or in `dangerText` in the
   tone, even beside a finish button. Borderless text in `primaryText` is a link's look alone.
+- **The expression editor's inserts** _(planned, #6539)_. The operator and value chips of the
+  [expression editor](studio.md#expression-editor), and its Show or Hide data and functions toggle, are in-place
+  buttons in `primaryText`. They insert or toggle and never navigate, so they are the one exception to the rule above.
 - **A region's main action keeps its border.** It keeps its border wherever it sits, a title row included.
   A title row's tools stay subtle. `TitleRowActions` draws a title row's actions in their own roles.
 - **A section's title row holds the Add of a list that is not a table**, such as rows of inputs or a list of grants,
@@ -255,6 +258,9 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **A box in error looks it in the forms that draw their own error line**. A form that draws its own error
   line, such as the text table, gives a box in error the same error look and `aria-invalid` too, as the text
   table's **New key** box does.
+- **An error in plain words** _(planned, #6539)_. An error under any input, a custom one such as the expression
+  editor's included, shows only plain words in `dangerText`, with no diagnostic code. Codes show only in lists of
+  problems, such as the Problems panel.
 - **AxisFieldGroup's required**. `AxisFieldGroup` takes `required`, which draws the shared required mark
   after its title.
 - **A group of fields has no fold or heading of its own**. `AxisFieldGroup` groups fields inside a part and takes no `fold` or `heading`. A group that folds, or needs a heading and a line, is a `SectionPart`, see [layout](shell.md#layout).
@@ -533,6 +539,10 @@ These rules hold for every dialog, through the shared `ConfigProvider`.
 - **Its place and height.** A dialog opens centred in the window and is as tall as its content, at
   most the window less its `spacing-xl` margins. Its body scrolls while its title and buttons stay, and it
   stops at its end, as a [scroll area](#scroll-areas) does.
+- **A drawer beside a dialog** _(planned, #6539)_. A `large` dialog may attach a drawer on its right, as tall as the
+  dialog, with its own head and Close. The drawer is `medium` or `small`, or `sidePanel` beside a `medium` dialog as
+  the window narrows. At narrow width it stacks under the dialog. When the window has room, the dialog does not move as
+  the drawer opens. The one use is the [expression editor](studio.md#expression-editor)'s Data and functions drawer.
 - **Its body scrolls at its edge.** The body reaches the frame's edges and keeps the padding inside
   it, so the thin scrollbar runs at the dialog's right edge and a field's focus ring has room at its
   sides.

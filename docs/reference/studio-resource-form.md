@@ -242,6 +242,10 @@ The JSON view is a CodeMirror editor with JSON highlighting and line numbers.
   `false` and `null` `warningText`, and punctuation `textMuted`. A string stays plain because strings are
   most of what a person reads. The expression editor draws in the same colours, so no editor shows
   CodeMirror's own.
+- **Its popups and marks** _(planned, #6539)_. The shared code editor's completion list, info panel and lint
+  message draw on `surface` with `borderSubtle`, `radius-base` and the `overlay` shadow, in the body and code
+  fonts. The selected choice has `fillSubtle`, and details are in `textMuted`, in both modes. An error range has a
+  wavy `dangerText` underline, and a lint message has a `dangerText` bar on its left.
 - **Its actions end the tab bar,** so they take no height from it, and show only on the JSON tab.
 
 | Action   | What it does                                                                                                                                                                                                                                                                                                                                                                  |

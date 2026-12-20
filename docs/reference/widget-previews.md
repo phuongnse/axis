@@ -104,6 +104,8 @@ ordinary row, and the table's `filter` is answered from the fixtures through `pa
 
 **Entity field in `studio`**. The Entity field state, `&state=entity-field`, opens an entity's field in its side panel, so the panel's title, its parts with their lines and the folded Search and privacy show.
 
+**Expressions in `studio`** _(planned, #6539)_. The Expression reading, Expression error and Expression empty states open the expression editor showing its reading, its error and its empty-box line. The `withExpressions` fixtures add the validations `budgetCheck` and `neededByFuture`, and an expression check that answers as the author types.
+
 **Label translations in `studio`.** The Label translations state, `&state=label-translations`, opens the Request entity of an application in four languages, `en`, `vi`, `ja` and `de` (`studioFixtures.multilingual`). Its description is in English and Vietnamese only, so the untranslated line shows under its box, and the state opens the description's Translations dialog, which has a field for each language.
 
 ## The spec

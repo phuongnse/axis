@@ -397,7 +397,7 @@ It is CodeMirror 6, in a chunk that loads only when Studio first shows an expres
 - **Checking.** The editor checks its text once when it first draws, and 300 ms after each keystroke it
   sends the text to the [expression check route](authoring.md#expression-check), and shows only the
   latest answer. An empty text, required or not, is not sent. It underlines the range from `start` to
-  `end` and shows the message and then its error code under the editor. From its first draw or a keystroke
+  `end` and shows the message under the editor. From its first draw or a keystroke
   until the answer to its latest text arrives or the check fails, and while its code loads, the editor has
   `aria-busy="true"`. An empty text leaves it not busy. Tests wait on this busy state before they click on
   the Form tab, see [flaky tests](../development.md#flaky-tests).
@@ -430,24 +430,46 @@ It is CodeMirror 6, in a chunk that loads only when Studio first shows an expres
 - **The box is one line, with Expand inside it.** The box starts one line high, like a text
   field. Expand is a small icon button inside the box, at the end of its first line, and each line keeps room at
   its end, so the text never runs under it. The box in the Expand dialog shows at least eight lines.
-- **An error in words.** An error reads first in words, with its code after it, small. An
-  empty expression is not sent to be checked. The box wraps long lines and grows with them.
+- **An error in words.** _(planned, #6539)_ An error shows only its plain-language message under the box, in
+  `dangerText`, with no code. The failing range is underlined with no hover tooltip, because the message already
+  shows under the box. An empty expression is not sent to be checked. The box wraps long lines and grows with them.
+- **A box in error.** _(planned, #6539)_ An error from the check, or an error that the enclosing field holds, draws the
+  box's border in `dangerText` and sets `aria-invalid` on the editable text. Focused in error, the border thickens
+  in place of the focus ring, so the error colour and the focus ring never mix.
 - **A function's signature.** In a call to an allowed function, a line shows `contains(text, text)` and what it does,
   with the parameter at the cursor in bold, counted by the commas at the call's own level. Outside a call, none.
-- **Expand.** Expand, next in Tab order after the box, opens the expression in a large dialog, with an editor
-  that checks and saves like the box, and a panel of tabs Fields, Operators and Functions, with every rule
-  allowed there. A click inserts the name at the cursor. A search looks in all three, best first: a name that
-  is the words, then one that starts with them, then one that holds them, then one whose description does.
-  The dialog's body scrolls each tab's list, which has no scroll of its own, as [scroll areas](actions-and-controls.md#scroll-areas) say.
+- **Expand.** _(planned, #6539)_ Expand, next in Tab order after the box, opens **Edit expression**, a `large` dialog.
+  Its head holds the title and a Close icon button. The editor sits in an `AxisField` with the place's label, its help
+  and its required mark. It starts at least eight lines high and grows with its text, with no scroll of its own. It
+  edits a draft. Apply keeps the draft, and Cancel or Close drops it, in the dialog's `DialogFooter`.
+- **Operators and values.** _(planned, #6539)_ A strip of operators and values sits under the reading or error line,
+  in the groups Compare, Logic, Math and Values. Values holds `true`, `false`, `null` and `date()`, with no `'text'`.
+  `date()` goes in as `date('')`, with the cursor between the quotes. A click inserts at the cursor. Under the strip,
+  a link-styled toggle reads Show data and functions or Hide data and functions, and opens or closes the drawer.
+- **Data and functions.** _(planned, #6539)_ The drawer sits on the dialog's right, as tall as the dialog, and its own
+  Close leaves the dialog open. It has a search, Search data and functions, and two tabs, Data and Functions. A row
+  shows its name in the code font and its type, then its label and description in muted text. Data has the headings
+  Fields, Parameters and Event. When all of an entity's or event's items share one origin, its label replaces Fields
+  or Event, and each row shows its source in brackets only when the origins mix. Functions groups its entries as
+  Context, Date & time, Text, Number, Logic, List and Rules. A search filters the active tab, best first: a name that
+  is the words, then one that starts with them, then one that holds them, then one whose description does. It shows
+  no headings. A rule sits between sections, never under a heading or between rows. A click inserts the name at the
+  cursor. The dialog's body and the drawer's list each scroll once, as [scroll areas](actions-and-controls.md#scroll-areas) say.
+- **Types as the language names them.** _(planned, #6539)_ Drawer rows, their hover and Tab-focus tooltips, and
+  completion rows and info show the type names of [types](expressions.md#types). `n` shows as `number`, and
+  `list<Entity>` as `list`. The placeholders `a`, `then` and `item` are left out. A signature reads
+  `name(params) → result` when the result is concrete, then what the function does, then "Example:".
+- **Popups over dialogs.** _(planned, #6539)_ Completion and hover popups mount on the page's body, so a dialog's
+  transform or scroll never clips them.
 - **Completion that explains.** Each choice has a short detail and an info panel while it is selected. A field
-  shows its label and type in words, a function its signature, what it does and an example, and a rule its
+  shows its label and its type, a function its signature, what it does and an example, and a rule its
   signature and the type it gives. An operator or value shows its words and an example.
 - **Completion knows where the cursor stands.** After a value it offers that type's operators, the comparisons
   first, and after a clause that already compares, only `and` and `or`. Inside quotes after an enum field it
   offers the field's values in their order and closes the quote. Elsewhere it offers the fields, the values,
   `not`, the rules and the functions, those that give the type the place needs first. It opens by itself after
   a space that follows a value and after a quote that follows an enum field.
-- **The language's own words.** Completion and the panel offer the comparisons, `is null`,
+- **The language's own words.** Completion offers the comparisons, `is null`,
   `is not null`, `and`, `or`, `not`, `in (…)`, the arithmetic and the values `true`, `false`, `null`,
   `'text'` and `date('…')`, each with what it does and an example. A code editor stays the one way to
   write an expression, because an expression gives a value of any type, not only yes or no.
