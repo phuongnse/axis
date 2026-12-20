@@ -318,7 +318,7 @@ Each use has its own scope:
     [collections through a path](#collections-through-a-path-and-the-outer-record).
   - A process without a subject sees its parameters and the named rules instead. See
     [processes](processes.md#steps) and [process flow](process-flow.md).
-  - **Variables and passes.** _(planned for M38)_ A process reads its
+  - **Variables and passes.** A process reads its
     [variables](processes.md#variables) by name. A [repeat's](process-blocks.md#repeat-step) body reads
     its pass as `<as>.item` and `<as>.number`.
 - **Scope in a navigate action.** On a table row, bare names are the row's columns, or the record's
