@@ -38,29 +38,29 @@ of the platform still hold.
   included. [D122](d122-how-a-customization-layer-is-written-and-applied.md) sets its shapes.
 - **Elements are named by their API name,** the name that expressions, forms and data sources
   already use. Their labels are texts, so a business that wants another label never changes a name.
-- **Upgrades merge and migrate.** A module ships migrations of the [D30](d30-schema-migrations.md)
-  kinds, which activation runs on each application's copy and which rewrite the layer's references.
-  An element that is gone without a migration fails the module's build. An upgrade merges the old
-  version, the new one and the layer three ways, property by property, with an expression as one
-  property, and the author resolves each conflict before the next publish. A change to a contract is
-  a new major version of the module.
+- **Upgrades merge and migrate.** _(planned for M29)_ A module ships migrations of the
+  [D30](d30-schema-migrations.md) kinds, which activation runs on each application's copy and which
+  rewrite the layer's references. An element that is gone without a migration fails the module's
+  build. An upgrade merges the old version, the new one and the layer three ways, property by
+  property, with an expression as one property, and the author resolves each conflict before the next
+  publish. A change to a contract is a new major version of the module.
 - **Extension points are stable seams, not limits.** _(planned for M29)_ A module may mark rule slots
   and process slots as extension points, where a change never conflicts on an upgrade within a major
   version. A change elsewhere is still allowed and may need a merge.
-- **Eject is the last way out.** An application may copy a module into its own resources, as a
-  template copy does. The copy gets no upgrades and no contract.
+- **Eject is the last way out.** _(planned for M29)_ An application may copy a module into its own
+  resources, as a template copy does. The copy gets no upgrades and no contract.
 - **A business customizes in Studio.** A business analyst or an administrator changes a module in
   Studio, which shows it with the layer applied, marks what the layer changed, shows the contract
   read-only, lists the conflicts after an upgrade and writes the layer. A developer or a partner
   writes extension packages only for what an expression cannot do. A module's own files are never
   edited in Studio.
-- **The first built-in modules are workflow modules,** `organization`, `approvals`, `service-desk`
-  and `assets`, because each business sets their rules itself and they need no review against the
-  law. HR modules such as employees and leave wait until a practitioner can review their legal
-  rules. The samples become built-in modules and applications, except the purchase requests of
-  [D94](d94-purchase-requests-prove-the-extensibility-milestone.md) and the leave requests, which wait
-  for the HR modules. `samples/` then keeps only fixtures for platform features that no built-in
-  module uses.
+- **The first built-in modules are workflow modules,** _(planned for M30)_ `organization`,
+  `approvals`, `service-desk` and `assets`, because each business sets their rules itself and they
+  need no review against the law. HR modules such as employees and leave wait until a practitioner
+  can review their legal rules. The samples become built-in modules and applications, except the
+  purchase requests of [D94](d94-purchase-requests-prove-the-extensibility-milestone.md) and the
+  leave requests, which wait for the HR modules. `samples/` then keeps only fixtures for platform
+  features that no built-in module uses.
 - **One format until the first production release.** Until then the one-format rule of
   [D46](d46-an-enterprise-application-platform-for-any-domain-and-the-milestones-after-m9.md) holds, and a format
   change updates the built-in modules in the same change. From then on each resource kind has a
