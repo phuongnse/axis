@@ -18,10 +18,13 @@ samples that Studio builds, the service desk and asset management, cannot hold i
 - **The extensibility milestones extend the purchase request sample,** which already has a
   connector, an extension package, line items and an approval process. No new sample is added.
 - **One journey, a step for each milestone.** Each milestone that
-  [D101](d101-the-extensibility-milestone-is-split-into-six.md) splits out ends with its own step: a
-  module with a dependency, a packaged widget that the author drags onto a page in Studio, which is
-  the only Studio step, a connector with OAuth2 and a structured payload, a package out of process,
-  and a webhook whose dead letter the platform operator redelivers from the console.
+  [D101](d101-the-extensibility-milestone-is-split-into-six.md) splits out ends with its own step:
+  - **A module with a dependency.**
+  - **A packaged widget.** _(planned for M22)_ The author drags it onto a page in Studio. It is the
+    only Studio step.
+  - **A connector with OAuth2 and a structured payload.**
+  - **A package out of process.**
+  - **A webhook.** The platform operator redelivers its dead letter from the console.
 
 The journey is in the [product brief](../product-brief.md#extensibility), and the sample module in
 [modules and templates](../reference/modules-and-templates.md).
