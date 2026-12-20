@@ -115,7 +115,7 @@ validates.
   does not show appears above the form.
 - **Groups as parts.** A titled group of fields is a part of the page, as
   [parts a rule apart](shell.md#layout) says. Its title is drawn by `SectionPart` as a level-2 heading at the
-  `heading5` size, with the part's spacing and no heading margin of its own. A `borderSubtle` rule sits above a
+  `sectionHeading` size, with the part's spacing and no heading margin of its own. A `borderSubtle` rule sits above a
   group drawn after another, and none above the first. A form with one untitled group, such as an `entity`
   form, has no rule. A form too long for one page is split into [steps](form-widget-conditions.md#steps), which check
   each step before the next.

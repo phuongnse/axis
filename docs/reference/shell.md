@@ -127,7 +127,7 @@ their own controls where they expect them.
   `canvas` under or between the header, the sidebar and the page. A list page's table sits straight under the heading.
   A small block that stands for one thing, such as a home page tile or a dashboard's KPI or chart, keeps its own
   `borderSubtle` border and `radius-base` corners.
-- **Parts a rule apart.** A page's parts sit a `borderSubtle` rule apart, and each part's heading is drawn at `heading5`, as an `h2` on a page. Each part draws the rule above itself, so a part that shows nothing leaves no rule. On a page the
+- **Parts a rule apart.** A page's parts sit a `borderSubtle` rule apart, and each part's heading is drawn at `sectionHeading`, as an `h2` on a page. Each part draws the rule above itself, so a part that shows nothing leaves no rule. On a page the
   rule reaches past the page's padding to the page area's edges. In a drawer, a dialog, the sidebar, a
   tile or a column of a grid it stays inside. A runtime page's widget list, a record's detail and a record form also
   keep it inside.
@@ -187,7 +187,7 @@ their own controls where they expect them.
   outside the heading's accessible name, as `PageHeading` does. The heading block shrinks and wraps, while the action
   slot keeps its width, `spacing-lg` apart.
 
-- **Titles and their descriptions**. From largest to smallest: the page title is `PageHeading`'s h1 at `heading4`; the side panel title is the `aside`'s h2, one step smaller; a part's heading is `SectionPart`'s h2 on a page and h3 in a side panel, at `heading5`, in heavy weight; a field group's title and a field's label are a `legend` and a `label` at body size, in medium weight. Each description sits right under what it describes, in `textMuted`: the page's line, the panel's line, the part's line and the field's help, which is smaller. The larger gap comes after the description: `spacing-sm` before a part's body and `spacing-xs` before a field's input. A closed part keeps no gap under its heading, so its rules sit evenly. The sizes live in the code.
+- **Titles and their descriptions**. From largest to smallest: the page title is `PageHeading`'s h1 at `pageHeading`; the side panel title is the `aside`'s h2, one step smaller; a part's heading is `SectionPart`'s h2 on a page and h3 in a side panel, at `sectionHeading`, in heavy weight; a field group's title and a field's label are a `legend` and a `label` at body size, in medium weight. Each description sits right under what it describes, in `textMuted`: the page's line, the panel's line, the part's line and the field's help, which is smaller. The larger gap comes after the description: `spacing-sm` before a part's body and `spacing-xs` before a field's input. A closed part keeps no gap under its heading, so its rules sit evenly. The sizes live in the code.
 - **Every part has its line**. One short line says what the part holds, such as "How long the text may be." for Text settings, as every field has its help. A part whose title an application's configuration gives, such as a `section` widget, a form's or a detail's section, or a chart, has no line, because the configuration gives no description.
 - **Every tab and view is made of parts**. Every tab, and every view of a platform, console, cell or Studio page, holds one or more `SectionPart`s, single-part tabs included. It never holds a bare table or form, or a title drawn by hand. A view made of parts puts no heading of its own over them.
 - **A part's fold**. The chevron stands at the end of the heading row, after any action. The whole heading row opens and closes the part, as Material's expansion panel and Ant Design's `Collapse` with its icon at the end have it. The chevron points right while closed and down while open. While folded, the part shows "· <summary>" after its title in `textMuted`, such as "· Off". The summary sits outside the heading, so the region's name stays the title alone. A table's folding row keeps its fold in its first cell, see [tables](tables.md#tables), and a changed file's header keeps its fold first.
@@ -215,7 +215,7 @@ A page with a band starts with a header band on `surface` across the page area, 
 below it. It says what the page is.
 
 - **Title alone in the band.** The band of a platform page that keeps one holds only the page title in
-  `heading4`, as the page's level-one heading, such as "People" or "Account": the account, users, user, licences,
+  `pageHeading`, as the page's level-one heading, such as "People" or "Account": the account, users, user, licences,
   console and console instance pages. It has `spacing-md` padding above and below the title, so the title sits evenly,
   and `spacing-lg` at its sides, where the title lines up with the content below. `PageLayout`'s `band` switches it on.
 - **Title alone in a page's views**. On a page with views of its own, such as the users page, the band
@@ -224,7 +224,7 @@ below it. It says what the page is.
   page, and the browser goes back, as **No link back** in [layout](#layout) says. The user page and the console instance
   page have no step back to their list, because the browser leads back to it. `PageLayout` takes no breadcrumb, and no
   text names one.
-- **Site pages**. A page of an application site starts with its title in `heading4` as the page's
+- **Site pages**. A page of an application site starts with its title in `pageHeading` as the page's
   level-one heading, with no breadcrumb and no band of its own. A record's page is headed by the record instead, see
   **A page that shows one thing**. The sidebar marks where the person is, and the browser
   goes back, with a table's search, sort and page kept in the address.
@@ -334,7 +334,7 @@ person with no session.
 
 ### Signed in
 
-The page has two parts, each under a `heading5` title with no count beside it: "Applications", then
+The page has two parts, each under a `sectionHeading` title with no count beside it: "Applications", then
 "Tools", as people use the applications most.
 
 - **Applications and Tools as parts**. Each of the two is a `SectionPart` with its heading and its line.

@@ -124,7 +124,7 @@ same list in its output panel, where a package file's heading is a link that ope
 
 ## Page heading
 
-Every Studio page heads its content with the page's level-one heading at the `heading4` size, through `PageLayout`, a page
+Every Studio page heads its content with the page's level-one heading at the `pageHeading` size, through `PageLayout`, a page
 padding below the band, as the platform's other pages do. It names what the page is about: the application's title on the Overview,
 the entry's name on another sidebar entry, such as Settings or Policy matrix, the resource's
 [name](#names) on an open resource, and Studio on the list of applications.
@@ -283,7 +283,7 @@ The page shows, in order:
 5. **Modules and packages** that the release pins: name, type and version. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 6. **Activations:** when, by whom, the release it replaced and until when it was live. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 
-The parts from Relaxed points to Activations each have a `heading5` heading, and a rule falls between all the parts and
+The parts from Relaxed points to Activations each have a `sectionHeading` heading, and a rule falls between all the parts and
 none before the first, through `SectionParts`. A part that the page leaves out, such as Relaxed
 points without a module, adds no rule.
 
