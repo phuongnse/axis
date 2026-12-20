@@ -399,6 +399,9 @@ memory. `null` fits every type, so the compile always type checks the place. The
 - **Reading words**. Each function also has `words`, the key of its reading words under
   `shell.studio.expression.reads.`, such as `fn.daysBetween`. It is the key that a phrase of the
   [reading](#expression-check) names.
+- **A name's group and source** _(planned, #6539)_. Each item of `fields` may also carry `group`, one of `field`,
+  `parameter` or `payload`, and `source`, the entity or event that the name comes from. Both are optional. Studio
+  groups the Data tab from them, so it keeps no list of its own.
 
 ## Expression check
 
