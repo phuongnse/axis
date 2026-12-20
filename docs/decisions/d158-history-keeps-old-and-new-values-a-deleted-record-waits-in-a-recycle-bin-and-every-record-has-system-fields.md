@@ -18,24 +18,24 @@ transaction as the change. Event sourcing was weighed and not taken, for the rea
 
 ## Decision
 
-- **History keeps the old and the new value of each change.** A change to a field, a child row, a
-  reference or a file is kept with its value before and after: a reference with its label at the
-  time, a file with its name and version.
-- **A sensitive value in history is encrypted** under the tenant's data key, as
+- **History keeps the old and the new value of each change.** _(planned for M41)_ A change to a
+  field, a child row, a reference or a file is kept with its value before and after: a reference
+  with its label at the time, a file with its name and version.
+- **A sensitive value in history is encrypted** _(planned for M41)_ under the tenant's data key, as
   [D109](d109-sensitive-fields-and-backups-are-encrypted-and-history-keeps-no-names.md) encrypts the
   field, and history still keeps user ids, not names.
-- **History shows a value only to a person who may read its field.** Anyone else who may read the
-  record's history sees that the field changed, not its values.
+- **History shows a value only to a person who may read its field.** _(planned for M41)_ Anyone else
+  who may read the record's history sees that the field changed, not its values.
 - **A record can be seen as it was at a time,** _(planned for M41)_ rebuilt from its history.
-- **A tenant administrator searches and exports the tenant's audit,** every audit record of data
-  changes, sign-ins, administration, publishes and operator commands, by person, entity, record and
-  time.
-- **A deleted record waits in a recycle bin for 30 days,** or the period the tenant sets. A person
-  who may delete records of its entity, or an administrator, restores it with its child rows and its
-  files. A restore is refused, with the reason, when another record now holds one of its unique values
-  or a record it refers to is gone. At the end of the period the record is purged, and an
-  administrator may purge it sooner. A record in the bin shows nowhere else. A restore raises a change
-  that triggers can start on.
+- **A tenant administrator searches and exports the tenant's audit,** _(planned for M41)_ every audit
+  record of data changes, sign-ins, administration, publishes and operator commands, by person,
+  entity, record and time.
+- **A deleted record waits in a recycle bin for 30 days,** _(planned for M41)_ or the period the
+  tenant sets. A person who may delete records of its entity, or an administrator, restores it with
+  its child rows and its files. A restore is refused, with the reason, when another record now holds
+  one of its unique values or a record it refers to is gone. At the end of the period the record is
+  purged, and an administrator may purge it sooner. A record in the bin shows nowhere else. A restore
+  raises a change that triggers can start on.
 - **Every record has system fields:** when it was created and by whom, and when it was last changed
   and by whom. They can be read, filtered and sorted, and the record API answers what changed since a
   time.
