@@ -353,11 +353,12 @@ A process is drawn as one graph, with the same layout, cards and controls wherev
     "{count} runs, {failed} failed".
   - **One pass.** The states, durations, nested blocks, branches and taken transitions inside the block are those of
     that pass alone, and the steps and transitions it did not reach are muted.
-- **Error paths.** _(planned for M38, #6114)_ A transition that an `onError` entry makes is an error transition, and
-  its label names the kind of error: "Call error", "Record error", "Expression error", "Limit reached" or "Any error".
-  A taken error transition is drawn solid in `dangerText`, its arrowhead too, never in `successText`, and one not taken
-  stays muted, dashed and thin. The instance took the one that matches its run's error kind, or the "Any error" one
-  that leads to the same step.
+- **Error paths.** A transition that an `onError` entry makes is an error transition, and its label names the kind of
+  error: "Call error" ("Lỗi gọi"), "Record error" ("Lỗi bản ghi"), "Expression error" ("Lỗi biểu thức"), "Limit reached"
+  ("Chạm giới hạn") or "Any error" ("Lỗi bất kỳ"). A taken error transition is drawn solid in `dangerText`, its arrowhead
+  too, never in `successText`, and one not taken stays muted, dashed and thin. The instance took the one that matches
+  the error kind in its run's last history output, `{ error, next }`, or else the "Any error" one that leads to the same
+  step. A kind this build does not know shows as the API sends it.
 - **Block icons and nested frames.** A block's header takes the same icon tile as a step's
   card, at the same size. Frames paint parent before child and below the step cards, so a block inside a branch paints
   above its branch's lane. Only a `parallel` block stacks lanes.

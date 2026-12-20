@@ -939,6 +939,42 @@ describe('stepRuns', () => {
     expect(takenTransition(detail, runs[0]!, 'done')?.on).toBe('otherwise')
     expect(takenTransition(detail, runs[0]!, 'nowhere')).toBeUndefined()
   })
+
+  it('takes the error path of the kind its history output names, even when another is listed first', () => {
+    const detail = instance({
+      graph: {
+        start: 'call',
+        steps: [
+          step('call', 'operation', [move('notify', 'error:any'), move('notify', 'error:record'), move('done', null)]),
+          step('notify', 'operation', [move('done')]),
+          step('done', 'end', []),
+        ],
+      },
+      path: [row('call', 0, { error: 'x', output: { error: 'record', next: 'notify' } }), row('notify', 2)],
+    })
+    const { runs, taken } = stepRuns(detail)
+
+    expect(takenTransition(detail, runs[0]!, 'notify')?.on).toBe('error:record')
+    expect([...taken]).toContain('call|1')
+    expect([...taken]).not.toContain('call|0')
+  })
+
+  it('takes the error:any path to the same step when no path names the output kind', () => {
+    const detail = instance({
+      graph: {
+        start: 'call',
+        steps: [
+          step('call', 'operation', [move('notify', null), move('notify', 'error:any'), move('done', null)]),
+          step('notify', 'operation', [move('done')]),
+          step('done', 'end', []),
+        ],
+      },
+      path: [row('call', 0, { error: 'x', output: { error: 'record', next: 'notify' } }), row('notify', 2)],
+    })
+    const { runs } = stepRuns(detail)
+
+    expect(takenTransition(detail, runs[0]!, 'notify')?.on).toBe('error:any')
+  })
 })
 
 describe('deadLetterActions', () => {

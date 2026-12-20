@@ -4,6 +4,8 @@ import { fillText } from './fillText'
 import { formatDuration, isoDurationMs } from './formatValue'
 import {
   completionText,
+  errorPathKind,
+  errorPathText,
   eventText,
   parallelBranches,
   passesOf,
@@ -206,6 +208,7 @@ export default function InstanceDiagram({
           target: transition.next,
           name: fillText(edgeText, { source: stepLabel(step.name), target: stepLabel(transition.next) }),
           label: transitionLabel(step, transition, locale, t),
+          error: errorPathKind(transition.on) !== undefined,
         })),
       ),
     [instance.graph.steps, edgeText, stepLabel, locale, t],
@@ -332,8 +335,9 @@ function PassSwitcher({
  * The words on a transition, see docs/reference/process-inspector-widget.md#process-graph: the author's label of a branch
  * or an outcome where the release has its text, else a decision branch's name or a task outcome's name. A transition of a
  * wait for several events reads its event's label, or its name where it has none. The fallback reads Otherwise, a wait
- * for one event's next line its event's label or its name where it has none, and a timeout "After {duration}". A
- * transition with none of these has no label. See docs/reference/process-inspector-widget.md#process-graph.
+ * for one event's next line its event's label or its name where it has none, and a timeout "After {duration}". An error
+ * transition reads its error kind, such as "Call error", before any of these. A transition with none of these has no
+ * label. See docs/reference/process-inspector-widget.md#process-graph.
  */
 function transitionLabel(
   step: InstanceStep,
@@ -341,6 +345,10 @@ function transitionLabel(
   locale: string,
   t: (key: string) => string,
 ): string | undefined {
+  const kind = errorPathKind(transition.on)
+  if (kind !== undefined) {
+    return errorPathText(t, kind)
+  }
   if (transition.on === 'otherwise') {
     return t('shell.inspector.graph.otherwise')
   }
