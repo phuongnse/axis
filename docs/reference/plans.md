@@ -41,9 +41,12 @@ The numbers above show the shape only.
   version it bought and keeps it until its plan changes, so a change of quotas never reaches a customer
   in the middle of what they agreed. A plan version that a subscription pins is never removed.
 - **The start check.** The control plane checks `ControlPlane:Plans` at start and stops on a bad
-  catalogue. It refuses a number that is not plain digits, a missing
-  quota key, a setting that a plan or an add-on does not have, a repeated code and version, a trial plan with an add-on, a trial plan with more than 10 included
-  users, and a second trial plan code. The message
+  catalogue. It refuses a plan or add-on code that is blank or not lowercase letters and digits joined
+  by single hyphens, a blank name in `en` or `vi`, a number that is not plain digits, a `version`,
+  `includedUsers` or add-on `users` below 1, a missing quota key, a setting that a plan or an add-on
+  does not have, a repeated code and version, a repeated add-on code in one plan version, a trial plan
+  with an add-on, a trial plan with more than 10 included users, and a second trial plan code. Each
+  plan setting's rule is in [the settings](control-plane.md#settings). The message
   names the plan code, version and setting, and never holds a value. The quota keys it requires are
   the platform's own list of quotas except `users`, so a new quota makes every catalogue invalid
   until its plans set it. An empty catalogue is valid.
