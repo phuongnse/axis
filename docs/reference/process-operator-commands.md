@@ -126,7 +126,7 @@ The worker then runs the step as usual, see [Running a step](process-execution.m
 It reads the subject record as it is now. A step that failed because of the
 record's data can succeed after the record is fixed.
 
-**Paths.** _(planned for M38)_ An instance that failed inside a `parallel` or
+**Paths.** An instance that failed inside a `parallel` or
 `repeat` block runs again only what failed, as AWS Step Functions' redrive does.
 The same transaction finds the paths of the block that became `failed` or
 `cancelled` with the instance: the failed path, and the paths that its failure
@@ -214,7 +214,7 @@ One transaction does this:
     two lists name the tasks and calls it cancelled. The actor is the user and
     the reason is the same for every instance.
 
-**Paths.** _(planned for M38)_ Cancel also cancels the live paths of the instance. It locks them after
+**Paths.** Cancel also cancels the live paths of the instance. It locks them after
 the instance and before the call rows, parents before children. Each `running` or `waiting` path
 becomes `cancelled` with `ended_at` and one history row `{ "state": "cancelled", "block" }`. Its open
 tasks become `cancelled`, its `pending` calls become `cancelled`, and its work items are deleted, so no
@@ -310,8 +310,6 @@ there.
 
 ### Cancel one path or one task
 
-_(planned for M38)_
-
 A case can go on without one part of it. This command ends one branch or one pass that a block
 started, or one open task of a task for several people. The rest of the case then runs as if that
 part had not run. The `cancel` grant is needed, and the subject record must be readable, as
@@ -325,7 +323,7 @@ part had not run. The `cancel` grant is needed, and the subject record must be r
 The body is `{ "reason" }`, with the rules of [cancel](#cancel). A success is `200` with the instance,
 in the shape of a start's body, as an instance cancel answers.
 
-**Path.** The root path is the instance, so the instance cancel covers it. A path that a block started
+**Path.** _(planned for M38)_ The root path is the instance, so the instance cancel covers it. A path that a block started
 is one branch or one pass. One transaction does this:
 
 1. It answers the policy `409` of [Cancel](#cancel) before it locks anything.
@@ -383,10 +381,10 @@ for several people:
 
 | Command         | Cause                                                                                                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cancel a path   | `404`: No path of this instance exists with this id. The path is unknown, is not a UUID in the hyphenated form, or is the root path. |
+| Cancel a path   | `404`: No path of this instance exists with this id. The path is unknown, is not a UUID in the hyphenated form, or is the root path. _(planned for M38)_ |
 | Cancel a task   | `404`: No task of this instance exists with this id. The task is unknown, or is not a UUID in the hyphenated form.                  |
-| Cancel a path   | `409`: The path is not running or waiting. The title is "The path is not running or waiting.". |
-| Cancel a path   | `409`: A call of the path, of a path inside it or of one of its child instances is `sending` or `unknown`. The problem names the call in a `callId` member. The title is the one of an instance cancel, "A call of this instance may have reached the other system. It must settle or be resolved first.". |
+| Cancel a path   | `409`: The path is not running or waiting. The title is "The path is not running or waiting.". _(planned for M38)_ |
+| Cancel a path   | `409`: A call of the path, of a path inside it or of one of its child instances is `sending` or `unknown`. The problem names the call in a `callId` member. The title is the one of an instance cancel, "A call of this instance may have reached the other system. It must settle or be resolved first.". _(planned for M38)_ |
 | Cancel a task   | `409`: The task is not open. The title is "The task is not open.". |
 | Cancel a task   | `409`: The task has no group. The title is "Only a task for several people can be cancelled on its own.". |
 | Cancel a task   | `409`: The cancel would leave the group with no open or completed task. The title is "The task is the last task of its group that can still be answered.". |
