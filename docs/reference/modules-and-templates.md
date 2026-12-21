@@ -602,6 +602,6 @@ Every resource gets a new UUID `id`. The site JSON is:
 }
 ```
 
-A `name` whose kebab-case form is longer than 60 characters, or is a reserved site path (`api`,
-`health`, `assets`, `studio`, `account`, `users` or `licences`), is refused with `400`, so a blank
+A `name` whose kebab-case form is longer than 60 characters, or is a
+[reserved site path](configuration.md#sites), is refused with `400`, so a blank
 application cannot fail with `AXC0024` or a schema error.
