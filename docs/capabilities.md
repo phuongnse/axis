@@ -21,18 +21,18 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | --- | --- |
 | Run steps one after another | [Steps](reference/processes.md#steps) |
 | Choose one path by condition | [Steps](reference/processes.md#steps) |
-| Run several paths at once and wait for all of them | [Parallel step](reference/process-blocks.md#parallel-step) _(planned for M38)_ |
-| Choose one or more paths by condition and wait for those taken | [Parallel step](reference/process-blocks.md#parallel-step) _(planned for M38)_ |
-| Go on when some of several paths have finished | [Parallel step](reference/process-blocks.md#parallel-step) _(planned for M38)_ |
+| Run several paths at once and wait for all of them | [Parallel step](reference/process-blocks.md#parallel-step) |
+| Choose one or more paths by condition and wait for those taken | [Parallel step](reference/process-blocks.md#parallel-step) |
+| Go on when some of several paths have finished | [Parallel step](reference/process-blocks.md#parallel-step) |
 | Go back to an earlier step through a task or a wait | [Loops](reference/process-flow.md#loops) |
-| Repeat steps for each item of a list, one after another | [Repeat step](reference/process-blocks.md#repeat-step) _(planned for M38)_ |
-| Repeat steps for each item of a list, all at once | [Repeat step](reference/process-blocks.md#repeat-step) _(planned for M38)_ |
+| Repeat steps for each item of a list, one after another | [Repeat step](reference/process-blocks.md#repeat-step) |
+| Repeat steps for each item of a list, all at once | [Repeat step](reference/process-blocks.md#repeat-step) |
 | Run another process and wait until it ends | [Sub-process step](reference/process-flow.md#sub-process-step) |
 | Call a process from itself, directly or through others | [Sub-process step](reference/process-flow.md#sub-process-step) |
 | Run two cases of one process on the same record at once | [D155](decisions/d155-processes-run-paths-at-once-repeat-steps-give-tasks-to-many-people-and-take-error-paths.md) |
 | Run two cases of one job without a subject record at once | [D70](decisions/d70-processes-without-a-subject-scheduled-jobs-and-delete-triggers.md) |
 | Run work that concerns no single record, such as a daily job | [Processes without a subject](reference/process-flow.md#processes-without-a-subject) |
-| Keep values of a case beyond the fields of its record | [Variables](reference/processes.md#variables) _(planned for M38)_ |
+| Keep values of a case beyond the fields of its record | [Variables](reference/processes.md#variables) |
 | Update the record a case runs for | [Steps](reference/processes.md#steps) |
 | Create a record of another entity from a step | [Create record operation](reference/process-flow.md#create-record-operation) |
 | Call another system from a step | [Connector calls](reference/connector-and-package-calls.md#connector-calls) |
@@ -77,8 +77,8 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Give a task to a line manager or a department head | [The organization module](reference/built-in-modules.md#the-organization-module) |
 | Give a task to a list of people | [Steps](reference/processes.md#steps) _(planned for M43)_ |
 | Give a task to a role within one department | [Steps](reference/processes.md#steps) _(planned for M43)_ |
-| Ask several people and decide by all, any, a majority or a set number | [A task for several people](reference/task-api.md#a-task-for-several-people) _(planned for M38)_ |
-| Add an approver while a request is in progress | [Add a person](reference/task-deadlines.md#add-a-person) _(planned for M38)_ |
+| Ask several people and decide by all, any, a majority or a set number | [A task for several people](reference/task-api.md#a-task-for-several-people) |
+| Add an approver while a request is in progress | [Add a person](reference/task-deadlines.md#add-a-person) |
 | Give a task to someone else, with a reason | [Reassign](reference/task-deadlines.md#reassign) |
 | Share tasks by workload or in turn | [Sharing role tasks](reference/task-api.md#sharing-role-tasks) _(planned for M43)_ |
 | Give an absent approver's approvals to a delegate | [The approval process](reference/built-in-modules.md#the-approval-process) |

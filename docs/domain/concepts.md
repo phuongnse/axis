@@ -85,8 +85,8 @@ what the engine cannot finish alone.
 | --- | --- | --- |
 | **Process** | A versioned definition of steps and transitions, executed durably. It explicitly declares the entities it works on. A process names one entity, its subject, and runs for one record of it, or has no subject and takes typed parameters, see [processes without a subject](../reference/process-flow.md#processes-without-a-subject). | M3, M14 (without a subject) |
 | **Process instance** | One run of a process. It is pinned to its release and records every step occurrence with its input, output, decision and error. | M3 |
-| **Path** | _(planned for M38)_ One route of steps that an instance runs. An instance has one path, or several at once while a [parallel](../reference/process-blocks.md#parallel-step) or [repeat](../reference/process-blocks.md#repeat-step) step runs. Each path keeps its own position, revision and history. | M38 |
-| **Process variable** | _(planned for M38)_ A typed value that a process declares beside its subject and that its steps read and set. It belongs to the instance, and inspection shows it under the masking rule that a call's input follows. See [variables](../reference/processes.md#variables). | M38 |
+| **Path** | One route of steps that an instance runs. An instance has one path, or several at once while a [parallel](../reference/process-blocks.md#parallel-step) or [repeat](../reference/process-blocks.md#repeat-step) step runs. Each path keeps its own position, revision and history. | M38 |
+| **Process variable** | A typed value that a process declares beside its subject and that its steps read and set. It belongs to the instance, and inspection shows it under the masking rule that a call's input follows. See [variables](../reference/processes.md#variables). | M38 |
 | **Human task** | A step that waits for a person. It has an assignee, a form, a due date and allowed outcomes such as approve, return or reject. Exactly one final decision is recorded. The assignee is a user or a role, and a role holder can claim the task and release it. A task can be reassigned, a deadline can expire it and move the process on, and an escalation of a late task notifies people in-app and by email or reassigns it. See the [task API](../reference/task-api.md) and [task deadlines and claims](../reference/task-deadlines.md). | M3, M14 (deadlines and claims) |
 | **Absence** | _(planned for M43)_ The dates a person is away and the delegate who takes their open tasks. A task moves to the delegate with `onBehalfOf` set to the person. See [absences](../reference/user-administration.md#absences). | M43 |
 | **Calendar** | _(planned for M39)_ A `calendar` resource that says when people work: a week of days with their spans of hours, and a time zone. Its days off and make-up days are kept in the running application, and an administrator changes them without a publish. Working time is the time that runs inside its spans. See [working time and SLAs](../reference/working-time.md). | M39 |
@@ -104,7 +104,7 @@ what the engine cannot finish alone.
 waiting steps, loops through a waiting step, the `createRecord` operation and the email of the
 `notify` operation.
 
-**Blocks.** _(planned for M38)_ The `parallel` and `repeat` steps are blocks. Each holds steps of its own in
+**Blocks.** The `parallel` and `repeat` steps are blocks. Each holds steps of its own in
 a branch or a body, and a path leaves its block only by reaching an `end` step. See
 [process blocks](../reference/process-blocks.md).
 
