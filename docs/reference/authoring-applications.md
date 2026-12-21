@@ -25,8 +25,8 @@ The route has its own order of checks, and the first failure is the response:
 8. A bad body, `400`. That is:
    - a body that is not a JSON object, or that has a key other than `name` and `template`;
    - a `name` that does not match `^[A-Za-z][A-Za-z0-9]*$` or is longer than 60 characters;
-   - a `name` whose [kebab-case](authoring.md#new-files) form is longer than 60 characters, or is a reserved site
-     path: `api`, `health`, `assets`, `studio`, `account`, `users` or `licences`;
+   - a `name` whose [kebab-case](authoring.md#new-files) form is longer than 60 characters, or is a
+     [reserved site path](configuration.md#sites);
    - a `template` that is not a string.
 9. An unknown template, `404`: an `id` that no installed template has.
 10. A write lock that cannot be taken, `503`, see [Versions](authoring.md#versions).
