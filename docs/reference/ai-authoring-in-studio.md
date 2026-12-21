@@ -523,6 +523,8 @@ ended, by its kind and its outcome:
 | Outcome `notAccepted`             | The draft could not be accepted.                             |
 | Any other outcome                 | A step did not finish.                                       |
 
+A unit test compares this table with `failureKeys` in `web/src/pages/studioAuthoringRequest.ts` and the English texts.
+
 ## Auto-accept
 
 Auto-accept lets the agent accept its own drafts in an application, as an automatic merge does.

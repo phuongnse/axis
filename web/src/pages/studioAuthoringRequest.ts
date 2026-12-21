@@ -213,8 +213,11 @@ export interface RequestResult {
   failureKey: string | null
 }
 
-/** The words that say why a request failed, keyed by a step's kind and outcome, or by its outcome alone. */
-const failureKeys: Record<string, string> = {
+/**
+ * The words that say why a request failed, keyed by a step's kind and outcome, or by its outcome alone. See
+ * docs/reference/ai-authoring-in-studio.md#a-failure.
+ */
+export const failureKeys: Readonly<Record<string, string>> = {
   'check:failed': 'shell.studio.aiRequest.failure.checks',
   'review:findings': 'shell.studio.aiRequest.failure.review',
   overBudget: 'shell.studio.aiRequest.failure.overBudget',
@@ -223,6 +226,9 @@ const failureKeys: Record<string, string> = {
   noPlan: 'shell.studio.aiRequest.failure.noPlan',
   notAccepted: 'shell.studio.aiRequest.failure.notAccepted',
 }
+
+/** The words of a failed request whose newest step has no outcome, or whose outcome has no words of its own. */
+export const unfinishedFailureKey = 'shell.studio.aiRequest.failure.unfinished'
 
 /** The History's words for one `check` step: passed when the step passed, and a summary from the first failing check. */
 function checksResult(step: AuthoringRequestStep): ChecksResult {
@@ -393,13 +399,9 @@ function failureKeyOf(request: AuthoringRequest, steps: AuthoringRequestStep[]):
   }
   const ended = steps.findLast((step) => step.outcome !== null)
   if (ended === undefined) {
-    return 'shell.studio.aiRequest.failure.unfinished'
+    return unfinishedFailureKey
   }
-  return (
-    failureKeys[`${ended.kind}:${ended.outcome}`] ??
-    failureKeys[ended.outcome!] ??
-    'shell.studio.aiRequest.failure.unfinished'
-  )
+  return failureKeys[`${ended.kind}:${ended.outcome}`] ?? failureKeys[ended.outcome!] ?? unfinishedFailureKey
 }
 
 /**
