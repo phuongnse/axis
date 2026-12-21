@@ -189,7 +189,7 @@ three calls takes 300 ms or more.
 - `completedAt`, `completedBy` and `outcome` are `null` while the task is `open`.
 - `overdue` is `true` only for an open task whose `dueAt` has passed. A completed, cancelled or
   expired task reads `false`.
-- **Closed tasks.** _(planned for M38)_ A `closed` task reads `overdue` as `false` too.
+- **Closed tasks.** A `closed` task reads `overdue` as `false` too.
 - `commands` lists what the user may do with the task now, and `reassignRoles` the roles they may
   reassign it to. The claim, release, reassign and complete responses carry both too, see
   [Inbox and task page](task-deadlines.md#inbox-and-task-page).
@@ -297,8 +297,6 @@ header and a read-only tenant give `403` first, then `401`, `404`, `403`, `409` 
 `open`, `415`, `400`, a stale `version` as `409`, and the other write failures.
 
 ## A task for several people
-
-_(planned for M38)_
 
 A `task` step may give its task to several people, see [several assignees](processes.md#steps). Each
 person has a task of their own, and the step's rule of completion says when enough of them have
@@ -433,7 +431,7 @@ is a `403` before any of these checks, and so is one in a
   later completion and the loser of two concurrent ones, or the task is `cancelled` or `expired`, see
   [Task states](task-deadlines.md#task-states). A task that is not `open` is not listed.
 
-  **Closed.** _(planned for M38)_ A task that is `closed` gets this `409` too, see
+  **Closed.** A task that is `closed` gets this `409` too, see
   [a task for several people](#a-task-for-several-people).
 
   ```json
