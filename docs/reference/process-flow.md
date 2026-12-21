@@ -235,7 +235,7 @@ it. See [Compile checks](processes.md#compile-checks).
   inspector lists every pass's calls, oldest first.
 - **Service desk.** A reopened ticket loops back to the agent's resolve task,
   and its status goes back to `assigned`.
-- **Repeats.** _(planned for M38)_ In a [repeat step](process-blocks.md#repeat-step)'s body, a transition
+- **Repeats.** In a [repeat step](process-blocks.md#repeat-step)'s body, a transition
   back to the body's `start` needs no waiting step, because the repeat's own limits end it. Any other
   cycle in the body is a loop, as it is outside a block.
 
