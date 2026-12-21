@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type {
   AuthoringPlan,
@@ -12,8 +14,11 @@ import type {
   StudioDiagnostic,
   StudioScenarioResult,
 } from '../platform/studio'
+import { tablesIn } from '../test/docTables'
+import { text, type TextKey } from '../test/texts'
 import {
   canDrop,
+  failureKeys,
   hasDetails,
   openBlockingFindings,
   opensAtFirst,
@@ -27,6 +32,7 @@ import {
   requestResult,
   requestTitle,
   stoppedAt,
+  unfinishedFailureKey,
 } from './studioAuthoringRequest'
 
 const error: StudioDiagnostic = {
@@ -894,5 +900,50 @@ describe('proposedParts', () => {
 
   it('gives null for no plan', () => {
     expect(proposedParts(null)).toBeNull()
+  })
+})
+
+// Vitest runs from the web folder, as `npm test --prefix web` does.
+const failureDoc = readFileSync(join(process.cwd(), '../docs/reference/ai-authoring-in-studio.md'), 'utf8')
+const failureTables = tablesIn(failureDoc, /^\|\s*Newest step\s*\|\s*Reason\s*\|/)
+
+// The doc's label for each step kind and outcome that has a reason of its own, keyed as `kind:outcome` in failureKeys.
+// A new such key with no label here gives an `undefined` row, which fails the test.
+const stepLabels: Record<string, string> = {
+  'check:failed': 'A check that failed',
+  'review:findings': 'A review that asked for changes',
+}
+
+// One entry for each row of the table: its label and its English reason.
+const documentedReasons = failureTables.flatMap((rows) =>
+  rows.map((row) => {
+    const [label, reason] = row
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim())
+    return `${label} → ${reason}`
+  }),
+)
+
+// One entry for each key of failureKeys, then the general reason that the table gives other outcomes.
+const codedReasons = [
+  ...Object.entries(failureKeys).map(([match, key]) => {
+    const label = match.includes(':') ? stepLabels[match] : `Outcome \`${match}\``
+    return `${label} → ${text(key as TextKey)}`
+  }),
+  `Any other outcome → ${text(unfinishedFailureKey as TextKey)}`,
+]
+
+describe('the failure reasons table of the AI authoring doc', () => {
+  it('finds one table with the Newest step and Reason header', () => {
+    expect(failureTables).toHaveLength(1)
+  })
+
+  it('lists each failure reason of the code in the doc, with its English text', () => {
+    expect(codedReasons.filter((entry) => !documentedReasons.includes(entry))).toEqual([])
+  })
+
+  it('lists each row of the doc in the code, with its English text', () => {
+    expect(documentedReasons.filter((entry) => !codedReasons.includes(entry))).toEqual([])
   })
 })
