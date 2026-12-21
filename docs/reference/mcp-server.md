@@ -42,8 +42,10 @@ A client signs in as a person, through OAuth as the MCP specification asks. The 
 
 - **Discovery.** `GET /.well-known/oauth-protected-resource/mcp` answers the protected resource
   metadata of RFC 9728 with the resource URL, the realm as the authorization server, the scope
-  `axis:authoring` and the header as the bearer method. The route is open and has no rate limit. A call
-  without a valid token answers `401` with a `WWW-Authenticate` header that points to it.
+  `axis:authoring` and the header as the bearer method. The route is open and has no rate limit. A
+  tenant with no identity provider has no authorization server to name, so the route answers `404`,
+  titled "This tenant has no identity provider." A call without a valid token answers `401` with a
+  `WWW-Authenticate` header that points to it.
 - **Flow.** The authorization code flow with PKCE (`S256`). The realm's client policy requires it of
   every public client: a request with no `S256` challenge, or with the method `plain`, is refused with
   `invalid_request` at the client's redirect address, so no code is issued and no sign-in page shows.
