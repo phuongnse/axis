@@ -435,8 +435,7 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
   them, drawn by `LinkList`, with no tag round each.
 - **Several links that read as one value** sit in one line with ", " between them, through one shared `LinkList`, such
   as a references field on a record's page and read-only in a form. The line wraps as text does.
-- **Links inside a sentence** _(planned, #6131)_ join by the locale's list words instead, such as "Changed by A, B and
-  C".
+- **Links inside a sentence** join by the locale's list words instead, such as "Changed by A, B and C".
 - **A tag that stands for more than its words names itself**. A layer's mark takes `role="note"` and an
   accessible name such as "supplier, added by this application", which `StatusTag` passes to its tag.
 - **A removable filter chip is a control**. The table filter's chip is no tag and keeps Ant Design's
