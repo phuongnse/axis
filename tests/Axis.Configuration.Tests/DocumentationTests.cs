@@ -88,6 +88,45 @@ public sealed class DocumentationTests
     }
 
     [Fact]
+    public void Reserved_site_paths_match_SitePaths_Reserved()
+    {
+        var problems = ReservedSitePathProblems(DocsPages(), SitePaths.Reserved);
+
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void Reserved_site_paths_report_a_path_that_one_side_lacks()
+    {
+        // The planned bullet names 'audit', which is not compared, so it must not be reported.
+        var page = new[]
+        {
+            "### Sites",
+            "",
+            "- **Path.** A path reserved by the platform (`api` and",
+            "  `extra`), or one that an earlier site uses, is `AXC0024`.",
+            "- **History and recovery paths** _(planned)_. `audit` is reserved too.",
+        };
+
+        var problems = ReservedSitePathProblems(new[] { ("reference/sites.md", page) }, new List<string> { "api", "added" });
+
+        Assert.Equal(2, problems.Count);
+        Assert.Single(problems, problem => problem.Contains("added", StringComparison.Ordinal));
+        Assert.Single(problems, problem => problem.Contains("extra", StringComparison.Ordinal));
+        Assert.DoesNotContain(problems, problem => problem.Contains("audit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Reserved_site_paths_report_a_missing_Sites_section()
+    {
+        var page = new[] { "### Things", "", "- **Path.** A path reserved by the platform (`api`)." };
+
+        var problems = ReservedSitePathProblems(new[] { ("reference/things.md", page) }, new List<string> { "api" });
+
+        Assert.Single(problems);
+    }
+
+    [Fact]
     public void System_tables_table_matches_the_tables_of_ConfigurationDbContext()
     {
         var documented = new List<string>();
@@ -442,6 +481,76 @@ public sealed class DocumentationTests
         foreach (var column in documented.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key))
         {
             problems.Add($"{column} is on more than one row under '### {heading}' in {page}.");
+        }
+
+        return problems;
+    }
+
+    // What is wrong with the reserved site paths of the pages, given the reserved paths. The list is the backticked words
+    // in 'reserved by the platform (...)' of the '**Path.**' bullet under a 'Sites' heading. The bullet may wrap onto
+    // following lines, up to the next bullet or blank line.
+    internal static List<string> ReservedSitePathProblems(IEnumerable<(string Page, string[] Lines)> pages, IReadOnlyCollection<string> declared)
+    {
+        var bullets = new List<(string Page, string Text)>();
+        foreach (var (page, lines) in pages)
+        {
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var heading = Regex.Match(lines[i], @"^(#{1,6})\s+Sites\s*$");
+                if (!heading.Success)
+                {
+                    continue;
+                }
+
+                var level = heading.Groups[1].Length;
+                var section = lines.Skip(i + 1).TakeWhile(line => !IsHeadingAtOrAbove(line, level)).ToArray();
+                for (var j = 0; j < section.Length; j++)
+                {
+                    if (!Regex.IsMatch(section[j], @"^\s*-\s+\*\*Path\.\*\*"))
+                    {
+                        continue;
+                    }
+
+                    var text = new List<string> { section[j] };
+                    for (var k = j + 1; k < section.Length && !Regex.IsMatch(section[k], @"^\s*-\s") && !string.IsNullOrWhiteSpace(section[k]); k++)
+                    {
+                        text.Add(section[k]);
+                    }
+
+                    bullets.Add((page, string.Join(' ', text)));
+                }
+            }
+        }
+
+        var problems = new List<string>();
+        if (bullets.Count != 1)
+        {
+            problems.Add($"Expected one '**Path.**' bullet under a 'Sites' heading in docs/, found {bullets.Count}.");
+            return problems;
+        }
+
+        var (listPage, bullet) = bullets[0];
+        var list = Regex.Match(bullet, @"reserved by the platform\s*\(([^)]*)\)");
+        if (!list.Success)
+        {
+            problems.Add($"The '**Path.**' bullet under 'Sites' in docs/{listPage} no longer says 'reserved by the platform (...)' with the reserved paths in backticks.");
+            return problems;
+        }
+
+        var documented = Regex.Matches(list.Groups[1].Value, @"`([a-z][a-z0-9-]*)`").Select(match => match.Groups[1].Value).ToList();
+        foreach (var path in declared.Except(documented))
+        {
+            problems.Add($"Missing from the reserved site paths in the Sites section of docs/{listPage}: {path}.");
+        }
+
+        foreach (var path in documented.Except(declared))
+        {
+            problems.Add($"Not in SitePaths.Reserved: {path}.");
+        }
+
+        foreach (var path in documented.GroupBy(name => name).Where(group => group.Count() > 1).Select(group => group.Key))
+        {
+            problems.Add($"{path} is listed more than once in the reserved site paths in docs/{listPage}.");
         }
 
         return problems;
