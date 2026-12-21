@@ -115,7 +115,9 @@ header, as the other session routes do. They are checked on the server whatever 
   [what the console never shows](#what-the-console-never-shows) holds back.
 - **Variables.** The detail also answers `variables`, as for a holder of the grants, with the operator role
   standing in for them.
-- **Paths.** _(planned for M38)_ The detail also answers `paths` and the `commands` of each path and task, as for
+- **Paths.** The detail also answers `paths`, and each task's `commands`, as for a holder of the grants,
+  with the operator role standing in for them.
+- **Commands of paths.** _(planned for M38, #6353)_ The detail also answers the `commands` of each path, as for
   a holder of the grants, with the operator role standing in for them.
 - **`POST /api/console/instances/{id}/paths/{pathId}/cancel` and `…/tasks/{taskId}/cancel`.** _(planned for M38)_
   These check what the other command routes check, then the `pathId` or the `taskId`, which answers `404`
