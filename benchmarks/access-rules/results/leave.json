@@ -1,0 +1,650 @@
+[
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a request is submitted and approved, and its days are counted",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a returned request is edited, submitted again and rejected",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "the employee and the manager see the request in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "an employee cannot approve their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be inserted as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else or for another department",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a submitted or approved request cannot be edited or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "the number of days cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request whose last day is before its first is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "another employee or manager cannot act on a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager decides only on submitted requests, once, and does not rewrite them",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or managers",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a request is submitted and approved, and its days are counted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a returned request is edited, submitted again and rejected",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "the employee and the manager see the request in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "an employee cannot approve their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be inserted as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else or for another department",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a submitted or approved request cannot be edited or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "the number of days cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request whose last day is before its first is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "another employee or manager cannot act on a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager decides only on submitted requests, once, and does not rewrite them",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or managers",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "HR sees requests that were submitted once, old ones too",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "HR decides on the request of a manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not see a request that was never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not decide where a manager can",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a request is submitted and approved, and its days are counted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a returned request is edited, submitted again and rejected",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "the employee and the manager see the request in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "an employee cannot approve their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be inserted as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else or for another department",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a submitted or approved request cannot be edited or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "the number of days cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request whose last day is before its first is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "another employee or manager cannot act on a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager decides only on submitted requests, once, and does not rewrite them",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or managers",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "HR sees requests that were submitted once, old ones too",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "HR decides on the request of a manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not see a request that was never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not decide where a manager can",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "works",
+    "name": "colleagues see who is away",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "works",
+    "name": "the right people read the reason of a sick leave",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "HR cannot read the reason of a sick leave it does not decide on",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "colleagues learn nothing but the dates of a leave",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "leave of another department or not yet approved is not shown",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a request is submitted and approved, and its days are counted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a returned request is edited, submitted again and rejected",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "the employee and the manager see the request in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "an employee cannot approve their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be inserted as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else or for another department",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a submitted or approved request cannot be edited or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "the number of days cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request whose last day is before its first is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "another employee or manager cannot act on a request",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager decides only on submitted requests, once, and does not rewrite them",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or managers",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "HR sees requests that were submitted once, old ones too",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "HR decides on the request of a manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not see a request that was never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "HR does not decide where a manager can",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "works",
+    "name": "colleagues see who is away",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "works",
+    "name": "the right people read the reason of a sick leave",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "HR cannot read the reason of a sick leave it does not decide on",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "colleagues learn nothing but the dates of a leave",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "leave of another department or not yet approved is not shown",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "works",
+    "name": "approval takes days off, and cancelling gives them back",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "days are given back only once, and only before the leave starts",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "a request over the balance is not approved, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "an employee cannot change a balance",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "colleagues do not see a balance",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "nobody cancels the leave of someone else",
+    "outcome": "pass"
+  }
+]

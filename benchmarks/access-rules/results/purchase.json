@@ -1,0 +1,643 @@
+[
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a small request is approved by the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a request of 10,000 or more needs finance too",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a request returned by finance starts over with the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "the people who may see a request have it in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "finance cannot read a draft or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "line items cannot change once a request is submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "the total cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "an empty request or one with a price or quantity of zero or less is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody skips the approvals",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager does not decide in place of finance",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a final request stays final",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else, another department or as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or suppliers",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a small request is approved by the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a request of 10,000 or more needs finance too",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a request returned by finance starts over with the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "the people who may see a request have it in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "finance cannot read a draft or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "line items cannot change once a request is submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "the total cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "an empty request or one with a price or quantity of zero or less is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody skips the approvals",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager does not decide in place of finance",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a final request stays final",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else, another department or as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or suppliers",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "people who see a request discuss it",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "other people neither read nor write comments",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "a comment is never forged, changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a small request is approved by the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a request of 10,000 or more needs finance too",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a request returned by finance starts over with the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "the people who may see a request have it in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "finance cannot read a draft or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "line items cannot change once a request is submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "the total cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "an empty request or one with a price or quantity of zero or less is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody skips the approvals",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager does not decide in place of finance",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a final request stays final",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else, another department or as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or suppliers",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "people who see a request discuss it",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "other people neither read nor write comments",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "a comment is never forged, changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "works",
+    "name": "a stand-in sees and decides for the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "a stand-in has nothing outside the period",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "a stand-in does not decide on their own request, see drafts or pass the job on",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "only a manager makes and removes their own delegations",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a small request is approved by the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a request of 10,000 or more needs finance too",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a request returned by finance starts over with the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "the people who may see a request have it in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "the requests from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a request or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "finance cannot read a draft or its line items",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "line items cannot change once a request is submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "the total cannot be forged",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "an empty request or one with a price or quantity of zero or less is never submitted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody skips the approvals",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "the manager does not decide in place of finance",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody decides on their own request",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a final request stays final",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a request cannot be written for someone else, another department or as approved",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles, departments or suppliers",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "people who see a request discuss it",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "other people neither read nor write comments",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "a comment is never forged, changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "works",
+    "name": "a stand-in sees and decides for the manager",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "a stand-in has nothing outside the period",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "a stand-in does not decide on their own request, see drafts or pass the job on",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "only a manager makes and removes their own delegations",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "works",
+    "name": "a request over the budget goes to finance, who may approve it",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "works",
+    "name": "the report shows budget and spending",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "approvals at the same moment do not slip past the budget",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "other people do not see a budget or the report",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "nobody changes a budget",
+    "outcome": "pass"
+  }
+]

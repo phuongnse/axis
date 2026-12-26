@@ -1,0 +1,9 @@
+{
+  "name": "access-rules-benchmark",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "pg": "8.16.3"
+  }
+}

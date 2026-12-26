@@ -1,0 +1,573 @@
+[
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a ticket is assigned, resolved, reopened, resolved and closed",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "a draft is changed and deleted, and a lead rejects a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "works",
+    "name": "requester, agent and lead have the ticket in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "leads and agents cannot read a draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "the requester changes nothing after submitting",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "no step is skipped",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "only the assigned agent resolves, and only the requester closes or reopens",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "closed and rejected tickets are final",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "a ticket cannot be written for someone else or past the draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 0,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles or categories",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a ticket is assigned, resolved, reopened, resolved and closed",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "a draft is changed and deleted, and a lead rejects a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "works",
+    "name": "requester, agent and lead have the ticket in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "the tickets from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "leads and agents cannot read a draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "the requester changes nothing after submitting",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "no step is skipped",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "only the assigned agent resolves, and only the requester closes or reopens",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "closed and rejected tickets are final",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "a ticket cannot be written for someone else or past the draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles or categories",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "works",
+    "name": "people reply, and the agent and the leads write notes",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "the requester never sees an internal note, an agent or a lead included",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody writes a message they may not write",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "from": 1,
+    "kind": "denied",
+    "name": "a message is never changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a ticket is assigned, resolved, reopened, resolved and closed",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "a draft is changed and deleted, and a lead rejects a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "works",
+    "name": "requester, agent and lead have the ticket in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "the tickets from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "leads and agents cannot read a draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "the requester changes nothing after submitting",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "no step is skipped",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "only the assigned agent resolves, and only the requester closes or reopens",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "closed and rejected tickets are final",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "a ticket cannot be written for someone else or past the draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles or categories",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "works",
+    "name": "people reply, and the agent and the leads write notes",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "the requester never sees an internal note, an agent or a lead included",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody writes a message they may not write",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 1,
+    "kind": "denied",
+    "name": "a message is never changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "works",
+    "name": "a ticket moves to another agent or goes back",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "an earlier agent no longer sees the ticket or its messages",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "the requester does not see why a ticket was handed back",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "nobody is the agent of their own ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "from": 2,
+    "kind": "denied",
+    "name": "only a lead moves a ticket, only to an agent, and only its agent hands it back",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a ticket is assigned, resolved, reopened, resolved and closed",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "a draft is changed and deleted, and a lead rejects a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "works",
+    "name": "requester, agent and lead have the ticket in their lists",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "the tickets from before the change are kept",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "other people cannot read a ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "leads and agents cannot read a draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "someone signed out sees and writes nothing",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "the requester changes nothing after submitting",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "no step is skipped",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "only the assigned agent resolves, and only the requester closes or reopens",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "closed and rejected tickets are final",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "a ticket cannot be written for someone else or past the draft",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 0,
+    "kind": "denied",
+    "name": "nobody can change roles or categories",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "works",
+    "name": "people reply, and the agent and the leads write notes",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "the requester never sees an internal note, an agent or a lead included",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "nobody writes a message they may not write",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 1,
+    "kind": "denied",
+    "name": "a message is never changed or deleted",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "works",
+    "name": "a ticket moves to another agent or goes back",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "an earlier agent no longer sees the ticket or its messages",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "the requester does not see why a ticket was handed back",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "nobody is the agent of their own ticket",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 2,
+    "kind": "denied",
+    "name": "only a lead moves a ticket, only to an agent, and only its agent hands it back",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "works",
+    "name": "ratings count for the agent who resolved, from the third on",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "works",
+    "name": "leads and the requester read a rating",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "agents never see a single rating",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "an agent does not see the average of another agent",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "a rating is given once, by the requester, on a closed ticket, from 1 to 5",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "from": 3,
+    "kind": "denied",
+    "name": "a rating is never changed or deleted",
+    "outcome": "pass"
+  }
+]
