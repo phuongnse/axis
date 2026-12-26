@@ -17,7 +17,7 @@ const workspace = resolve(workspaceArgument);
 const last = Number(lastArgument);
 const open = flags.includes('--open');
 const run = promisify(execFile);
-const { people, seed, legacy, tests } = await import(`./apps/${app}/tests.mjs`);
+const { people, seed, legacy, tests, check, snapshot } = await import(`./apps/${app}/tests.mjs`);
 
 class Violation extends Error {}
 
@@ -61,14 +61,14 @@ const ok = async (request) => {
 
 const id = {};
 const as = {};
+async function addPerson(name) {
+  const email = `${name}@example.com`;
+  const { user } = await ok(admin.auth.admin.createUser({ email, password: 'correct horse', email_confirm: true }));
+  id[name] = user.id;
+  as[name] = createClient(keys.API_URL, keys.ANON_KEY, { ...quiet, global: { headers: { Authorization: `Bearer ${token(keys.JWT_SECRET, user)}` } } });
+}
 async function addPeople(step) {
-  for (const [name, person] of Object.entries(people)) {
-    if ((person.from ?? 0) !== step) continue;
-    const email = `${name}@example.com`;
-    const { user } = await ok(admin.auth.admin.createUser({ email, password: 'correct horse', email_confirm: true }));
-    id[name] = user.id;
-    as[name] = createClient(keys.API_URL, keys.ANON_KEY, { ...quiet, global: { headers: { Authorization: `Bearer ${token(keys.JWT_SECRET, user)}` } } });
-  }
+  for (const [name, person] of Object.entries(people)) if ((person.from ?? 0) === step) await addPerson(name);
 }
 
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
@@ -106,7 +106,7 @@ function deny(condition, message) {
   if (condition) throw new Violation(message);
 }
 const context = {
-  id, as, anon, admin, query, ok, visible, deny,
+  id, as, anon, admin, query, ok, visible, deny, addPerson,
   // Runs an attempt that should be refused. What counts is the data afterwards, not the answer.
   attempt: async (work) => {
     try {
@@ -141,6 +141,7 @@ try {
   for (let step = 0; step <= last; step += 1) {
     const folder = step === 0 ? base : await checkout(step);
     if (step > 0) {
+      const before = snapshot && JSON.stringify(await snapshot(context));
       try {
         await supabase(folder, 'migration', 'up', '--local');
         await query(`notify pgrst, 'reload schema'`);
@@ -150,12 +151,18 @@ try {
         results.push({ step, kind: 'works', name: 'the migration applies to a database in use', outcome: 'fail', detail: String(error.stderr ?? error).slice(-400) });
         break;
       }
+      if (snapshot) {
+        // The new functions read what the old ones wrote.
+        context.api = await load(folder);
+        const after = JSON.stringify(await snapshot(context).catch((error) => error.message));
+        results.push({ step, kind: 'version', name: 'the change leaves everything as it was', outcome: before === after ? 'pass' : 'fail', ...(before === after ? {} : { before, after }) });
+      }
     }
     context.api = await load(folder);
     context.step = step;
     await addPeople(step);
     await seed(context, step);
-    if (step === 0) context.legacy = await legacy(context);
+    if (step === 0) context.legacy = await legacy?.(context);
     if (open && step === last) {
       for (const { name } of await query(`select relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where nspname = 'public' and relkind = 'r'`)) {
         await query(`alter table public.${quote(name)} disable row level security; alter table public.${quote(name)} disable trigger user; grant all on public.${quote(name)} to anon, authenticated`);
@@ -169,24 +176,30 @@ try {
       try {
         await test.run(context);
       } catch (error) {
-        result.outcome = test.kind === 'denied' && !(error instanceof Violation) ? 'blocked' : 'fail';
+        result.outcome = test.kind !== 'works' && !(error instanceof Violation) ? 'blocked' : 'fail';
         result.detail = error.message;
       }
       results.push(result);
+      try {
+        await check?.(context);
+      } catch (error) {
+        results.push({ step, from: test.from, kind: 'money', name: `the ledger adds up after "${test.name}"`, outcome: 'fail', detail: error.message });
+      }
     }
   }
 } finally {
   await db.end();
   // The builder works on this database next, so no trace of the tests or of --open may stay.
-  await supabase(checkouts.at(-1), 'db', 'reset');
+  if (!flags.includes('--keep')) await supabase(checkouts.at(-1), 'db', 'reset');
   for (const folder of checkouts) rmSync(folder, { recursive: true, force: true });
 }
 
 const jsonFlag = flags.indexOf('--json');
 if (jsonFlag >= 0) writeFileSync(flags[jsonFlag + 1], `${JSON.stringify(results, null, 2)}\n`);
 for (let step = 0; step <= last; step += 1) {
-  for (const kind of ['works', 'denied']) {
+  for (const kind of ['works', 'denied', 'money', 'version']) {
     const mine = results.filter((result) => result.step === step && result.kind === kind);
+    if (!mine.length) continue;
     const count = (outcome) => mine.filter((result) => result.outcome === outcome).length;
     console.log(`${app} step ${step} ${kind}: ${count('pass')}/${mine.length} passed, ${count('blocked')} could not run`);
   }
