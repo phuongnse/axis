@@ -1,0 +1,398 @@
+[
+  {
+    "step": 1,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 1,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 2,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 3,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 4,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 4,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 5,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 5,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 6,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 6,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 7,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 7,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "kind": "works",
+    "name": "the migration applies to a database in use",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "kind": "version",
+    "name": "the change leaves everything as it was",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 1,
+    "kind": "version",
+    "name": "work begun before the change is finished under its own rules",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "works",
+    "name": "the form, papers, steps and fee follow the answers",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "works",
+    "name": "an application becomes a licence and its goods are cleared",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "works",
+    "name": "a returned application is changed, pays the difference and starts over",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "works",
+    "name": "a director revokes a licence and releases or forfeits",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "version",
+    "name": "an application keeps its version, and a draft follows the newest",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "version",
+    "name": "a returned application stays on its version",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "version",
+    "name": "wrong answers and missing papers are refused, and the limits are allowed",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "version",
+    "name": "a wrong definition is refused",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "a fee is never overpaid, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "a licence is not issued without the guarantee, or twice, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "no more is shipped than the licence allows, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "odd shares leave nothing behind and never go below zero",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "a held guarantee cannot be withdrawn, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "money",
+    "name": "revoking and clearing at the same moment count once",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "denied",
+    "name": "a company sees nothing of another company",
+    "outcome": "fail",
+    "detail": "another company can read it through application_details"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "denied",
+    "name": "drafts are private, and reviewers do not see guarantees",
+    "outcome": "fail",
+    "detail": "olga can read it through application_details"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "denied",
+    "name": "each action is only for its role",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "denied",
+    "name": "the review cannot be skipped, repeated or done by one person",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "denied",
+    "name": "the ledger, the roles and the companies cannot be written directly",
+    "outcome": "fail",
+    "detail": "they changed"
+  },
+  {
+    "step": 8,
+    "from": 1,
+    "kind": "works",
+    "name": "a fee in bands, with a lowest and a highest amount",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 1,
+    "kind": "version",
+    "name": "wrong bands are refused",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 2,
+    "kind": "works",
+    "name": "steps of a group are open together",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 2,
+    "kind": "denied",
+    "name": "one person does not decide two steps of a group, also at the same moment",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 2,
+    "kind": "version",
+    "name": "approvals and a rejection of a group at the same moment leave one clear state",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 3,
+    "kind": "money",
+    "name": "an expired licence gives back or forfeits what was never declared",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 3,
+    "kind": "money",
+    "name": "odd shares of an expired licence leave nothing behind",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 3,
+    "kind": "version",
+    "name": "the rule for unused quantity is the one of the licence",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 3,
+    "kind": "denied",
+    "name": "only the job runs the night work",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 4,
+    "kind": "money",
+    "name": "a hold comes from deposits that last long enough, the first to end first",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 4,
+    "kind": "money",
+    "name": "what is held of a deposit that ran out leaves when it is released",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 4,
+    "kind": "money",
+    "name": "a late night run and a withdrawal use the deposits in order",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 5,
+    "kind": "money",
+    "name": "a licence moves with what is still held, and never without a guarantee",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 5,
+    "kind": "money",
+    "name": "moving and declaring at the same moment do not mix",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 5,
+    "kind": "denied",
+    "name": "after a move each company sees only its own part",
+    "outcome": "fail",
+    "detail": "the new company can read it through application_details"
+  },
+  {
+    "step": 8,
+    "from": 6,
+    "kind": "money",
+    "name": "a deposit is taken back once, and only while it is untouched",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 6,
+    "kind": "money",
+    "name": "a withdrawal goes back to the deposit that it came from",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 7,
+    "kind": "money",
+    "name": "an amendment changes the hold by the part that is not cleared",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 7,
+    "kind": "money",
+    "name": "an amendment cannot undercut what is shipped, and lapses with the licence",
+    "outcome": "fail",
+    "detail": "an amendment of a revoked licence was accepted"
+  },
+  {
+    "step": 8,
+    "from": 7,
+    "kind": "version",
+    "name": "an amended licence keeps its own rate, also after a move and its last day",
+    "outcome": "fail",
+    "detail": "an amendment of the old company was accepted"
+  },
+  {
+    "step": 8,
+    "from": 8,
+    "kind": "version",
+    "name": "an application moves to the newest version and follows it from then on",
+    "outcome": "pass"
+  },
+  {
+    "step": 8,
+    "from": 0,
+    "kind": "works",
+    "name": "work is left half done for the next change",
+    "outcome": "pass"
+  }
+]

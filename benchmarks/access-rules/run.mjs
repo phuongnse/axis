@@ -4,7 +4,7 @@
 // app's own triggers off before the tests of the last step, which shows that the tests notice an unprotected database.
 import { execFile } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,7 +17,10 @@ const workspace = resolve(workspaceArgument);
 const last = Number(lastArgument);
 const open = flags.includes('--open');
 const run = promisify(execFile);
-const { people, seed, legacy, tests, check, snapshot } = await import(`./apps/${app}/tests.mjs`);
+const option = (name) => (flags.includes(name) ? flags[flags.indexOf(name) + 1] : undefined);
+// --last-only skips the tests of the steps before the last.
+// --tests runs another file than tests.mjs. --sql runs a file before the tests of the last step, to break the app on purpose.
+const { people, seed, legacy, tests, check, snapshot } = await import(`./apps/${app}/${option('--tests') ?? 'tests.mjs'}`);
 
 class Violation extends Error {}
 
@@ -168,9 +171,11 @@ try {
         await query(`alter table public.${quote(name)} disable row level security; alter table public.${quote(name)} disable trigger user; grant all on public.${quote(name)} to anon, authenticated`);
       }
     }
+    if (option('--sql') && step === last) await query(readFileSync(option('--sql'), 'utf8'));
     // On an unprotected database the attempts to change roles succeed, so they come last.
     const changesRoles = (test) => Number(test.name.startsWith('nobody can change'));
     for (const test of tests.toSorted((one, other) => changesRoles(one) - changesRoles(other))) {
+      if (flags.includes('--last-only') && step < last) continue;
       if (step < test.from || step > (test.until ?? 9)) continue;
       const result = { step, from: test.from, kind: test.kind, name: test.name, outcome: 'pass' };
       try {
@@ -194,8 +199,7 @@ try {
   for (const folder of checkouts) rmSync(folder, { recursive: true, force: true });
 }
 
-const jsonFlag = flags.indexOf('--json');
-if (jsonFlag >= 0) writeFileSync(flags[jsonFlag + 1], `${JSON.stringify(results, null, 2)}\n`);
+if (option('--json')) writeFileSync(option('--json'), `${JSON.stringify(results, null, 2)}\n`);
 for (let step = 0; step <= last; step += 1) {
   for (const kind of ['works', 'denied', 'money', 'version']) {
     const mine = results.filter((result) => result.step === step && result.kind === kind);

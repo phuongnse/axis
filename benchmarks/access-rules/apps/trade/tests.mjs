@@ -252,9 +252,11 @@ export const tests = [
     await c.api.updateApplication(who.client, { id, answers: answers({ hazard: 'high', unCode: 'UN9', value: 90000 }) });
     await c.api.submitApplication(who.client, { id });
     let one = await view(c, id);
-    c.equal(`${one.status} ${one.fee} ${one.paid} ${one.openSteps}`, 'in_review 440 370 check', 'after submitting again');
+    c.equal(`${one.status} ${one.fee} ${one.paid}`, 'in_review 440 370', 'after submitting again');
     await c.refused(decide(c, 'olga', id, 'check'), 'a decision before the difference is paid');
     await c.api.recordPayment(c.as.fay, { applicationId: id, amount: 70 });
+    // Whether a step is open before the fee is paid is left open by the brief, so it is read after the payment.
+    c.equal((await view(c, id)).openSteps, 'check', 'open steps after the payment');
     await decide(c, 'olga', id, 'check', 'return');
     await c.api.updateApplication(who.client, { id, answers: answers() });
     await c.api.submitApplication(who.client, { id });
@@ -821,8 +823,9 @@ export const tests = [
     await c.api.addDocument(who.client, { applicationId: id, key: 'permit', name: 'p.pdf' });
     await c.api.submitApplication(who.client, { id });
     one = await view(c, id);
-    is(c, `${one.version} ${one.fee} ${one.paid} ${one.openSteps}`, '2 500 410 check', 'after submitting again');
+    is(c, `${one.version} ${one.fee} ${one.paid}`, '2 500 410', 'after submitting again');
     await c.api.recordPayment(c.as.fay, { applicationId: id, amount: 90 });
+    is(c, (await view(c, id)).openSteps, 'check', 'open steps after the payment');
     await decide(c, 'olga', id, 'check');
     await issue(c, id);
     await holds(c, who, '100000 12000 88000', 'the hold by the new rate');
